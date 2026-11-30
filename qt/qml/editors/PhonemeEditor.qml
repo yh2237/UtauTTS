@@ -517,6 +517,10 @@ Item {
     }
 
     function updateTimelineHover(canvasX, canvasY, mods) {
+        const prevBoundary = root.hoveredBoundary;
+        const prevEdgeFollowing = root.hoveredEdgeFollowing;
+        const prevExprU = root.hoveredExpr ? root.hoveredExpr.u : -1;
+        const prevExprL = root.hoveredExpr ? root.hoveredExpr.l : -1;
         const lineX = (index) => root.timeToX(root.boundaryTime(index));
         const b = root.boundaryHit(canvasX);
         const n = root.noteHit(canvasX, canvasY);
@@ -562,7 +566,11 @@ Item {
             root.timelineCursor = Qt.SizeHorCursor;
         else
             root.timelineCursor = Qt.PointingHandCursor;
-        waveformCanvas.requestPaint();
+        if (root.hoveredBoundary !== prevBoundary
+                || root.hoveredEdgeFollowing !== prevEdgeFollowing
+                || root.hoveredExpr.u !== prevExprU
+                || root.hoveredExpr.l !== prevExprL)
+            waveformCanvas.requestPaint();
     }
 
     function unitIndexForPosition(position) {
@@ -1117,10 +1125,21 @@ Item {
                         const frac1 = Math.min(1, root.xToTime(viewRight) / root.waveformDuration);
                         const idx0 = Math.max(0, Math.floor(frac0 * (count - 1)));
                         const idx1 = Math.min(count - 1, Math.ceil(frac1 * (count - 1)));
-                        for (let index = idx0; index <= idx1; ++index) {
-                            const x = root.timeToX(index / (count - 1) * root.waveformDuration);
-                            const low = center - Number(minimums[index]) * 27;
-                            const high = center - Number(maximums[index]) * 27;
+                        const step = Math.max(1, Math.floor((idx1 - idx0) / Math.max(1, width)));
+                        for (let index = idx0; index <= idx1; index += step) {
+                            let minV = Number(minimums[index]);
+                            let maxV = Number(maximums[index]);
+                            const end = Math.min(idx1, index + step - 1);
+                            for (let k = index + 1; k <= end; ++k) {
+                                const lo = Number(minimums[k]);
+                                const hi = Number(maximums[k]);
+                                if (lo < minV) minV = lo;
+                                if (hi > maxV) maxV = hi;
+                            }
+                            const midIdx = index + (end - index) * 0.5;
+                            const x = root.timeToX(midIdx / (count - 1) * root.waveformDuration);
+                            const low = center - minV * 27;
+                            const high = center - maxV * 27;
                             ctx.moveTo(x, low);
                             ctx.lineTo(x, high);
                         }

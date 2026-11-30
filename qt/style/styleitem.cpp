@@ -6,6 +6,8 @@
 #include <cmath>
 #include <QFrame>
 #include <QPainter>
+#include <QQuickWindow>
+#include <QSGSimpleTextureNode>
 #include <QSlider>
 #include <QStyle>
 #include <QStyleOption>
@@ -77,20 +79,87 @@ QStyle::ComplexControl complexControl(StyleItem::Element element) {
 }
 
 StyleItem::StyleItem(QQuickItem *parent)
-    : QQuickPaintedItem(parent) {
-    connect(this, &StyleItem::stateChanged, this, [this] { update(); });
-    connect(this, &StyleItem::metricsChanged, this, [this] { update(); });
-    connect(this, &QQuickItem::enabledChanged, this, [this] { update(); });
-    connect(this, &QQuickItem::paletteChanged, this, [this] { update(); });
+    : QQuickItem(parent) {
+    setFlag(ItemHasContents, true);
+    connect(this, &StyleItem::stateChanged, this, &StyleItem::markDirty);
+    connect(this, &StyleItem::metricsChanged, this, &StyleItem::markDirty);
+    connect(this, &QQuickItem::enabledChanged, this, &StyleItem::markDirty);
+    connect(this, &QQuickItem::paletteChanged, this, &StyleItem::markDirty);
     updateMetrics();
 }
 
+void StyleItem::markDirty() {
+    m_imageDirty = true;
+    polish();
+}
+
 void StyleItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) {
-    QQuickPaintedItem::geometryChange(newGeometry, oldGeometry);
+    QQuickItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size()) {
-        update();
+        markDirty();
         emit geometryChanged();
     }
+}
+
+void StyleItem::itemChange(ItemChange change, const ItemChangeData &value) {
+    QQuickItem::itemChange(change, value);
+    if (change == ItemSceneChange) {
+        m_textureDirty = true;
+        markDirty();
+    } else if (change == ItemDevicePixelRatioHasChanged) {
+        markDirty();
+    } else if (change == ItemVisibleHasChanged && value.boolValue && m_imageDirty) {
+        polish();
+    }
+}
+
+void StyleItem::updatePolish() {
+    const qreal w = width();
+    const qreal h = height();
+    if (w <= 0 || h <= 0) {
+        if (!m_image.isNull()) {
+            m_image = QImage();
+            m_textureDirty = true;
+            update();
+        }
+        m_imageDirty = false;
+        return;
+    }
+    const qreal dpr = window() ? window()->effectiveDevicePixelRatio() : 1.0;
+    const QSize pixelSize(qMax(1, qRound(w * dpr)), qMax(1, qRound(h * dpr)));
+    if (!m_imageDirty && m_image.size() == pixelSize && qFuzzyCompare(m_image.devicePixelRatio(), dpr))
+        return;
+
+    QImage image(pixelSize, QImage::Format_ARGB32_Premultiplied);
+    image.setDevicePixelRatio(dpr);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    paint(&painter);
+    painter.end();
+
+    m_image = std::move(image);
+    m_imageDirty = false;
+    m_textureDirty = true;
+    update();
+}
+
+QSGNode *StyleItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) {
+    if (m_image.isNull() || width() <= 0 || height() <= 0 || !window()) {
+        delete oldNode;
+        return nullptr;
+    }
+    auto *node = static_cast<QSGSimpleTextureNode *>(oldNode);
+    if (!node) {
+        node = new QSGSimpleTextureNode();
+        node->setOwnsTexture(true);
+        m_textureDirty = true;
+    }
+    if (m_textureDirty || !node->texture()) {
+        node->setTexture(window()->createTextureFromImage(m_image));
+        m_textureDirty = false;
+    }
+    node->setRect(0, 0, width(), height());
+    return node;
 }
 
 void StyleItem::initOption(QStyleOption &option) const {

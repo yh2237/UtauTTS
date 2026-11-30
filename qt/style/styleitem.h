@@ -1,14 +1,17 @@
 #pragma once
 
 #include <QFont>
+#include <QImage>
 #include <QMarginsF>
-#include <QQuickPaintedItem>
+#include <QQuickItem>
 #include <QtQml/qqmlregistration.h>
 
+class QPainter;
+class QSGNode;
 class QStyleOption;
 class QStyleOptionSlider;
 
-class StyleItem : public QQuickPaintedItem {
+class StyleItem : public QQuickItem {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(Element element READ element WRITE setElement NOTIFY metricsChanged)
@@ -131,8 +134,6 @@ public:
     Q_INVOKABLE int pixelMetric(Metric metric) const;
     Q_INVOKABLE SubControl hitTest(qreal x, qreal y) const;
 
-    void paint(QPainter *painter) override;
-
 signals:
     void stateChanged();
     void metricsChanged();
@@ -140,8 +141,13 @@ signals:
 
 protected:
     void geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) override;
+    void itemChange(ItemChange change, const ItemChangeData &value) override;
+    void updatePolish() override;
+    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) override;
 
 private:
+    void markDirty();
+    void paint(QPainter *painter);
     template <typename T>
     void assign(T &field, const T &value) {
         if (field == value)
@@ -191,4 +197,8 @@ private:
     qreal m_spacing = 0;
     qreal m_extent = 0;
     qreal m_handleLength = 0;
+
+    QImage m_image;
+    bool m_imageDirty = true;
+    bool m_textureDirty = true;
 };

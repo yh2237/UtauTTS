@@ -981,12 +981,18 @@ Item {
                         hoverEnabled: true
                         onContainsMouseChanged: {
                             if (!containsMouse) {
+                                const prevStrip = root.hoveredStrip;
+                                const prevPoint = root.hoveredPoint;
+                                const prevFollowing = root.hoveredFollowing;
                                 if (root.hoveredStrip === index)
                                     root.hoveredStrip = -1;
                                 root.hoveredFollowing = false;
                                 if (root.hoveredPoint === index)
                                     root.hoveredPoint = -1;
-                                canvas.requestPaint();
+                                if (root.hoveredStrip !== prevStrip
+                                        || root.hoveredPoint !== prevPoint
+                                        || root.hoveredFollowing !== prevFollowing)
+                                    canvas.requestPaint();
                             }
                         }
                         onPressed: mouse => {
@@ -1005,12 +1011,18 @@ Item {
                         }
                         onPositionChanged: mouse => {
                             if (!pressed) {
+                                const prevStrip = root.hoveredStrip;
+                                const prevPoint = root.hoveredPoint;
+                                const prevFollowing = root.hoveredFollowing;
                                 root.hoveredStrip = index;
                                 root.syncHoverModifiers(mouse.modifiers);
                                 const canvasPoint = mapToItem(graph, mouse.x, mouse.y);
                                 root.hoveredPoint = root.hoverPointForStrip(
                                         index, canvasPoint.x, canvasPoint.y);
-                                canvas.requestPaint();
+                                if (root.hoveredStrip !== prevStrip
+                                        || root.hoveredPoint !== prevPoint
+                                        || root.hoveredFollowing !== prevFollowing)
+                                    canvas.requestPaint();
                                 return;
                             }
                             const point = mapToItem(graph, mouse.x, mouse.y);
@@ -1127,13 +1139,16 @@ Item {
                         property bool wasSelected: false
 
                         onEntered: {
-                            root.hoveredPoint = index;
-                            canvas.requestPaint();
+                            if (root.hoveredPoint !== index) {
+                                root.hoveredPoint = index;
+                                canvas.requestPaint();
+                            }
                         }
                         onExited: {
-                            if (!pressed && root.hoveredPoint === index)
+                            if (!pressed && root.hoveredPoint === index) {
                                 root.hoveredPoint = -1;
-                            canvas.requestPaint();
+                                canvas.requestPaint();
+                            }
                         }
                         // 押下では選択だけ行い、値は動かさない。
                         onPressed: mouse => {

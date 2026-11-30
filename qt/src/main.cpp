@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QDebug>
 #include <QEventLoop>
+#include <QLibrary>
 #include <QTimer>
 #include <QDateTime>
 #include <QFile>
@@ -257,6 +258,28 @@ bool updateInProgress() {
 #endif
     return true;
 }
+
+#ifndef UTAUTTS_WASM
+#ifdef Q_OS_WIN
+struct WindowsTimerResolution {
+    using TimePeriodFn = unsigned int(__stdcall *)(unsigned int);
+    TimePeriodFn endPeriod = nullptr;
+    bool active = false;
+    WindowsTimerResolution() {
+        if (auto *beginPeriod = reinterpret_cast<TimePeriodFn>(
+                    QLibrary::resolve(QStringLiteral("winmm"), "timeBeginPeriod"))) {
+            endPeriod = reinterpret_cast<TimePeriodFn>(
+                    QLibrary::resolve(QStringLiteral("winmm"), "timeEndPeriod"));
+            active = (beginPeriod(1) == 0);
+        }
+    }
+    ~WindowsTimerResolution() {
+        if (active && endPeriod)
+            endPeriod(1);
+    }
+};
+#endif
+#endif
 }
 
 int main(int argc, char *argv[]) {
@@ -276,6 +299,11 @@ int main(int argc, char *argv[]) {
     registerMediaTypes();
     registerPlatformSingleton();
     QApplication app(argc, argv);
+#ifndef UTAUTTS_WASM
+#ifdef Q_OS_WIN
+    WindowsTimerResolution timerResolution;
+#endif
+#endif
     app.setApplicationName(UTAUTTS_APP_NAME);
     app.setApplicationDisplayName(UTAUTTS_APP_NAME);
     app.setApplicationVersion(UTAUTTS_VERSION);
