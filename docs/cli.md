@@ -132,7 +132,7 @@ utautts-cli --voicebank "voice/足立レイver3.5.0" --request request.json --ou
 | `5` | 合成エラー（合成失敗・タイムアウト・中断） | `synthesis_error`, `deadline_exceeded`, `canceled` |
 | `6` | 出力エラー（WAV・計画JSON・USTX・サイドカーの書き込み失敗） | `output_error` |
 
-`--json` を指定したときは、終了コードに加えて標準出力のJSONでも失敗を返します。
+`--json` を指定したときは終了コードに加えて標準出力のJSONでも失敗を返します。
 
 ---
 

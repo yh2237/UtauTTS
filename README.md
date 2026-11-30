@@ -67,7 +67,7 @@ GUI版の `tools/utautts-cli.exe`（Linux / macOSは `tools/utautts-cli`）を�
 
 ## トラブルシューティング
 
-うまく動かないときは [トラブルシューティング](docs/troubleshooting.md) を確認してください。解決しない場合は、GitHub Issues か [@2237yh](https://x.com/2237yh) までお気軽にお問い合わせください。
+うまく動かないときは [トラブルシューティング](docs/troubleshooting.md) を確認してください。解決しない場合は GitHub Issues か [@2237yh](https://x.com/2237yh) までお気軽にお問い合わせください。
 
 ## ドキュメント一覧
 

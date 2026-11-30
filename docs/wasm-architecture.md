@@ -44,5 +44,5 @@ Main Thread (Qt / UI)               Web Worker (Go / DSP / Synthesis)
 - 推論用のWorkerはページ側で作成し、エンジンのWorkerとはMessagePortで接続します（エンジンのWorker内で推論を動かすと合成の途中で応答しなくなるため）。
 - エンジンは推論が必要なとき `{ok: false, need: [...]}` を返します。ページ側がONNXで計算し結果を `provideInference` で渡すと、エンジンが同じ呼び出しを再実行します（最大8回）。GoのWasmからはJavaScriptのPromiseを待てないため、この往復で処理します。
 - モデルは使う言語の分だけ初回利用時にダウンロードし、Cache Storage（`utautts-reference-v1`）に保存します。英語・スペイン語・ポルトガル語で約310MB、中国語で約210MBです。
-- 推論のスレッド数は、cross-origin isolation（COOP/COEP）があるページで最大8、ないページで1です。
+- 推論のスレッド数はcross-origin isolation（COOP/COEP）があるページで最大8、ないページで1です。
 - 作成した索引はCache Storage（`utautts-reference-index-v1`）に保存し、次に開いたときに復元します。

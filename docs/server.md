@@ -67,7 +67,7 @@
 
 ### エラーの形式
 
-エラー時は `{"error":"説明","code":"分類"}` と対応するHTTPステータスを返します。入力不正の場合は、該当項目を `field`、期待する形式を `expected` で添えます。
+エラー時は `{"error":"説明","code":"分類"}` と対応するHTTPステータスを返します。入力不正の場合は該当項目を `field`、期待する形式を `expected` で添えます。
 
 ```json
 {"error":"mora_duration_ms must be between 0 and 1000","code":"invalid_request","field":"mora_duration_ms","expected":"0..1000"}
