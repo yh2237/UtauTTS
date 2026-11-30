@@ -20,7 +20,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/tts"
 	"github.com/yh2237/UtauTTS/internal/tts/reference"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
-	"github.com/yh2237/UtauWLD/worldrender"
+	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
 
 var ErrUnavailable = errors.New("unavailable")
@@ -443,6 +443,10 @@ func (s *Service) ReferenceIndexes() ([]refspeech.IndexInfo, error) {
 // DeleteReferenceIndexは保存済みの索引を名前で消す。作成中の索引があれば消さない。
 func (s *Service) DeleteReferenceIndex(name string) (bool, error) {
 	return reference.DeleteReferenceIndex(name)
+}
+
+func (s *Service) CancelReferenceIndex(jobID string) bool {
+	return reference.CancelReferenceIndex(jobID)
 }
 
 // BuildReferenceIndexは指定した音源・音高・声色の索引を裏で準備する。

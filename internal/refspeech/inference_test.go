@@ -6,9 +6,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
-
-	"github.com/yh2237/UtauIDX/encoder"
-	"github.com/yh2237/UtauIDX/index"
 )
 
 func externalTestEngine(t *testing.T, ids ...string) *Engine {
@@ -63,47 +60,6 @@ func TestExternalReadAsksThenUsesProvidedResult(t *testing.T) {
 	}
 }
 
-func TestExternalFeaturesBatchSharedAudioAndAlignFrames(t *testing.T) {
-	wavlm, whisper := encoder.IDWavLMBasePlusL6, encoder.IDWhisperSmallL12PosInv
-	engine := externalTestEngine(t, wavlm, whisper)
-	const dims = 768
-	idx := &index.Index{Header: index.Header{Channels: []index.ChannelMeta{{ID: wavlm, Dims: dims}, {ID: whisper, Dims: dims}}}}
-	samples := make([]float64, 16000)
-	_, _, _, err := engine.queryFeatures(idx, samples, 16000, "read")
-	var need *NeedInference
-	if !errors.As(err, &need) || len(need.Jobs) != 2 {
-		t.Fatalf("expected two inference jobs, got %v", err)
-	}
-	for i, job := range need.Jobs {
-		if job.Kind != "features" || len(job.Samples) != 16000 || job.Key != need.Jobs[0].Key ||
-			job.EncoderID != idx.Header.Channels[i].ID {
-			t.Fatalf("job %d: %s %s %s with %d samples", i, job.Kind, job.EncoderID, job.Key, len(job.Samples))
-		}
-		frames := 49 + i
-		values := make([]float32, frames*dims)
-		values[0] = float32(i + 1)
-		id := job.EncoderID
-		if id == wavlm {
-			id = "" // Legacy callers can omit the WavLM ID.
-		}
-		if err := engine.ProvideFeatures(id, job.Key, values, frames, dims); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, _, frames, err := engine.queryFeatures(idx, samples, 16000, "read")
-	if err != nil || frames != 49 || len(got[whisper]) != 49*dims || got[wavlm][0] != 1 || got[whisper][0] != 2 {
-		t.Fatalf("frames=%d err=%v", frames, err)
-	}
-	engine.externalStore.Clear()
-	if _, _, frames, err := engine.queryFeatures(idx, samples, 16000, "read"); err != nil || frames != 49 {
-		t.Fatalf("cache retry: frames=%d err=%v", frames, err)
-	}
-	if _, _, _, err := engine.queryFeatures(idx, samples[:100], 16000, "short"); err == nil || errors.As(err, &need) {
-		t.Fatalf("short audio returned %v, want a validation error", err)
-	}
-}
-
-// 波形を後から渡したときも、待ち合わせの記録を残さない。
 func TestExternalProvideReadClearsPendingAfterAudioUpgrade(t *testing.T) {
 	engine := externalTestEngine(t)
 	pieces := []Piece{{Symbols: "ab"}}

@@ -3,7 +3,7 @@ package world
 import (
 	"context"
 
-	"github.com/yh2237/UtauWLD/worldrender"
+	"github.com/yh2237/UtauTTS/internal/worldrender"
 	"github.com/yh2237/audiodsp/wav"
 )
 

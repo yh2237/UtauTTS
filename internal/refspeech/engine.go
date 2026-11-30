@@ -6,11 +6,10 @@ import (
 	"math"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/yh2237/UtauIDX/encoder"
 	"github.com/yh2237/UtauIDX/index"
-	"github.com/yh2237/UtauIDX/matcher"
+	idxservice "github.com/yh2237/UtauIDX/service"
 	"github.com/yh2237/UtauIDX/vocoder"
 	"github.com/yh2237/UtauTTS/internal/kokoro"
 	"github.com/yh2237/gograd/torchrng"
@@ -68,7 +67,6 @@ type Engine struct {
 	pending map[string]Reference
 
 	featuresMu sync.Mutex
-	features   []*cachedQueryFeatures
 	prefetched map[string]bool
 }
 
@@ -76,13 +74,6 @@ type cachedRead struct {
 	key       string
 	reference Reference
 	prosody   *kokoro.Prosody
-}
-
-type cachedQueryFeatures struct {
-	key      string
-	channels map[string][]float32
-	frames   int
-	dims     map[string]int
 }
 
 const cachedReads = 8
@@ -231,37 +222,6 @@ func readKey(id string, symbols []string, speed float32, durations []int) string
 	return fmt.Sprint(id, "\x02", strings.Join(symbols, "\x00"), "\x01", speed, "\x01", durations)
 }
 
-// cachedFeaturesは、同じ読みの参照音声から作った特徴量を返す。
-func (e *Engine) cachedFeatures(key string) *cachedQueryFeatures {
-	e.featuresMu.Lock()
-	defer e.featuresMu.Unlock()
-	for _, entry := range e.features {
-		if entry.key == key {
-			return entry
-		}
-	}
-	return nil
-}
-
-// storeFeaturesは、参照音声の特徴量を覚えておく。
-func (e *Engine) storeFeatures(key string, channels map[string][]float32, frames int, dims map[string]int) {
-	e.featuresMu.Lock()
-	defer e.featuresMu.Unlock()
-	entry := &cachedQueryFeatures{key: key, channels: channels, frames: frames, dims: dims}
-	for i, cached := range e.features {
-		if cached.key == key {
-			e.features[i] = entry
-			return
-		}
-	}
-	e.features = append(e.features, entry)
-	if len(e.features) > cachedReads {
-		e.features = e.features[1:]
-	}
-}
-
-// ReadProsodyはReadと同じく読むが、波形は作らずに記号ごとの長さとF0だけを返す。
-// 後で同じ引数でReadを呼ぶと、ここで求めた結果から波形だけを作る。
 func (e *Engine) ReadProsody(id string, pieces []Piece, speed float32, durations []int) (Reference, error) {
 	return e.read(id, pieces, speed, durations, false)
 }
@@ -336,8 +296,22 @@ func (e *Engine) Speak(id string, idx *index.Index, world index.World, pieces []
 	return e.SpeakReference(idx, world, reference, options)
 }
 
+func (e *Engine) convertService(world index.World) (*idxservice.Service, error) {
+	if world == nil {
+		return nil, errors.New("reference synthesis needs an index and WORLD engine")
+	}
+	if e.registry == nil {
+		return nil, errors.New("reference synthesis needs encoders")
+	}
+	return idxservice.New(idxservice.Config{World: world, Encoders: e.registry})
+}
+
 func (e *Engine) SpeakReference(idx *index.Index, world index.World, reference Reference, options Options) (Speech, error) {
 	if err := validateSynthesis(idx, world, options.ContinuityBonus); err != nil {
+		return Speech{}, err
+	}
+	svc, err := e.convertService(world)
+	if err != nil {
 		return Speech{}, err
 	}
 	rate := reference.SampleRate
@@ -348,46 +322,21 @@ func (e *Engine) SpeakReference(idx *index.Index, world index.World, reference R
 	for i, v := range reference.Audio {
 		samples[i] = float64(v)
 	}
-	started := time.Now()
-	channels, dims, frames, err := e.queryFeatures(idx, samples, rate, reference.Key)
+	result, err := svc.ConvertWithIndex(idx, idxservice.ConvertRequest{
+		Audio: samples, SampleRate: rate, QueryKey: reference.Key,
+		ReferenceF0: reference.F0, ReferenceF0FrameMS: kokoroF0FrameMS,
+		CenterHz: options.CenterHz, PitchScale: options.PitchScale,
+		PitchCents: options.PitchCents, PitchLeadingMS: reference.LeadingMS(),
+		ReplacePitch: options.ReplacePitch, ContinuityBonus: options.ContinuityBonus,
+		Warp: func(channels map[string][]float32, dims map[string]int, analysis *vocoder.ReferenceAnalysis) {
+			warpQuery(options.Warp, reference.LeadingMS(), channels, dims, analysis)
+		},
+		Logf: options.Logf,
+	})
 	if err != nil {
-		return Speech{}, err
+		return Speech{}, wrapNeedInference(err)
 	}
-	featuresElapsed := time.Since(started)
-	analysis, err := vocoder.AnalyzeReference(world, samples, rate, frames, reference.F0, kokoroF0FrameMS)
-	if err != nil {
-		return Speech{}, err
-	}
-	warpQuery(options.Warp, reference.LeadingMS(), channels, dims, &analysis)
-	vocoder.FillVoicedByLevel(analysis.F0, analysis.Levels, -35)
-	automaticF0 := outputF0(idx, analysis.F0, options.CenterHz, options.PitchScale)
-	outF0 := append([]float64(nil), automaticF0...)
-	if options.PitchCents != nil {
-		center := options.CenterHz
-		if center <= 0 {
-			center = idx.F0Median
-		}
-		leading := reference.LeadingMS()
-		for i, v := range outF0 {
-			if v <= 0 {
-				continue
-			}
-			cents := options.PitchCents(float64(i)*F0FrameMS - leading)
-			if options.ReplacePitch {
-				v = center
-			}
-			outF0[i] = v * math.Exp2(cents/1200)
-		}
-	}
-	audio, err := synthesizeQuery(idx, world, channels, analysis, outF0, options.ContinuityBonus, options.Logf)
-	if err != nil {
-		return Speech{}, err
-	}
-	if options.Logf != nil {
-		options.Logf(fmt.Sprintf("合成: 特徴量 %d ms、全体 %d ms（%d フレーム、%d サンプル）",
-			featuresElapsed.Milliseconds(), time.Since(started).Milliseconds(), analysis.Frames, len(audio)))
-	}
-	return Speech{Audio: audio, SampleRate: idx.SampleRate, Timing: reference.Timing, F0: outF0, AutomaticF0: automaticF0}, nil
+	return Speech{Audio: result.Audio, SampleRate: result.SampleRate, Timing: reference.Timing, F0: result.F0, AutomaticF0: result.AutomaticF0}, nil
 }
 
 func validateSynthesis(idx *index.Index, world index.World, continuity *float64) error {
@@ -398,43 +347,6 @@ func validateSynthesis(idx *index.Index, world index.World, continuity *float64)
 		return errors.New("continuity bonus must be finite and nonnegative")
 	}
 	return nil
-}
-
-func outputF0(idx *index.Index, f0 []float64, centerHz, pitchScale float64) []float64 {
-	if pitchScale == 0 {
-		pitchScale = 1
-	}
-	return vocoder.OutputF0(f0, idx.F0Median, centerHz, pitchScale)
-}
-
-func synthesizeQuery(idx *index.Index, world index.World, channels map[string][]float32, analysis vocoder.ReferenceAnalysis,
-	outF0 []float64, continuity *float64, logf func(string)) ([]float64, error) {
-	SetStage("照合と波形の合成をしています")
-	query := matcher.Query{
-		Frames: analysis.Frames, Channels: channels, MouthStatic: analysis.MouthStatic,
-		MouthDelta: analysis.MouthDelta, Level5ms: analysis.Levels,
-	}
-	profile := matcher.ComputeAutoProfile(idx, query)
-	cfg := vocoder.AutoSynthConfig(profile)
-	query.Voiced = analysis.Voiced20ms(cfg.UseSafeRefAP)
-	result, err := matcher.Match(idx, query, matcher.Options{Profile: &profile, ContinuityBonus: continuity})
-	if err != nil {
-		return nil, err
-	}
-	audio, err := (&vocoder.WorldVocoder{World: world}).Synthesize(idx, result, vocoder.SynthRequest{
-		ReferenceF0: analysis.F0, OutputF0: outF0, ReferenceLevel: analysis.Levels,
-		ReferenceAP: analysis.SafeRefAP, Config: &cfg,
-	})
-	if err != nil {
-		return nil, err
-	}
-	if logf != nil {
-		logf(fmt.Sprintf("Profile: Gap=%.6f Xling=%.6f RawPool=%t Weights=%v SafeRefAP=%t", profile.Gap, profile.Xling, profile.IsRawPool, profile.ChannelWeights, cfg.UseSafeRefAP))
-		stats := result.Stats
-		logf(fmt.Sprintf("SelectStats (top1, 5ms): Frames=%d Runs=%d Switches=%d MeanRunFrames=%.6f UniqueUnits=%d Rev=%d",
-			stats.Frames, stats.Runs, stats.Switches, stats.MeanRunFrames, stats.UniqueUnits, stats.ReversedFrames))
-	}
-	return audio, nil
 }
 
 // pieceTokensは、区切りごとの記号の範囲（先頭の0を数えた位置）を返す。

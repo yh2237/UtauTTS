@@ -3,6 +3,7 @@ package native
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,6 +15,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/entryinput"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plugin"
+	"github.com/yh2237/UtauTTS/internal/refspeech"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/synth"
@@ -129,7 +131,8 @@ func (e *Engine) Call(method string, requestJSON []byte) ([]byte, error) {
 	switch method {
 	case "shutdown":
 		e.cancel()
-		err = e.runtime.Close()
+		closeErr := refspeech.CloseAll()
+		err = errors.Join(closeErr, e.runtime.Close())
 		result = map[string]bool{"ok": true}
 	case "health":
 		result = map[string]any{"status": "ok", "version": appinfo.Version()}
@@ -175,6 +178,13 @@ func (e *Engine) Call(method string, requestJSON []byte) ([]byte, error) {
 			var deleted bool
 			deleted, err = e.synth.DeleteReferenceIndex(request.Name)
 			result = map[string]bool{"deleted": deleted}
+		}
+	case "cancelReferenceIndex":
+		var request struct {
+			ID string `json:"id"`
+		}
+		if err = json.Unmarshal(requestJSON, &request); err == nil {
+			result = map[string]bool{"canceled": e.synth.CancelReferenceIndex(request.ID)}
 		}
 	case "buildReferenceIndex":
 		var request struct {

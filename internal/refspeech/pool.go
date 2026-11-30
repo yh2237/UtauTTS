@@ -2,16 +2,12 @@ package refspeech
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/yh2237/UtauIDX/speechpool"
-	"github.com/yh2237/UtauTTS/internal/atomicfile"
+	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
 
 func configuredPoolMode() speechpool.PoolMode {
@@ -32,67 +28,36 @@ func configuredReversedPool() bool {
 	}
 }
 
-const babbleSummaryName = "babble_summary.json"
-
-var babbleMu sync.Mutex
-
-func babbleDirPath(cacheDir, source string, external bool) string {
-	babbleKey := "oto-babble-v1-" + source
-	if external {
-		babbleKey += "-external"
-	}
-	return filepath.Join(cacheDir, "babble", babbleKey)
+type worldPhraseRenderer struct {
+	worldPath string
+	mu        sync.Mutex
+	renderer  *worldrender.Renderer
 }
 
-func (s *Service) ensureBabbleEntries(ctx context.Context, root, color, source, worldPath string, files []speechpool.Entry, external bool) ([]speechpool.Entry, string, error) {
-	babbleMu.Lock()
-	defer babbleMu.Unlock()
-
-	dir := babbleDirPath(s.cacheDir, source, external)
-	path := filepath.Join(dir, babbleSummaryName)
-	if data, err := os.ReadFile(path); err == nil {
-		var summary speechpool.BabbleSummary
-		if json.Unmarshal(data, &summary) == nil && hasBabbleFiles(summary, dir) {
-			now := time.Now()
-			_ = os.Chtimes(path, now, now)
-			return speechpool.BabbleEntries(summary), dir, nil
+func (r *worldPhraseRenderer) RenderPhrase(ctx context.Context, phrase speechpool.BabblePhrase) ([]float64, error) {
+	units := make([]worldrender.Unit, len(phrase.Units))
+	for i, unit := range phrase.Units {
+		envelope := make([]worldrender.EnvelopePoint, len(unit.Envelope))
+		for j, point := range unit.Envelope {
+			envelope[j] = worldrender.EnvelopePoint{XMS: point.XMS, Y: point.Y}
+		}
+		units[i] = worldrender.Unit{
+			CacheKey: unit.CacheKey, Source: unit.Source,
+			PositionMS: unit.PositionMS, SkipMS: unit.SkipMS, LengthMS: unit.LengthMS,
+			FadeInMS: unit.FadeInMS, FadeOutMS: unit.FadeOutMS, OffsetMS: unit.OffsetMS,
+			RequiredLengthMS: unit.RequiredLengthMS, ConsonantMS: unit.ConsonantMS,
+			CutoffMS: unit.CutoffMS, ConsonantVelocity: unit.ConsonantVelocity,
+			Volume: unit.Volume, VolumeSet: true, EnergyFactor: unit.EnergyFactor,
+			Envelope: envelope,
 		}
 	}
-	opts := speechpool.BabbleOptions{BankDir: root, WorldPath: worldPath, OutDir: dir, TargetSec: 180}
-	for _, file := range files {
-		opts.SourcePaths = append(opts.SourcePaths, file.Path)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.renderer == nil {
+		r.renderer = worldrender.NewRenderer()
 	}
-	summary, err := speechpool.GenerateBabble(ctx, opts)
-	if err != nil {
-		return nil, dir, fmt.Errorf("generate Oto-Babble: %w", err)
-	}
-	data, err := json.Marshal(summary)
-	if err != nil {
-		return nil, dir, err
-	}
-	if err := atomicfile.WriteFile(path, data); err != nil {
-		return nil, dir, err
-	}
-	return speechpool.BabbleEntries(summary), dir, nil
-}
-
-func hasBabbleFiles(summary speechpool.BabbleSummary, dir string) bool {
-	if len(summary.Files) == 0 || len(summary.Files) != summary.Phrases {
-		return false
-	}
-	abs, err := filepath.Abs(dir)
-	if err != nil {
-		return false
-	}
-	for _, path := range summary.Files {
-		resolved, err := filepath.Abs(path)
-		if err != nil || filepath.Dir(resolved) != abs {
-			return false
-		}
-		info, err := os.Stat(path)
-		if err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
-			return false
-		}
-	}
-	return true
+	return r.renderer.RenderPhrase(ctx, worldrender.Request{
+		WorldEnginePath: r.worldPath,
+		Phrase:          worldrender.Phrase{SampleRate: phrase.SampleRate, F0Curve: phrase.F0Curve, Units: units},
+	})
 }

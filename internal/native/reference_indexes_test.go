@@ -64,4 +64,8 @@ func TestReferenceIndexCommands(t *testing.T) {
 	if _, err := engine.Call("deleteReferenceIndex", []byte(`{"name":"../outside.utsp"}`)); err == nil {
 		t.Fatal("accepted path traversal")
 	}
+	response, err = engine.Call("cancelReferenceIndex", []byte(`{"id":"missing"}`))
+	if err != nil || string(response) != `{"canceled":false}` {
+		t.Fatalf("cancel=%s err=%v", response, err)
+	}
 }

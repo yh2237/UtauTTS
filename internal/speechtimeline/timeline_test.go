@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/yh2237/UtauWLD/speechtiming"
+	"github.com/yh2237/UtauTTS/internal/speechtiming"
 )
 
 func TestMoraPhones(t *testing.T) {

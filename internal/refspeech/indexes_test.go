@@ -41,17 +41,12 @@ func TestListAndDeleteIndexes(t *testing.T) {
 	if got.Name != "sample.utsp" || got.Path != path || got.Voicebank != "bank" || got.Model != encoder.IDWavLMBasePlusL6 || got.Version != index.Version || got.SizeBytes != info.Size() || got.ModifiedMS != info.ModTime().UnixMilli() {
 		t.Fatalf("unexpected index: %+v", got)
 	}
-	service := Shared(Models{}, dir)
-	service.indexes["test"] = &indexEntry{index: idx, status: IndexStatus{State: IndexReady}}
 	deleted, err := DeleteIndex(dir, got.Name)
 	if err != nil || !deleted {
 		t.Fatalf("deleted=%v err=%v", deleted, err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("index remains: %v", err)
-	}
-	if len(service.indexes) != 0 {
-		t.Fatal("loaded index was retained")
 	}
 	if deleted, err := DeleteIndex(dir, got.Name); err != nil || deleted {
 		t.Fatalf("missing: deleted=%v err=%v", deleted, err)
@@ -70,34 +65,5 @@ func TestListIndexesMissingDirectory(t *testing.T) {
 	indexes, err := ListIndexes(filepath.Join(t.TempDir(), "missing"))
 	if err != nil || indexes == nil || len(indexes) != 0 {
 		t.Fatalf("indexes=%v err=%v", indexes, err)
-	}
-}
-
-func TestPrepareStatusDoesNotWaitForBuild(t *testing.T) {
-	service := Shared(Models{}, t.TempDir())
-	root := t.TempDir()
-	service.buildMu.Lock()
-	service.engineMu.Lock()
-	service.worldMu.Lock()
-	status := service.PrepareStatus(root, "", nil, "")
-	entry := service.entry(root, "", nil, "")
-	service.worldMu.Unlock()
-	service.engineMu.Unlock()
-	service.buildMu.Unlock()
-	if status.State != IndexBuilding {
-		t.Fatalf("status=%+v", status)
-	}
-	select {
-	case <-entry.done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("background build did not finish")
-	}
-}
-
-func TestMatchesSource(t *testing.T) {
-	root := filepath.Join(t.TempDir(), "bank")
-	idx := &index.Index{Header: index.Header{Source: root, CacheKey: "key"}}
-	if !matchesSource(idx, root, "key") || matchesSource(idx, root, "old") || matchesSource(idx, root+"-other", "key") {
-		t.Fatal("source or cache key mismatch")
 	}
 }

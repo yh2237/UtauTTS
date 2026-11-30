@@ -11,7 +11,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/speechtimeline"
-	"github.com/yh2237/UtauWLD/speechtiming"
+	"github.com/yh2237/UtauTTS/internal/speechtiming"
 )
 
 // unifiedF0Headは選んだ抑揚モデルが持つ統合韻律モデル（F0ヘッド）。持たなければnil。

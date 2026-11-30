@@ -8,7 +8,6 @@ require (
 	github.com/ikawaha/kagome/v2 v2.11.0
 	github.com/mozillazg/go-pinyin v0.21.0
 	github.com/yh2237/UtauIDX v0.2.3
-	github.com/yh2237/UtauWLD v0.2.0
 	github.com/yh2237/audiodsp v0.6.0
 	github.com/yh2237/gograd v1.9.0
 	github.com/yh2237/utauio v0.4.1
@@ -17,3 +16,5 @@ require (
 )
 
 require github.com/ebitengine/purego v0.11.2 // indirect
+
+replace github.com/yh2237/UtauIDX => ../UtauIDX

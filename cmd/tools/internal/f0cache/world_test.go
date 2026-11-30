@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/wavfile"
-	"github.com/yh2237/UtauWLD/runtimepath"
-	"github.com/yh2237/UtauWLD/worldrender"
+	"github.com/yh2237/UtauTTS/internal/runtimepath"
+	"github.com/yh2237/UtauTTS/internal/worldrender"
 	"github.com/yh2237/audiodsp/wav"
 )
 

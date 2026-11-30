@@ -84,7 +84,7 @@ func TestCleanupRemovesUnusedParts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	old := time.Now().Add(-partRetention - 24*time.Hour)
+	old := time.Now().Add(-30*24*time.Hour - 24*time.Hour)
 	for _, path := range stale {
 		if err := os.Chtimes(path, old, old); err != nil {
 			t.Fatal(err)
@@ -105,35 +105,6 @@ func TestCleanupRemovesUnusedParts(t *testing.T) {
 	}
 	if _, err := os.Stat(fresh); err != nil {
 		t.Errorf("the fresh part should remain: %v", err)
-	}
-}
-
-func TestCleanupRemovesStaleBabble(t *testing.T) {
-	dir := t.TempDir()
-	babble := filepath.Join(dir, "babble")
-	stale, fresh := filepath.Join(babble, "stale"), filepath.Join(babble, "fresh")
-	for _, path := range []string{stale, fresh} {
-		if err := os.MkdirAll(path, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(path, babbleSummaryName), []byte("{}"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	old := time.Now().Add(-partRetention - time.Hour)
-	path := filepath.Join(stale, babbleSummaryName)
-	if err := os.Chtimes(path, old, old); err != nil {
-		t.Fatal(err)
-	}
-	result, err := Cleanup(dir)
-	if err != nil || result.Parts != 1 || result.Bytes != 2 {
-		t.Fatalf("cleanup = %+v, %v", result, err)
-	}
-	if _, err := os.Stat(stale); !os.IsNotExist(err) {
-		t.Fatalf("stale babble directory: %v", err)
-	}
-	if _, err := os.Stat(fresh); err != nil {
-		t.Fatalf("fresh babble directory: %v", err)
 	}
 }
 

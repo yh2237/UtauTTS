@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauWLD/speechtiming"
+	"github.com/yh2237/UtauTTS/internal/speechtiming"
 )
 
 func LoadModel(path string) (*Model, error) {

@@ -96,7 +96,10 @@ func PrepareReferenceIndexStatus(dir string, bank *voicebank.Bank, tone, color, 
 	if err != nil {
 		return false, err
 	}
-	status := service.PrepareStatus(bank.Root, color, referenceRecordings(bank, tone, color), world)
+	status := service.PrepareStatus(bank.Root, color, referenceRecordings(bank, tone, color), world, tone)
+	if status.State == refspeech.IndexFailed {
+		return false, fmt.Errorf("reference index: %s", status.Error)
+	}
 	return status.State == refspeech.IndexBuilding, nil
 }
 
@@ -135,6 +138,10 @@ func DeleteReferenceIndex(name string) (bool, error) {
 		return false, err
 	}
 	return refspeech.DeleteIndex(dir, name)
+}
+
+func CancelReferenceIndex(jobID string) bool {
+	return refspeech.CancelIndexJob(jobID)
 }
 
 func englishLexicon(dir string) (*refspeech.Lexicon, error) {
@@ -279,7 +286,7 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 		}
 	}
 	refspeech.SetStage("索引を準備しています")
-	speech, err := service.SpeakReference(ctx, bank.Root, cfg.Color, referenceRecordings(bank, cfg.Tone, cfg.Color), cfg.WorldEnginePath, reference, options)
+	speech, err := service.SpeakReference(ctx, bank.Root, cfg.Color, referenceRecordings(bank, cfg.Tone, cfg.Color), cfg.WorldEnginePath, reference, options, cfg.Tone)
 	refspeech.SetStage("")
 	if err != nil {
 		return nil, fmt.Errorf("reference synthesis: %w", err)
