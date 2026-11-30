@@ -1896,6 +1896,11 @@ void Backend::checkReferenceIndexes() {
                 appendLog(tr("参照索引を作成できませんでした: %1").arg(error));
             }
             m_referenceIndexBuildPending = false;
+            if (m_referenceIndexBuilding) {
+                m_referenceIndexBuilding = false;
+                m_referenceIndexProgress = 0.0;
+                emit referenceIndexChanged();
+            }
             if (m_referenceIndexTimer && !m_busy)
                 m_referenceIndexTimer->stop();
             return;

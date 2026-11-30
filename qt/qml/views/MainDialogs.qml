@@ -562,6 +562,8 @@ Item {
             Button {
                 Layout.alignment: Qt.AlignRight
                 visible: root.host.metadataReloadStage === "referenceIndex"
+                enabled: (root.host.appBackend.referenceIndexJobs || []).some(
+                    job => job.state === "queued" || job.state === "building")
                 text: root.host.translator.tr("common.cancel")
                 onClicked: root.host.cancelActiveReferenceIndexes()
             }
