@@ -2679,9 +2679,8 @@ ApplicationWindow {
         referenceIndexPreviewTimer.restart();
     }
 
-    // 索引の作成中ダイアログは、設定画面が開いていないときに作成が始まったときだけ開く。
     function showReferenceIndexDialog() {
-        if (window.settingsWindowVisible || window.metadataReloadActive)
+        if (window.metadataReloadActive)
             return;
         window.metadataReloadStage = "referenceIndex";
         if (window.referenceIndexDialogShown)

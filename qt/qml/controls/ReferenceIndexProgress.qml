@@ -63,6 +63,47 @@ ColumnLayout {
         function onMetadataChanged() { root.syncActiveJobs(); }
     }
 
+    component LabeledProgressBar: Item {
+        id: barContainer
+        property alias from: bar.from
+        property alias to: bar.to
+        property alias value: bar.value
+        property alias indeterminate: bar.indeterminate
+        property string text: ""
+        implicitHeight: bar.implicitHeight
+
+        ProgressBar {
+            id: bar
+            anchors.fill: parent
+        }
+
+        Label {
+            id: baseText
+            anchors.centerIn: parent
+            text: barContainer.text
+            font.pixelSize: Theme.fontSmall
+            color: Theme.windowText
+            visible: !bar.indeterminate && barContainer.text.length > 0
+        }
+
+        Item {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: Math.round(bar.visualPosition * parent.width)
+            clip: true
+            visible: !bar.indeterminate && barContainer.text.length > 0
+
+            Label {
+                x: baseText.x
+                anchors.verticalCenter: parent.verticalCenter
+                text: barContainer.text
+                font.pixelSize: Theme.fontSmall
+                color: Theme.selectionText
+            }
+        }
+    }
+
     Repeater {
         model: activeJobsModel
         delegate: RowLayout {
@@ -82,15 +123,11 @@ ColumnLayout {
                 text: stage ? root.translator.tr("settings.referenceIndexes.stage." + stage) : ""
                 elide: Text.ElideRight
             }
-            ProgressBar {
+            LabeledProgressBar {
                 Layout.fillWidth: true
                 from: 0
                 to: 1
                 value: progress
-            }
-            Label {
-                Layout.preferredWidth: 48
-                horizontalAlignment: Text.AlignRight
                 text: Math.round(progress * 100) + "%"
             }
             Button {
@@ -101,20 +138,17 @@ ColumnLayout {
     }
     RowLayout {
         Layout.fillWidth: true
+        spacing: Theme.spacingMedium
         visible: root.backend.referenceIndexBuilding && activeJobsModel.count === 0
         Label {
             Layout.preferredWidth: root.compact ? 120 : 160
             text: root.translator.tr("settings.referenceIndexes.title")
         }
-        ProgressBar {
+        LabeledProgressBar {
             Layout.fillWidth: true
             from: 0
             to: 1
             value: root.backend.referenceIndexProgress
-        }
-        Label {
-            Layout.preferredWidth: 48
-            horizontalAlignment: Text.AlignRight
             text: Math.round(root.backend.referenceIndexProgress * 100) + "%"
         }
     }

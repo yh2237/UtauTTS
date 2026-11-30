@@ -1806,20 +1806,37 @@ void Backend::buildReferenceIndex(const QString &voicebankId, const QString &col
     return;
 #endif
     setError({});
+    const bool wasBuilding = m_referenceIndexBuilding;
+    m_referenceIndexBuildPending = true;
+    if (!m_referenceIndexBuilding) {
+        m_referenceIndexBuilding = true;
+        m_referenceIndexProgress = 0.0;
+    }
+    setLogOperation(QStringLiteral("referenceIndex"), QStringLiteral("running"));
+    if (!wasBuilding)
+        emit referenceIndexChanged();
     callAsync("buildReferenceIndex", {{"voicebank_id", voicebankId}, {"color", color}},
-              [this](const QVariantMap &result) {
+              [this, wasBuilding](const QVariantMap &result) {
         if (result.contains("_error")) {
+            m_referenceIndexBuildPending = false;
+            if (!wasBuilding) {
+                m_referenceIndexBuilding = false;
+                emit referenceIndexChanged();
+            }
             const QString error = setEngineError(result);
             appendLog(tr("参照索引を作成できませんでした: %1").arg(error));
             setLogOperation(QStringLiteral("referenceIndex"), QStringLiteral("failed"));
         } else if (!result.value("started").toBool()) {
+            m_referenceIndexBuildPending = false;
+            if (!wasBuilding) {
+                m_referenceIndexBuilding = false;
+                emit referenceIndexChanged();
+            }
             const QString error = tr("参照索引の作成を開始できませんでした");
             setError(error);
             appendLog(error);
             setLogOperation(QStringLiteral("referenceIndex"), QStringLiteral("failed"));
         } else {
-            m_referenceIndexBuildPending = true;
-            setLogOperation(QStringLiteral("referenceIndex"), QStringLiteral("running"));
             startReferenceIndexTracking();
         }
     });
