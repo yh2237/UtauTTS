@@ -465,51 +465,54 @@ func resample(input Features, positions []float64) Features {
 			voiced = append(voiced, t)
 		}
 	}
-	logRows := [2][]float64{make([]float64, bins*2), make([]float64, bins*2)}
-	rowFrames := [2]int{-1, -1}
-	load := func(frame, keep int) int {
-		for slot, cached := range rowFrames {
-			if cached == frame {
-				return slot
+	parallelRanges(len(positions), func(start, end int) {
+		logRows := [2][]float64{make([]float64, bins*2), make([]float64, bins*2)}
+		rowFrames := [2]int{-1, -1}
+		load := func(frame, keep int) int {
+			for slot, cached := range rowFrames {
+				if cached == frame {
+					return slot
+				}
+			}
+			slot := 0
+			if keep == 0 {
+				slot = 1
+			}
+			rowFrames[slot] = frame
+			for bin := range bins {
+				logRows[slot][bin] = math.Log(math.Max(input.Spectrum[frame*bins+bin], 1e-16))
+				logRows[slot][bins+bin] = math.Log(math.Max(input.Aperiodicity[frame*bins+bin], 1e-16))
+			}
+			return slot
+		}
+		for t := start; t < end; t++ {
+			position := positions[t]
+			left := int(math.Floor(position))
+			right := min(left+1, frames-1)
+			w := position - float64(left)
+			keep := -1
+			for slot, cached := range rowFrames {
+				if cached == right {
+					keep = slot
+				}
+			}
+			leftSlot := load(left, keep)
+			rightSlot := load(right, leftSlot)
+			a, b := logRows[leftSlot], logRows[rightSlot]
+			for bin := range bins {
+				output.Spectrum[t*bins+bin] = math.Exp(a[bin]*(1-w) + b[bin]*w)
+				output.Aperiodicity[t*bins+bin] = math.Exp(a[bins+bin]*(1-w) + b[bins+bin]*w)
+				output.Aperiodicity[t*bins+bin] = math.Min(output.Aperiodicity[t*bins+bin], 1)
+			}
+			nearest := min(max(int(math.Round(position)), 0), frames-1)
+			if input.F0[nearest] > 0 && len(voiced) > 0 {
+				if input.F0[t] > 0 {
+					output.F0[t] = input.F0[t]
+				} else {
+					output.F0[t] = math.Exp(interpLogF0(input.F0, voiced, t, 0))
+				}
 			}
 		}
-		slot := 0
-		if keep == 0 {
-			slot = 1
-		}
-		rowFrames[slot] = frame
-		for bin := range bins {
-			logRows[slot][bin] = math.Log(math.Max(input.Spectrum[frame*bins+bin], 1e-16))
-			logRows[slot][bins+bin] = math.Log(math.Max(input.Aperiodicity[frame*bins+bin], 1e-16))
-		}
-		return slot
-	}
-	for t, position := range positions {
-		left := int(math.Floor(position))
-		right := min(left+1, frames-1)
-		w := position - float64(left)
-		keep := -1
-		for slot, cached := range rowFrames {
-			if cached == right {
-				keep = slot
-			}
-		}
-		leftSlot := load(left, keep)
-		rightSlot := load(right, leftSlot)
-		a, b := logRows[leftSlot], logRows[rightSlot]
-		for bin := range bins {
-			output.Spectrum[t*bins+bin] = math.Exp(a[bin]*(1-w) + b[bin]*w)
-			output.Aperiodicity[t*bins+bin] = math.Exp(a[bins+bin]*(1-w) + b[bins+bin]*w)
-			output.Aperiodicity[t*bins+bin] = math.Min(output.Aperiodicity[t*bins+bin], 1)
-		}
-		nearest := min(max(int(math.Round(position)), 0), frames-1)
-		if input.F0[nearest] > 0 && len(voiced) > 0 {
-			if input.F0[t] > 0 {
-				output.F0[t] = input.F0[t]
-			} else {
-				output.F0[t] = math.Exp(interpLogF0(input.F0, voiced, t, 0))
-			}
-		}
-	}
+	})
 	return output
 }

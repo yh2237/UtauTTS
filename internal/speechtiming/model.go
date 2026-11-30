@@ -528,8 +528,8 @@ func pointwise(x []float32, frames, inputs int, w, b []float32, outputs int) []f
 // 4出力で入力走査を共有する。各出力のfloat32加算順は変えない。
 func dot4(input, weights []float32, sums [4]float32) [4]float32 {
 	width := len(input)
-	w0, w1 := weights[:width], weights[width:2*width]
-	w2, w3 := weights[2*width:3*width], weights[3*width:4*width]
+	w0, w1 := weights[:width], weights[width:][:width]
+	w2, w3 := weights[2*width:][:width], weights[3*width:][:width]
 	s0, s1, s2, s3 := sums[0], sums[1], sums[2], sums[3]
 	for i, value := range input {
 		s0 += w0[i] * value
@@ -563,24 +563,24 @@ func gelu(value float32) float32 {
 }
 
 func parallelFrames(frames int, body func(int)) {
-	workers := min(runtime.GOMAXPROCS(0), max(1, frames/16))
-	if workers <= 1 {
-		for t := range frames {
+	parallelRanges(frames, func(start, end int) {
+		for t := start; t < end; t++ {
 			body(t)
 		}
+	})
+}
+
+func parallelRanges(frames int, body func(start, end int)) {
+	workers := min(runtime.GOMAXPROCS(0), max(1, frames/16))
+	if workers <= 1 {
+		body(0, frames)
 		return
 	}
 	var wg sync.WaitGroup
 	chunk := (frames + workers - 1) / workers
 	for start := 0; start < frames; start += chunk {
 		end := min(frames, start+chunk)
-		wg.Add(1)
-		go func(start, end int) {
-			defer wg.Done()
-			for t := start; t < end; t++ {
-				body(t)
-			}
-		}(start, end)
+		wg.Go(func() { body(start, end) })
 	}
 	wg.Wait()
 }
