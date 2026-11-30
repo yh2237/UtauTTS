@@ -17,6 +17,7 @@ QtObject {
     property var synthesisSettings: ({})
     property var referenceProviders: []
     property var referenceIndexes: []
+    property var referenceIndexJobs: []
     property bool referenceIndexBuilding: false
     property real referenceIndexProgress: 0
     property string defaultVoicebankId: ""
@@ -55,6 +56,7 @@ QtObject {
     function resolvedLanguage() { return "ja"; }
     function loadLanguageFile(code) { return "{}"; }
     function clearError() { error = ""; }
+    function cancelReferenceIndex(jobId) {}
     function analyzeSpeech() {}
     function predictProsody() {}
     function localFileUrl(path) { return path; }

@@ -110,7 +110,7 @@ Item {
                 MenuButton {
                     text: root.window.translator.tr("menu.file.addVoicebank")
                     enabled: !root.backend.busy && !root.window.batchExportActive
-                    onClicked: { menuDrawer.close(); root.backend.beginAddVoicebanks(); }
+                    onClicked: { menuDrawer.close(); root.window.addVoicebanks(); }
                 }
                 MenuButton {
                     text: root.window.translator.tr("menu.file.reloadVoicebanks")

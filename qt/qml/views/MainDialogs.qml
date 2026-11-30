@@ -39,6 +39,7 @@ Item {
     property alias updateDialog : updateDialog
     property alias updateProgressDialog : updateProgressDialog
     property alias metadataReloadDialog : metadataReloadDialog
+    property alias batchExportProgressDialog : batchExportProgressDialog
 
     FileDialog {
         id: saveDialog
@@ -452,6 +453,47 @@ Item {
         }
     }
 
+    component DialogProgressBar: Item {
+        id: barContainer
+        property alias from: bar.from
+        property alias to: bar.to
+        property alias value: bar.value
+        property alias indeterminate: bar.indeterminate
+        property string text: ""
+        implicitHeight: bar.implicitHeight
+
+        ProgressBar {
+            id: bar
+            anchors.fill: parent
+        }
+
+        Label {
+            id: baseText
+            anchors.centerIn: parent
+            text: barContainer.text
+            font.pixelSize: Theme.fontSmall
+            color: Theme.windowText
+            visible: !bar.indeterminate && barContainer.text.length > 0
+        }
+
+        Item {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: Math.round(bar.visualPosition * parent.width)
+            clip: true
+            visible: !bar.indeterminate && barContainer.text.length > 0
+
+            Label {
+                x: baseText.x
+                anchors.verticalCenter: parent.verticalCenter
+                text: barContainer.text
+                font.pixelSize: Theme.fontSmall
+                color: Theme.selectionText
+            }
+        }
+    }
+
     Dialog {
         id: updateProgressDialog
         title: host.translator.tr("update.title")
@@ -470,27 +512,21 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
-            ProgressBar {
+            DialogProgressBar {
                 Layout.fillWidth: true
                 from: 0
                 to: 1
                 value: host.updateDownloadTotal > 0 ? host.updateDownloadReceived / host.updateDownloadTotal : 0
                 indeterminate: host.updateDownloadTotal <= 0
-            }
-
-            Label {
-                Layout.fillWidth: true
                 text: host.updateDownloadTotal > 0
-                    ? Math.floor(host.updateDownloadReceived / 1048576) + " / "
-                      + Math.floor(host.updateDownloadTotal / 1048576) + " MB"
+                    ? Math.round((host.updateDownloadReceived / host.updateDownloadTotal) * 100) + "% ("
+                      + Math.floor(host.updateDownloadReceived / 1048576) + " / "
+                      + Math.floor(host.updateDownloadTotal / 1048576) + " MB)"
                     : ""
-                color: Theme.inactiveText
-                font.pixelSize: Theme.fontSmall
-                horizontalAlignment: Text.AlignHCenter
             }
 
             Button {
-                Layout.alignment: Qt.AlignHCenter
+                Layout.alignment: Qt.AlignRight
                 text: host.translator.tr("common.cancel")
                 onClicked: {
                     host.appBackend.cancelUpdateDownload();
@@ -512,10 +548,54 @@ Item {
         contentItem: ColumnLayout {
             spacing: Theme.spacingLarge
 
-            ProgressBar {
+            DialogProgressBar {
                 Layout.fillWidth: true
+                from: 0
+                to: 1
                 indeterminate: root.host.metadataReloadStage !== "referenceIndex"
                 value: root.host.appBackend.referenceIndexProgress
+                text: root.host.metadataReloadStage === "referenceIndex"
+                      ? Math.round(root.host.appBackend.referenceIndexProgress * 100) + "%"
+                      : ""
+            }
+
+            Button {
+                Layout.alignment: Qt.AlignRight
+                visible: root.host.metadataReloadStage === "referenceIndex"
+                text: root.host.translator.tr("common.cancel")
+                onClicked: root.host.cancelActiveReferenceIndexes()
+            }
+        }
+    }
+
+    Dialog {
+        id: batchExportProgressDialog
+        title: root.host.translator.tr("main.batchExport.running")
+        modal: true
+        width: Math.min(root.host.width - Theme.spacingXLarge * 2, Theme.dialogWidth)
+        anchors.centerIn: Overlay.overlay
+        closePolicy: Popup.NoAutoClose
+        standardButtons: Dialog.NoButton
+
+        contentItem: ColumnLayout {
+            spacing: Theme.spacingLarge
+
+            DialogProgressBar {
+                Layout.fillWidth: true
+                from: 0
+                to: Math.max(1, root.host.batchExportQueue.length)
+                value: root.host.batchExportCompleted
+                text: root.host.translator.tr("main.batchExport.count",
+                                              root.host.batchExportCompleted,
+                                              root.host.batchExportQueue.length)
+                      + " (" + Math.round((root.host.batchExportCompleted
+                                           / Math.max(1, root.host.batchExportQueue.length)) * 100) + "%)"
+            }
+
+            Button {
+                Layout.alignment: Qt.AlignRight
+                text: root.host.translator.tr("main.cancel")
+                onClicked: root.host.cancelBatchExport()
             }
         }
     }

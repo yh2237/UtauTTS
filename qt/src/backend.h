@@ -34,8 +34,11 @@ class Backend final : public QObject {
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QVariantList referenceIndexes READ referenceIndexes NOTIFY referenceIndexesChanged)
+    Q_PROPERTY(QVariantList referenceIndexJobs READ referenceIndexJobs NOTIFY referenceIndexChanged)
     Q_PROPERTY(bool referenceIndexBuilding READ referenceIndexBuilding NOTIFY referenceIndexChanged)
     Q_PROPERTY(double referenceIndexProgress READ referenceIndexProgress NOTIFY referenceIndexChanged)
+    Q_PROPERTY(QString logOperationKind READ logOperationKind NOTIFY logOperationChanged)
+    Q_PROPERTY(QString logOperationState READ logOperationState NOTIFY logOperationChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QVariantList voicebanks READ voicebanks NOTIFY metadataChanged)
     Q_PROPERTY(QVariantList models READ models NOTIFY metadataChanged)
@@ -110,8 +113,11 @@ public:
     QString synthesisJson() const { return m_synthesisJson; }
     QUrl previewUrl() const { return m_previewUrl; }
     QVariantList referenceIndexes() const { return m_referenceIndexes; }
+    QVariantList referenceIndexJobs() const { return m_referenceIndexJobs; }
     bool referenceIndexBuilding() const { return m_referenceIndexBuilding; }
     double referenceIndexProgress() const { return m_referenceIndexProgress; }
+    QString logOperationKind() const { return m_logOperationKind; }
+    QString logOperationState() const { return m_logOperationState; }
     bool darkMode() const { return m_darkMode; }
     QString language() const { return m_language; }
     bool onboardingCompleted() const { return m_onboardingCompleted; }
@@ -155,6 +161,7 @@ public:
     Q_INVOKABLE void refreshReferenceIndexes();
     Q_INVOKABLE void deleteReferenceIndex(const QString &name);
     Q_INVOKABLE void buildReferenceIndex(const QString &voicebankId, const QString &color);
+    Q_INVOKABLE void cancelReferenceIndex(const QString &jobId);
     void refreshMetadataFromWasm();
     Q_INVOKABLE bool openVoiceDirectory();
     Q_INVOKABLE void beginAddVoicebanks();
@@ -243,6 +250,9 @@ signals:
     void metadataReloadStarted();
     void metadataReloadStageChanged(const QString &stage);
     void referenceIndexChanged();
+    void referenceIndexJobFinished(const QString &jobId, const QString &voicebankName,
+                                   const QString &state, const QString &error);
+    void logOperationChanged();
     void referenceIndexesChanged();
     void metadataChanged();
     void analysisChanged();
@@ -305,20 +315,25 @@ private:
     void trimPreviewCache();
     void clearPreviewCache();
     void checkReferenceIndexes();
-    // 合成の間に索引を作っているときは、進み具合をログへ出す。
-    void startIndexProgressLog();
-    void stopIndexProgressLog();
-    void logIndexProgress();
+    void startReferenceIndexTracking();
+    void applyReferenceIndexSnapshot(const QVariantMap &result);
+    void setLogOperation(const QString &kind, const QString &state);
     uintptr_t m_handle = 0;
     bool m_busy = false;
+    bool m_shuttingDown = false;
     bool m_synthesisCancelRequested = false;
     QVariantList m_referenceIndexes;
+    QVariantList m_referenceIndexJobs;
     bool m_referenceIndexBuildPending = false;
     bool m_referenceIndexBuilding = false;
     double m_referenceIndexProgress = 0;
-    QTimer *m_indexProgressTimer = nullptr;
-    int m_indexProgressStep = -1;
-    QString m_synthesisStage;
+    QTimer *m_referenceIndexTimer = nullptr;
+    bool m_referenceIndexPollInFlight = false;
+    QHash<QString, QString> m_referenceIndexLoggedProgress;
+    QSet<QString> m_referenceIndexTrackedJobs;
+    QSet<QString> m_referenceIndexFinishedJobs;
+    QString m_logOperationKind;
+    QString m_logOperationState;
     QString m_synthesisDevice;
     QString m_error;
     QString m_previewPath;

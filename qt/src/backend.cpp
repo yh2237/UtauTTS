@@ -617,11 +617,15 @@ void Backend::runStartupMigrations() {
     }
 }
 Backend::~Backend() {
-    if (m_handle) {
-        try { call("shutdown"); } catch (...) { }
+    m_shuttingDown = true;
+    if (m_referenceIndexTimer) {
+        m_referenceIndexTimer->stop();
     }
     if (m_updateReply) {
         m_updateReply->abort();
+    }
+    if (m_handle && m_busy) {
+        try { call("cancelSynthesis"); } catch (...) { }
     }
 #ifndef UTAUTTS_WASM
     m_activeCalls.waitForFinished();
@@ -634,11 +638,13 @@ Backend::~Backend() {
         const uintptr_t handle = static_cast<uintptr_t>(
             result.value(QStringLiteral("_handle")).toULongLong());
         if (handle) {
+            try { callNative(handle, "shutdown", {}); } catch (...) { }
             destroyNative(handle);
         }
     }
 #endif
     if (m_handle) {
+        try { call("shutdown"); } catch (...) { }
         destroyNative(m_handle);
     }
 }
@@ -1190,6 +1196,8 @@ void Backend::appendLog(const QString &message) {
 }
 
 void Backend::clearLogs() {
+    if (!m_busy)
+        setLogOperation({}, {});
     if (m_logLines.isEmpty()) {
         return;
     }
@@ -1526,7 +1534,7 @@ void Backend::initializeAsync() {
             } else {
                 setError({});
             }
-            checkReferenceIndexes();
+            startReferenceIndexTracking();
         }
         setBusy(false);
         startupTrace("backend metadata applied");
@@ -1564,9 +1572,15 @@ QVariantMap Backend::call(const QByteArray &method, const QVariantMap &request) 
 
 void Backend::runNativeAsync(std::function<QVariantMap()> work,
                              std::function<void(const QVariantMap &)> completed) {
+    if (m_shuttingDown) {
+        return;
+    }
 #ifdef UTAUTTS_WASM
     // 同期処理でUIを塞ぐ前に、ログ窓などを描画させる。
     QTimer::singleShot(30, this, [this, work = std::move(work), completed = std::move(completed)]() mutable {
+        if (m_shuttingDown) {
+            return;
+        }
         QVariantMap result;
         try {
             result = work();
@@ -1583,7 +1597,9 @@ void Backend::runNativeAsync(std::function<QVariantMap()> work,
     auto *watcher = new QFutureWatcher<QVariantMap>(this);
     connect(watcher, &QFutureWatcher<QVariantMap>::finished, this,
             [this, watcher, completed = std::move(completed)]() mutable {
-                completed(watcher->result());
+                if (!m_shuttingDown) {
+                    completed(watcher->result());
+                }
                 watcher->deleteLater();
                 if (--m_activeCallCount == 0)
                     m_activeCalls.clearFutures();
@@ -1748,7 +1764,7 @@ void Backend::reloadVoicebanks() {
             clearPreviewCache();
             m_voicebanks = result.value("voicebanks").toList();
             emit metadataChanged();
-            checkReferenceIndexes();
+            startReferenceIndexTracking();
         }
     });
 }
@@ -1773,7 +1789,7 @@ void Backend::deleteReferenceIndex(const QString &name) {
         if (result.contains("_error")) {
             setEngineError(result);
         } else if (!result.value("deleted").toBool()) {
-            setError(tr("索引を削除できませんでした"));
+            setError(tr("参照索引を削除できませんでした"));
         } else {
             refreshReferenceIndexes();
         }
@@ -1793,110 +1809,182 @@ void Backend::buildReferenceIndex(const QString &voicebankId, const QString &col
     callAsync("buildReferenceIndex", {{"voicebank_id", voicebankId}, {"color", color}},
               [this](const QVariantMap &result) {
         if (result.contains("_error")) {
-            setEngineError(result);
+            const QString error = setEngineError(result);
+            appendLog(tr("参照索引を作成できませんでした: %1").arg(error));
+            setLogOperation(QStringLiteral("referenceIndex"), QStringLiteral("failed"));
         } else if (!result.value("started").toBool()) {
-            setError(tr("索引の作成を開始できませんでした"));
+            const QString error = tr("参照索引の作成を開始できませんでした");
+            setError(error);
+            appendLog(error);
+            setLogOperation(QStringLiteral("referenceIndex"), QStringLiteral("failed"));
         } else {
             m_referenceIndexBuildPending = true;
-            startIndexProgressLog();
-            checkReferenceIndexes();
+            setLogOperation(QStringLiteral("referenceIndex"), QStringLiteral("running"));
+            startReferenceIndexTracking();
         }
     });
 }
 
-// 英語向けの音源の索引は、音源一覧を読み込んだときに裏で作り始める。作り終えるまで進み具合を読む。
+void Backend::cancelReferenceIndex(const QString &jobId) {
+#ifndef UTAUTTS_WASM
+    callAsync("cancelReferenceIndex", {{"id", jobId}}, [this](const QVariantMap &result) {
+        if (result.contains("_error")) {
+            const QString error = setEngineError(result);
+            appendLog(tr("参照索引の作成を中止できませんでした: %1").arg(error));
+        } else if (!result.value("canceled").toBool()) {
+            const QString error = tr("参照索引の作成を中止できませんでした");
+            setError(error);
+            appendLog(error);
+        }
+        startReferenceIndexTracking();
+        refreshReferenceIndexes();
+    });
+#endif
+}
+
+void Backend::setLogOperation(const QString &kind, const QString &state) {
+    if (m_logOperationKind == kind && m_logOperationState == state)
+        return;
+    m_logOperationKind = kind;
+    m_logOperationState = state;
+    emit logOperationChanged();
+}
+
+void Backend::startReferenceIndexTracking() {
+#ifndef UTAUTTS_WASM
+    if (!m_referenceIndexTimer) {
+        m_referenceIndexTimer = new QTimer(this);
+        m_referenceIndexTimer->setInterval(250);
+        connect(m_referenceIndexTimer, &QTimer::timeout, this, &Backend::checkReferenceIndexes);
+    }
+    if (!m_referenceIndexTimer->isActive())
+        m_referenceIndexTimer->start();
+    checkReferenceIndexes();
+#endif
+}
+
 void Backend::checkReferenceIndexes() {
 #ifndef UTAUTTS_WASM
-    callAsync("referenceIndexes", {}, [this](const QVariantMap &result) {
-        if (result.contains("_error")) {
-            setEngineError(result);
-            if (m_referenceIndexBuildPending) {
-                m_referenceIndexBuildPending = false;
-                if (!m_busy) {
-                    stopIndexProgressLog();
-                }
-            }
-            return;
-        }
-        const bool building = result.value("building").toBool();
-        const double progress = result.value("progress").toDouble();
-        if (building != m_referenceIndexBuilding || progress != m_referenceIndexProgress) {
-            m_referenceIndexBuilding = building;
-            m_referenceIndexProgress = progress;
-            emit referenceIndexChanged();
-        }
-        const QStringList failed = result.value("failed").toStringList();
-        if (!failed.isEmpty()) {
-            setError(tr("索引を作れませんでした: %1").arg(failed.join(QStringLiteral(", "))));
-        }
-        if (building) {
-            QTimer::singleShot(500, this, &Backend::checkReferenceIndexes);
-        } else if (m_referenceIndexBuildPending) {
-            m_referenceIndexBuildPending = false;
-            if (!m_busy) {
-                stopIndexProgressLog();
-            }
-            refreshReferenceIndexes();
-        }
-    });
-#endif
-}
-
-// 合成の間は、索引の進み具合、段階、使い始めたデバイスをログへ出す。
-// 索引の作成は音源によっては1分以上かかるため、待っている間の手掛かりにする。
-void Backend::startIndexProgressLog() {
-    m_indexProgressStep = -1;
-    m_synthesisStage.clear();
-    m_synthesisDevice.clear();
-    if (!m_indexProgressTimer) {
-        m_indexProgressTimer = new QTimer(this);
-        m_indexProgressTimer->setInterval(700);
-        connect(m_indexProgressTimer, &QTimer::timeout, this, &Backend::logIndexProgress);
-    }
-    m_indexProgressTimer->start();
-}
-
-void Backend::stopIndexProgressLog() {
-    if (m_referenceIndexBuildPending) {
+    if (m_shuttingDown || m_referenceIndexPollInFlight)
         return;
-    }
-    if (m_indexProgressTimer) {
-        m_indexProgressTimer->stop();
-    }
-}
-
-void Backend::logIndexProgress() {
-#ifndef UTAUTTS_WASM
+    m_referenceIndexPollInFlight = true;
     callAsync("referenceIndexes", {}, [this](const QVariantMap &result) {
+        m_referenceIndexPollInFlight = false;
+        if (m_shuttingDown)
+            return;
         if (result.contains("_error")) {
-            setEngineError(result);
-            return;
-        }
-        const QString stage = result.value("stage").toString();
-        if (stage != m_synthesisStage) {
-            m_synthesisStage = stage;
-            if (!stage.isEmpty()) {
-                appendLog(stage);
+            const QString error = setEngineError(result);
+            if (m_referenceIndexBuildPending && !m_busy) {
+                setLogOperation(QStringLiteral("referenceIndex"), QStringLiteral("failed"));
+                appendLog(tr("参照索引を作成できませんでした: %1").arg(error));
             }
-        }
-        // デバイスは特徴量の計算が始まると決まる。決まった時点で出す。
-        const QString device = result.value("device").toString();
-        if (!device.isEmpty() && device != m_synthesisDevice) {
-            m_synthesisDevice = device;
-            appendLog(tr("使用デバイス: %1").arg(device));
-        }
-        if (!result.value("building").toBool()) {
+            m_referenceIndexBuildPending = false;
+            if (m_referenceIndexTimer && !m_busy)
+                m_referenceIndexTimer->stop();
             return;
         }
-        const int percent = qBound(0, qRound(result.value("progress").toDouble() * 100), 100);
-        const int step = percent / 10;
-        if (step == m_indexProgressStep) {
-            return;
+        applyReferenceIndexSnapshot(result);
+        if (m_busy || m_referenceIndexBuilding || m_referenceIndexBuildPending) {
+            if (m_referenceIndexTimer && !m_referenceIndexTimer->isActive())
+                m_referenceIndexTimer->start();
+        } else if (m_referenceIndexTimer) {
+            m_referenceIndexTimer->stop();
         }
-        m_indexProgressStep = step;
-        appendLog(tr("索引を作成中: %1%").arg(step * 10));
     });
 #endif
+}
+
+void Backend::applyReferenceIndexSnapshot(const QVariantMap &result) {
+    const bool building = result.value("building").toBool();
+    const double progress = result.value("progress").toDouble();
+    const QVariantList jobs = result.value("jobs").toList();
+    const bool changed = building != m_referenceIndexBuilding || progress != m_referenceIndexProgress
+            || jobs != m_referenceIndexJobs;
+    if (changed) {
+        m_referenceIndexBuilding = building;
+        m_referenceIndexProgress = progress;
+        m_referenceIndexJobs = jobs;
+    }
+    const QString device = result.value("device").toString();
+    if (!device.isEmpty() && device != m_synthesisDevice) {
+        m_synthesisDevice = device;
+        appendLog(tr("使用デバイス: %1").arg(device));
+    }
+    bool completed = false, canceled = false, failed = false;
+    for (const QVariant &value : jobs) {
+        const QVariantMap job = value.toMap();
+        const QString id = job.value("id").toString();
+        const QString state = job.value("state").toString();
+        const QString voicebankId = job.value("voicebank_id", job.value("voicebank")).toString();
+        QString name = voicebankId;
+        for (const QVariant &voice : m_voicebanks) {
+            const QVariantMap bank = voice.toMap();
+            if (bank.value("id").toString() == voicebankId) {
+                name = bank.value("name", voicebankId).toString();
+                break;
+            }
+        }
+        if (name.isEmpty())
+            name = voicebankId;
+        if (state == QStringLiteral("queued") || state == QStringLiteral("building")) {
+            m_referenceIndexTrackedJobs.insert(id);
+            m_referenceIndexFinishedJobs.remove(id);
+            if (!m_busy && (m_logOperationKind != QStringLiteral("referenceIndex")
+                    || m_logOperationState != QStringLiteral("running")))
+                setLogOperation(QStringLiteral("referenceIndex"), QStringLiteral("running"));
+            const QString stage = job.value("stage").toString();
+            const int percent = qBound(0, qRound(job.value("progress").toDouble() * 100), 100);
+            const QString marker = stage + QStringLiteral(":") + QString::number(percent);
+            if (m_referenceIndexLoggedProgress.value(id) != marker) {
+                m_referenceIndexLoggedProgress.insert(id, marker);
+                QString stageLabel;
+                if (stage == QStringLiteral("scan")) stageLabel = tr("走査");
+                else if (stage == QStringLiteral("analyze")) stageLabel = tr("解析");
+                else if (stage == QStringLiteral("classify")) stageLabel = tr("分類");
+                else if (stage == QStringLiteral("babble")) stageLabel = tr("Babble");
+                else if (stage == QStringLiteral("encode")) stageLabel = tr("符号化");
+                else if (stage == QStringLiteral("write")) stageLabel = tr("書き込み");
+                else stageLabel = stage;
+                appendLog(stageLabel.isEmpty()
+                          ? tr("[%1] 参照索引を作成中: %2%").arg(name).arg(percent)
+                          : tr("[%1] 参照索引を作成中 (%2): %3%").arg(name, stageLabel).arg(percent));
+            }
+            continue;
+        }
+        if (!m_referenceIndexTrackedJobs.contains(id) || m_referenceIndexFinishedJobs.contains(id)
+                || (state != QStringLiteral("ready") && state != QStringLiteral("canceled")
+                    && state != QStringLiteral("failed")))
+            continue;
+        m_referenceIndexFinishedJobs.insert(id);
+        m_referenceIndexLoggedProgress.remove(id);
+        const QString error = job.value("error").toString();
+        emit referenceIndexJobFinished(id, name, state, error);
+        if (state == QStringLiteral("ready")) {
+            completed = true;
+            appendLog(tr("[%1] 参照索引を作成しました").arg(name));
+            refreshReferenceIndexes();
+        } else if (state == QStringLiteral("canceled")) {
+            canceled = true;
+            appendLog(tr("[%1] 参照索引の作成を中止しました").arg(name));
+            refreshReferenceIndexes();
+        } else {
+            failed = true;
+            const QString message = tr("[%1] 参照索引を作成できませんでした: %2").arg(name, error);
+            appendLog(message);
+            setError(message);
+        }
+    }
+    if (!building && m_referenceIndexBuildPending) {
+        m_referenceIndexBuildPending = false;
+        refreshReferenceIndexes();
+    }
+    if (!m_busy && m_logOperationKind == QStringLiteral("referenceIndex") && !building
+            && (failed || canceled || completed || m_logOperationState == QStringLiteral("running"))) {
+        setLogOperation(QStringLiteral("referenceIndex"), failed ? QStringLiteral("failed")
+                        : canceled ? QStringLiteral("canceled") : QStringLiteral("completed"));
+    }
+    if (changed)
+        emit referenceIndexChanged();
 }
 
 bool Backend::openVoiceDirectory() {
@@ -1968,6 +2056,7 @@ void Backend::installVoicebankArchives(const QVariantList &archives) {
     }
     setBusy(true);
     setError({});
+    setLogOperation(QStringLiteral("voicebankInstall"), QStringLiteral("running"));
     emit metadataReloadStarted();
     emit metadataReloadStageChanged(QStringLiteral("voicebanks"));
     appendLog(tr("音源を追加しています..."));
@@ -1977,12 +2066,14 @@ void Backend::installVoicebankArchives(const QVariantList &archives) {
             if (result.contains("_error")) {
                 const QString error = setEngineError(result);
                 appendLog(tr("音源を追加できませんでした: %1").arg(error));
+                setLogOperation(QStringLiteral("voicebankInstall"), QStringLiteral("failed"));
                 return;
             }
             m_voicebanks = result.value("voicebanks").toList();
             emit metadataChanged();
-            checkReferenceIndexes();
+            startReferenceIndexTracking();
             appendLog(tr("音源を追加しました。"));
+            setLogOperation(QStringLiteral("voicebankInstall"), QStringLiteral("completed"));
 #ifdef UTAUTTS_WASM
             refreshMetadataFromWasm();
 #endif
@@ -2068,13 +2159,9 @@ void Backend::predictProsody(const QVariantMap &request) {
                             return;
                         }
 #endif
-                        if (value.value("reference_index_building").toBool() && !m_referenceIndexBuildPending) {
+                        if (value.value("reference_index_building").toBool()) {
                             m_referenceIndexBuildPending = true;
-                            m_referenceIndexBuilding = true;
-                            m_referenceIndexProgress = 0;
-                            emit referenceIndexChanged();
-                            startIndexProgressLog();
-                            checkReferenceIndexes();
+                            startReferenceIndexTracking();
                         }
                         m_prosodyRequestId = requestId;
                         m_prosodyJson = QString::fromUtf8(
@@ -2097,6 +2184,7 @@ void Backend::synthesize(const QVariantMap &input) {
     request.remove(QStringLiteral("output_path"));
     const QByteArray cacheKey = previewCacheKey(request);
     if (restorePreviewCache(cacheKey)) {
+        setLogOperation(QStringLiteral("synthesis"), QStringLiteral("completed"));
         return;
     }
     if (m_busy) {
@@ -2107,25 +2195,32 @@ void Backend::synthesize(const QVariantMap &input) {
     const QString outputPath = m_previewDirectory.filePath(
         "utautts-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".wav");
     request.insert("output_path", outputPath);
+    setLogOperation(QStringLiteral("synthesis"), QStringLiteral("running"));
     appendLog(tr("音声合成を開始しました: %1").arg(request.value("text").toString()));
     // 方式が要求に入っていれば、合成を始める前に出す。空なら言語で決まるので完了時に出す。
     const QString requestedMethod = request.value("method").toString();
+    const auto methodName = [](const QString &method) {
+        if (method == QStringLiteral("waveform-synthesis")) return tr("波形合成");
+        if (method == QStringLiteral("reference-matching")) return tr("参照照合");
+        return method;
+    };
     if (!requestedMethod.isEmpty())
-        appendLog(tr("方式: %1").arg(requestedMethod));
+        appendLog(tr("方式: %1").arg(methodName(requestedMethod)));
     m_synthesisCancelRequested = false;
     setBusy(true);
     setError({});
-    startIndexProgressLog();
+    startReferenceIndexTracking();
     callAsync("synthesize", request, [this, outputPath, previewText, cacheKey, requestedMethod](const QVariantMap &result) {
-                stopIndexProgressLog();
                 const bool canceled = std::exchange(m_synthesisCancelRequested, false);
                 setBusy(false);
                 if (result.contains("_error") && canceled) {
                     appendLog(tr("音声合成を中止しました"));
+                    setLogOperation(QStringLiteral("synthesis"), QStringLiteral("canceled"));
                     emit synthesisCanceled();
                 } else if (result.contains("_error")) {
                     const QString error = setEngineError(result);
                     appendLog(tr("音声合成に失敗しました: %1").arg(error));
+                    setLogOperation(QStringLiteral("synthesis"), QStringLiteral("failed"));
                 } else {
                     m_previewPath = outputPath;
                     m_previewText = previewText;
@@ -2143,13 +2238,19 @@ void Backend::synthesize(const QVariantMap &input) {
                     }
                     const QString method = result.value("method").toString();
                     if (requestedMethod.isEmpty() && !method.isEmpty())
-                        appendLog(tr("方式: %1").arg(method));
+                        appendLog(tr("方式: %1").arg(method == QStringLiteral("waveform-synthesis") ? tr("波形合成")
+                                : method == QStringLiteral("reference-matching") ? tr("参照照合") : method));
                     const QString device = result.value("feature_device").toString();
-                    if (!device.isEmpty() && device != m_synthesisDevice)
+                    if (!device.isEmpty() && device != m_synthesisDevice) {
+                        m_synthesisDevice = device;
                         appendLog(tr("使用デバイス: %1").arg(device));
+                    }
                     appendLog(tr("音声合成が完了しました。"));
+                    setLogOperation(QStringLiteral("synthesis"), QStringLiteral("completed"));
                     emit previewReady();
                 }
+                if (m_referenceIndexBuilding || m_referenceIndexBuildPending)
+                    startReferenceIndexTracking();
             });
 }
 

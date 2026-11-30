@@ -158,6 +158,7 @@ qt_add_qml_module(utautts
         qml/controls/ListFrame.qml
         qml/controls/SideList.qml
         qml/controls/PlaybackControls.qml
+        qml/controls/ReferenceIndexProgress.qml
         qml/controls/ParameterSlider.qml
         qml/controls/ToneSpinBox.qml
         qml/controls/DragHud.qml

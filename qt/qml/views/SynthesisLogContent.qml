@@ -10,15 +10,23 @@ ColumnLayout {
     required property var translator
     signal closeRequested()
 
-    readonly property bool failed: !content.backend.busy && content.backend.error.length > 0
+    readonly property bool failed: content.backend.logOperationState === "failed"
+    readonly property string headerKey: {
+        const kind = content.backend.logOperationKind;
+        const state = content.backend.logOperationState;
+        if (kind === "referenceIndex")
+            return "log.referenceIndex." + state;
+        if (kind === "voicebankInstall")
+            return "log.voicebankInstall." + state;
+        if (kind === "synthesis")
+            return state === "running" ? "log.synthesizing" : "log." + state;
+        return "";
+    }
 
     Label {
         Layout.fillWidth: true
-        visible: content.backend.busy || content.backend.logLines.length > 0
-        text: content.backend.busy
-              ? content.translator.tr("log.synthesizing")
-              : content.failed ? content.translator.tr("log.failed")
-                               : content.translator.tr("log.completed")
+        visible: content.headerKey.length > 0
+        text: content.headerKey.length ? content.translator.tr(content.headerKey) : ""
         color: content.failed ? Theme.negative : content.palette.text
         font.bold: true
         wrapMode: Text.Wrap

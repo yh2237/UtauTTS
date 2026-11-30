@@ -1289,6 +1289,7 @@ Item {
                 Item {
                     id: referenceIndexesSettingsPage
                     readonly property var selectedIndex: referenceIndexTable.selectedRow >= 0
+                            && referenceIndexTable.selectedRow < root.backend.referenceIndexes.length
                             ? root.backend.referenceIndexes[referenceIndexTable.selectedRow] : undefined
                     readonly property bool editable: !root.backend.busy && !root.backend.referenceIndexBuilding
 
@@ -1330,12 +1331,10 @@ Item {
                                 onClicked: referenceIndexesSettingsPage.deleteSelected()
                             }
                         }
-                        ProgressBar {
+                        ReferenceIndexProgress {
                             Layout.fillWidth: true
-                            visible: root.backend.referenceIndexBuilding
-                            from: 0
-                            to: 1
-                            value: root.backend.referenceIndexProgress
+                            backend: root.backend
+                            translator: root.translator
                         }
                         DataTable {
                             id: referenceIndexTable
@@ -1345,8 +1344,8 @@ Item {
                             compact: root.compact
                             columns: [
                                 {title: root.translator.tr("settings.referenceIndexes.voicebank"), width: 160},
-                                {title: root.translator.tr("settings.referenceIndexes.model"), width: 140},
-                                {title: root.translator.tr("settings.referenceIndexes.version"), width: 48},
+                                {title: root.translator.tr("settings.referenceIndexes.model"), width: 190},
+                                {title: root.translator.tr("settings.referenceIndexes.version"), width: 100},
                                 {title: root.translator.tr("settings.referenceIndexes.size"), width: 80},
                                 {title: root.translator.tr("settings.referenceIndexes.modified"), width: 160}
                             ]
@@ -1354,9 +1353,21 @@ Item {
                             cellValue: (row, column) => {
                                 const item = row || {};
                                 switch (column) {
-                                case 0: return root.referenceIndexVoicebankName(item.voicebank);
-                                case 1: return String(item.model || "");
-                                case 2: return String(item.version ?? "");
+                                case 0: {
+                                    const name = root.referenceIndexVoicebankName(item.voicebank);
+                                    const detail = [item.color, item.tone].filter(value => !!value).join(" / ");
+                                    return detail ? name + " (" + detail + ")" : name;
+                                }
+                                case 1: {
+                                    const poolMode = String(item.pool_mode || "");
+                                    const pool = poolMode + (poolMode && item.reversed ? "+rev" : "");
+                                    const model = String(item.model || "");
+                                    return pool ? pool + (model ? " · " + model : "") : model;
+                                }
+                                case 2: return item.stale === true
+                                                ? root.translator.tr("settings.referenceIndexes.stale")
+                                                : "v" + String(item.version ?? "")
+                                                  + (Number(item.frames || 0) > 0 ? " · " + item.frames + "f" : "");
                                 case 3: return root.translator.tr("settings.referenceIndexes.sizeMb",
                                                                   (Number(item.size_bytes || 0) / (1024 * 1024)).toFixed(1));
                                 default: return Qt.formatDateTime(new Date(Number(item.modified_ms)), Qt.DefaultLocaleShortDate);
@@ -1364,7 +1375,7 @@ Item {
                             }
                             sortValue: (row, column) => {
                                 switch (column) {
-                                case 2: return Number(row.version ?? 0);
+                                case 2: return row.stale === true ? -1 : Number(row.version ?? 0);
                                 case 3: return Number(row.size_bytes || 0);
                                 case 4: return Number(row.modified_ms || 0);
                                 default: return referenceIndexTable.cellValue(row, column);

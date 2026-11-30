@@ -118,25 +118,7 @@ ApplicationWindow {
         interval: 500
         repeat: true
         onTriggered: {
-            if (window.appBackend.referenceIndexBuilding)
-                return;
-            stop();
-            const utteranceId = window.referenceIndexPreviewUtteranceId;
-            const revision = window.referenceIndexPreviewRevision;
-            window.referenceIndexPreviewUtteranceId = "";
-            window.referenceIndexPreviewRevision = -1;
-            if (!window.metadataReloadActive && window.metadataReloadStage === "referenceIndex")
-                dialogs.metadataReloadDialog.close();
-            if (window.appBackend.error.length)
-                return;
-            const index = window.utteranceIndex(utteranceId);
-            if (index < 0 || utterances.get(index).revision !== revision
-                    || (window.referenceIndexRetriedUtteranceId === utteranceId
-                        && window.referenceIndexRetriedRevision === revision))
-                return;
-            window.referenceIndexRetriedUtteranceId = utteranceId;
-            window.referenceIndexRetriedRevision = revision;
-            window.requestProsodyPreview(index);
+            window.retryReferenceIndexPreview();
         }
     }
     property var synthesisUnits: []
@@ -630,16 +612,6 @@ ApplicationWindow {
             window.metadataReloadStage = stage;
         }
 
-        function onReferenceIndexChanged() {
-            if (window.appBackend.referenceIndexBuilding) {
-                window.showReferenceIndexDialog();
-                return;
-            }
-            window.referenceIndexDialogShown = false;
-            if (window.metadataReloadStage === "referenceIndex" && !window.metadataReloadActive)
-                dialogs.metadataReloadDialog.close();
-        }
-
         function onMetadataChanged() {
             if (window.metadataReloadActive) {
                 window.metadataReloadActive = false;
@@ -655,6 +627,32 @@ ApplicationWindow {
                 Qt.callLater(window.initializeIntonationLab);
         }
 
+        function onReferenceIndexJobFinished(jobId, voicebankName, state, error) {
+            if (state === "ready") {
+                window.showStatusNotice(window.translator.tr("log.referenceIndex.completed"));
+                return;
+            }
+            if (state === "canceled" || state === "failed") {
+                referenceIndexPreviewTimer.stop();
+                window.referenceIndexPreviewUtteranceId = "";
+                window.referenceIndexPreviewRevision = -1;
+                window.showStatusNotice(window.translator.tr(
+                    state === "canceled" ? "log.referenceIndex.canceled" : "log.referenceIndex.failed"));
+            }
+        }
+
+        function onReferenceIndexChanged() {
+            if (window.appBackend.referenceIndexBuilding) {
+                window.showReferenceIndexDialog();
+                return;
+            }
+            window.referenceIndexDialogShown = false;
+            if (!window.metadataReloadActive && window.metadataReloadStage === "referenceIndex")
+                dialogs.metadataReloadDialog.close();
+            if (window.referenceIndexPreviewUtteranceId.length)
+                window.retryReferenceIndexPreview();
+        }
+
         function onAnalysisChanged() {
             const requestId = window.appBackend.analysisRequestId;
             const sourceText = window.appBackend.analysisSourceText;
@@ -666,7 +664,7 @@ ApplicationWindow {
             if (window.batchExportActive && requestId === window.batchAnalysisUtteranceId) {
                 window.batchAnalysisUtteranceId = "";
                 if (!analysis.reading) {
-                    window.playbackError = window.translator.tr("diagnostics.errorTitle");
+                    window.playbackError = window.translator.tr("main.batchExport.readingEmpty");
                     window.finishBatchExport(false);
                     return;
                 }
@@ -698,8 +696,10 @@ ApplicationWindow {
                 referenceIndexPreviewTimer.stop();
                 window.referenceIndexPreviewUtteranceId = "";
                 window.referenceIndexPreviewRevision = -1;
-                if (!window.metadataReloadActive && window.metadataReloadStage === "referenceIndex")
+                if (!window.metadataReloadActive && window.metadataReloadStage === "referenceIndex") {
+                    window.referenceIndexDialogShown = false;
                     dialogs.metadataReloadDialog.close();
+                }
             }
             if (window.metadataReloadActive && window.appBackend.error.length) {
                 window.metadataReloadActive = false;
@@ -887,40 +887,6 @@ ApplicationWindow {
         ScriptAction { script: window.statusNotice = "" }
     }
 
-    // 一括書き出しの進み具合と中止を窓の下端に出す。
-    footer: Rectangle {
-        visible: window.batchExportActive
-        height: visible ? footerRow.implicitHeight + Theme.spacing * 2 : 0
-        color: window.palette.alternateBase
-
-        RowLayout {
-            id: footerRow
-            anchors.fill: parent
-            anchors.leftMargin: Theme.spacingLarge
-            anchors.rightMargin: Theme.spacingLarge
-            spacing: Theme.spacingLarge
-
-            Label {
-                text: window.translator.tr("main.batchExport.running")
-            }
-            ProgressBar {
-                Layout.fillWidth: true
-                from: 0
-                to: Math.max(1, window.batchExportQueue.length)
-                value: window.batchExportCompleted
-            }
-            Label {
-                text: window.translator.tr("main.batchExport.count",
-                                           window.batchExportCompleted,
-                                           window.batchExportQueue.length)
-            }
-            Button {
-                text: window.translator.tr("main.cancel")
-                onClicked: window.cancelBatchExport()
-            }
-        }
-    }
-
     function current() {
         return QmlCore.currentUtterance(utterances, selectedIndex);
     }
@@ -1039,11 +1005,13 @@ ApplicationWindow {
         }
         SettingsIO.applySettings(settingsWindowRef.view.draft, window.appBackend);
         if (closeAfter) {
-            const settingsWindow = window.settingsWindowRef;
-            if (settingsWindow) {
-                settingsWindow.close();
-                settingsWindow.visible = false;
-            }
+            Qt.callLater(() => {
+                const settingsWindow = window.settingsWindowRef;
+                if (settingsWindow && settingsWindow.visible) {
+                    settingsWindow.close();
+                    settingsWindow.visible = false;
+                }
+            });
         }
     }
 
@@ -2711,13 +2679,43 @@ ApplicationWindow {
         referenceIndexPreviewTimer.restart();
     }
 
-    // 索引の作成中ダイアログは、作成が始まったときだけ開く。
+    // 索引の作成中ダイアログは、設定画面が開いていないときに作成が始まったときだけ開く。
     function showReferenceIndexDialog() {
+        if (window.settingsWindowVisible || window.metadataReloadActive)
+            return;
         window.metadataReloadStage = "referenceIndex";
         if (window.referenceIndexDialogShown)
             return;
         window.referenceIndexDialogShown = true;
         dialogs.metadataReloadDialog.open();
+    }
+
+    function cancelActiveReferenceIndexes() {
+        const jobs = window.appBackend.referenceIndexJobs || [];
+        for (const job of jobs) {
+            if (job.state === "queued" || job.state === "building")
+                window.appBackend.cancelReferenceIndex(String(job.id));
+        }
+    }
+
+    function retryReferenceIndexPreview() {
+        if (window.appBackend.referenceIndexBuilding || !window.referenceIndexPreviewUtteranceId.length)
+            return;
+        referenceIndexPreviewTimer.stop();
+        const utteranceId = window.referenceIndexPreviewUtteranceId;
+        const revision = window.referenceIndexPreviewRevision;
+        window.referenceIndexPreviewUtteranceId = "";
+        window.referenceIndexPreviewRevision = -1;
+        if (window.appBackend.error.length)
+            return;
+        const index = window.utteranceIndex(utteranceId);
+        if (index < 0 || utterances.get(index).revision !== revision
+                || (window.referenceIndexRetriedUtteranceId === utteranceId
+                    && window.referenceIndexRetriedRevision === revision))
+            return;
+        window.referenceIndexRetriedUtteranceId = utteranceId;
+        window.referenceIndexRetriedRevision = revision;
+        window.requestProsodyPreview(index);
     }
 
     function requestProsodyPreview(index) {
@@ -2766,6 +2764,7 @@ ApplicationWindow {
         window.pendingProsodyRevision = -1;
         window.appBackend.clearLogs();
         window.showLogWindow();
+        dialogs.batchExportProgressDialog.open();
         Qt.callLater(function() { window.synthesizeBatchItem(); });
     }
 
@@ -2847,6 +2846,7 @@ ApplicationWindow {
         const dragExportSucceeded = success && wasDragExport;
         const files = window.dragExportFiles.slice();
         window.batchExportActive = false;
+        dialogs.batchExportProgressDialog.close();
         window.batchExportCancelRequested = false;
         window.batchAnalysisUtteranceId = "";
         window.batchExportMode = "";
