@@ -44,10 +44,10 @@ func testEnglishSpellingRejectsUnsupportedInput(t *testing.T) {
 
 func testEnglishPrefixPreservesStemPronunciation(t *testing.T) {
 	for _, tc := range []struct{ word, stem, prefix string }{
-		{"microblogging", "blogging", "M AY2 K R OW0"},
-		{"unmuting", "muting", "AH0 N"},
-		{"preloading", "loading", "P R IY0"},
-		{"cybersecurity", "security", "S AY2 B ER0"},
+		{"microsinging", "singing", "M AY2 K R OW0"},
+		{"unbaking", "baking", "AH0 N"},
+		{"prebaking", "baking", "P R IY0"},
+		{"cyberbaking", "baking", "S AY2 B ER0"},
 	} {
 		if direct, err := lookupEnglishDictionary(tc.word); err != nil || direct != "" {
 			t.Fatalf("test requires an OOV word %q: %q %v", tc.word, direct, err)

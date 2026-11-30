@@ -5,6 +5,49 @@ import (
 	"strings"
 )
 
+// englishRepeatedLetterPronunciation handles lowercase repeated single letters (e.g., "aaa", "eee", "mmm")
+// without falling into acronym expansions or OOV neural hallucinations.
+func englishRepeatedLetterPronunciation(word string) (string, bool) {
+	if !isRepeatedASCII(word) {
+		return "", false
+	}
+	switch word[0] {
+	case 'a':
+		return "AA1", true
+	case 'e', 'i':
+		return "IY1", true
+	case 'o', 'u':
+		return "UW1", true
+	case 'y':
+		return "AY1", true
+	case 'h':
+		return "HH AA1", true
+	case 'm':
+		return "AH0 M", true
+	case 'n':
+		return "AH0 N", true
+	case 'r':
+		return "ER1", true
+	case 'l':
+		return "AH0 L", true
+	case 'c':
+		return "K AH0", true
+	case 'q':
+		return "K W AH0", true
+	case 'x':
+		return "K S AH0", true
+	default:
+		consonant := map[byte]string{
+			'b': "B", 'd': "D", 'f': "F", 'g': "G", 'j': "JH", 'k': "K",
+			'p': "P", 's': "S", 't': "T", 'v': "V", 'w': "W", 'z': "Z",
+		}[word[0]]
+		if consonant == "" {
+			return "", false
+		}
+		return consonant + " AH0", true
+	}
+}
+
 // 辞書・屈折で解決できない語だけを補う。強勢のない母音は不明のまま扱う。
 func englishRulePronunciation(word string) (string, error) {
 	word = strings.ToLower(strings.ReplaceAll(word, "’", "'"))

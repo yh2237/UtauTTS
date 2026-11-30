@@ -9,7 +9,7 @@ func TestEnglishWordPronunciationUsesCompoundAndNeuralFallback(t *testing.T) {
 		"Zundamon": "Z AH0 N D AE1 M AH0 N",
 		"Google":   "G UW1 G AH0 L",
 		"ChatGPT":  "CH AE1 T JH IY1 P IY2 T IY2",
-		"Nvidia":   "EH1 N V IH1 D IY0 AH0",
+		"Nvidia":   "EH0 N V IH1 D IY0 AH0",
 	}
 	for word, want := range tests {
 		got, err := englishWordPronunciation(word)

@@ -13,11 +13,9 @@ func TestLookupEnglishSources(t *testing.T) {
 		phones string
 		source g2p.Source
 	}{
-		"google":    {"G UW1 G AH0 L", g2p.SourceCMU},
-		"untended":  {"AH0 N T EH1 N D IH0 D", g2p.SourceLibriSpeech},
-		"reckoners": {"R EH1 K AH0 N ER0 Z", g2p.SourceLibriSpeech},
-		"faynie's":  {"F EY1 N IY0 Z", g2p.SourceLibriSpeech},
-		"thakane":   {"TH AA1 K EY1 N", g2p.SourceLibriSpeech},
+		"google": {"G UW1 G AH0 L", g2p.SourceMisaki},
+		"hello":  {"HH AH0 L OW1", g2p.SourceMisaki},
+		"world":  {"W ER1 L D", g2p.SourceMisaki},
 	}
 	for word, want := range tests {
 		entry, err := LookupEnglish(word)
@@ -26,6 +24,36 @@ func TestLookupEnglishSources(t *testing.T) {
 		}
 		if entry.Phones != want.phones || entry.Source != want.source {
 			t.Errorf("%s = %q (%s), want %q (%s)", word, entry.Phones, entry.Source, want.phones, want.source)
+		}
+	}
+	for _, blocked := range []string{"aaa", "bbc", "cpu", "blvd", "cc", "kkk"} {
+		entry, err := LookupEnglish(blocked)
+		if err != nil {
+			t.Fatalf("%s: %v", blocked, err)
+		}
+		if entry.Phones != "" {
+			t.Errorf("%s should not match lowercase acronym/noise in dictionary, got %q (%s)", blocked, entry.Phones, entry.Source)
+		}
+	}
+}
+
+func TestRepeatedLettersAndCaseSensitiveAcronyms(t *testing.T) {
+	tests := map[string]string{
+		"aaa":  "AA1",
+		"aaaa": "AA1",
+		"eee":  "IY1",
+		"ooo":  "UW1",
+		"mmm":  "AH0 M",
+		"AAA":  "EY1 EY2 EY2",
+		"CPU":  "S IY1 P IY2 Y UW2",
+	}
+	for word, want := range tests {
+		reading, err := ResolveInContext(word, "", "")
+		if err != nil {
+			t.Fatalf("%s: %v", word, err)
+		}
+		if reading.Phones != want {
+			t.Errorf("%s = %q (%s), want %q", word, reading.Phones, reading.Source, want)
 		}
 	}
 }

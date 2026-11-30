@@ -5,17 +5,16 @@ import "sync"
 type Source string
 
 const (
-	SourceUser        Source = "user"
-	SourceEntity      Source = "entity"
-	SourceMisaki      Source = "misaki"
-	SourceCMU         Source = "cmu"
-	SourceLibriSpeech Source = "librispeech"
-	SourceHeteronym   Source = "heteronym"
-	SourceMorphology  Source = "morphology"
-	SourceCompound    Source = "compound"
-	SourceAcronym     Source = "acronym"
-	SourceNeural      Source = "neural"
-	SourceRules       Source = "rules"
+	SourceUser       Source = "user"
+	SourceEntity     Source = "entity"
+	SourceMisaki     Source = "misaki"
+	SourceCMU        Source = "cmu"
+	SourceHeteronym  Source = "heteronym"
+	SourceMorphology Source = "morphology"
+	SourceCompound   Source = "compound"
+	SourceAcronym    Source = "acronym"
+	SourceNeural     Source = "neural"
+	SourceRules      Source = "rules"
 )
 
 type Notation string

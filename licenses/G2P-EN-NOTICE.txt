@@ -2,7 +2,7 @@ English OOV pronunciation model (g2p-en)
 =========================================
 
 UtauTTS embeds the out-of-vocabulary grapheme-to-phoneme model of g2p-en for
-English words that are not in the bundled CMUdict or LibriSpeech lexicon. The model is a two-layer GRU
+English words that are not in the bundled Misaki or CMUdict lexicon. The model is a two-layer GRU
 encoder-decoder. Only the trained weights are converted to float32 and embedded
 as internal/g2p/en/english-g2p.bin; the Python implementation is not bundled.
 

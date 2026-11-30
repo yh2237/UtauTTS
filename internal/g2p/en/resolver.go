@@ -11,6 +11,7 @@ type englishCandidate func(word string) (g2p.Reading, bool, error)
 func englishCandidateList() []englishCandidate {
 	return []englishCandidate{
 		englishAcronymCandidate,
+		englishRepeatedLetterCandidate,
 		englishEntityCandidate,
 		englishLexiconCandidate,
 		englishInflectionCandidate,
@@ -32,8 +33,13 @@ func ResolveInContext(word, previous, next string) (g2p.Reading, error) {
 
 // ResolveInContextWithLexiconは、頭字語・固有名詞・同綴異音語・文脈辞書・通常の解決器の順に読む。
 func ResolveInContextWithLexicon(word, previous, next string, context ContextLexicon) (g2p.Reading, error) {
-	// 頭字語と登録済みの固有名詞は、文脈辞書より先に読む（AI、PostgreSQLなど）。
+	// 頭字語・同一文字連続・登録済みの固有名詞は、文脈辞書より先に読む（AI、aaa、PostgreSQLなど）。
 	if reading, ok, err := englishAcronymCandidate(word); err != nil {
+		return g2p.Reading{}, err
+	} else if ok {
+		return reading, nil
+	}
+	if reading, ok, err := englishRepeatedLetterCandidate(word); err != nil {
 		return g2p.Reading{}, err
 	} else if ok {
 		return reading, nil
@@ -89,6 +95,14 @@ func englishAcronymCandidate(word string) (g2p.Reading, bool, error) {
 		return g2p.Reading{}, false, nil
 	}
 	return g2p.Reading{Phones: pronunciation, Source: g2p.SourceAcronym, Confidence: 0.95}, true, nil
+}
+
+func englishRepeatedLetterCandidate(word string) (g2p.Reading, bool, error) {
+	pronunciation, ok := englishRepeatedLetterPronunciation(word)
+	if !ok {
+		return g2p.Reading{}, false, nil
+	}
+	return g2p.Reading{Phones: pronunciation, Source: g2p.SourceRules, Confidence: 0.9}, true, nil
 }
 
 func englishLexiconCandidate(word string) (g2p.Reading, bool, error) {

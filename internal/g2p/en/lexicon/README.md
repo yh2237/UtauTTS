@@ -14,6 +14,6 @@ Revision: `74790861f652b15e4ac49015a90074ad62a27690`
 
 更新時はCMUdictリポジトリを取得して対象のrevisionへ切り替え、UtauTTSのルートから `go run ./cmd/tools/import-cmudict <checkout>`（`<checkout>` はCMUdictの作業ディレクトリ）を実行してください。辞書とライセンスに加え、この出典情報も更新します。
 
-## LibriSpeech
+## Misaki (us_gold)
 
-`librispeech.dict.gz` は、OpenSLR SLR11のLibriSpeech発音辞書（パブリックドメイン）からCMUdictにない語だけを抽出した補助辞書です。出典・抽出条件・SHA-256は `licenses/LIBRISPEECH-LEXICON-NOTICE.txt` にあります。CMUdictにある語は常にCMUdictを優先します。
+`us_gold.json.gz` は、[misaki](https://github.com/hexgrad/misaki) の米国英語辞書 `us_gold.json`（Apache License 2.0）をgzip圧縮した基本辞書です。CMUdictより先に参照します。

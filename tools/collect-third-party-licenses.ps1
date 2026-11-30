@@ -95,7 +95,6 @@ function Copy-FontLicenses {
 
 function Copy-EmbeddedModelNotices {
     Copy-Required (Join-Path $root 'licenses/G2P-EN-NOTICE.txt') (Join-Path $licenseRoot 'G2P-EN-NOTICE.txt')
-    Copy-Required (Join-Path $root 'licenses/LIBRISPEECH-LEXICON-NOTICE.txt') (Join-Path $licenseRoot 'LIBRISPEECH-LEXICON-NOTICE.txt')
 }
 
 function Copy-WorldLicenses {
