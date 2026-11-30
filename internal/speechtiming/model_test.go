@@ -38,15 +38,15 @@ func TestLoadTCNRejectsInvalidTensorShapes(t *testing.T) {
 func buildTestTCNSafetensors(t *testing.T, override map[string][]int) []byte {
 	t.Helper()
 	shapes := map[string][]int{
-		"phone.weight":   {2, 2},
-		"inp.weight":     {4, 10, 1},
-		"inp.bias":       {4},
+		"phone.weight":    {2, 2},
+		"inp.weight":      {4, 10, 1},
+		"inp.bias":        {4},
 		"blocks.0.weight": {4, 4, 3},
-		"blocks.0.bias":  {4},
-		"norms.0.weight": {4},
-		"norms.0.bias":   {4},
-		"out.weight":     {2, 4, 1},
-		"out.bias":       {2},
+		"blocks.0.bias":   {4},
+		"norms.0.weight":  {4},
+		"norms.0.bias":    {4},
+		"out.weight":      {2, 4, 1},
+		"out.bias":        {2},
 	}
 	for k, v := range override {
 		shapes[k] = v
