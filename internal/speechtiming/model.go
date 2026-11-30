@@ -184,6 +184,9 @@ func LoadTCN(data []byte) (*TCN, error) {
 	if model.inW.shape[1] != 3*model.embedDim+4 || model.inW.shape[2] != 1 {
 		return nil, fmt.Errorf("speech timing model: input shape %v", model.inW.shape)
 	}
+	if model.inB.shape[0] != model.hidden {
+		return nil, fmt.Errorf("speech timing model: input bias shape %v", model.inB.shape)
+	}
 	for index := range model.dilations {
 		w, err := get(fmt.Sprintf("blocks.%d.weight", index), 3)
 		if err != nil {
@@ -196,13 +199,22 @@ func LoadTCN(data []byte) (*TCN, error) {
 		if err != nil {
 			return nil, err
 		}
+		if b.shape[0] != model.hidden {
+			return nil, fmt.Errorf("speech timing model: block %d bias shape %v", index, b.shape)
+		}
 		g, err := get(fmt.Sprintf("norms.%d.weight", index), 1)
 		if err != nil {
 			return nil, err
 		}
+		if g.shape[0] != model.hidden {
+			return nil, fmt.Errorf("speech timing model: norm %d weight shape %v", index, g.shape)
+		}
 		nb, err := get(fmt.Sprintf("norms.%d.bias", index), 1)
 		if err != nil {
 			return nil, err
+		}
+		if nb.shape[0] != model.hidden {
+			return nil, fmt.Errorf("speech timing model: norm %d bias shape %v", index, nb.shape)
 		}
 		model.blockW, model.blockB = append(model.blockW, kernelMajor(w)), append(model.blockB, b)
 		model.normG, model.normB = append(model.normG, g), append(model.normB, nb)
@@ -217,6 +229,9 @@ func LoadTCN(data []byte) (*TCN, error) {
 		return nil, fmt.Errorf("speech timing model: output shape %v", model.outW.shape)
 	}
 	model.mels = model.outW.shape[0]
+	if model.outB.shape[0] != model.mels {
+		return nil, fmt.Errorf("speech timing model: output bias shape %v", model.outB.shape)
+	}
 	if metadata["f0"] == "1" {
 		if err := model.loadF0Head(metadata, get, kernel); err != nil {
 			return nil, err
@@ -235,6 +250,9 @@ func LoadTCN(data []byte) (*TCN, error) {
 		}
 		if model.energyW.shape[0] != 1 || model.energyW.shape[1] != model.hidden || model.energyW.shape[2] != 1 {
 			return nil, fmt.Errorf("speech timing model: energy output shape %v", model.energyW.shape)
+		}
+		if model.energyB.shape[0] != 1 {
+			return nil, fmt.Errorf("speech timing model: energy output bias shape %v", model.energyB.shape)
 		}
 	}
 	return model, nil
@@ -294,6 +312,9 @@ func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tens
 	if m.f0InW.shape[0] != m.hidden || m.f0InW.shape[1] != 3*m.embedDim+context || m.f0InW.shape[2] != 1 {
 		return fmt.Errorf("speech timing model: f0 input shape %v", m.f0InW.shape)
 	}
+	if m.f0InB.shape[0] != m.hidden {
+		return fmt.Errorf("speech timing model: f0 input bias shape %v", m.f0InB.shape)
+	}
 	for index := range m.f0Dilations {
 		w, err := get(fmt.Sprintf("f0_blocks.%d.weight", index), 3)
 		if err != nil {
@@ -306,13 +327,22 @@ func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tens
 		if err != nil {
 			return err
 		}
+		if b.shape[0] != m.hidden {
+			return fmt.Errorf("speech timing model: f0 block %d bias shape %v", index, b.shape)
+		}
 		g, err := get(fmt.Sprintf("f0_norms.%d.weight", index), 1)
 		if err != nil {
 			return err
 		}
+		if g.shape[0] != m.hidden {
+			return fmt.Errorf("speech timing model: f0 norm %d weight shape %v", index, g.shape)
+		}
 		nb, err := get(fmt.Sprintf("f0_norms.%d.bias", index), 1)
 		if err != nil {
 			return err
+		}
+		if nb.shape[0] != m.hidden {
+			return fmt.Errorf("speech timing model: f0 norm %d bias shape %v", index, nb.shape)
 		}
 		m.f0BlockW, m.f0BlockB = append(m.f0BlockW, kernelMajor(w)), append(m.f0BlockB, b)
 		m.f0NormG, m.f0NormB = append(m.f0NormG, g), append(m.f0NormB, nb)
@@ -325,6 +355,9 @@ func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tens
 	}
 	if m.f0OutW.shape[0] != 1 || m.f0OutW.shape[1] != m.hidden || m.f0OutW.shape[2] != 1 {
 		return fmt.Errorf("speech timing model: f0 output shape %v", m.f0OutW.shape)
+	}
+	if m.f0OutB.shape[0] != 1 {
+		return fmt.Errorf("speech timing model: f0 output bias shape %v", m.f0OutB.shape)
 	}
 	return nil
 }

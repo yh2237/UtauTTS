@@ -34,3 +34,62 @@ func TestLoadTCNRejectsInvalidTensorShapes(t *testing.T) {
 		})
 	}
 }
+
+func buildTestTCNSafetensors(t *testing.T, override map[string][]int) []byte {
+	t.Helper()
+	shapes := map[string][]int{
+		"phone.weight":   {2, 2},
+		"inp.weight":     {4, 10, 1},
+		"inp.bias":       {4},
+		"blocks.0.weight": {4, 4, 3},
+		"blocks.0.bias":  {4},
+		"norms.0.weight": {4},
+		"norms.0.bias":   {4},
+		"out.weight":     {2, 4, 1},
+		"out.bias":       {2},
+	}
+	for k, v := range override {
+		shapes[k] = v
+	}
+	headerMap := map[string]any{
+		"__metadata__": map[string]string{
+			"phones":    "sil a",
+			"kernel":    "3",
+			"dilations": "1",
+		},
+	}
+	offset := 0
+	for name, shape := range shapes {
+		count := 1
+		for _, dim := range shape {
+			count *= dim
+		}
+		headerMap[name] = map[string]any{
+			"dtype":        "F32",
+			"shape":        shape,
+			"data_offsets": []int{offset, offset + count*4},
+		}
+		offset += count * 4
+	}
+	header, err := json.Marshal(headerMap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := make([]byte, 8+len(header)+offset)
+	binary.LittleEndian.PutUint64(data[:8], uint64(len(header)))
+	copy(data[8:], header)
+	return data
+}
+
+func TestLoadTCNRejectsMismatchedBiasAndNormLengths(t *testing.T) {
+	if _, err := LoadTCN(buildTestTCNSafetensors(t, nil)); err != nil {
+		t.Fatalf("valid test TCN failed: %v", err)
+	}
+	for _, name := range []string{"inp.bias", "blocks.0.bias", "norms.0.weight", "norms.0.bias", "out.bias"} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := LoadTCN(buildTestTCNSafetensors(t, map[string][]int{name: {1}})); err == nil {
+				t.Fatalf("short %s was accepted", name)
+			}
+		})
+	}
+}

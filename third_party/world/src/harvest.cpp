@@ -572,17 +572,14 @@ struct RefineWorkspace {
 
 static void GetMeanF0Spectra(const double *x, int x_length, double fs,
     double current_position, int half_window_length, MeanF0Spectra *spectra,
-    std::map<int, RefineWorkspace *> *workspaces) {
+    std::map<int, std::unique_ptr<RefineWorkspace>> *workspaces) {
   double window_length_in_time = (2.0 * half_window_length + 1.0) / fs;
   int base_time_length = half_window_length * 2 + 1;
   int fft_size = static_cast<int>(pow(2.0, 2.0 +
     static_cast<int>(log(half_window_length * 2.0 + 1.0) / world::kLog2)));
-  RefineWorkspace *workspace;
-  auto found = workspaces->find(fft_size);
-  if (found == workspaces->end())
-    found = workspaces->insert(std::make_pair(fft_size,
-        new RefineWorkspace(fft_size))).first;
-  workspace = found->second;
+  auto &slot = (*workspaces)[fft_size];
+  if (!slot) slot = std::make_unique<RefineWorkspace>(fft_size);
+  RefineWorkspace *workspace = slot.get();
   workspace->base_time.resize(base_time_length);
   workspace->base_index.resize(base_time_length);
   workspace->main_window.resize(base_time_length);
@@ -622,7 +619,7 @@ static void GetMeanF0Spectra(const double *x, int x_length, double fs,
 static void GetRefinedF0(const double *x, int x_length, double fs,
     double current_position, double current_f0, double f0_floor, double f0_ceil,
     std::map<int, MeanF0Spectra> *frame_spectra,
-    std::map<int, RefineWorkspace *> *workspaces,
+    std::map<int, std::unique_ptr<RefineWorkspace>> *workspaces,
     double *refined_f0, double *refined_score) {
   if (current_f0 <= 0.0) {
     *refined_f0 = 0.0;
@@ -662,7 +659,7 @@ static void RefineF0Candidates(const double *x, int x_length, double fs,
     double f0_floor, double f0_ceil,
     double **refined_f0_candidates, double **f0_scores) {
   std::map<int, MeanF0Spectra> frame_spectra;
-  std::map<int, RefineWorkspace *> workspaces;
+  std::map<int, std::unique_ptr<RefineWorkspace>> workspaces;
   for (int i = 0; i < f0_length; i++) {
     frame_spectra.clear();
     for (int j = 0; j < max_candidates; ++j)
@@ -671,7 +668,6 @@ static void RefineF0Candidates(const double *x, int x_length, double fs,
           &workspaces,
           &refined_f0_candidates[i][j], &f0_scores[i][j]);
   }
-  for (auto &workspace : workspaces) delete workspace.second;
 }
 
 //-----------------------------------------------------------------------------
