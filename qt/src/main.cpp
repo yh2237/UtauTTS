@@ -310,25 +310,11 @@ int main(int argc, char *argv[]) {
     app.setOrganizationName(UTAUTTS_APP_ORGANIZATION);
     startupTrace("application created");
 
-    const QStringList uiFontFamilies = QFontDatabase::applicationFontFamilies(
+    const QFont systemFont = app.font();
+    const QStringList jaFontFamilies = QFontDatabase::applicationFontFamilies(
             QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/LINESeedJP-Regular.ttf")));
     QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/LINESeedJP-Bold.ttf"));
-    if (!uiFontFamilies.isEmpty()) {
-        QFont uiFont = app.font();
-        uiFont.setFamily(uiFontFamilies.first());
-#ifdef UTAUTTS_WASM
-        // wasmの大きな既定フォントをデスクトップに揃える。
-        uiFont.setPixelSize(12);
-#endif
-        app.setFont(uiFont);
-#ifdef UTAUTTS_WASM
-        QFile titleFont(QStringLiteral(":/fonts/LINESeedJP-Regular.ttf"));
-        if (titleFont.open(QIODevice::ReadOnly)) {
-            const QByteArray bytes = titleFont.readAll();
-            installWasmWindowTitleFont(bytes.constData(), static_cast<int>(bytes.size()));
-        }
-#endif
-    }
+    const QString jaFontFamily = jaFontFamilies.isEmpty() ? QString() : jaFontFamilies.first();
 
 #ifdef UTAUTTS_WASM
     // Web版のQtは端末のフォントを使えない。LINE Seed JPに無い文字は同梱のNotoで出す。
@@ -339,10 +325,20 @@ int main(int argc, char *argv[]) {
             for (const QChar::Script script : scripts)
                 QFontDatabase::addApplicationFallbackFontFamily(script, family);
         }
+        return families.isEmpty() ? QString() : families.first();
     };
     // ピンインの声調つきの母音もLINE Seed JPに無いので、ラテン文字にも当てる。
-    addFallbackFont(QStringLiteral(":/fonts/NotoSansSC-Regular.otf"), {QChar::Script_Han, QChar::Script_Latin});
-    addFallbackFont(QStringLiteral(":/fonts/NotoSansKR-Regular.otf"), {QChar::Script_Hangul});
+    const QString zhFontFamily = addFallbackFont(
+            QStringLiteral(":/fonts/NotoSansSC-Regular.otf"), {QChar::Script_Han, QChar::Script_Latin});
+    const QString koFontFamily = addFallbackFont(
+            QStringLiteral(":/fonts/NotoSansKR-Regular.otf"), {QChar::Script_Hangul});
+    if (!jaFontFamily.isEmpty()) {
+        QFile titleFont(QStringLiteral(":/fonts/LINESeedJP-Regular.ttf"));
+        if (titleFont.open(QIODevice::ReadOnly)) {
+            const QByteArray bytes = titleFont.readAll();
+            installWasmWindowTitleFont(bytes.constData(), static_cast<int>(bytes.size()));
+        }
+    }
 #endif
 
     const bool intonationLabSmokeTest = app.arguments().contains(
@@ -380,6 +376,37 @@ int main(int argc, char *argv[]) {
     startupTrace("fonts and icons");
     Backend backend;
     startupTrace("backend constructed");
+
+    const auto applyUiFont = [&app, systemFont, jaFontFamily
+#ifdef UTAUTTS_WASM
+                              , zhFontFamily, koFontFamily
+#endif
+    ](const QString &language) {
+        QFont uiFont = systemFont;
+#ifdef UTAUTTS_WASM
+        if (language == QStringLiteral("ja") && !jaFontFamily.isEmpty())
+            uiFont.setFamily(jaFontFamily);
+        else if (language == QStringLiteral("ko") && !koFontFamily.isEmpty())
+            uiFont.setFamily(koFontFamily);
+        else if (!zhFontFamily.isEmpty())
+            uiFont.setFamily(zhFontFamily);
+        else if (!jaFontFamily.isEmpty())
+            uiFont.setFamily(jaFontFamily);
+        uiFont.setPixelSize(12);
+#else
+        if (language == QStringLiteral("ja") && !jaFontFamily.isEmpty())
+            uiFont.setFamily(jaFontFamily);
+#endif
+        app.setFont(uiFont);
+        for (QWindow *window : QGuiApplication::allWindows()) {
+            if (window && window->metaObject()->indexOfProperty("font") >= 0)
+                window->setProperty("font", uiFont);
+        }
+    };
+    applyUiFont(backend.resolvedLanguage());
+    QObject::connect(&backend, &Backend::languageChanged, &app, [&backend, applyUiFont] {
+        applyUiFont(backend.resolvedLanguage());
+    });
     QQmlApplicationEngine engine;
     QStringList startupErrors;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
