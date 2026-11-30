@@ -172,10 +172,10 @@ int UtauTTSWorldSynthesize(const UtauTTSWorldSynthesisRequest* request,
           request->aperiodicity + static_cast<size_t>(frame) * bins);
     }
     std::fill(request->output, request->output + request->output_count, 0.0);
-    Synthesis(request->f0, request->frame_count, spectrum_rows.data(),
-              aperiodicity_rows.data(), request->fft_size,
-              request->frame_period_ms, request->sample_rate, required,
-              request->output);
+    SynthesisParallel(request->f0, request->frame_count,
+                      spectrum_rows.data(), aperiodicity_rows.data(),
+                      request->fft_size, request->frame_period_ms,
+                      request->sample_rate, required, request->output, 0);
     return 1;
   } catch (const std::exception& exception) {
     return fail(exception.what(), error, error_capacity);

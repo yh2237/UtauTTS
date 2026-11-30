@@ -10,6 +10,16 @@
 
 #include <math.h>
 
+#include <algorithm>
+#include <atomic>
+#include <memory>
+#include <vector>
+#if !defined(__EMSCRIPTEN__) || defined(__EMSCRIPTEN_PTHREADS__)
+#include <system_error>
+#include <thread>
+#define WORLD_SYNTHESIS_THREADS
+#endif
+
 #include "world/common.h"
 #include "world/constantnumbers.h"
 #include "world/matlabfunctions.h"
@@ -17,10 +27,10 @@
 namespace {
 
 static void GetNoiseSpectrum(int noise_size, int fft_size,
-    const ForwardRealFFT *forward_real_fft, RandnState *randn_state) {
+    const ForwardRealFFT *forward_real_fft, const double *noise) {
   double average = 0.0;
   for (int i = 0; i < noise_size; ++i) {
-    forward_real_fft->waveform[i] = randn(randn_state);
+    forward_real_fft->waveform[i] = noise[i];
     average += forward_real_fft->waveform[i];
   }
 
@@ -40,8 +50,8 @@ static void GetAperiodicResponse(int noise_size, int fft_size,
     const ForwardRealFFT *forward_real_fft,
     const InverseRealFFT *inverse_real_fft,
     const MinimumPhaseAnalysis *minimum_phase, double *aperiodic_response,
-    RandnState *randn_state) {
-  GetNoiseSpectrum(noise_size, fft_size, forward_real_fft, randn_state);
+    const double *noise) {
+  GetNoiseSpectrum(noise_size, fft_size, forward_real_fft, noise);
 
   if (current_vuv != 0.0)
     for (int i = 0; i <= minimum_phase->fft_size / 2; ++i)
@@ -178,6 +188,31 @@ static void GetAperiodicRatio(double current_time, double frame_period,
           GetSafeAperiodicity(aperiodicity[current_frame_ceil][i]), 2.0);
 }
 
+struct SegmentWorkspace {
+  explicit SegmentWorkspace(int fft_size)
+      : aperiodic_response(fft_size), periodic_response(fft_size),
+        spectral_envelope(fft_size), aperiodic_ratio(fft_size) {
+    InitializeMinimumPhaseAnalysis(fft_size, &minimum_phase);
+    InitializeInverseRealFFT(fft_size, &inverse_real_fft);
+    InitializeForwardRealFFT(fft_size, &forward_real_fft);
+  }
+  ~SegmentWorkspace() {
+    DestroyMinimumPhaseAnalysis(&minimum_phase);
+    DestroyInverseRealFFT(&inverse_real_fft);
+    DestroyForwardRealFFT(&forward_real_fft);
+  }
+  SegmentWorkspace(const SegmentWorkspace &) = delete;
+  SegmentWorkspace &operator=(const SegmentWorkspace &) = delete;
+
+  MinimumPhaseAnalysis minimum_phase{};
+  InverseRealFFT inverse_real_fft{};
+  ForwardRealFFT forward_real_fft{};
+  std::vector<double> aperiodic_response;
+  std::vector<double> periodic_response;
+  std::vector<double> spectral_envelope;
+  std::vector<double> aperiodic_ratio;
+};
+
 //-----------------------------------------------------------------------------
 // GetOneFrameSegment() calculates a periodic and aperiodic response at a time.
 //-----------------------------------------------------------------------------
@@ -185,15 +220,15 @@ static void GetOneFrameSegment(double current_vuv, int noise_size,
     const double * const *spectrogram, int fft_size,
     const double * const *aperiodicity, int f0_length, double frame_period,
     double current_time, double fractional_time_shift, int fs,
-    const ForwardRealFFT *forward_real_fft,
-    const InverseRealFFT *inverse_real_fft,
-    const MinimumPhaseAnalysis *minimum_phase, const double *dc_remover,
-    double *response, RandnState* randn_state) {
-  double *aperiodic_response = new double[fft_size];
-  double *periodic_response = new double[fft_size];
-
-  double *spectral_envelope = new double[fft_size];
-  double *aperiodic_ratio = new double[fft_size];
+    SegmentWorkspace *workspace, const double *dc_remover,
+    double *response, const double *noise) {
+  const ForwardRealFFT *forward_real_fft = &workspace->forward_real_fft;
+  const InverseRealFFT *inverse_real_fft = &workspace->inverse_real_fft;
+  const MinimumPhaseAnalysis *minimum_phase = &workspace->minimum_phase;
+  double *aperiodic_response = workspace->aperiodic_response.data();
+  double *periodic_response = workspace->periodic_response.data();
+  double *spectral_envelope = workspace->spectral_envelope.data();
+  double *aperiodic_ratio = workspace->aperiodic_ratio.data();
   GetSpectralEnvelope(current_time, frame_period, f0_length, spectrogram,
       fft_size, spectral_envelope);
   GetAperiodicRatio(current_time, frame_period, f0_length, aperiodicity,
@@ -207,18 +242,13 @@ static void GetOneFrameSegment(double current_vuv, int noise_size,
   // Synthesis of the aperiodic response
   GetAperiodicResponse(noise_size, fft_size, spectral_envelope,
       aperiodic_ratio, current_vuv, forward_real_fft,
-      inverse_real_fft, minimum_phase, aperiodic_response, randn_state);
+      inverse_real_fft, minimum_phase, aperiodic_response, noise);
 
   double sqrt_noise_size = sqrt(static_cast<double>(noise_size));
   for (int i = 0; i < fft_size; ++i)
     response[i] =
       (periodic_response[i] * sqrt_noise_size + aperiodic_response[i]) /
       fft_size;
-
-  delete[] spectral_envelope;
-  delete[] aperiodic_ratio;
-  delete[] periodic_response;
-  delete[] aperiodic_response;
 }
 
 static void GetTemporalParametersForTimeBase(const double *f0, int f0_length,
@@ -339,61 +369,96 @@ static void GetDCRemover(int fft_size, double *dc_remover) {
 void Synthesis(const double *f0, int f0_length,
     const double * const *spectrogram, const double * const *aperiodicity,
     int fft_size, double frame_period, int fs, int y_length, double *y) {
-  RandnState randn_state = {};
-  randn_reseed(&randn_state);
+  SynthesisParallel(f0, f0_length, spectrogram, aperiodicity, fft_size,
+      frame_period, fs, y_length, y, 1);
+}
 
-  double *impulse_response = new double[fft_size];
-
+void SynthesisParallel(const double *f0, int f0_length,
+    const double * const *spectrogram, const double * const *aperiodicity,
+    int fft_size, double frame_period, int fs, int y_length, double *y,
+    int threads) {
   for (int i = 0; i < y_length; ++i) y[i] = 0.0;
 
-  MinimumPhaseAnalysis minimum_phase = {0};
-  InitializeMinimumPhaseAnalysis(fft_size, &minimum_phase);
-  InverseRealFFT inverse_real_fft = {0};
-  InitializeInverseRealFFT(fft_size, &inverse_real_fft);
-  ForwardRealFFT forward_real_fft = {0};
-  InitializeForwardRealFFT(fft_size, &forward_real_fft);
-
-  double *pulse_locations = new double[y_length];
-  int *pulse_locations_index = new int[y_length];
-  double *pulse_locations_time_shift = new double[y_length];
-  double *interpolated_vuv = new double[y_length];
+  std::vector<double> pulse_locations(y_length);
+  std::vector<int> pulse_locations_index(y_length);
+  std::vector<double> pulse_locations_time_shift(y_length);
+  std::vector<double> interpolated_vuv(y_length);
   int number_of_pulses = GetTimeBase(f0, f0_length, fs, frame_period / 1000.0,
-      y_length, fs / fft_size + 1.0, pulse_locations, pulse_locations_index,
-      pulse_locations_time_shift, interpolated_vuv);
+      y_length, fs / fft_size + 1.0, pulse_locations.data(),
+      pulse_locations_index.data(), pulse_locations_time_shift.data(),
+      interpolated_vuv.data());
+  if (number_of_pulses <= 0) return;
 
-  double *dc_remover = new double[fft_size];
-  GetDCRemover(fft_size, dc_remover);
+  std::vector<double> dc_remover(fft_size);
+  GetDCRemover(fft_size, dc_remover.data());
 
   frame_period /= 1000.0;
-  int noise_size;
-  int index, offset, lower_limit, upper_limit;
-  for (int i = 0; i < number_of_pulses; ++i) {
-    noise_size = pulse_locations_index[MyMinInt(number_of_pulses - 1, i + 1)] -
-      pulse_locations_index[i];
 
-    GetOneFrameSegment(interpolated_vuv[pulse_locations_index[i]], noise_size,
-        spectrogram, fft_size, aperiodicity, f0_length, frame_period,
-        pulse_locations[i], pulse_locations_time_shift[i], fs,
-        &forward_real_fft, &inverse_real_fft, &minimum_phase, dc_remover,
-        impulse_response, &randn_state);
-    offset = pulse_locations_index[i] - fft_size / 2 + 1;
-    lower_limit = MyMaxInt(0, -offset);
-    upper_limit = MyMinInt(fft_size, y_length - offset);
-    for (int j = lower_limit; j < upper_limit; ++j) {
-      index = j + offset;
-      y[index] += impulse_response[j];
+  // Noise is drawn in pulse order so that every thread count gives the same
+  // output as the sequential synthesis.
+  std::vector<int> noise_offset(number_of_pulses + 1, 0);
+  for (int i = 0; i < number_of_pulses; ++i)
+    noise_offset[i + 1] = noise_offset[i] +
+      pulse_locations_index[MyMinInt(number_of_pulses - 1, i + 1)] -
+      pulse_locations_index[i];
+  std::vector<double> noise(noise_offset[number_of_pulses]);
+  RandnState randn_state = {};
+  randn_reseed(&randn_state);
+  for (double &value : noise) value = randn(&randn_state);
+
+#ifdef WORLD_SYNTHESIS_THREADS
+  if (threads <= 0)
+    threads = static_cast<int>(std::thread::hardware_concurrency());
+#else
+  threads = 1;
+#endif
+  threads = std::max(1, std::min(threads, number_of_pulses));
+  const int max_block = std::max(threads, (8 << 20) / (fft_size * 8));
+  const int blocks = (number_of_pulses + max_block - 1) / max_block;
+  const int block = (number_of_pulses + blocks - 1) / blocks;
+  std::vector<double> responses(static_cast<size_t>(block) * fft_size);
+  std::vector<std::unique_ptr<SegmentWorkspace>> workspaces(threads);
+  for (int t = 0; t < threads; ++t)
+    workspaces[t] = std::make_unique<SegmentWorkspace>(fft_size);
+
+  for (int start = 0; start < number_of_pulses; start += block) {
+    const int count = MyMinInt(block, number_of_pulses - start);
+    const int active = MyMinInt(threads, count);
+    std::atomic<int> next_pulse(0);
+    auto work = [&](int worker) {
+      for (int k = next_pulse++; k < count; k = next_pulse++) {
+        const int i = start + k;
+        GetOneFrameSegment(interpolated_vuv[pulse_locations_index[i]],
+            noise_offset[i + 1] - noise_offset[i], spectrogram, fft_size,
+            aperiodicity, f0_length, frame_period, pulse_locations[i],
+            pulse_locations_time_shift[i], fs, workspaces[worker].get(),
+            dc_remover.data(), &responses[static_cast<size_t>(k) * fft_size],
+            noise.data() + noise_offset[i]);
+      }
+    };
+#ifdef WORLD_SYNTHESIS_THREADS
+    std::vector<std::thread> helpers;
+    helpers.reserve(active - 1);
+    try {
+      for (int worker = 1; worker < active; ++worker)
+        helpers.emplace_back(work, worker);
+    } catch (const std::system_error &) {
+      // The threads already started take over the remaining pulses.
+    }
+    work(0);
+    for (std::thread &helper : helpers) helper.join();
+#else
+    work(0);
+#endif
+
+    for (int k = 0; k < count; ++k) {
+      const double *impulse_response =
+        &responses[static_cast<size_t>(k) * fft_size];
+      int offset = pulse_locations_index[start + k] - fft_size / 2 + 1;
+      int lower_limit = MyMaxInt(0, -offset);
+      int upper_limit = MyMinInt(fft_size, y_length - offset);
+      for (int j = lower_limit; j < upper_limit; ++j)
+        y[j + offset] += impulse_response[j];
     }
   }
-
-  delete[] dc_remover;
-  delete[] pulse_locations;
-  delete[] pulse_locations_index;
-  delete[] pulse_locations_time_shift;
-  delete[] interpolated_vuv;
-
-  DestroyMinimumPhaseAnalysis(&minimum_phase);
-  DestroyInverseRealFFT(&inverse_real_fft);
-  DestroyForwardRealFFT(&forward_real_fft);
-
-  delete[] impulse_response;
 }

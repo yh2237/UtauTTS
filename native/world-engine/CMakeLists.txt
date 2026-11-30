@@ -16,6 +16,8 @@ add_library(utautts-world-engine SHARED
 )
 
 target_include_directories(utautts-world-engine PRIVATE "${WORLD_ROOT}")
+find_package(Threads REQUIRED)
+target_link_libraries(utautts-world-engine PRIVATE Threads::Threads)
 target_compile_features(utautts-world-engine PRIVATE cxx_std_17)
 target_compile_definitions(utautts-world-engine PRIVATE UTAUTTS_WORLD_ENGINE_BUILD)
 set_target_properties(utautts-world-engine PROPERTIES

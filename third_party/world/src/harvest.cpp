@@ -10,6 +10,7 @@
 #include <math.h>
 
 #include <map>
+#include <memory>
 #include <vector>
 
 #include "world/common.h"
@@ -99,21 +100,43 @@ static void GetWaveformAndSpectrum(const double *x, int x_length,
 // GetFilteredSignal() calculates the signal that is the convolution of the
 // input signal and band-pass filter.
 //-----------------------------------------------------------------------------
+struct FilterWorkspace {
+  std::unique_ptr<double[]> band_pass_filter;
+  std::unique_ptr<double[]> filtered_signal;
+  std::unique_ptr<fft_complex[]> spectrum;
+  fft_plan forward;
+  fft_plan inverse;
+
+  explicit FilterWorkspace(int fft_size)
+      : band_pass_filter(new double[fft_size]),
+        filtered_signal(new double[fft_size]),
+        spectrum(new fft_complex[fft_size]),
+        forward(fft_plan_dft_r2c_1d(fft_size, band_pass_filter.get(),
+            spectrum.get(), FFT_ESTIMATE)),
+        inverse(fft_plan_dft_c2r_1d(fft_size, spectrum.get(),
+            filtered_signal.get(), FFT_ESTIMATE)) {}
+  ~FilterWorkspace() {
+    fft_destroy_plan(inverse);
+    fft_destroy_plan(forward);
+  }
+  FilterWorkspace(const FilterWorkspace &) = delete;
+  FilterWorkspace &operator=(const FilterWorkspace &) = delete;
+};
+
 static void GetFilteredSignal(double boundary_f0, int fft_size, double fs,
-    const fft_complex *y_spectrum, int y_length, double *filtered_signal) {
+    const fft_complex *y_spectrum, int y_length,
+    FilterWorkspace *workspace) {
+  double *band_pass_filter = workspace->band_pass_filter.get();
+  double *filtered_signal = workspace->filtered_signal.get();
+  fft_complex *band_pass_filter_spectrum = workspace->spectrum.get();
   int filter_length_half = matlab_round(fs / boundary_f0 * 2.0);
-  double *band_pass_filter = new double[fft_size];
   NuttallWindow(filter_length_half * 2 + 1, band_pass_filter);
   for (int i = -filter_length_half; i <= filter_length_half; ++i)
     band_pass_filter[i + filter_length_half] *=
       cos(2 * world::kPi * boundary_f0 * i / fs);
   for (int i = filter_length_half * 2 + 1; i < fft_size; ++i)
     band_pass_filter[i] = 0.0;
-
-  fft_complex *band_pass_filter_spectrum = new fft_complex[fft_size];
-  fft_plan forwardFFT = fft_plan_dft_r2c_1d(fft_size, band_pass_filter,
-    band_pass_filter_spectrum, FFT_ESTIMATE);
-  fft_execute(forwardFFT);
+  fft_execute(workspace->forward);
 
   // Convolution
   double tmp = y_spectrum[0][0] * band_pass_filter_spectrum[0][0] -
@@ -135,19 +158,13 @@ static void GetFilteredSignal(double boundary_f0, int fft_size, double fs,
       band_pass_filter_spectrum[i][1];
   }
 
-  fft_plan inverseFFT = fft_plan_dft_c2r_1d(fft_size,
-    band_pass_filter_spectrum, filtered_signal, FFT_ESTIMATE);
-  fft_execute(inverseFFT);
+  fft_execute(workspace->inverse);
 
   // Compensation of the delay.
   int index_bias = filter_length_half + 1;
   for (int i = 0; i < y_length; ++i)
     filtered_signal[i] = filtered_signal[i + index_bias];
 
-  fft_destroy_plan(inverseFFT);
-  fft_destroy_plan(forwardFFT);
-  delete[] band_pass_filter_spectrum;
-  delete[] band_pass_filter;
 }
 
 //-----------------------------------------------------------------------------
@@ -164,39 +181,23 @@ static inline int CheckEvent(int x) {
 //-----------------------------------------------------------------------------
 static int ZeroCrossingEngine(const double *filtered_signal, int y_length,
     double fs, double *interval_locations, double *intervals) {
-  int *negative_going_points = new int[y_length];
-
-  for (int i = 0; i < y_length - 1; ++i)
-    negative_going_points[i] =
-      0.0 < filtered_signal[i] && filtered_signal[i + 1] <= 0.0 ? i + 1 : 0;
-  negative_going_points[y_length - 1] = 0;
-
-  int *edges = new int[y_length];
   int count = 0;
-  for (int i = 0; i < y_length; ++i)
-    if (negative_going_points[i] > 0)
-      edges[count++] = negative_going_points[i];
-
-  if (count < 2) {
-    delete[] edges;
-    delete[] negative_going_points;
-    return 0;
+  double previous_edge = 0.0;
+  for (int i = 0; i < y_length - 1; ++i) {
+    if (!(0.0 < filtered_signal[i] && filtered_signal[i + 1] <= 0.0))
+      continue;
+    int edge = i + 1;
+    double fine_edge = edge - filtered_signal[edge - 1] /
+      (filtered_signal[edge] - filtered_signal[edge - 1]);
+    if (count > 0) {
+      intervals[count - 1] = fs / (fine_edge - previous_edge);
+      interval_locations[count - 1] =
+        (previous_edge + fine_edge) / 2.0 / fs;
+    }
+    previous_edge = fine_edge;
+    ++count;
   }
-
-  double *fine_edges = new double[count];
-  for (int i = 0; i < count; ++i)
-    fine_edges[i] = edges[i] - filtered_signal[edges[i] - 1] /
-      (filtered_signal[edges[i]] - filtered_signal[edges[i] - 1]);
-
-  for (int i = 0; i < count - 1; ++i) {
-    intervals[i] = fs / (fine_edges[i + 1] - fine_edges[i]);
-    interval_locations[i] = (fine_edges[i] + fine_edges[i + 1]) / 2.0 / fs;
-  }
-
-  delete[] fine_edges;
-  delete[] edges;
-  delete[] negative_going_points;
-  return count - 1;
+  return count > 1 ? count - 1 : 0;
 }
 
 //-----------------------------------------------------------------------------
@@ -315,10 +316,10 @@ static void DestroyZeroCrossings(ZeroCrossings *zero_crossings) {
 static void GetF0CandidateFromRawEvent(double boundary_f0, double fs,
     const fft_complex *y_spectrum, int y_length, int fft_size, double f0_floor,
     double f0_ceil, const double *temporal_positions, int f0_length,
-    double *f0_candidate) {
-  double *filtered_signal = new double[fft_size];
+    double *f0_candidate, FilterWorkspace *workspace) {
+  double *filtered_signal = workspace->filtered_signal.get();
   GetFilteredSignal(boundary_f0, fft_size, fs, y_spectrum,
-      y_length, filtered_signal);
+      y_length, workspace);
 
   ZeroCrossings zero_crossings = { 0 };
   GetFourZeroCrossingIntervals(filtered_signal, y_length, fs,
@@ -328,7 +329,6 @@ static void GetF0CandidateFromRawEvent(double boundary_f0, double fs,
       temporal_positions, f0_length, f0_candidate);
 
   DestroyZeroCrossings(&zero_crossings);
-  delete[] filtered_signal;
 }
 
 //-----------------------------------------------------------------------------
@@ -339,10 +339,11 @@ static void GetRawF0Candidates(const double *boundary_f0_list,
     const double *temporal_positions, int f0_length,
     const fft_complex *y_spectrum, int fft_size, double f0_floor,
     double f0_ceil, double **raw_f0_candidates) {
+  FilterWorkspace workspace(fft_size);
   for (int i = 0; i < number_of_bands; ++i)
     GetF0CandidateFromRawEvent(boundary_f0_list[i], actual_fs, y_spectrum,
         y_length, fft_size, f0_floor, f0_ceil, temporal_positions, f0_length,
-        raw_f0_candidates[i]);
+        raw_f0_candidates[i], &workspace);
 }
 
 //-----------------------------------------------------------------------------
@@ -483,12 +484,9 @@ static void GetSpectra(const double *x, int x_length, int fft_size,
     const double *diff_window, int base_time_length,
     const ForwardRealFFT *forward_real_fft, fft_complex *main_spectrum,
     fft_complex *diff_spectrum) {
-  int *safe_index = new int[base_time_length];
-
   for (int i = 0; i < base_time_length; ++i)
-    safe_index[i] = MyMaxInt(0, MyMinInt(x_length - 1, base_index[i] - 1));
-  for (int i = 0; i < base_time_length; ++i)
-    forward_real_fft->waveform[i] = x[safe_index[i]] * main_window[i];
+    forward_real_fft->waveform[i] =
+      x[MyMaxInt(0, MyMinInt(x_length - 1, base_index[i] - 1))] * main_window[i];
   for (int i = base_time_length; i < fft_size; ++i)
     forward_real_fft->waveform[i] = 0.0;
 
@@ -499,7 +497,8 @@ static void GetSpectra(const double *x, int x_length, int fft_size,
   }
 
   for (int i = 0; i < base_time_length; ++i)
-    forward_real_fft->waveform[i] = x[safe_index[i]] * diff_window[i];
+    forward_real_fft->waveform[i] =
+      x[MyMaxInt(0, MyMinInt(x_length - 1, base_index[i] - 1))] * diff_window[i];
   for (int i = base_time_length; i < fft_size; ++i)
     forward_real_fft->waveform[i] = 0.0;
   fft_execute(forward_real_fft->forward_fft);
@@ -508,7 +507,6 @@ static void GetSpectra(const double *x, int x_length, int fft_size,
     diff_spectrum[i][1] = forward_real_fft->spectrum[i][1];
   }
 
-  delete[] safe_index;
 }
 
 static void FixF0(const double *power_spectrum, const double *numerator_i,
@@ -553,50 +551,69 @@ struct MeanF0Spectra {
   std::vector<double> numerator_i;
 };
 
+struct RefineWorkspace {
+  ForwardRealFFT fft = {0};
+  std::unique_ptr<fft_complex[]> main_spectrum;
+  std::unique_ptr<fft_complex[]> diff_spectrum;
+  std::vector<double> base_time;
+  std::vector<int> base_index;
+  std::vector<double> main_window;
+  std::vector<double> diff_window;
+
+  explicit RefineWorkspace(int fft_size) {
+    InitializeForwardRealFFT(fft_size, &fft);
+    main_spectrum.reset(new fft_complex[fft_size / 2 + 1]);
+    diff_spectrum.reset(new fft_complex[fft_size / 2 + 1]);
+  }
+  ~RefineWorkspace() { DestroyForwardRealFFT(&fft); }
+  RefineWorkspace(const RefineWorkspace &) = delete;
+  RefineWorkspace &operator=(const RefineWorkspace &) = delete;
+};
+
 static void GetMeanF0Spectra(const double *x, int x_length, double fs,
-    double current_position, int half_window_length, MeanF0Spectra *spectra) {
+    double current_position, int half_window_length, MeanF0Spectra *spectra,
+    std::map<int, RefineWorkspace *> *workspaces) {
   double window_length_in_time = (2.0 * half_window_length + 1.0) / fs;
   int base_time_length = half_window_length * 2 + 1;
-  double *base_time = new double[base_time_length];
-  for (int i = 0; i < base_time_length; i++)
-    base_time[i] = (-half_window_length + i) / fs;
   int fft_size = static_cast<int>(pow(2.0, 2.0 +
     static_cast<int>(log(half_window_length * 2.0 + 1.0) / world::kLog2)));
+  RefineWorkspace *workspace;
+  auto found = workspaces->find(fft_size);
+  if (found == workspaces->end())
+    found = workspaces->insert(std::make_pair(fft_size,
+        new RefineWorkspace(fft_size))).first;
+  workspace = found->second;
+  workspace->base_time.resize(base_time_length);
+  workspace->base_index.resize(base_time_length);
+  workspace->main_window.resize(base_time_length);
+  workspace->diff_window.resize(base_time_length);
+  for (int i = 0; i < base_time_length; i++)
+    workspace->base_time[i] = (-half_window_length + i) / fs;
 
-  ForwardRealFFT forward_real_fft = { 0 };
-  InitializeForwardRealFFT(fft_size, &forward_real_fft);
-  fft_complex *main_spectrum = new fft_complex[fft_size];
-  fft_complex *diff_spectrum = new fft_complex[fft_size];
+  GetBaseIndex(current_position, workspace->base_time.data(), base_time_length,
+      fs, workspace->base_index.data());
+  GetMainWindow(current_position, workspace->base_index.data(),
+      base_time_length, fs, window_length_in_time,
+      workspace->main_window.data());
+  GetDiffWindow(workspace->main_window.data(), base_time_length,
+      workspace->diff_window.data());
 
-  int *base_index = new int[base_time_length];
-  double *main_window = new double[base_time_length];
-  double *diff_window = new double[base_time_length];
-
-  GetBaseIndex(current_position, base_time, base_time_length, fs, base_index);
-  GetMainWindow(current_position, base_index, base_time_length, fs,
-      window_length_in_time, main_window);
-  GetDiffWindow(main_window, base_time_length, diff_window);
-
-  GetSpectra(x, x_length, fft_size, base_index, main_window, diff_window,
-      base_time_length, &forward_real_fft, main_spectrum, diff_spectrum);
+  GetSpectra(x, x_length, fft_size, workspace->base_index.data(),
+      workspace->main_window.data(), workspace->diff_window.data(),
+      base_time_length, &workspace->fft, workspace->main_spectrum.get(),
+      workspace->diff_spectrum.get());
 
   spectra->fft_size = fft_size;
   spectra->power_spectrum.resize(fft_size / 2 + 1);
   spectra->numerator_i.resize(fft_size / 2 + 1);
   for (int j = 0; j <= fft_size / 2; ++j) {
-    spectra->numerator_i[j] = main_spectrum[j][0] * diff_spectrum[j][1] -
-      main_spectrum[j][1] * diff_spectrum[j][0];
-    spectra->power_spectrum[j] = main_spectrum[j][0] * main_spectrum[j][0] +
-      main_spectrum[j][1] * main_spectrum[j][1];
+    spectra->numerator_i[j] = workspace->main_spectrum[j][0] *
+      workspace->diff_spectrum[j][1] - workspace->main_spectrum[j][1] *
+      workspace->diff_spectrum[j][0];
+    spectra->power_spectrum[j] = workspace->main_spectrum[j][0] *
+      workspace->main_spectrum[j][0] + workspace->main_spectrum[j][1] *
+      workspace->main_spectrum[j][1];
   }
-
-  delete[] diff_spectrum;
-  delete[] diff_window;
-  delete[] main_window;
-  delete[] base_index;
-  delete[] main_spectrum;
-  delete[] base_time;
-  DestroyForwardRealFFT(&forward_real_fft);
 }
 
 //-----------------------------------------------------------------------------
@@ -605,6 +622,7 @@ static void GetMeanF0Spectra(const double *x, int x_length, double fs,
 static void GetRefinedF0(const double *x, int x_length, double fs,
     double current_position, double current_f0, double f0_floor, double f0_ceil,
     std::map<int, MeanF0Spectra> *frame_spectra,
+    std::map<int, RefineWorkspace *> *workspaces,
     double *refined_f0, double *refined_score) {
   if (current_f0 <= 0.0) {
     *refined_f0 = 0.0;
@@ -619,7 +637,7 @@ static void GetRefinedF0(const double *x, int x_length, double fs,
     found = frame_spectra->insert(
         std::make_pair(half_window_length, MeanF0Spectra())).first;
     GetMeanF0Spectra(x, x_length, fs, current_position, half_window_length,
-        &found->second);
+        &found->second, workspaces);
   }
   const MeanF0Spectra &spectra = found->second;
 
@@ -644,13 +662,16 @@ static void RefineF0Candidates(const double *x, int x_length, double fs,
     double f0_floor, double f0_ceil,
     double **refined_f0_candidates, double **f0_scores) {
   std::map<int, MeanF0Spectra> frame_spectra;
+  std::map<int, RefineWorkspace *> workspaces;
   for (int i = 0; i < f0_length; i++) {
     frame_spectra.clear();
     for (int j = 0; j < max_candidates; ++j)
       GetRefinedF0(x, x_length, fs, temporal_positions[i],
           refined_f0_candidates[i][j], f0_floor, f0_ceil, &frame_spectra,
+          &workspaces,
           &refined_f0_candidates[i][j], &f0_scores[i][j]);
   }
+  for (auto &workspace : workspaces) delete workspace.second;
 }
 
 //-----------------------------------------------------------------------------
