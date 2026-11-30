@@ -13,7 +13,6 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/appinfo"
 	"github.com/yh2237/UtauTTS/internal/entryinput"
-	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plugin"
 	"github.com/yh2237/UtauTTS/internal/refspeech"
 	"github.com/yh2237/UtauTTS/internal/render"
@@ -275,9 +274,6 @@ func (e *Engine) voicebankEntry(libraryItem voicebank.LibraryItem) map[string]an
 	if bank, err := voicebank.Load(item.Path); err == nil {
 		capabilities := bank.AliasCapabilities()
 		language, phonemizer := bank.SuggestedLanguage()
-		if language == linguistics.LanguageEnglish {
-			e.synth.PrepareReferenceIndex(bank)
-		}
 		entry["suggested_language"] = language
 		entry["suggested_phonemizer"] = phonemizer
 		entry["types"] = bank.SubbankOptions()
@@ -349,15 +345,6 @@ func (e *Engine) predictProsody(data []byte) (any, error) {
 		return nil, fmt.Errorf("text or reading is required")
 	}
 	internal := request.InternalRequest().Normalized()
-	if internal.Method == synth.MethodReferenceMatching && (internal.VoicebankID != "" || internal.VoicebankPath != "") {
-		building, err := e.synth.BuildReferenceIndex(internal)
-		if err != nil {
-			return nil, err
-		}
-		if building {
-			return map[string]any{"request_id": request.RequestID, "reference_index_building": true}, nil
-		}
-	}
 	preview, err := e.synth.PredictProsodyContext(e.ctx, internal)
 	if err != nil {
 		return nil, err
