@@ -57,11 +57,30 @@ Copy-Item -LiteralPath (Join-Path $buildDirectory 'openjtalk-engine/utautts-open
 $dictionaryName = 'open_jtalk_dic_utf_8-1.11'
 $dictionaryPath = Join-Path $OutputDirectory $dictionaryName
 if (-not (Test-Path -LiteralPath (Join-Path $dictionaryPath 'sys.dic') -PathType Leaf)) {
+    $expectedHash = 'fe6ba0e43542cef98339abdffd903e062008ea170b04e7e2a35da805902f382a'
     $archive = Join-Path $buildDirectory "$dictionaryName.tar.gz"
-    Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/r9y9/open_jtalk/releases/download/v1.11.1/$dictionaryName.tar.gz" -OutFile $archive
-    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
-    if ($hash -ne 'fe6ba0e43542cef98339abdffd903e062008ea170b04e7e2a35da805902f382a') {
-        throw "Open JTalk dictionary checksum mismatch: $hash"
+    $validCache = (Test-Path -LiteralPath $archive -PathType Leaf) -and
+        ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant() -eq $expectedHash)
+    if (-not $validCache) {
+        $uri = "https://github.com/r9y9/open_jtalk/releases/download/v1.11.1/$dictionaryName.tar.gz"
+        $tmp = "$archive.tmp"
+        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+        $curl = Join-Path $env:SystemRoot 'System32/curl.exe'
+        if (Test-Path -LiteralPath $curl -PathType Leaf) {
+            & $curl -fsSL --retry 3 --retry-delay 2 -o $tmp $uri
+            if ($LASTEXITCODE -ne 0) {
+                Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+                throw "Downloading the Open JTalk dictionary failed with exit code $LASTEXITCODE"
+            }
+        } else {
+            Invoke-WebRequest -UseBasicParsing -Uri $uri -OutFile $tmp
+        }
+        $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $tmp).Hash.ToLowerInvariant()
+        if ($hash -ne $expectedHash) {
+            Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+            throw "Open JTalk dictionary checksum mismatch: $hash"
+        }
+        Move-Item -LiteralPath $tmp -Destination $archive -Force
     }
     & (Join-Path $env:SystemRoot 'System32/tar.exe') -xzf $archive -C $OutputDirectory
     if ($LASTEXITCODE -ne 0) { throw "Extracting the Open JTalk dictionary failed with exit code $LASTEXITCODE" }

@@ -43,7 +43,7 @@ GUI、CLI、HTTP Serverはどれも共通の `synth.Service` を通して処理�
 
 合成方式は波形合成と参照照合の2つで、上のパイプラインは波形合成のものです。
 
-参照照合は原音選択とPlanを使わず、`refspeech` が参照TTSに文を読ませ、その音声に近いフレームを音源の索引から選んでWORLDで合成します（[参照照合](how-utautts-speaks.md#9-参照照合)）。WORLDライブラリは波形合成と同じものを使います。
+参照照合は原音選択とPlanを使わず、`internal/refspeech` が参照TTS（Kokoro）で参照音声を生成し、音源の索引管理・フレーム照合・WORLD再合成を独立ライブラリ [UtauIDX](https://github.com/yh2237/UtauIDX) の `service` パッケージへ委譲します（[参照照合](how-utautts-speaks.md#9-参照照合)）。WORLDライブラリ自体は `internal/worldrender` 経由で波形合成と共通のものを使います。
 
 WORLDの解析設定は方式ごとに異なります。
 
@@ -88,5 +88,6 @@ Planは読み取り専用として扱い、描画時に補正した結果は `Re
 応答を速くするため、各層でキャッシュを使います。
 - ボイスバンクの定義: メモリに保持します。
 - Open JTalkの辞書: ライブラリを同じプロセスに読み込み、辞書（約100MB）を読み込んだまま保持します。
-- WAVと音響特徴量: WAV（`internal/sourceaudio`）とWORLDの音響特徴量（`UtauWLD/worldrender`）をそれぞれ最大256MiBのLRUキャッシュに保持し、再解析の手間を減らします。
-- 参照索引: 音源ごとの索引をユーザーキャッシュ（`UtauTTS/reference-index`）に保存し、読み込んだ索引はメモリに保持します。合成のたびに録音の一覧・サイズ・更新時刻を確認し、変わっていれば作り直します。バージョンや特徴量モデルが合わない索引と、長期間使っていない録音ごとの解析結果は索引の作成前に削除します。
+- WAVと音響特徴量: WAV（`internal/sourceaudio`）とWORLDの音響特徴量（`internal/worldrender`）をそれぞれ最大256MiBのLRUキャッシュに保持し、再解析の手間を減らします。
+- 参照索引: `UtauIDX/service` が音源ごとの索引（`.utsp`）をユーザーキャッシュ（`UtauTTS/reference-index`）に保存し、読み込んだ索引をメモリに保持します。構築は非同期の `JobManager` で管理し、ジョブの重複統合、段階別の進捗報告（`scan` → `analyze` → `classify` → `babble` → `encode` → `write`）、および `ctx` によるキャンセルに対応します。合成のたびに録音の一覧・サイズ・更新時刻を確認し、変わっていれば作り直します。バージョンや特徴量モデルが合わない索引と、長期間使っていない録音ごとの解析結果（`parts/`）や疑似発話キャッシュ（`babble/`）は整理処理で削除します。
+- 参照照合の環境変数: プール方式は `UTAUTTS_POOL_MODE`（`auto` / `raw` / `babble` / `merge`）、逆再生プールの有効化は `UTAUTTS_REVERSED_POOL`（既定は有効、`0`/`false`/`off`/`no` で無効）、使用する特徴量エンコーダは `UTAUTTS_ENCODERS` で上書きできます。

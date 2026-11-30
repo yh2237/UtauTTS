@@ -251,12 +251,12 @@ try {
     }
     Copy-Item -LiteralPath $modelReadmePath -Destination $guiModelsPath
     Copy-Item -LiteralPath $modelReadmePath -Destination $serverModelsPath
-    $wldDir = (& go list -m -f '{{.Dir}}' github.com/yh2237/UtauWLD | Select-Object -First 1).Trim()
+    $speechTimingDir = Join-Path $root 'internal/speechtiming'
     foreach ($packagePath in @($guiPath, $serverPath)) {
         Invoke-Checked 'go' @(
             'run', './cmd/tools/copy-model-license-notices',
             '--models', (Join-Path $packagePath 'models'),
-            '--embedded-models', (Join-Path $wldDir 'speechtiming'),
+            '--embedded-models', $speechTimingDir,
             '--repository-root', $root,
             '--package-root', $packagePath
         )
