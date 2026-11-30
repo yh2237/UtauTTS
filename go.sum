@@ -8,6 +8,8 @@ github.com/ikawaha/kagome/v2 v2.11.0 h1:R914EkRzay9qtUbsFzEbcdZ3wHwwSPvbPkuBI1oI
 github.com/ikawaha/kagome/v2 v2.11.0/go.mod h1:6mYPezBou+iNVnX9uNa00Sfu6S6t2zcM8Nv1EW9Y9so=
 github.com/mozillazg/go-pinyin v0.21.0 h1:Wo8/NT45z7P3er/9YSLHA3/kjZzbLz5hR7i+jGeIGao=
 github.com/mozillazg/go-pinyin v0.21.0/go.mod h1:iR4EnMMRXkfpFVV5FMi4FNB6wGq9NV6uDWbUuPhP4Yc=
+github.com/yh2237/UtauIDX v0.3.0 h1:WODfYk2EODdZmFSCcYNrnL0I9+NwmYRttvO9bCHSQrI=
+github.com/yh2237/UtauIDX v0.3.0/go.mod h1:4ThC6R7+onU54tw5E30SXkUiSsinUcXaXo4yWBun9UI=
 github.com/yh2237/audiodsp v0.6.0 h1:tZygceOL0weI+4RCufMbzKj52E9ndeAuzfSgCoCDb1k=
 github.com/yh2237/audiodsp v0.6.0/go.mod h1:Cv0D5PXZpjZW/Ty+326DBv2JmdZfu4d6zMhlNOfpWF8=
 github.com/yh2237/gograd v1.9.0 h1:JCsdkrQDw9Gfdb3qOFZgQeQsr+eprKFnamufDNIwjdQ=
