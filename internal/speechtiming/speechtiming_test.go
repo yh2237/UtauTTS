@@ -50,9 +50,6 @@ func TestPointwiseKeepsBiasOrderAndRemainingOutput(t *testing.T) {
 	}
 }
 
-
-
-
 func TestWarpKeepsIdenticalTargetAndProtectsEnds(t *testing.T) {
 	frames := 60
 	rows := make([][]float64, frames)
@@ -73,4 +70,3 @@ func TestWarpKeepsIdenticalTargetAndProtectsEnds(t *testing.T) {
 		t.Fatalf("ramp weight = %v", weight[35])
 	}
 }
-

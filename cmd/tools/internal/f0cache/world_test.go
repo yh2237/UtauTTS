@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/yh2237/UtauTTS/internal/wavfile"
 	"github.com/yh2237/UtauTTS/internal/runtimepath"
+	"github.com/yh2237/UtauTTS/internal/wavfile"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
 	"github.com/yh2237/audiodsp/wav"
 )

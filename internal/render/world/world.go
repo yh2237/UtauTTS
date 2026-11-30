@@ -14,8 +14,8 @@ import (
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/speechtimeline"
-	"github.com/yh2237/UtauTTS/internal/wavfile"
 	"github.com/yh2237/UtauTTS/internal/speechtiming"
+	"github.com/yh2237/UtauTTS/internal/wavfile"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
 	"github.com/yh2237/audiodsp/wav"
 )
