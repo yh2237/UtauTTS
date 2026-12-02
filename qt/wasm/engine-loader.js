@@ -308,6 +308,10 @@
     input.click();
   };
 
+  let mediaPlaybackId = 0;
+  let activeMediaPlaybackId = 0;
+  let mediaEnded = false;
+
   window.utauttsMediaPlay = function (url, volume, muted) {
     try {
       const path = decodeURIComponent(new URL(url, location.href).pathname);
@@ -319,8 +323,17 @@
       const blob = new Blob([bytes], { type: "audio/wav" });
       if (!window.utauttsAudio) {
         window.utauttsAudio = new Audio();
+        window.utauttsAudio.addEventListener("ended", () => {
+          if (activeMediaPlaybackId !== 0 && activeMediaPlaybackId === mediaPlaybackId
+              && window.utauttsAudio && window.utauttsAudio.ended) {
+            mediaEnded = true;
+          }
+        });
       }
       const audio = window.utauttsAudio;
+      mediaPlaybackId += 1;
+      activeMediaPlaybackId = mediaPlaybackId;
+      mediaEnded = false;
       if (window.utauttsAudioUrl) {
         URL.revokeObjectURL(window.utauttsAudioUrl);
       }
@@ -341,6 +354,9 @@
   };
 
   window.utauttsMediaStop = function () {
+    mediaPlaybackId += 1;
+    activeMediaPlaybackId = 0;
+    mediaEnded = false;
     if (window.utauttsAudio) {
       window.utauttsAudio.pause();
       window.utauttsAudio.currentTime = 0;
@@ -348,6 +364,7 @@
   };
 
   window.utauttsMediaSeek = function (milliseconds) {
+    mediaEnded = false;
     if (window.utauttsAudio) {
       window.utauttsAudio.currentTime = Math.max(0, milliseconds / 1000);
     }
@@ -366,7 +383,7 @@
   };
 
   window.utauttsMediaEnded = function () {
-    return !!(window.utauttsAudio && window.utauttsAudio.ended);
+    return mediaEnded;
   };
 
   window.utauttsFileUrl = function (path) {

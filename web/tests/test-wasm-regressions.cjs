@@ -305,6 +305,55 @@ test("Worker failure after ready completes pending calls and preserves queued re
   assert.equal(completed[1].result.ok, false);
 });
 
+test("utauttsMediaEnded waits for the ended event before reporting playback completion", () => {
+  const listeners = new Map();
+  class FakeAudio {
+    constructor() {
+      this.ended = false;
+      this.currentTime = 0;
+      this.duration = 1.5;
+      this.volume = 1;
+      this.src = "";
+    }
+    addEventListener(type, fn) {
+      const list = listeners.get(type) || [];
+      list.push(fn);
+      listeners.set(type, list);
+    }
+    play() { return Promise.resolve(); }
+    pause() {}
+  }
+  let urlCount = 0;
+  const FakeURL = class extends URL {};
+  FakeURL.createObjectURL = () => `blob:test-${++urlCount}`;
+  FakeURL.revokeObjectURL = () => {};
+  const context = vm.createContext({
+    URL: FakeURL, URLSearchParams, Uint8Array, Blob, Audio: FakeAudio,
+    console: { error() {}, warn() {} }, createVirtualFs,
+    location: { href: "https://example.test/app/index.html", search: "" },
+    Worker: class { postMessage() {} terminate() {} },
+  });
+  context.window = context;
+  context.utauttsAssetPaths = createUtauTTSAssetPaths(context.location.href);
+  vm.runInContext(source("qt/wasm/engine-loader.js"), context);
+  context.utauttsFs.mountFile("/tmp/out.wav", new Uint8Array([82, 73, 70, 70]));
+
+  context.utauttsMediaPlay("file:///tmp/out.wav", 1, false);
+  context.utauttsAudio.currentTime = 1.5;
+  context.utauttsAudio.ended = true;
+  // Polling before the browser dispatches the ended event must not advance the queue yet.
+  assert.equal(context.utauttsMediaEnded(), false);
+
+  for (const fn of listeners.get("ended") || []) fn();
+  assert.equal(context.utauttsMediaEnded(), true);
+
+  context.utauttsMediaStop();
+  assert.equal(context.utauttsMediaEnded(), false);
+  // A stale ended event after stop must not re-mark playback as ended.
+  for (const fn of listeners.get("ended") || []) fn();
+  assert.equal(context.utauttsMediaEnded(), false);
+});
+
 test("extended editor draws only the combined pitch curve", () => {
   const qml = source("qt/qml/editors/PhonemeEditor.qml");
   const canvas = qml.slice(qml.indexOf("id: waveformCanvas"));
