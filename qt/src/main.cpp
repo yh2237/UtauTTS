@@ -42,13 +42,80 @@ EM_JS(void, installWasmWindowTitleFont, (const char *data, int size), {
     const font = new FontFace("LINE Seed JP", HEAPU8.slice(data, data + size));
     document.fonts.add(font);
     font.load().catch(error => console.warn("window title font could not be loaded", error));
+});
+
+EM_JS(void, syncWasmWindowChrome, (int dark), {
+    const css = [
+        '.qt-screen { --border-width: 1px; }',
+        '.qt-window.frameless {',
+        '  border-radius: 8px;',
+        '  overflow: hidden;',
+        '  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14), 0 12px 32px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.12);',
+        '}',
+        '.qt-window.frameless .qt-window-contents { border-radius: 8px; }',
+        '.qt-window.frameless.inactive {',
+        '  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.10), 0 6px 18px rgba(0, 0, 0, 0.14), 0 1px 4px rgba(0, 0, 0, 0.08);',
+        '}',
+        '.qt-screen.utautts-dark .qt-window.frameless {',
+        '  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 14px 36px rgba(0, 0, 0, 0.56), 0 2px 10px rgba(0, 0, 0, 0.34);',
+        '}',
+        '.qt-screen.utautts-dark .qt-window.frameless.inactive {',
+        '  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.10), 0 8px 20px rgba(0, 0, 0, 0.38), 0 1px 6px rgba(0, 0, 0, 0.24);',
+        '}',
+        '.qt-window.has-border:not(.maximized) {',
+        '  background-color: #f3f3f3;',
+        '  border-color: rgba(0, 0, 0, 0.16);',
+        '  border-radius: 8px;',
+        '  overflow: hidden;',
+        '}',
+        '.qt-window.has-border.has-shadow {',
+        '  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.12);',
+        '}',
+        '.qt-window.has-border > .title-bar {',
+        '  height: 36px;',
+        '  padding: 0 0 0 12px;',
+        '  background-color: #f3f3f3;',
+        '  border-bottom: 1px solid #d4d4d4;',
+        '}',
+        '.qt-window.has-border > .title-bar .window-name {',
+        '  font-family: "LINE Seed JP", system-ui, sans-serif;',
+        '  font-size: 13px;',
+        '  color: #1a1a1a;',
+        '}',
+        '.qt-window.has-border > .title-bar .image-button { width: 42px; height: 36px; }',
+        '.qt-window.has-border > .title-bar .action-button:hover { background-color: rgba(0, 0, 0, 0.06); }',
+        '.qt-window.has-border > .title-bar .action-button:hover img { filter: none; }',
+        '.qt-window.has-border > .title-bar .action-button:last-child:hover { background-color: #c42b1c; }',
+        '.qt-window.has-border > .title-bar .action-button:last-child:hover img { filter: brightness(0) invert(1); }',
+        '.qt-screen.utautts-dark .qt-window.has-border:not(.maximized) {',
+        '  background-color: #202020;',
+        '  border-color: rgba(255, 255, 255, 0.14);',
+        '}',
+        '.qt-screen.utautts-dark .qt-window.has-border.has-shadow {',
+        '  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56), 0 2px 10px rgba(0, 0, 0, 0.34);',
+        '}',
+        '.qt-screen.utautts-dark .qt-window.has-border > .title-bar {',
+        '  background-color: #202020;',
+        '  border-bottom-color: #353535;',
+        '}',
+        '.qt-screen.utautts-dark .qt-window.has-border > .title-bar .window-name { color: #ffffff; }',
+        '.qt-screen.utautts-dark .qt-window.has-border > .title-bar .image-button img { filter: brightness(0) invert(1); }',
+        '.qt-screen.utautts-dark .qt-window.has-border > .title-bar .action-button:hover { background-color: rgba(255, 255, 255, 0.08); }',
+        '.qt-screen.utautts-dark .qt-window.has-border > .title-bar .action-button:last-child:hover { background-color: #c42b1c; }'
+    ].join('\n');
     for (const container of document.querySelectorAll("#qt-shadow-container")) {
         const root = container.shadowRoot;
-        if (!root || root.querySelector("#utautts-window-title-font")) continue;
-        const style = document.createElement("style");
-        style.id = "utautts-window-title-font";
-        style.textContent = '.qt-window .title-bar .window-name { font-family: "LINE Seed JP", sans-serif; font-size: 14px; }';
-        root.appendChild(style);
+        if (!root) continue;
+        let style = root.querySelector("#utautts-window-chrome");
+        if (!style) {
+            style = document.createElement("style");
+            style.id = "utautts-window-chrome";
+            root.appendChild(style);
+        }
+        if (style.textContent !== css) style.textContent = css;
+        for (const screen of root.querySelectorAll(".qt-screen")) {
+            screen.classList.toggle("utautts-dark", !!dark);
+        }
     }
 });
 #endif
@@ -407,6 +474,12 @@ int main(int argc, char *argv[]) {
     QObject::connect(&backend, &Backend::languageChanged, &app, [&backend, applyUiFont] {
         applyUiFont(backend.resolvedLanguage());
     });
+#ifdef UTAUTTS_WASM
+    syncWasmWindowChrome(backend.darkMode() ? 1 : 0);
+    QObject::connect(&backend, &Backend::themeChanged, &app, [&backend] {
+        syncWasmWindowChrome(backend.darkMode() ? 1 : 0);
+    });
+#endif
     QQmlApplicationEngine engine;
     QStringList startupErrors;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
