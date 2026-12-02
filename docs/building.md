@@ -59,6 +59,7 @@ go run ./cmd/tools/build web
 - `web-world`: WORLD WASM を `web/dist/world` に出力
 - `web-openjtalk`: Open JTalk WASM と辞書を `web/dist/openjtalk` に出力
 - `web-qt`: Qt WebAssembly UI をビルドし `build/web-release` を組み立て（必要に応じて `QT_WASM_DIR` と `QT_HOST_PATH` を指定）
+- `web-serve`: `build/web-release` を COOP/COEP ヘッダー付きでローカル配信（既定 `http://127.0.0.1:8081/`）
 
 参照照合のモデルは大きいため、`tools/web-reference/export.py` で作成したフォルダを `UTAUTTS_WEB_REFERENCE`（または `-reference`）に指定した場合のみコピーします。
 

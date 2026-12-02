@@ -5,6 +5,8 @@ import (
 	"archive/zip"
 	"compress/gzip"
 	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -419,5 +421,43 @@ func TestCollectAndVerifyGoLicenses(t *testing.T) {
 	}
 	if err := verifyGoLicenses(root, "go", nil, pkgDir, ""); err == nil || !strings.Contains(err.Error(), "GO-LICENSE.txt") {
 		t.Fatalf("expected error for missing GO-LICENSE.txt, got %v", err)
+	}
+}
+
+func TestWebServeHandler(t *testing.T) {
+	dir := t.TempDir()
+	writeTestFile(t, filepath.Join(dir, "index.html"), "<!doctype html><title>ok</title>")
+	writeTestFile(t, filepath.Join(dir, "app.wasm"), "\x00asm\x01\x00\x00\x00")
+
+	handler := newWebServeHandler(dir, true)
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / status = %d, want 200", rec.Code)
+	}
+	if got := rec.Header().Get("Cross-Origin-Opener-Policy"); got != "same-origin" {
+		t.Errorf("COOP = %q, want same-origin", got)
+	}
+	if got := rec.Header().Get("Cross-Origin-Embedder-Policy"); got != "credentialless" {
+		t.Errorf("COEP = %q, want credentialless", got)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", got)
+	}
+
+	recWasm := httptest.NewRecorder()
+	handler.ServeHTTP(recWasm, httptest.NewRequest(http.MethodGet, "/app.wasm", nil))
+	if recWasm.Code != http.StatusOK {
+		t.Fatalf("GET /app.wasm status = %d, want 200", recWasm.Code)
+	}
+	if got := recWasm.Header().Get("Content-Type"); !strings.HasPrefix(got, "application/wasm") {
+		t.Errorf("wasm Content-Type = %q, want application/wasm", got)
+	}
+
+	noCoopRec := httptest.NewRecorder()
+	newWebServeHandler(dir, false).ServeHTTP(noCoopRec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if got := noCoopRec.Header().Get("Cross-Origin-Opener-Policy"); got != "" {
+		t.Errorf("expected empty COOP when disabled, got %q", got)
 	}
 }

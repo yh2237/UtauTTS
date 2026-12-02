@@ -59,6 +59,7 @@ Web (WebAssembly):
   web-world      Build WORLD WASM bridge (requires emsdk)
   web-openjtalk  Build Open JTalk WASM bridge and stage dictionary (requires emsdk)
   web-qt         Build Qt WebAssembly UI and assemble build/web-release (requires emsdk)
+  web-serve      Serve build/web-release locally with COOP/COEP headers for testing
 
 Assets & Checks:
   models              Download and verify reference-matching models into models/reference
@@ -135,6 +136,8 @@ func main() {
 		err = cmdWebOpenJTalk(root, args)
 	case "web-qt":
 		err = cmdWebQt(root, args)
+	case "web-serve":
+		err = cmdWebServe(root, args)
 	case "test":
 		err = cmdTest(root, args)
 	default:
