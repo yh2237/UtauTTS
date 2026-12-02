@@ -6,6 +6,7 @@ export const linkbar = [
     href: '/',
     items: [
       { label: 'ABOUT', href: '/#about' },
+      { label: 'CAUTION', href: '/#caution' },
       { label: 'DOWNLOADS', href: '/#downloads' },
       { label: 'TERMS', href: '/terms' },
     ],
@@ -18,7 +19,7 @@ export const linkbar = [
       { label: 'INSTALL', href: '/desktop#install' },
       { label: 'USAGE', href: '/desktop#usage' },
       { label: 'VOICEBANKS', href: '/desktop#voicebanks' },
-      { label: 'DOCS', href: '/desktop#docs' }
+      { label: 'DOCS', href: '/desktop#docs' },
     ],
   },
   {
@@ -33,12 +34,12 @@ export const linkbar = [
   },
   {
     label: 'CONTACT',
-    href: '/contact',
+    href: 'https://yh.contact/contact',
     items: [
       { label: 'EMAIL', href: 'mailto:hi@yh.contact' },
       { label: 'TWITTER', href: 'https://twitter.com/2237yh', external: true },
       { label: 'GITHUB', href: 'https://github.com/yh2237', external: true },
-      { label: 'BLUESKY', href: 'https://bsky.app/profile/0yh.dev', external: true },
+      { label: 'BLUESKY', href: 'https://bsky.app/profile/yh.contact', external: true },
     ],
   },
 ]
@@ -47,7 +48,7 @@ export const footerLinks = [
   { label: 'PAGES', href: '/' },
   { label: 'DESKTOP', href: '/desktop' },
   { label: 'WEB', href: '/web' },
-  { label: 'CONTACT', href: '/contact' },
+  { label: 'CONTACT', href: 'https://yh.contact/contact' },
   { label: 'TERMS', href: '/terms' },
 ]
 
