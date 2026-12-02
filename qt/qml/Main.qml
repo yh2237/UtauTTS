@@ -775,6 +775,8 @@ ApplicationWindow {
         RowLayout {
             id: mobileToolRow
             anchors.fill: parent
+            anchors.leftMargin: Theme.spacing
+            anchors.rightMargin: Theme.spacing
             visible: window.mobileLayout
             spacing: 0
             Repeater {
@@ -782,22 +784,15 @@ ApplicationWindow {
                     { icon: "\ue166", tip: "menu.edit.undo", redo: false },
                     { icon: "\ue15a", tip: "menu.edit.redo", redo: true }
                 ]
-                delegate: ToolButton {
+                delegate: IconButton {
                     id: historyButton
                     required property var modelData
                     Layout.preferredWidth: Theme.touchTarget
                     Layout.preferredHeight: Theme.touchTarget
                     enabled: (historyButton.modelData.redo ? window.canRedo : window.canUndo)
                              && !window.appBackend.busy && !window.batchExportActive && !window.playbackQueueActive
-                    contentItem: Text {
-                        text: historyButton.modelData.icon
-                        font.family: Theme.iconFont
-                        font.pixelSize: Theme.iconLarge
-                        color: historyButton.palette.buttonText
-                        opacity: historyButton.enabled ? 1 : 0.35
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                    }
+                    glyph: historyButton.modelData.icon
+                    glyphSize: Theme.iconLarge
                     Accessible.name: window.translator.tr(historyButton.modelData.tip)
                     onClicked: historyButton.modelData.redo ? window.redo() : window.undo()
                 }

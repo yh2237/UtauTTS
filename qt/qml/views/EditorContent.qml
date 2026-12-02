@@ -85,7 +85,8 @@ import UtauTTS.Media
                         anchors.right: parent.right
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
-                        policy: window.intonationLab ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
+                        policy: window.intonationLab || editorSplitView.mobileLayout
+                                ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
                     }
 
                     delegate: Item {
@@ -192,10 +193,14 @@ import UtauTTS.Media
                                 enabled: !window.batchExportActive
                                 glyph: editorSplitView.mobileLayout ? "\ue3c9" : "\ue5d4"
                                 glyphSize: Theme.icon
-                                visible: !window.intonationLab && (editorSplitView.mobileLayout || card.index === window.selectedIndex)
+                                visible: !window.intonationLab
+                                opacity: editorSplitView.mobileLayout || card.index === window.selectedIndex
+                                         || cardMenuButton.hovered || cardMenu.opened ? 1 : 0
+                                Layout.preferredWidth: editorSplitView.mobileLayout ? Theme.cardHeight : Theme.largeButton
+                                Layout.preferredHeight: Theme.cardHeight
                                 onClicked: {
+                                    window.selectUtterance(card.index);
                                     if (editorSplitView.mobileLayout) {
-                                        window.selectUtterance(card.index);
                                         utteranceSettingsDialog.open();
                                     } else {
                                         cardMenu.open();
@@ -316,17 +321,18 @@ import UtauTTS.Media
 
                 ScrollView {
                     id: parameterScroll
+                    readonly property int contentPadding: editorSplitView.mobileLayout ? 0 : Theme.spacingLarge
                     anchors.fill: parent
                     contentWidth: availableWidth
-                    contentHeight: parameterColumn.implicitHeight + Theme.spacingLarge * 2
+                    contentHeight: parameterColumn.implicitHeight + contentPadding * 2
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                    ScrollBar.vertical.policy: ScrollBar.AlwaysOn
+                    ScrollBar.vertical.policy: editorSplitView.mobileLayout ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
 
                     ColumnLayout {
                         id: parameterColumn
-                        x: Theme.spacingLarge
-                        y: Theme.spacingLarge
-                        width: Math.max(0, parameterScroll.availableWidth - Theme.spacingLarge * 2)
+                        x: parameterScroll.contentPadding
+                        y: parameterScroll.contentPadding
+                        width: Math.max(0, parameterScroll.availableWidth - parameterScroll.contentPadding * 2)
                         spacing: Theme.spacingLarge
 
                         ColumnLayout {
@@ -895,20 +901,16 @@ import UtauTTS.Media
                                 objectName: "basicPitchScrollBar"
                                 Layout.fillWidth: true
                                 editor: pitchEditor
+                                policy: editorSplitView.mobileLayout ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
                             }
                         }
 
-                            ColumnLayout {
-                                spacing: 0
                             PhonemeEditor {
                             id: phonemeEditor
                             objectName: "phonemeEditor"
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            Layout.leftMargin: Theme.spacing
-                            Layout.rightMargin: Theme.spacing
-                            Layout.topMargin: Theme.spacing
-                            Layout.bottomMargin: extendedPitchScrollBar.visible ? 0 : Theme.spacing
+                            compact: editorSplitView.mobileLayout
                             translator: window.translator
                             showTimelineFrame: false
                             timingEditor: pitchEditor
@@ -947,13 +949,6 @@ import UtauTTS.Media
                                     window.seekPreview(positionMs)
                             onFramesEdited: frames => window.updatePitchFrames(frames)
                         }
-                            PitchHorizontalScrollBar {
-                                id: extendedPitchScrollBar
-                                objectName: "extendedPitchScrollBar"
-                                Layout.fillWidth: true
-                                editor: phonemeEditor
-                            }
-                            }
                     }
                 }
             }
@@ -1007,11 +1002,15 @@ import UtauTTS.Media
                 topPadding: 0
                 bottomPadding: utteranceSettingsDialog.pageMargin
                 background: Item {}
-                contentItem: Button {
-                    text: window.translator.tr("main.card.delete")
-                    onClicked: {
-                        window.removeUtterance();
-                        utteranceSettingsDialog.close();
+                contentItem: RowLayout {
+                    Item { Layout.fillWidth: true }
+                    Button {
+                        Layout.preferredHeight: Theme.touchTarget
+                        text: window.translator.tr("main.card.delete")
+                        onClicked: {
+                            window.removeUtterance();
+                            utteranceSettingsDialog.close();
+                        }
                     }
                 }
             }

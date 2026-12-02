@@ -178,7 +178,7 @@ Item {
             id: settingSpinBox
             visible: settingRow.settingType === "integer"
                      || settingRow.settingType === "number"
-            Layout.preferredWidth: Theme.fieldWidth
+            Layout.preferredWidth: Theme.fieldWidthLarge
             Layout.alignment: Qt.AlignVCenter
             from: Math.round(settingRow.minimum()
                              * settingRow.factor)
@@ -487,13 +487,14 @@ Item {
                     id: appearanceSettingsPage
                     contentWidth: availableWidth
                     contentHeight: appearanceSettingsColumn.implicitHeight + 2 * Theme.spacingLarge
-                    rightPadding: ScrollBar.vertical.width
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    ScrollBar.vertical.policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
 
                     ColumnLayout {
                         id: appearanceSettingsColumn
                         x: Theme.spacingLarge
                         y: Theme.spacingLarge
-                        width: appearanceSettingsPage.availableWidth - 2 * Theme.spacingLarge
+                        width: Math.max(0, appearanceSettingsPage.availableWidth - 2 * Theme.spacingLarge)
                         spacing: Theme.spacingXLarge
 
                         ColumnLayout {
@@ -514,7 +515,7 @@ Item {
                                 }
                                 ComboBox {
                                     id: themeCombo
-                                    Layout.preferredWidth: Theme.fieldWidth
+                                    Layout.preferredWidth: Theme.fieldWidthLarge
                                     model: [root.translator.tr("settings.theme.light"), root.translator.tr("settings.theme.dark")]
                                     currentIndex: root.pendingDarkMode ? 1 : 0
                                     onActivated: root.pendingDarkMode = currentIndex === 1
@@ -533,7 +534,7 @@ Item {
                                 }
                                 ComboBox {
                                     id: languageCombo
-                                    Layout.preferredWidth: Theme.fieldWidth
+                                    Layout.preferredWidth: Theme.fieldWidthLarge
                                     model: root.languageLabels()
                                     currentIndex: root.languageCodes.indexOf(root.pendingLanguage)
                                     onActivated: root.pendingLanguage = root.languageCodes[currentIndex]
@@ -583,17 +584,23 @@ Item {
                                     Layout.fillWidth: true
                                     text: root.translator.tr("settings.ffmpegPath")
                                 }
-                                TextField {
-                                    id: ffmpegPathField
-                                    Layout.fillWidth: true
-                                    placeholderText: root.translator.tr("settings.ffmpegPath.placeholder")
-                                    text: root.pendingFfmpegPath
-                                    selectByMouse: true
-                                    onTextEdited: root.pendingFfmpegPath = text
-                                }
-                                Button {
-                                    text: root.translator.tr("settings.ffmpegPath.choose")
-                                    onClicked: ffmpegFolderDialog.open()
+                                RowLayout {
+                                    Layout.preferredWidth: Theme.fieldWidthLarge
+                                    Layout.maximumWidth: Theme.fieldWidthLarge
+                                    spacing: Theme.spacingSmall
+                                    TextField {
+                                        id: ffmpegPathField
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        placeholderText: root.translator.tr("settings.ffmpegPath.placeholder")
+                                        text: root.pendingFfmpegPath
+                                        selectByMouse: true
+                                        onTextEdited: root.pendingFfmpegPath = text
+                                    }
+                                    Button {
+                                        text: root.translator.tr("settings.ffmpegPath.choose")
+                                        onClicked: ffmpegFolderDialog.open()
+                                    }
                                 }
                                 SettingsResetButton {
                                     translator: root.translator
@@ -614,6 +621,7 @@ Item {
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                visible: Platform.isDesktop
                                 Label {
                                     Layout.fillWidth: true
                                     text: root.translator.tr("settings.updateCheckEnabled")
@@ -632,6 +640,7 @@ Item {
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                visible: Platform.isDesktop
                                 Label {
                                     Layout.fillWidth: true
                                     text: root.translator.tr("settings.preReleaseUpdateCheckEnabled")
@@ -710,7 +719,7 @@ Item {
                                 }
                                 SpinBox {
                                     id: previewCacheSpin
-                                    Layout.preferredWidth: Theme.fieldWidth
+                                    Layout.preferredWidth: Theme.fieldWidthLarge
                                     from: 1
                                     to: 256
                                     value: root.pendingPreviewCacheFileCount
@@ -757,7 +766,7 @@ Item {
                                 }
                                 ComboBox {
                                     id: exportTextEncodingCombo
-                                    Layout.preferredWidth: Theme.fieldWidth
+                                    Layout.preferredWidth: Theme.fieldWidthLarge
                                     model: ["UTF-8", "Shift_JIS (CP932)"]
                                     currentIndex: root.pendingExportTextEncoding === "shift_jis" ? 1 : 0
                                     onActivated: root.pendingExportTextEncoding = currentIndex === 1 ? "shift_jis" : "utf-8"
@@ -775,16 +784,22 @@ Item {
                                     Layout.fillWidth: true
                                     text: root.translator.tr("settings.exportDirectory")
                                 }
-                                TextField {
-                                    id: exportDirectoryField
-                                    Layout.preferredWidth: ffmpegPathField.visible ? ffmpegPathField.width : Theme.fieldWidthLarge
-                                    text: root.pendingExportDirectory
-                                    selectByMouse: true
-                                    onTextEdited: root.pendingExportDirectory = text
-                                }
-                                Button {
-                                    text: root.translator.tr("settings.exportDirectory.choose")
-                                    onClicked: exportFolderDialog.open()
+                                RowLayout {
+                                    Layout.preferredWidth: Theme.fieldWidthLarge
+                                    Layout.maximumWidth: Theme.fieldWidthLarge
+                                    spacing: Theme.spacingSmall
+                                    TextField {
+                                        id: exportDirectoryField
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        text: root.pendingExportDirectory
+                                        selectByMouse: true
+                                        onTextEdited: root.pendingExportDirectory = text
+                                    }
+                                    Button {
+                                        text: root.translator.tr("settings.exportDirectory.choose")
+                                        onClicked: exportFolderDialog.open()
+                                    }
                                 }
                                 SettingsResetButton {
                                     translator: root.translator
@@ -827,13 +842,14 @@ Item {
                             Layout.fillHeight: true
                             contentWidth: availableWidth
                             contentHeight: synthesisSettingsColumn.implicitHeight + 2 * Theme.spacingLarge
-                            rightPadding: ScrollBar.vertical.width
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                            ScrollBar.vertical.policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
 
                             ColumnLayout {
                                 id: synthesisSettingsColumn
                                 x: Theme.spacingLarge
                                 y: Theme.spacingLarge
-                                width: synthesisSettingsPage.availableWidth - 2 * Theme.spacingLarge
+                                width: Math.max(0, synthesisSettingsPage.availableWidth - 2 * Theme.spacingLarge)
                                 spacing: Theme.spacingXLarge
 
                                 ColumnLayout {
@@ -874,7 +890,7 @@ Item {
                                             }
                                             ToneSpinBox {
                                                 id: defaultToneInput
-                                                Layout.preferredWidth: Theme.fieldWidth
+                                                Layout.preferredWidth: Theme.fieldWidthLarge
                                                 automaticText: root.translator.tr("main.aliasPolicy.auto")
                                                 onToneModified: tone => root.pendingDefaultTone = tone
                                                 Binding on value {
@@ -979,13 +995,14 @@ Item {
                     id: shortcutSettingsPage
                     contentWidth: availableWidth
                     contentHeight: shortcutSettingsColumn.implicitHeight + 2 * Theme.spacingLarge
-                    rightPadding: ScrollBar.vertical.width
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                    ScrollBar.vertical.policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
 
                     ColumnLayout {
                         id: shortcutSettingsColumn
                         x: Theme.spacingLarge
                         y: Theme.spacingLarge
-                        width: shortcutSettingsPage.availableWidth - 2 * Theme.spacingLarge
+                        width: Math.max(0, shortcutSettingsPage.availableWidth - 2 * Theme.spacingLarge)
                         spacing: Theme.spacingLarge
 
                         Label {
@@ -1303,36 +1320,45 @@ Item {
                         anchors.margins: Theme.spacingLarge
                         spacing: Theme.spacing
 
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
-                            spacing: Theme.spacingMedium
+                            columns: root.compact ? 1 : 2
+                            columnSpacing: Theme.spacingMedium
+                            rowSpacing: Theme.spacingSmall
+
                             Label {
                                 Layout.fillWidth: true
                                 text: root.translator.tr("settings.referenceIndexes.title")
                                 font.bold: true
                                 wrapMode: Text.WordWrap
                             }
-                            ComboBox {
-                                id: referenceIndexVoicebankCombo
-                                Layout.preferredWidth: Theme.fieldWidthLarge
-                                model: root.backend.voicebanks
-                                textRole: "name"
-                                valueRole: "id"
-                                currentIndex: root.defaultVoicebankIndex()
-                            }
-                            Button {
-                                text: root.translator.tr("settings.referenceIndexes.create")
-                                enabled: !!referenceIndexVoicebankCombo.currentValue && referenceIndexesSettingsPage.editable
-                                onClicked: root.backend.buildReferenceIndex(String(referenceIndexVoicebankCombo.currentValue), "")
-                            }
-                            Button {
-                                text: root.translator.tr("settings.referenceIndexes.delete")
-                                enabled: !!referenceIndexesSettingsPage.selectedIndex && referenceIndexesSettingsPage.editable
-                                onClicked: referenceIndexesSettingsPage.deleteSelected()
+                            RowLayout {
+                                Layout.fillWidth: root.compact
+                                spacing: Theme.spacingMedium
+                                ComboBox {
+                                    id: referenceIndexVoicebankCombo
+                                    Layout.fillWidth: root.compact
+                                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthLarge
+                                    model: root.backend.voicebanks
+                                    textRole: "name"
+                                    valueRole: "id"
+                                    currentIndex: root.defaultVoicebankIndex()
+                                }
+                                Button {
+                                    text: root.translator.tr("settings.referenceIndexes.create")
+                                    enabled: !!referenceIndexVoicebankCombo.currentValue && referenceIndexesSettingsPage.editable
+                                    onClicked: root.backend.buildReferenceIndex(String(referenceIndexVoicebankCombo.currentValue), "")
+                                }
+                                Button {
+                                    text: root.translator.tr("settings.referenceIndexes.delete")
+                                    enabled: !!referenceIndexesSettingsPage.selectedIndex && referenceIndexesSettingsPage.editable
+                                    onClicked: referenceIndexesSettingsPage.deleteSelected()
+                                }
                             }
                         }
                         ReferenceIndexProgress {
                             Layout.fillWidth: true
+                            compact: root.compact
                             backend: root.backend
                             translator: root.translator
                         }

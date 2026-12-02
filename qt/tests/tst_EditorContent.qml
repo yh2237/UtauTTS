@@ -226,6 +226,21 @@ Item {
                 tabs.currentIndex = 0;
             }
 
+            function test_utteranceEditorsAlignWidthAcrossSelection() {
+                const editor0 = findChild(appWindow.contentItem, "utteranceText0");
+                const editor1 = findChild(appWindow.contentItem, "utteranceText1");
+                verify(editor0 !== null);
+                verify(editor1 !== null);
+                appWindow.selectUtterance(0);
+                waitForRendering(appWindow.contentItem);
+                compare(appWindow.selectedIndex, 0);
+                fuzzyCompare(editor0.width, editor1.width, 0.5);
+                appWindow.selectUtterance(1);
+                waitForRendering(appWindow.contentItem);
+                compare(appWindow.selectedIndex, 1);
+                fuzzyCompare(editor0.width, editor1.width, 0.5);
+            }
+
             function cleanupTestCase() {
                 testBackend.busy = false;
                 appWindow.playbackQueueActive = false;

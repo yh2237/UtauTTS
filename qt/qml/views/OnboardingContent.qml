@@ -20,7 +20,7 @@ ColumnLayout {
         return labels;
     }
 
-    anchors.margins: 28
+    anchors.margins: Theme.spacingXLarge
     spacing: Theme.spacingXLarge
 
     Label {
@@ -73,6 +73,7 @@ ColumnLayout {
 
     Button {
         Layout.alignment: Qt.AlignRight
+        highlighted: true
         text: content.translator.tr("onboarding.start")
         onClicked: content.backend.setOnboardingCompleted(true)
     }

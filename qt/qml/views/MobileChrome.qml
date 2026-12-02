@@ -28,7 +28,7 @@ Item {
     Drawer {
         id: menuDrawer
         parent: Overlay.overlay
-        edge: Qt.LeftEdge
+        edge: Qt.RightEdge
         width: Math.min(root.window.width * 0.85, 360)
         height: parent ? parent.height : 0
         y: 0
@@ -51,8 +51,8 @@ Item {
             id: menuScroll
             implicitWidth: 0
             contentWidth: availableWidth
-            // スクロールバーは右端に重ねて置かれるので、その分だけボタンの幅を空ける。
-            rightPadding: ScrollBar.vertical.visible ? ScrollBar.vertical.width + Theme.spacingMedium : 0
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical.policy: ScrollBar.AlwaysOff
             // デスクトップのメニューバーと同じ順に並べる。スマホで使わない項目（終了・フォルダを開く・exo）と、
             // 同じ動作になる項目（Webでは「名前を付けて保存」は「保存」と同じ）は置かない。元に戻す・やり直すは見出しにある。
             ColumnLayout {
@@ -207,42 +207,68 @@ Item {
             id: settingsScroll
             implicitWidth: 0
             contentWidth: availableWidth
-            rightPadding: ScrollBar.vertical.visible ? ScrollBar.vertical.width + Theme.spacingMedium : 0
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical.policy: ScrollBar.AlwaysOff
             ColumnLayout {
                 width: settingsScroll.availableWidth
                 spacing: Theme.spacingLarge
-                Label { text: root.window.translator.tr("settings.language"); font.bold: true }
-                ComboBox {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    model: root.backend.languageCodes().map(code => ({
-                        id: code, label: code === "auto" ? root.window.translator.tr("settings.language.auto")
-                                                       : root.backend.languageDisplayName(code)
-                    }))
-                    textRole: "label"
-                    valueRole: "id"
-                    currentIndex: root.backend.languageCodes().indexOf(root.backend.language)
-                    onActivated: root.backend.setLanguage(currentValue)
+                    spacing: Theme.spacingSmall
+                    Label {
+                        Layout.fillWidth: true
+                        text: root.window.translator.tr("settings.language")
+                        font.bold: true
+                    }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Theme.touchTarget
+                        model: root.backend.languageCodes().map(code => ({
+                            id: code, label: code === "auto" ? root.window.translator.tr("settings.language.auto")
+                                                           : root.backend.languageDisplayName(code)
+                        }))
+                        textRole: "label"
+                        valueRole: "id"
+                        currentIndex: root.backend.languageCodes().indexOf(root.backend.language)
+                        onActivated: root.backend.setLanguage(currentValue)
+                    }
                 }
                 Switch {
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: Theme.touchTarget
                     text: root.window.translator.tr("settings.theme.dark")
                     checked: root.backend.darkMode
                     onToggled: root.backend.setDarkMode(checked)
                 }
                 CheckBox {
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: Theme.touchTarget
                     text: root.window.translator.tr("settings.exportTextWithWav")
                     checked: settingsDialog.exportText
                     onToggled: settingsDialog.exportText = checked
                 }
                 CheckBox {
+                    Layout.fillWidth: true
+                    Layout.minimumHeight: Theme.touchTarget
                     text: root.window.translator.tr("settings.exportLabWithWav")
                     checked: settingsDialog.exportLab
                     onToggled: settingsDialog.exportLab = checked
                 }
-                ComboBox {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    model: ["utf-8", "shift_jis"]
-                    currentIndex: settingsDialog.exportEncoding === "shift_jis" ? 1 : 0
-                    onActivated: settingsDialog.exportEncoding = currentText
+                    spacing: Theme.spacingSmall
+                    Label {
+                        Layout.fillWidth: true
+                        text: root.window.translator.tr("settings.exportTextEncoding")
+                        font.bold: true
+                    }
+                    ComboBox {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Theme.touchTarget
+                        model: ["UTF-8", "Shift_JIS (CP932)"]
+                        currentIndex: settingsDialog.exportEncoding === "shift_jis" ? 1 : 0
+                        onActivated: settingsDialog.exportEncoding = currentIndex === 1 ? "shift_jis" : "utf-8"
+                    }
                 }
             }
         }

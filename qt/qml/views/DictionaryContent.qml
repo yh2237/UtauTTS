@@ -199,6 +199,7 @@ ColumnLayout {
         }
 
         Button {
+            Layout.columnSpan: content.compact ? 2 : 1
             Layout.fillWidth: content.compact
             Layout.preferredHeight: content.compact ? Theme.touchTarget : implicitHeight
             text: content.translator.tr("common.ok")

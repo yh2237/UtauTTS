@@ -10,10 +10,20 @@ ApplicationWindow {
     required property var hostWindow
     property int dialogWidth: 720
     property int dialogHeight: 540
-    property bool centerInHost: false
+    property bool centerInHost: true
     // 合成ログのように、開いたまま本体を操作したい窓はfalseにする。
     property bool applicationModal: true
     readonly property bool compact: Platform.isWeb && Platform.isMobile
+    readonly property int targetWidth: root.compact
+            ? Math.max(1, root.hostWindow.width - 8)
+            : Platform.isWeb && root.hostWindow.width > 0
+              ? Math.min(root.dialogWidth, Math.max(1, root.hostWindow.width - 16))
+              : root.dialogWidth
+    readonly property int targetHeight: root.compact
+            ? Math.max(1, root.hostWindow.height - 32)
+            : Platform.isWeb && root.hostWindow.height > 0
+              ? Math.min(root.dialogHeight, Math.max(1, root.hostWindow.height - 48))
+              : root.dialogHeight
     width: dialogWidth
     height: dialogHeight
     minimumWidth: dialogWidth
@@ -29,42 +39,42 @@ ApplicationWindow {
         target: root
         property: "minimumWidth"
         when: root.visible
-        value: root.compact ? 0 : root.dialogWidth
+        value: root.compact ? 0 : root.targetWidth
         restoreMode: Binding.RestoreNone
     }
     Binding {
         target: root
         property: "maximumWidth"
         when: root.visible
-        value: root.compact ? Math.max(1, root.hostWindow.width - 8) : root.dialogWidth
+        value: root.targetWidth
         restoreMode: Binding.RestoreNone
     }
     Binding {
         target: root
         property: "minimumHeight"
         when: root.visible
-        value: root.compact ? 0 : root.dialogHeight
+        value: root.compact ? 0 : root.targetHeight
         restoreMode: Binding.RestoreNone
     }
     Binding {
         target: root
         property: "maximumHeight"
         when: root.visible
-        value: root.compact ? Math.max(1, root.hostWindow.height - 32) : root.dialogHeight
+        value: root.targetHeight
         restoreMode: Binding.RestoreNone
     }
     Binding {
         target: root
         property: "width"
         when: root.visible
-        value: root.compact ? Math.max(1, root.hostWindow.width - 8) : root.dialogWidth
+        value: root.targetWidth
         restoreMode: Binding.RestoreNone
     }
     Binding {
         target: root
         property: "height"
         when: root.visible
-        value: root.compact ? Math.max(1, root.hostWindow.height - 32) : root.dialogHeight
+        value: root.targetHeight
         restoreMode: Binding.RestoreNone
     }
 
@@ -72,14 +82,16 @@ ApplicationWindow {
         target: root
         property: "x"
         when: root.visible && (root.compact || root.centerInHost)
-        value: root.hostWindow.x + (root.hostWindow.width - root.width) / 2
+        value: Math.max(root.hostWindow.x,
+                        Math.round(root.hostWindow.x + (root.hostWindow.width - root.width) / 2))
         restoreMode: Binding.RestoreNone
     }
     Binding {
         target: root
         property: "y"
         when: root.visible && (root.compact || root.centerInHost)
-        value: root.hostWindow.y + (root.hostWindow.height - root.height) / 2
+        value: Math.max(root.hostWindow.y,
+                        Math.round(root.hostWindow.y + (root.hostWindow.height - root.height) / 2))
         restoreMode: Binding.RestoreNone
     }
 }

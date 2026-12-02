@@ -31,6 +31,8 @@ Item {
     property color mutedText: Theme.inactiveText
     property color dividerColor: Theme.border
     property bool showTimelineFrame: true
+    property bool compact: false
+    readonly property int contentMargin: showTimelineFrame ? 0 : Theme.spacing
     property int selectedUnitIndex: -1
     property real zoomFactor: 1
     property int hoveredBoundary: -1
@@ -990,13 +992,17 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: Theme.spacingMedium
+        spacing: 0
 
         Rectangle {
             id: waveformFrame
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.minimumHeight: 150
+            Layout.leftMargin: root.contentMargin
+            Layout.rightMargin: root.contentMargin
+            Layout.topMargin: root.contentMargin
+            Layout.bottomMargin: extendedPitchScrollBar.visible ? 0 : root.contentMargin
             color: "transparent"
             border.width: root.showTimelineFrame ? 1 : 0
             border.color: root.dividerColor
@@ -1580,8 +1586,16 @@ Item {
             }
         }
 
+        PitchHorizontalScrollBar {
+            id: extendedPitchScrollBar
+            objectName: "extendedPitchScrollBar"
+            Layout.fillWidth: true
+            editor: root
+            policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
+        }
+
         Rectangle {
-            visible: root.showDetails
+            visible: root.showDetails && !extendedPitchScrollBar.visible
             Layout.fillWidth: true
             Layout.preferredHeight: visible ? 1 : 0
             color: root.dividerColor
@@ -1593,13 +1607,17 @@ Item {
             Layout.fillWidth: true
             Layout.preferredHeight: root.showDetails ? 190 : 0
             contentWidth: availableWidth
+            contentHeight: detailsContent.implicitHeight + Theme.spacing * 2
             clip: true
             background: Rectangle { color: "transparent" }
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-            ScrollBar.vertical.policy: ScrollBar.AlwaysOn
+            ScrollBar.vertical.policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
 
             ColumnLayout {
-                width: Math.max(0, detailsPanel.availableWidth - Theme.spacing)
+                id: detailsContent
+                x: Theme.spacing
+                y: Theme.spacing
+                width: Math.max(0, detailsPanel.availableWidth - Theme.spacing * 2)
                 spacing: Theme.spacingMedium
 
             GridLayout {

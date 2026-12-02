@@ -228,17 +228,8 @@ Item {
                 }
 
                 Button {
-                    id: closeWarningCancelButton
-                    // EscとEnterは安全側の「中止」に割り当てる。
-                    focus: true
-                    text: host.translator.tr("main.cancel")
-                    Keys.onReturnPressed: closeWarningDialog.close()
-                    Keys.onEnterPressed: closeWarningDialog.close()
-                    onClicked: closeWarningDialog.close()
-                }
-
-                Button {
                     text: host.translator.tr("main.saveAndQuit")
+                    highlighted: enabled
                     enabled: host.projectDirty && !host.appBackend.busy && !host.batchExportActive
                     Keys.onReturnPressed: closeWarningDialog.close()
                     Keys.onEnterPressed: closeWarningDialog.close()
@@ -257,6 +248,16 @@ Item {
                         closeWarningDialog.close();
                         host.quitWithoutWarning();
                     }
+                }
+
+                Button {
+                    id: closeWarningCancelButton
+                    // EscとEnterは安全側の「中止」に割り当てる。
+                    focus: true
+                    text: host.translator.tr("common.cancel")
+                    Keys.onReturnPressed: closeWarningDialog.close()
+                    Keys.onEnterPressed: closeWarningDialog.close()
+                    onClicked: closeWarningDialog.close()
                 }
             }
         }
@@ -316,17 +317,8 @@ Item {
                 }
 
                 Button {
-                    id: projectOpenCancelButton
-                    // EscとEnterは安全側の「中止」に割り当てる。
-                    focus: true
-                    text: host.translator.tr("main.cancel")
-                    Keys.onReturnPressed: projectOpenWarningDialog.close()
-                    Keys.onEnterPressed: projectOpenWarningDialog.close()
-                    onClicked: projectOpenWarningDialog.close()
-                }
-
-                Button {
                     text: host.translator.tr(host.pendingNewProject ? "main.saveAndNew" : "main.saveAndOpen")
+                    highlighted: enabled
                     enabled: !host.appBackend.busy && !host.batchExportActive
                     Keys.onReturnPressed: projectOpenWarningDialog.close()
                     Keys.onEnterPressed: projectOpenWarningDialog.close()
@@ -338,6 +330,16 @@ Item {
                     Keys.onReturnPressed: projectOpenWarningDialog.close()
                     Keys.onEnterPressed: projectOpenWarningDialog.close()
                     onClicked: host.finishPendingProjectLoad(true)
+                }
+
+                Button {
+                    id: projectOpenCancelButton
+                    // EscとEnterは安全側の「中止」に割り当てる。
+                    focus: true
+                    text: host.translator.tr("common.cancel")
+                    Keys.onReturnPressed: projectOpenWarningDialog.close()
+                    Keys.onEnterPressed: projectOpenWarningDialog.close()
+                    onClicked: projectOpenWarningDialog.close()
                 }
             }
         }
@@ -435,6 +437,10 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.spacingMedium
+
+                Item {
+                    Layout.fillWidth: true
+                }
 
                 Button {
                     text: host.translator.tr("update.button")
@@ -596,7 +602,7 @@ Item {
 
             Button {
                 Layout.alignment: Qt.AlignRight
-                text: root.host.translator.tr("main.cancel")
+                text: root.host.translator.tr("common.cancel")
                 onClicked: root.host.cancelBatchExport()
             }
         }

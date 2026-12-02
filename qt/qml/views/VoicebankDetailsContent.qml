@@ -66,16 +66,19 @@ GridLayout {
         ListFrame {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            framed: !content.compact
             ScrollView {
                 id: voicebankReadmeScroll
                 anchors.fill: parent
                 contentWidth: availableWidth
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                ScrollBar.vertical.policy: ScrollBar.AlwaysOn
+                ScrollBar.vertical.policy: content.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
                 TextArea {
                     width: voicebankReadmeScroll.availableWidth
                     text: content.selectedVoicebank ? (content.selectedVoicebank.readme_text || content.translator.tr("voicebankDetails.noReadme")) : ""
                     textFormat: TextEdit.PlainText
+                    leftPadding: content.compact ? 0 : Theme.spacingMedium
+                    rightPadding: content.compact ? 0 : Theme.spacingMedium
                     readOnly: true
                     selectByMouse: true
                     wrapMode: TextEdit.Wrap
