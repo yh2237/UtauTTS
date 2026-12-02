@@ -135,7 +135,7 @@ jobs:
             models/reference/kokoro-zh/kokoro-v1_1-zh.pth
             models/reference/kokoro-zh/config.json
             models/reference/kokoro-zh/zf_001.pt
-          key: reference-models-${{ hashFiles('tools/fetch-reference-models.ps1') }}
+          key: reference-models-${{ hashFiles('cmd/tools/build/manifest.go') }}
 
       - name: Install model conversion tools
         if: steps.models-cache.outputs.cache-hit != 'true'
@@ -146,11 +146,11 @@ jobs:
 
       - name: Fetch English reference models
         shell: pwsh
-        run: .\tools\fetch-reference-models.ps1
+        run: go run ./cmd/tools/build models
 
       - name: Build and smoke-test Windows packages
         shell: pwsh
-        run: .\tools\build-release.ps1 -Profile Full
+        run: go run ./cmd/tools/build win -profile Full
 
       - name: Test update from the previous release
         if: inputs.upgrade_from != '' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'release-candidate'))

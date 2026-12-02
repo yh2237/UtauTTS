@@ -124,4 +124,4 @@ fi
 echo "Go: $(${go_command} version)"
 echo "Python: $(${venv_dir}/bin/python --version)"
 echo "Qt: $("${pkg_config_command}" --modversion Qt6Core)"
-echo 'Linux development environment is ready. Run ./build.sh linux or ./tools/test.sh.'
+echo 'Linux development environment is ready. Run ./build.sh linux or ./build.sh test.'

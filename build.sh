@@ -39,57 +39,25 @@ run_linux_build_through_wsl() {
 
   # MSYS/Git BashによるWSLパスの変換を抑止する。
   MSYS_NO_PATHCONV=1 wsl.exe --cd "${wsl_root}" -- \
-    bash -lc 'exec bash ./tools/build-linux.sh "$@"' -- "$@"
+    bash -lc 'exec ./build.sh linux "$@"' -- "$@"
 }
 
-case "${target}" in
-  linux)
-    case "${system_name}" in
-      MINGW*|MSYS*|CYGWIN*)
-        run_linux_build_through_wsl
-        ;;
-      *)
-        exec bash "${root_dir}/tools/build-linux.sh" "$@"
-        ;;
-    esac
-    ;;
-  mac|macos|darwin)
-    if [[ "${system_name}" != "Darwin" ]]; then
-      echo 'The macOS package must be built on macOS; use GitHub Actions or a Mac.' >&2
-      exit 1
-    fi
-    exec bash "${root_dir}/tools/build-macos.sh" "$@"
-    ;;
-  win|windows)
-    case "${system_name}" in
-      MINGW*|MSYS*|CYGWIN*)
-        if command -v powershell.exe >/dev/null 2>&1; then
-          exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File \
-            "${root_dir}/tools/build-release.ps1"
-        elif command -v pwsh >/dev/null 2>&1; then
-          exec pwsh -NoProfile -File "${root_dir}/tools/build-release.ps1"
-        fi
-        ;;
-    esac
-    echo 'The Windows package must be built on Windows; use build.bat win there.' >&2
-    exit 1
-    ;;
-  both)
-    echo 'Build Windows with build.bat win, Linux with ./build.sh linux, and macOS with ./build.sh macos.' >&2
-    exit 1
-    ;;
-  help|--help|-h)
-    cat <<'EOF'
-Usage: ./build.sh [linux|macos]
+if [[ "${target}" == "linux" ]]; then
+  case "${system_name}" in
+    MINGW*|MSYS*|CYGWIN*)
+      run_linux_build_through_wsl "$@"
+      exit 0
+      ;;
+  esac
+fi
 
-Linux builds run natively on Linux. On Windows, build.bat (or this script from
-Git Bash) delegates the Linux target to WSL; the Windows target is native.
-macOS builds run natively on macOS or in the macOS GitHub Actions workflow.
-EOF
-    ;;
-  *)
-    echo "Unknown build target: ${target}" >&2
-    echo 'Usage: ./build.sh [linux|macos]' >&2
-    exit 2
-    ;;
-esac
+go_command="go"
+if [[ "${system_name}" == "Linux" && -f "${root_dir}/tools/linux-environment.sh" ]]; then
+  # shellcheck source=tools/linux-environment.sh
+  source "${root_dir}/tools/linux-environment.sh"
+  utautts_load_linux_env "${root_dir}"
+  go_command="$(utautts_resolve_go "${root_dir}" || echo go)"
+fi
+
+cd "${root_dir}"
+exec "${go_command}" run ./cmd/tools/build "${target}" "$@"

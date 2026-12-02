@@ -2,42 +2,29 @@
 setlocal
 
 set "target=%~1"
-if not defined target set "target=win"
-
-if /I "%target%"=="-skip-tests" (
-    set "UTAUTTS_SKIP_TESTS=1"
-    set "target=win"
+if not defined target (
+    cd /d "%~dp0"
+    go run ./cmd/tools/build win
+    exit /b %errorlevel%
 )
-if /I "%target%"=="-skip-package-test" (
-    set "UTAUTTS_SKIP_PACKAGE_TEST=1"
-    set "target=win"
-)
-if /I "%~2"=="-skip-tests" set "UTAUTTS_SKIP_TESTS=1"
-if /I "%~3"=="-skip-tests" set "UTAUTTS_SKIP_TESTS=1"
-if /I "%~2"=="-skip-package-test" set "UTAUTTS_SKIP_PACKAGE_TEST=1"
-if /I "%~3"=="-skip-package-test" set "UTAUTTS_SKIP_PACKAGE_TEST=1"
 
-if /I "%target%"=="win" goto build_win
-if /I "%target%"=="linux" goto build_linux
 if /I "%target%"=="both" goto build_both
-if /I "%target%"=="help" goto usage
-if /I "%target%"=="/?" goto usage
-if /I "%target%"=="-h" goto usage
-if /I "%target%"=="--help" goto usage
+if /I "%target%"=="linux" goto build_linux
 
-echo Unknown build target: %target%
-goto usage_error
+cd /d "%~dp0"
+if "%target:~0,1%"=="-" (
+    go run ./cmd/tools/build win %*
+) else (
+    go run ./cmd/tools/build %*
+)
+exit /b %errorlevel%
 
 :build_both
-call :build_win
-if errorlevel 1 exit /b %errorlevel%
-call :build_linux
-exit /b %errorlevel%
-
-:build_win
+cd /d "%~dp0"
 echo === Building Windows package ===
-powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\build-release.ps1"
-exit /b %errorlevel%
+go run ./cmd/tools/build win
+if errorlevel 1 exit /b %errorlevel%
+goto build_linux
 
 :build_linux
 echo === Building Linux package through WSL ===
@@ -59,26 +46,8 @@ if not defined wsl_root (
 )
 
 if defined UTAUTTS_WSL_DISTRO (
-    wsl.exe -d "%UTAUTTS_WSL_DISTRO%" --cd "%wsl_root%" -- bash -lc "exec bash ./tools/build-linux.sh"
+    wsl.exe -d "%UTAUTTS_WSL_DISTRO%" --cd "%wsl_root%" -- bash -lc "exec ./build.sh linux"
 ) else (
-    wsl.exe --cd "%wsl_root%" -- bash -lc "exec bash ./tools/build-linux.sh"
+    wsl.exe --cd "%wsl_root%" -- bash -lc "exec ./build.sh linux"
 )
 exit /b %errorlevel%
-
-:usage
-echo Usage: build.bat [win^|linux^|both] [-skip-tests]
-echo.
-echo   win    Build the Windows release package. (default)
-echo   linux  Build the Linux package through WSL.
-echo   both   Build Windows and then Linux packages.
-echo.
-echo   -skip-tests  Skip the Go test step in the Windows build.
-echo   -skip-package-test  Skip extracting and smoke-testing the built ZIPs.
-echo.
-echo Set UTAUTTS_WSL_DISTRO to select a non-default WSL distribution.
-exit /b 0
-
-:usage_error
-echo.
-call :usage
-exit /b 2

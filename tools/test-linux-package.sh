@@ -65,7 +65,7 @@ server_root="${temporary_root}/server"
 mkdir -p "${gui_root}" "${server_root}"
 unzip -q "${gui_zip}" -d "${gui_root}"
 unzip -q "${server_zip}" -d "${server_root}"
-bash "${root_dir}/tools/check-linux-relocations.sh" "${gui_root}/utautts"
+(cd "${root_dir}" && "${go_command}" run ./cmd/tools/build check-relocations "${gui_root}/utautts")
 
 for required in \
   "${gui_root}/utautts" \
@@ -85,29 +85,6 @@ for required in \
   "${gui_root}/docs/installation.md" \
   "${gui_root}/docs/building.md" \
   "${gui_root}/docs/technical-design.md" \
-  "${gui_root}/licenses/Go/GO-LICENSE.txt" \
-  "${gui_root}/licenses/Go/github_com_yh2237_utauio-v0.4.1-LICENSE.txt" \
-  "${gui_root}/licenses/Go/CMUDICT-LICENSE.txt" \
-  "${gui_root}/licenses/Go/PINYIN-DATA-NOTICE.txt" \
-  "${gui_root}/licenses/Go/github_com_ikawaha_kagome_v2-v2.11.0-LICENSE.txt" \
-  "${gui_root}/licenses/Go/github_com_ikawaha_kagome-dict_ipa-v1.2.6-NOTICE.txt" \
-  "${gui_root}/licenses/Go/github_com_ikawaha_kagome-dict-v1.1.7-LICENSE.txt" \
-  "${gui_root}/licenses/Go/github_com_mozillazg_go-pinyin-v0.21.0-LICENSE.txt" \
-  "${gui_root}/licenses/Go/golang_org_x_text-v0.39.0-PATENTS.txt" \
-  "${gui_root}/licenses/Go/gopkg_in_yaml_v3-v3.0.1-LICENSE.txt" \
-  "${gui_root}/licenses/Go/gopkg_in_yaml_v3-v3.0.1-NOTICE.txt" \
-  "${gui_root}/licenses/Go/github_com_ebitengine_purego-v0.11.2-LICENSE.txt" \
-  "${server_root}/licenses/Go/GO-LICENSE.txt" \
-  "${server_root}/licenses/Go/github_com_yh2237_utauio-v0.4.1-LICENSE.txt" \
-  "${server_root}/licenses/Go/CMUDICT-LICENSE.txt" \
-  "${server_root}/licenses/Go/PINYIN-DATA-NOTICE.txt" \
-  "${server_root}/licenses/Go/github_com_ikawaha_kagome_v2-v2.11.0-LICENSE.txt" \
-  "${server_root}/licenses/Go/github_com_ikawaha_kagome-dict_ipa-v1.2.6-NOTICE.txt" \
-  "${server_root}/licenses/Go/github_com_ikawaha_kagome-dict-v1.1.7-LICENSE.txt" \
-  "${server_root}/licenses/Go/github_com_mozillazg_go-pinyin-v0.21.0-LICENSE.txt" \
-  "${server_root}/licenses/Go/golang_org_x_text-v0.39.0-PATENTS.txt" \
-  "${server_root}/licenses/Go/gopkg_in_yaml_v3-v3.0.1-LICENSE.txt" \
-  "${server_root}/licenses/Go/gopkg_in_yaml_v3-v3.0.1-NOTICE.txt" \
   "${gui_root}/licenses/WORLD/WORLD-LICENSE.txt" \
   "${gui_root}/licenses/WORLD/OOURA-NOTICE.txt" \
   "${gui_root}/licenses/WORLD/MACRODEFINITIONS-LICENSE.txt" \
@@ -127,12 +104,11 @@ done
 grep -q 'system Qt' "${gui_root}/THIRD_PARTY_NOTICES.txt" \
   || fail 'Linux GUI Qt notice is missing from the package notice'
 for package_root in "${gui_root}" "${server_root}"; do
-  [ ! -e "${package_root}/licenses/Go/APACHE-2.0.txt" ] \
-    || fail "obsolete Apache license copy is present: ${package_root}"
-  [ ! -e "${package_root}/licenses/Go/github_com_ikawaha_kagome-dict_ipa-v1.2.6-LICENSE.txt" ] \
-    || fail "duplicate Kagome IPA license is present: ${package_root}"
-  [ ! -e "${package_root}/licenses/Go/golang_org_x_text-v0.39.0-LICENSE.txt" ] \
-    || fail "duplicate x/text license is present: ${package_root}"
+  (cd "${root_dir}" && "${go_command}" run ./cmd/tools/build verify-go-licenses \
+    --package-dir "${package_root}" \
+    --root "${root_dir}" \
+    --go "${go_command}") \
+    || fail "packaged Go licenses are invalid: ${package_root}"
   [ ! -e "${package_root}/licenses/OpenJTalk/DICTIONARY_COPYING.txt" ] \
     || fail "duplicate Open JTalk dictionary license is present: ${package_root}"
   [ ! -e "${package_root}/runtime/licenses/OPENSSL-NOTICE.txt" ] \
@@ -151,7 +127,7 @@ actual_voicebank_sha256="$(sha256sum "${voice_archive}" | awk '{print toupper($1
 [[ "${actual_voicebank_sha256}" == "${expected_voicebank_sha256}" ]] \
   || fail "source voicebank hash mismatch: expected ${expected_voicebank_sha256}, got ${actual_voicebank_sha256}"
 for package_root in "${gui_root}" "${server_root}"; do
-  (cd "${root_dir}" && "${go_command}" run ./cmd/tools/copy-model-license-notices \
+  (cd "${root_dir}" && "${go_command}" run ./cmd/tools/build model-licenses \
     --models "${package_root}/models" \
     --embedded-models "${root_dir}/internal/speechtiming" \
     --package-root "${package_root}" \

@@ -25,7 +25,7 @@ jobs:
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.13.0
           python -m pip install onnx==1.23.2 onnxscript==0.7.2 kokoro==0.9.4 misaki==0.9.4 transformers==5.14.1 numpy==2.2.4 safetensors
       - name: Fetch models
-        run: bash tools/fetch-reference-models.sh
+        run: go run ./cmd/tools/build models
       - name: Export ONNX
         run: python tools/web-reference/export.py models/reference models/reference/wavlm web/dist/reference
       - name: Upload to R2

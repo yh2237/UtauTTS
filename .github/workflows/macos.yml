@@ -21,11 +21,6 @@ on:
       - 'LICENSE-SCOPE.md'
       - 'THIRD_PARTY_NOTICES.txt'
       - 'THIRD_PARTY_NOTICES-MACOS-GUI.txt'
-      - 'tools/build-macos.sh'
-      - 'tools/fetch-reference-models.sh'
-      - 'tools/collect-go-licenses.sh'
-      - 'tools/collect-macos-qt-licenses.sh'
-      - 'tools/build-native-engines.sh'
       - 'tools/test-macos-package.sh'
       - 'go.mod'
       - 'go.sum'
@@ -49,11 +44,6 @@ on:
       - 'LICENSE-SCOPE.md'
       - 'THIRD_PARTY_NOTICES.txt'
       - 'THIRD_PARTY_NOTICES-MACOS-GUI.txt'
-      - 'tools/build-macos.sh'
-      - 'tools/fetch-reference-models.sh'
-      - 'tools/collect-go-licenses.sh'
-      - 'tools/collect-macos-qt-licenses.sh'
-      - 'tools/build-native-engines.sh'
       - 'tools/test-macos-package.sh'
       - 'go.mod'
       - 'go.sum'
@@ -133,7 +123,7 @@ jobs:
             models/reference/kokoro-zh/kokoro-v1_1-zh.pth
             models/reference/kokoro-zh/config.json
             models/reference/kokoro-zh/zf_001.pt
-          key: reference-models-${{ hashFiles('tools/fetch-reference-models.sh') }}
+          key: reference-models-${{ hashFiles('cmd/tools/build/manifest.go') }}
 
       - name: Install model conversion tools
         if: steps.models-cache.outputs.cache-hit != 'true'
@@ -142,11 +132,11 @@ jobs:
 
       - name: Fetch English reference models
         shell: bash
-        run: bash tools/fetch-reference-models.sh
+        run: go run ./cmd/tools/build models
 
       - name: Build and smoke-test macOS packages
         shell: bash
-        run: bash tools/build-macos.sh
+        run: go run ./cmd/tools/build macos
 
       - name: Upload macOS packages
         uses: actions/upload-artifact@v7

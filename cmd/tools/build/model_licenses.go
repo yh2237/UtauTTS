@@ -1,6 +1,3 @@
-// copy-model-license-noticesはモデルが参照するライセンス表記を検証してコピーする。
-// license_noticesはパッケージ基準のPOSIXパスで、参照先はlicenses/内に限る。
-// 実行ファイルに埋め込むモデル（safetensors）の表記は、__metadata__のlicense_notices（空白区切り）から読む。
 package main
 
 import (
@@ -27,20 +24,16 @@ type modelNotices struct {
 	notices []string
 }
 
-func main() {
-	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "copy-model-license-notices:", err)
-		os.Exit(1)
+func cmdModelLicenses(root string, args []string) error {
+	fs := flag.NewFlagSet("model-licenses", flag.ContinueOnError)
+	models := fs.String("models", "", "Models directory")
+	embedded := fs.String("embedded-models", "", "Directory of safetensors models embedded in executables (optional)")
+	packageRoot := fs.String("package-root", "", "Package directory")
+	repositoryRoot := fs.String("repository-root", root, "Repository root")
+	checkOnly := fs.Bool("check-only", false, "Only verify that packaged notices exist")
+	if err := fs.Parse(args); err != nil {
+		return err
 	}
-}
-
-func run() error {
-	models := flag.String("models", "", "models directory")
-	embedded := flag.String("embedded-models", "", "directory of safetensors models embedded in executables (optional)")
-	packageRoot := flag.String("package-root", "", "package directory")
-	repositoryRoot := flag.String("repository-root", "", "repository root")
-	checkOnly := flag.Bool("check-only", false, "only verify that packaged notices exist")
-	flag.Parse()
 	if strings.TrimSpace(*models) == "" {
 		return errors.New("--models is required")
 	}
@@ -64,16 +57,16 @@ func run() error {
 			return err
 		}
 	}
-	return copyNotices(modelsRoot, *embedded, pkgRoot, repoRoot, *checkOnly)
+	return copyModelNotices(modelsRoot, *embedded, pkgRoot, repoRoot, *checkOnly)
 }
 
-func copyNotices(modelsRoot, embeddedRoot, packageRoot, repositoryRoot string, checkOnly bool) error {
-	notices, err := loadModels(modelsRoot)
+func copyModelNotices(modelsRoot, embeddedRoot, packageRoot, repositoryRoot string, checkOnly bool) error {
+	notices, err := loadModelNoticeFiles(modelsRoot)
 	if err != nil {
 		return err
 	}
 	if strings.TrimSpace(embeddedRoot) != "" {
-		embedded, err := loadEmbeddedModels(embeddedRoot)
+		embedded, err := loadEmbeddedModelNotices(embeddedRoot)
 		if err != nil {
 			return err
 		}
@@ -83,7 +76,7 @@ func copyNotices(modelsRoot, embeddedRoot, packageRoot, repositoryRoot string, c
 		for _, model := range notices {
 			for _, relative := range model.notices {
 				destination := filepath.Join(packageRoot, filepath.FromSlash(relative))
-				if !isFile(destination) {
+				if !fileExists(destination) {
 					return fmt.Errorf("%s: packaged license notice is missing: %s", model.name, relative)
 				}
 			}
@@ -107,7 +100,7 @@ func copyNotices(modelsRoot, embeddedRoot, packageRoot, repositoryRoot string, c
 			if err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(filepath.Separator)) {
 				return fmt.Errorf("%s: license notice escapes licenses/: %s", model.name, relative)
 			}
-			if !isFile(resolved) {
+			if !fileExists(resolved) {
 				return fmt.Errorf("%s: license notice was not found: %s", model.name, relative)
 			}
 			destination := filepath.Join(packageRoot, filepath.FromSlash(relative))
@@ -130,8 +123,7 @@ func copyNotices(modelsRoot, embeddedRoot, packageRoot, repositoryRoot string, c
 	return nil
 }
 
-// loadModelsはモデルJSONと、フォルダで置くモデルのnotices.jsonから表記を読む。
-func loadModels(modelsRoot string) ([]modelNotices, error) {
+func loadModelNoticeFiles(modelsRoot string) ([]modelNotices, error) {
 	paths, err := filepath.Glob(filepath.Join(modelsRoot, "*.json"))
 	if err != nil {
 		return nil, err
@@ -165,7 +157,7 @@ func loadModels(modelsRoot string) ([]modelNotices, error) {
 		if !ok || strings.TrimSpace(license) == "" {
 			return nil, fmt.Errorf("%s: license is required", name)
 		}
-		notices, err := parseNotices(metadata, name)
+		notices, err := parseModelNotices(metadata, name)
 		if err != nil {
 			return nil, err
 		}
@@ -174,7 +166,7 @@ func loadModels(modelsRoot string) ([]modelNotices, error) {
 	return result, nil
 }
 
-func loadEmbeddedModels(root string) ([]modelNotices, error) {
+func loadEmbeddedModelNotices(root string) ([]modelNotices, error) {
 	paths, err := filepath.Glob(filepath.Join(root, "*.safetensors"))
 	if err != nil {
 		return nil, err
@@ -199,7 +191,7 @@ func loadEmbeddedModels(root string) ([]modelNotices, error) {
 		}
 		notices := make([]string, 0, len(fields))
 		for _, field := range fields {
-			normalized, err := parseNoticePath(field)
+			normalized, err := parseModelNoticePath(field)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", name, err)
 			}
@@ -240,7 +232,7 @@ func readSafeTensorsMetadata(modelPath string) (map[string]string, error) {
 	return metadata, nil
 }
 
-func parseNotices(metadata map[string]any, modelName string) ([]string, error) {
+func parseModelNotices(metadata map[string]any, modelName string) ([]string, error) {
 	values, present := metadata["license_notices"]
 	if !present || values == nil {
 		legacy, legacyPresent := metadata["license_notice"]
@@ -262,7 +254,7 @@ func parseNotices(metadata map[string]any, modelName string) ([]string, error) {
 		if !ok || strings.TrimSpace(text) == "" {
 			return nil, fmt.Errorf("%s: %w", modelName, errNoticeEmpty)
 		}
-		normalized, err := parseNoticePath(text)
+		normalized, err := parseModelNoticePath(text)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", modelName, err)
 		}
@@ -271,7 +263,7 @@ func parseNotices(metadata map[string]any, modelName string) ([]string, error) {
 	return notices, nil
 }
 
-func parseNoticePath(value string) (string, error) {
+func parseModelNoticePath(value string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
 		return "", errNoticeEmpty
@@ -289,11 +281,6 @@ func parseNoticePath(value string) (string, error) {
 		}
 	}
 	return value, nil
-}
-
-func isFile(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir()
 }
 
 func copyFilePreservingMetadata(source, destination string) error {

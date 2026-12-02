@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$ReleaseRoot = "$(Join-Path $PSScriptRoot '..\release')",
     [ValidateSet('Full', 'Japanese')]
     [string]$Profile = 'Full'
@@ -6,11 +6,16 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $pythonCommand = if ([string]::IsNullOrWhiteSpace($env:PYTHON)) { 'python' } else { $env:PYTHON }
-$releaseCheck = Join-Path $PSScriptRoot 'check-release.ps1'
-& $releaseCheck
+$projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+Push-Location $projectRoot
+try {
+    & go run ./cmd/tools/build check
+    if ($LASTEXITCODE -ne 0) { throw "Release metadata check failed with exit code $LASTEXITCODE" }
+} finally {
+    Pop-Location
+}
 $null = Add-Type -AssemblyName System.IO.Compression.FileSystem
 $ReleaseRoot = [IO.Path]::GetFullPath($ReleaseRoot)
-$projectRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $sourceLicenseScope = [IO.File]::ReadAllText((Join-Path $projectRoot 'LICENSE-SCOPE.md'))
 $sourceNotice = [IO.File]::ReadAllText((Join-Path $projectRoot 'THIRD_PARTY_NOTICES.txt'))
 $sourceModelReadme = [IO.File]::ReadAllText((Join-Path $projectRoot 'models/README.md'))
@@ -148,20 +153,13 @@ try {
         Assert-Path (Join-Path $packageRoot 'LICENSE') 'project license'
         Assert-Path (Join-Path $packageRoot 'LICENSE-SCOPE.md') 'license scope summary'
         Assert-Path (Join-Path $packageRoot 'THIRD_PARTY_NOTICES.txt') 'third-party notices'
-        Assert-Path (Join-Path $packageRoot 'licenses/Go/GO-LICENSE.txt') 'Go runtime license'
-        $utauioLicenses = @(Get-ChildItem -LiteralPath (Join-Path $packageRoot 'licenses/Go') -Filter 'github_com_yh2237_utauio-v*-LICENSE.txt' -File)
-        if ($utauioLicenses.Count -ne 1) {
-            throw "Missing utauio license: $($utauioLicenses.Count) matches in $packageRoot/licenses/Go"
+        Push-Location $projectRoot
+        try {
+            & go run ./cmd/tools/build verify-go-licenses --package-dir $packageRoot --root $projectRoot
+            if ($LASTEXITCODE -ne 0) { throw "Go license verification failed for $packageRoot" }
+        } finally {
+            Pop-Location
         }
-        Assert-Path (Join-Path $packageRoot 'licenses/Go/CMUDICT-LICENSE.txt') 'CMUdict license'
-        Assert-Path (Join-Path $packageRoot 'licenses/Go/PINYIN-DATA-NOTICE.txt') 'pinyin data provenance notice'
-        Assert-Path (Join-Path $packageRoot 'licenses/Go/github_com_ikawaha_kagome_v2-v2.11.0-LICENSE.txt') 'kagome v2 license'
-        Assert-Path (Join-Path $packageRoot 'licenses/Go/github_com_mozillazg_go-pinyin-v0.21.0-LICENSE.txt') 'go-pinyin license'
-        Assert-Path (Join-Path $packageRoot 'licenses/Go/github_com_ikawaha_kagome-dict_ipa-v1.2.6-NOTICE.txt') 'kagome IPA notice'
-        Assert-Path (Join-Path $packageRoot 'licenses/Go/golang_org_x_text-v0.39.0-PATENTS.txt') 'x/text patents notice'
-        Assert-Path (Join-Path $packageRoot 'licenses/Go/gopkg_in_yaml_v3-v3.0.1-LICENSE.txt') 'yaml.v3 license'
-        Assert-Path (Join-Path $packageRoot 'licenses/Go/gopkg_in_yaml_v3-v3.0.1-NOTICE.txt') 'yaml.v3 notice'
-        Assert-Path (Join-Path $packageRoot 'licenses/Go/github_com_ikawaha_kagome-dict-v1.1.7-LICENSE.txt') 'kagome-dict license'
         Assert-Path (Join-Path $packageRoot 'licenses/OpenJTalk/MECAB_COPYING.txt') 'MeCab license'
         Assert-Path (Join-Path $packageRoot 'licenses/OpenJTalk/MECAB_NAIST_JDIC_COPYING.txt') 'MeCab NAIST dictionary license'
         Assert-Path (Join-Path $packageRoot 'licenses/OpenJTalk/OPENJTALK_COPYING.txt') 'Open JTalk license'
@@ -230,9 +228,6 @@ try {
             throw "Release package still contains the Python Open JTalk helper: $packageRoot"
         }
         foreach ($removedLicense in @(
-            'licenses/Go/APACHE-2.0.txt',
-            'licenses/Go/github_com_ikawaha_kagome-dict_ipa-v1.2.6-LICENSE.txt',
-            'licenses/Go/golang_org_x_text-v0.39.0-LICENSE.txt',
             'licenses/OpenJTalk/DICTIONARY_COPYING.txt',
             'runtime/licenses/OPENSSL-NOTICE.txt',
             'runtime/licenses/OPENSSL-LICENSE.txt',

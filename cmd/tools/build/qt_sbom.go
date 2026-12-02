@@ -1,15 +1,10 @@
-// verify-qt-sbomはQt SBOMファイルを検証し、GUIパッケージ内の同梱FFmpegを拒否する。
-// macOSとWindowsのビルドから同じ結果を作る。
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -21,10 +16,10 @@ import (
 var sbomModules = []string{"qtbase", "qtdeclarative", "qtmultimedia"}
 
 var (
-	sha256Pattern       = regexp.MustCompile(`^[0-9A-Fa-f]{64}$`)
+	sbomSHA256Pattern   = regexp.MustCompile(`^[0-9A-Fa-f]{64}$`)
 	soSuffixPattern     = regexp.MustCompile(`\.so(?:\.\d+)*$`)
 	binarySuffixPattern = regexp.MustCompile(`\.(?:dll|dylib)(?:\.\d+)*$`)
-	ffmpegNamePattern   = regexp.MustCompile(`^(?:avcodec|avformat|avutil|swresample|swscale)[-._].+$`)
+	sbomFFmpegPattern   = regexp.MustCompile(`^(?:avcodec|avformat|avutil|swresample|swscale)[-._].+$`)
 )
 
 type qtModulePrefix struct {
@@ -110,17 +105,13 @@ var qtPathModules = []qtModuleMarker{
 	{"/qml/", "qtdeclarative"},
 }
 
-func main() {
-	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, "verify-qt-sbom:", err)
-		os.Exit(1)
+func cmdVerifyQtSBOM(args []string) error {
+	fs := flag.NewFlagSet("verify-qt-sbom", flag.ContinueOnError)
+	packageRoot := fs.String("package-root", "", "Package directory")
+	sbomRoot := fs.String("sbom-root", "", "Directory containing the raw Qt SPDX JSON files from the build audit")
+	if err := fs.Parse(args); err != nil {
+		return err
 	}
-}
-
-func run() error {
-	packageRoot := flag.String("package-root", "", "package directory")
-	sbomRoot := flag.String("sbom-root", "", "directory containing the raw Qt SPDX JSON files from the build audit")
-	flag.Parse()
 	if strings.TrimSpace(*packageRoot) == "" {
 		return errors.New("--package-root is required")
 	}
@@ -137,11 +128,11 @@ func run() error {
 	} else {
 		sbomDir = filepath.Join(root, "licenses", "Qt", "sbom")
 	}
-	return verify(root, sbomDir, explicitSBOMRoot)
+	return verifyQtSBOM(root, sbomDir, explicitSBOMRoot)
 }
 
-func verify(root, sbomDir string, explicitSBOMRoot bool) error {
-	if info, err := os.Stat(sbomDir); err != nil || !info.IsDir() {
+func verifyQtSBOM(root, sbomDir string, explicitSBOMRoot bool) error {
+	if !dirExists(sbomDir) {
 		hint := ""
 		if !explicitSBOMRoot {
 			hint = " (pass --sbom-root for an audit directory)"
@@ -179,28 +170,29 @@ func verify(root, sbomDir string, explicitSBOMRoot bool) error {
 	}
 	manifest := string(manifestBytes)
 	for _, sbom := range byModule {
-		expected, err := sha256File(sbom.path)
+		expected, err := fileSHA256(sbom.path)
 		if err != nil {
 			return err
 		}
+		expected = strings.ToUpper(expected)
 		name := filepath.Base(sbom.path)
 		pattern := regexp.MustCompile(`(?m)^` + regexp.QuoteMeta(name) + `\s*$\n\s*SHA-256:\s*([0-9A-Fa-f]+)\s*$`)
 		match := pattern.FindStringSubmatch(manifest)
-		if match == nil || !sha256Pattern.MatchString(match[1]) || strings.ToUpper(match[1]) != expected {
+		if match == nil || !sbomSHA256Pattern.MatchString(match[1]) || strings.ToUpper(match[1]) != expected {
 			return fmt.Errorf("Qt SBOM hash is missing or incorrect: %s", name)
 		}
-		data, err := loadSBOM(sbom.path)
+		data, err := loadSBOMJSON(sbom.path)
 		if err != nil {
 			return err
 		}
-		if !strings.HasPrefix(stringValue(data["spdxVersion"]), "SPDX-") {
+		if !strings.HasPrefix(sbomString(data["spdxVersion"]), "SPDX-") {
 			return fmt.Errorf("Qt SBOM has no SPDX version: %s", name)
 		}
 		packages, ok := data["packages"].([]any)
 		if !ok || len(packages) == 0 {
 			return fmt.Errorf("Qt SBOM has no package list: %s", name)
 		}
-		if !strings.HasPrefix(stringValue(data["name"]), sbom.module+"-") {
+		if !strings.HasPrefix(sbomString(data["name"]), sbom.module+"-") {
 			return fmt.Errorf("Qt SBOM document name does not match %s: %s", sbom.module, name)
 		}
 	}
@@ -209,7 +201,7 @@ func verify(root, sbomDir string, explicitSBOMRoot bool) error {
 		if sbom.module != "qtmultimedia" {
 			continue
 		}
-		if multimedia, err = loadSBOM(sbom.path); err != nil {
+		if multimedia, err = loadSBOMJSON(sbom.path); err != nil {
 			return err
 		}
 	}
@@ -223,14 +215,14 @@ func verify(root, sbomDir string, explicitSBOMRoot bool) error {
 	if ffmpegCount != 1 {
 		return errors.New("qtmultimedia SBOM does not identify exactly one FFmpeg package")
 	}
-	bundled, err := findBundledFFmpeg(root)
+	bundled, err := findSBOMBundledFFmpeg(root)
 	if err != nil {
 		return err
 	}
 	if len(bundled) > 0 {
 		return fmt.Errorf("FFmpeg files must not be bundled: %s", strings.Join(bundled, ", "))
 	}
-	if info, err := os.Stat(filepath.Join(qtRoot, "FFmpeg-OPTIONAL.txt")); err != nil || info.IsDir() {
+	if !fileExists(filepath.Join(qtRoot, "FFmpeg-OPTIONAL.txt")) {
 		return errors.New("FFmpeg-OPTIONAL.txt is missing")
 	}
 	for _, stale := range []string{"FFmpeg-SOURCE-AND-LICENSE.txt", "FFmpeg-SOURCE-OFFER.txt", "LGPL-2.1.txt"} {
@@ -238,7 +230,7 @@ func verify(root, sbomDir string, explicitSBOMRoot bool) error {
 			return fmt.Errorf("obsolete bundled-FFmpeg license file is present: %s", stale)
 		}
 	}
-	detected, err := detectModules(root)
+	detected, err := detectQtModules(root)
 	if err != nil {
 		return err
 	}
@@ -264,48 +256,35 @@ func verify(root, sbomDir string, explicitSBOMRoot bool) error {
 	return nil
 }
 
-func sha256File(path string) (string, error) {
-	file, err := os.Open(path)
+func loadSBOMJSON(p string) (map[string]any, error) {
+	data, err := os.ReadFile(p)
 	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-	hash := sha256.New()
-	if _, err := io.Copy(hash, file); err != nil {
-		return "", err
-	}
-	return strings.ToUpper(hex.EncodeToString(hash.Sum(nil))), nil
-}
-
-func loadSBOM(path string) (map[string]any, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("invalid Qt SBOM JSON: %s: %w", path, err)
+		return nil, fmt.Errorf("invalid Qt SBOM JSON: %s: %w", p, err)
 	}
 	var value any
 	if err := json.Unmarshal(data, &value); err != nil {
-		return nil, fmt.Errorf("invalid Qt SBOM JSON: %s: %w", path, err)
+		return nil, fmt.Errorf("invalid Qt SBOM JSON: %s: %w", p, err)
 	}
 	object, ok := value.(map[string]any)
 	if !ok {
-		return nil, fmt.Errorf("Qt SBOM must be an object: %s", path)
+		return nil, fmt.Errorf("Qt SBOM must be an object: %s", p)
 	}
 	return object, nil
 }
 
-func stringValue(value any) string {
+func sbomString(value any) string {
 	text, _ := value.(string)
 	return text
 }
 
-func ffmpegFile(name string) bool {
+func isSBOMFFmpegFile(name string) bool {
 	lower := strings.ToLower(name)
 	suffix := strings.ToLower(filepath.Ext(lower))
 	if suffix != ".dll" && suffix != ".dylib" && !soSuffixPattern.MatchString(lower) {
 		return false
 	}
 	lower = strings.TrimPrefix(lower, "lib")
-	return strings.Contains(lower, "ffmpeg") || ffmpegNamePattern.MatchString(lower)
+	return strings.Contains(lower, "ffmpeg") || sbomFFmpegPattern.MatchString(lower)
 }
 
 func normalizedBinaryStem(name string) string {
@@ -327,9 +306,9 @@ func qtModuleForStem(stem string) string {
 	return ""
 }
 
-func qtModuleForPath(root, path, stem string) string {
+func qtModuleForPath(root, p, stem string) string {
 	relative := ""
-	if rel, err := filepath.Rel(root, path); err == nil {
+	if rel, err := filepath.Rel(root, p); err == nil {
 		relative = "/" + strings.ToLower(filepath.ToSlash(rel)) + "/"
 	}
 	if strings.HasPrefix(stem, "qsvg") && (strings.Contains(relative, "/imageformats/") || strings.Contains(relative, "/iconengines/")) {
@@ -346,16 +325,16 @@ func qtModuleForPath(root, path, stem string) string {
 	return qtModuleForStem(stem)
 }
 
-func findBundledFFmpeg(root string) ([]string, error) {
+func findSBOMBundledFFmpeg(root string) ([]string, error) {
 	var bundled []string
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+	err := filepath.WalkDir(root, func(p string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		if entry.IsDir() || !ffmpegFile(entry.Name()) {
+		if entry.IsDir() || !isSBOMFFmpegFile(entry.Name()) {
 			return nil
 		}
-		rel, err := filepath.Rel(root, path)
+		rel, err := filepath.Rel(root, p)
 		if err != nil {
 			return err
 		}
@@ -369,21 +348,21 @@ func findBundledFFmpeg(root string) ([]string, error) {
 	return bundled, nil
 }
 
-func detectModules(root string) (map[string]bool, error) {
+func detectQtModules(root string) (map[string]bool, error) {
 	detected := map[string]bool{}
-	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+	err := filepath.WalkDir(root, func(p string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
 		if entry.IsDir() {
 			return nil
 		}
-		suffix := strings.ToLower(filepath.Ext(path))
-		if suffix != ".dll" && suffix != ".dylib" && suffix != ".so" && !isFrameworkBinary(root, path) {
+		suffix := strings.ToLower(filepath.Ext(p))
+		if suffix != ".dll" && suffix != ".dylib" && suffix != ".so" && !isQtFrameworkBinary(root, p) {
 			return nil
 		}
 		stem := normalizedBinaryStem(entry.Name())
-		module := qtModuleForPath(root, path, stem)
+		module := qtModuleForPath(root, p, stem)
 		if module == "" {
 			if strings.HasPrefix(stem, "qt") {
 				return fmt.Errorf("Qt library has no matching SBOM module: %s", entry.Name())
@@ -399,8 +378,8 @@ func detectModules(root string) (map[string]bool, error) {
 	return detected, nil
 }
 
-func isFrameworkBinary(root, path string) bool {
-	rel, err := filepath.Rel(root, path)
+func isQtFrameworkBinary(root, p string) bool {
+	rel, err := filepath.Rel(root, p)
 	if err != nil {
 		return false
 	}

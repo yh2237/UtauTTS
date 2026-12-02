@@ -97,7 +97,7 @@ jobs:
             models/reference/kokoro-zh/kokoro-v1_1-zh.pth
             models/reference/kokoro-zh/config.json
             models/reference/kokoro-zh/zf_001.pt
-          key: reference-models-${{ hashFiles('tools/fetch-reference-models.sh') }}
+          key: reference-models-${{ hashFiles('cmd/tools/build/manifest.go') }}
 
       - name: Install model conversion tools
         if: steps.models-cache.outputs.cache-hit != 'true'
@@ -108,11 +108,11 @@ jobs:
 
       - name: Fetch English reference models
         shell: bash
-        run: bash tools/fetch-reference-models.sh
+        run: go run ./cmd/tools/build models
 
       - name: Build and smoke-test Linux packages
         shell: bash
-        run: bash tools/build-linux.sh
+        run: go run ./cmd/tools/build linux
 
       - name: Upload Linux packages
         uses: actions/upload-artifact@v7

@@ -76,22 +76,6 @@ utautts_prepend_colon_path() {
   export "${variable_name}"
 }
 
-utautts_find_qt_config_dir() {
-  [ -n "${QT_ROOT:-}" ] || return 1
-  local candidate
-  for candidate in \
-    "${QT_ROOT}/lib/cmake/Qt6" \
-    "${QT_ROOT}/lib/x86_64-linux-gnu/cmake/Qt6" \
-    "${QT_ROOT}/usr/lib/cmake/Qt6" \
-    "${QT_ROOT}/usr/lib/x86_64-linux-gnu/cmake/Qt6"; do
-    if [ -f "${candidate}/Qt6Config.cmake" ]; then
-      printf '%s\n' "${candidate}"
-      return 0
-    fi
-  done
-  return 1
-}
-
 utautts_configure_qt_environment() {
   [ -n "${QT_ROOT:-}" ] || return 0
 

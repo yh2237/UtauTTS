@@ -27,7 +27,7 @@ Source
   --unicodes="U+E925,U+E3C9,U+E5D4,U+E5CD,U+E145,U+E037,U+E034,U+E5D3,U+E5D5"
   --layout-features="" --no-hinting --desubroutinize
   --output-file=MaterialSymbolsOutlined-subset.ttf
-- A regeneration helper lives at tools/subset-material-symbols.ps1.
+- A regeneration helper is available via `go run ./cmd/tools/build subset-icons`.
 
 License
 -------

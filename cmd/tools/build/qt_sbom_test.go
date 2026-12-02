@@ -11,89 +11,89 @@ import (
 	"testing"
 )
 
-func TestVerifyAcceptsValidPackage(t *testing.T) {
+func TestVerifyQtSBOMAcceptsValidPackage(t *testing.T) {
 	root := t.TempDir()
-	sbomDir := writeSBOMPackage(t, root, validPackages())
-	writeFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
-	if err := verify(root, sbomDir, true); err != nil {
+	sbomDir := writeSBOMPackage(t, root, validSBOMPackages())
+	writeTestFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
+	if err := verifyQtSBOM(root, sbomDir, true); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func TestVerifyRejectsBundledFFmpeg(t *testing.T) {
+func TestVerifyQtSBOMRejectsBundledFFmpeg(t *testing.T) {
 	root := t.TempDir()
-	sbomDir := writeSBOMPackage(t, root, validPackages())
-	writeFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
-	writeFile(t, filepath.Join(root, "avcodec-61.dll"), "ffmpeg")
-	err := verify(root, sbomDir, true)
+	sbomDir := writeSBOMPackage(t, root, validSBOMPackages())
+	writeTestFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
+	writeTestFile(t, filepath.Join(root, "avcodec-61.dll"), "ffmpeg")
+	err := verifyQtSBOM(root, sbomDir, true)
 	if err == nil || !strings.Contains(err.Error(), "FFmpeg files must not be bundled") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
-func TestVerifyRejectsStaleFFmpegNotice(t *testing.T) {
+func TestVerifyQtSBOMRejectsStaleFFmpegNotice(t *testing.T) {
 	root := t.TempDir()
-	sbomDir := writeSBOMPackage(t, root, validPackages())
-	writeFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
-	writeFile(t, filepath.Join(root, "licenses", "Qt", "LGPL-2.1.txt"), "stale")
-	err := verify(root, sbomDir, true)
+	sbomDir := writeSBOMPackage(t, root, validSBOMPackages())
+	writeTestFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
+	writeTestFile(t, filepath.Join(root, "licenses", "Qt", "LGPL-2.1.txt"), "stale")
+	err := verifyQtSBOM(root, sbomDir, true)
 	if err == nil || !strings.Contains(err.Error(), "obsolete bundled-FFmpeg license file") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
-func TestVerifyRejectsTamperedManifest(t *testing.T) {
+func TestVerifyQtSBOMRejectsTamperedManifest(t *testing.T) {
 	root := t.TempDir()
-	sbomDir := writeSBOMPackage(t, root, validPackages())
-	writeFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
+	sbomDir := writeSBOMPackage(t, root, validSBOMPackages())
+	writeTestFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
 	manifestPath := filepath.Join(root, "licenses", "Qt", "Qt-SBOM-MANIFEST.txt")
 	data, err := os.ReadFile(manifestPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tampered := strings.Replace(string(data), "SHA-256: ", "SHA-256: 0", 1)
-	writeFile(t, manifestPath, tampered)
-	err = verify(root, sbomDir, true)
+	writeTestFile(t, manifestPath, tampered)
+	err = verifyQtSBOM(root, sbomDir, true)
 	if err == nil || !strings.Contains(err.Error(), "hash is missing or incorrect") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
-func TestVerifyRejectsUnknownQtLibrary(t *testing.T) {
+func TestVerifyQtSBOMRejectsUnknownQtLibrary(t *testing.T) {
 	root := t.TempDir()
-	sbomDir := writeSBOMPackage(t, root, validPackages())
-	writeFile(t, filepath.Join(root, "Qt6Widgetz.dll"), "qt")
-	err := verify(root, sbomDir, true)
+	sbomDir := writeSBOMPackage(t, root, validSBOMPackages())
+	writeTestFile(t, filepath.Join(root, "Qt6Widgetz.dll"), "qt")
+	err := verifyQtSBOM(root, sbomDir, true)
 	if err == nil || !strings.Contains(err.Error(), "no matching SBOM module") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
-func TestVerifyRejectsMissingFFmpegPackage(t *testing.T) {
+func TestVerifyQtSBOMRejectsMissingFFmpegPackage(t *testing.T) {
 	root := t.TempDir()
-	packages := validPackages()
+	packages := validSBOMPackages()
 	packages["qtmultimedia"] = []any{map[string]any{"name": "qtmultimedia"}}
 	sbomDir := writeSBOMPackage(t, root, packages)
-	writeFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
-	err := verify(root, sbomDir, true)
+	writeTestFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
+	err := verifyQtSBOM(root, sbomDir, true)
 	if err == nil || !strings.Contains(err.Error(), "exactly one FFmpeg package") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
-func TestVerifyRejectsMissingManifest(t *testing.T) {
+func TestVerifyQtSBOMRejectsMissingManifest(t *testing.T) {
 	root := t.TempDir()
-	sbomDir := writeSBOMPackage(t, root, validPackages())
+	sbomDir := writeSBOMPackage(t, root, validSBOMPackages())
 	if err := os.Remove(filepath.Join(root, "licenses", "Qt", "Qt-SBOM-MANIFEST.txt")); err != nil {
 		t.Fatal(err)
 	}
-	err := verify(root, sbomDir, true)
+	err := verifyQtSBOM(root, sbomDir, true)
 	if err == nil || !strings.Contains(err.Error(), "manifest is missing") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }
 
-func validPackages() map[string][]any {
+func validSBOMPackages() map[string][]any {
 	return map[string][]any{
 		"qtbase":        {map[string]any{"name": "qtbase"}},
 		"qtdeclarative": {map[string]any{"name": "qtdeclarative"}},
@@ -119,22 +119,12 @@ func writeSBOMPackage(t *testing.T, root string, packages map[string][]any) stri
 		if err != nil {
 			t.Fatal(err)
 		}
-		path := filepath.Join(sbomDir, name)
-		writeFile(t, path, string(data))
+		p := filepath.Join(sbomDir, name)
+		writeTestFile(t, p, string(data))
 		sum := sha256.Sum256(data)
 		fmt.Fprintf(&manifest, "%s\nSHA-256: %s\n", name, strings.ToUpper(hex.EncodeToString(sum[:])))
 	}
-	writeFile(t, filepath.Join(root, "licenses", "Qt", "Qt-SBOM-MANIFEST.txt"), manifest.String())
-	writeFile(t, filepath.Join(root, "licenses", "Qt", "FFmpeg-OPTIONAL.txt"), "optional")
+	writeTestFile(t, filepath.Join(root, "licenses", "Qt", "Qt-SBOM-MANIFEST.txt"), manifest.String())
+	writeTestFile(t, filepath.Join(root, "licenses", "Qt", "FFmpeg-OPTIONAL.txt"), "optional")
 	return sbomDir
-}
-
-func writeFile(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
 }
