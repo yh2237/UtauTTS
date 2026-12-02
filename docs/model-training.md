@@ -1,6 +1,6 @@
 # モデルの学習
 
-抑揚モデルと時間伸縮モデルの学習手順です。学習とデータ処理のコマンドは `cmd/tools/` にあり、Goでの学習には `gograd` を使います。
+抑揚モデルと時間伸縮モデルの学習手順です。学習とデータ処理のコマンドは `cmd/tools/training/` にあり、Goでの学習には `gograd` を使います。
 
 モデルの配布ライセンスとデータの出典は [モデル一覧](../models/README.md) を参照してください。
 
@@ -15,7 +15,7 @@
 2. WORLDのHarvestでF0を求め、オクターブの誤推定を修正して平滑化し、目標F0を作ります。
 3. `train-speech-timing` でTCNを学習します。
    ```powershell
-   go run ./cmd/tools/train-speech-timing `
+   go run ./cmd/tools/training/train-speech-timing `
      --dataset out/irodori-teacher/train-ird.jsonl `
      --alignments "out/mfa-align/alignments,out/irodori-teacher/alignments-ird" `
      --cache out/irodori-teacher/features-ird.gob `
@@ -27,7 +27,7 @@
    ```
 4. 学習した重みを既存の基準モデルと合わせてモデルJSONを出力します。
    ```powershell
-   go run ./cmd/tools/package-f0-model `
+   go run ./cmd/tools/training/package-f0-model `
      --weights out/irodori-teacher/f0-v12.safetensors `
      --base models/frame-intonation-tcn-v12.json `
      --id my-f0-v12 `

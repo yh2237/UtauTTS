@@ -1,6 +1,6 @@
 package main
 
-// 内部自己相関F0（v10の学習と同じ抽出法）。cmd/tools/train-frame-intonation の実装を移植。
+// 内部自己相関F0（v10の学習と同じ抽出法）。cmd/tools/training/train-frame-intonation の実装を移植。
 
 import (
 	"math"

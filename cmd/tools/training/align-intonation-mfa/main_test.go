@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yh2237/UtauTTS/cmd/tools/internal/sourcephone"
+	"github.com/yh2237/UtauTTS/cmd/tools/training/internal/sourcephone"
 	"github.com/yh2237/UtauTTS/internal/wavfile"
 	"github.com/yh2237/audiodsp/wav"
 )

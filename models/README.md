@@ -30,7 +30,7 @@ v10の曲線は混ぜず、F0ヘッドの曲線のみを自然の振れ幅で使
 
 - Kokoro-82Mとmisakiの英語辞書はApache License 2.0、WavLM base+（`microsoft/wavlm-base-plus`）はMIT Licenseです。いずれも配布元から変更せずに同梱します
 - 通知: [licenses/REFERENCE-MODELS.txt](../licenses/REFERENCE-MODELS.txt)、ライセンス本文: [licenses/APACHE-2.0.txt](../licenses/APACHE-2.0.txt)、[licenses/WAVLM-MIT.txt](../licenses/WAVLM-MIT.txt)
-- 取得: リポジトリでは `tools/fetch-reference-models.ps1`（Linux・macOSは `.sh`）でバージョンとSHA-256を固定して取得します。WavLMは配布元にsafetensorsがないため取得時に変換します
+- 取得: リポジトリでは `go run ./cmd/tools/build models` でバージョンとSHA-256を固定して取得します。WavLMは配布元にsafetensorsがないため取得時に変換します
 
 ## Chinese Reference Model（中国語）
 
@@ -38,7 +38,7 @@ v10の曲線は混ぜず、F0ヘッドの曲線のみを自然の振れ幅で使
 
 - Kokoro-82M-v1.1-zhはApache License 2.0です。配布元から変更せずに同梱します
 - 通知: [licenses/CHINESE-REFERENCE-MODEL.txt](../licenses/CHINESE-REFERENCE-MODEL.txt)、ライセンス本文: [licenses/APACHE-2.0.txt](../licenses/APACHE-2.0.txt)
-- 取得: 英語と同じ `tools/fetch-reference-models.ps1`（Linux・macOSは `.sh`）でバージョンとSHA-256を固定して取得します
+- 取得: 英語と同じ `go run ./cmd/tools/build models` でバージョンとSHA-256を固定して取得します
 
 ## Spanish and Portuguese Reference Voices（スペイン語・ポルトガル語）
 
@@ -51,7 +51,7 @@ v10の曲線は混ぜず、F0ヘッドの曲線のみを自然の振れ幅で使
 - 発話ごとに正規化した包絡の動き（音の移り方の時間配分）だけを合成に使い、予測した包絡そのものや話者の声質は出力に含めません
 - 重みはMIT Licenseで配布します。学習元コーパスの利用条件は配布元が公開する原文に従います。UtauTTSはコーパスの音声・台本とMFA整列モデルを再配布しません
 - 通知: [licenses/TSUKUYOMI-CORPUS.txt](../licenses/TSUKUYOMI-CORPUS.txt)、[licenses/MINNADE-JSUT-CORPUS.txt](../licenses/MINNADE-JSUT-CORPUS.txt)、[licenses/MFA-Japanese-NOTICE.txt](../licenses/MFA-Japanese-NOTICE.txt)
-- 学習: `cmd/tools/train-speech-timing`（gograd、[手順](../docs/model-training.md)）。同梱のv1は同じ特徴量・構成のPyTorch版で学習しており、Go版で特徴量が一致し検証誤差が同等になることを確認しています。学習条件と検証誤差はsafetensorsの `__metadata__` に記録しています
+- 学習: `cmd/tools/training/train-speech-timing`（gograd、[手順](../docs/model-training.md)）。同梱のv1は同じ特徴量・構成のPyTorch版で学習しており、Go版で特徴量が一致し検証誤差が同等になることを確認しています。学習条件と検証誤差はsafetensorsの `__metadata__` に記録しています
 
 ## モデルの記録
 

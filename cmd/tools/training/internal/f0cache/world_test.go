@@ -14,7 +14,7 @@ import (
 )
 
 func TestWorldF0NativeReferenceParity(t *testing.T) {
-	enginePath, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "runtime", runtimepath.LibraryName("utautts-world-engine")))
+	enginePath, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", "runtime", runtimepath.LibraryName("utautts-world-engine")))
 	if err != nil {
 		t.Fatal(err)
 	}
