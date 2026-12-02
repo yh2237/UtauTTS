@@ -90,7 +90,6 @@ ColumnLayout {
         Layout.fillWidth: true
         text: content.translator.tr("onboarding.translationNotice")
         font.pixelSize: content.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-        color: Theme.inactiveText
         wrapMode: Text.WordWrap
     }
 
