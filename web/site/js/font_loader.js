@@ -41,9 +41,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }, 140);
 
     const fontPromises = [
-        document.fonts.load('1em "WDXLLubrifontJPN"'),
-        document.fonts.load('400 1em "LINE Seed JP"'),
-        document.fonts.load('700 1em "LINE Seed JP"')
+        document.fonts.load('1em "WDXLLubrifontJPN"')
     ];
 
     Promise.all(fontPromises)

@@ -5,29 +5,29 @@ layout: layouts/base.njk
 ---
       <section class="grid">
         <article class="panel" id="about">
-          <h2>About</h2>
+          <h2>## About</h2>
           <p>文章をカードに入力して読み上げます。カードごとに音源や言語を選び、グラフで抑揚と発音の長さを調整できます。日本語・英語・中国語・スペイン語・ポルトガル語に対応しています。</p>
           <p>GUIに加え、コマンドラインから使うCLIと、ほかのアプリから呼び出すHTTP Serverを同梱しています。</p>
           <p><a href="/#downloads" class="action-link">ダウンロード</a></p>
         </article>
         <hr>
         <article class="panel" id="install">
-          <h2>Install</h2>
+          <h2>## Install</h2>
           <p>環境に合うZIPを展開します。展開したフォルダ内の構成は変更しないでください。</p>
-          <h3>Windows x64</h3>
+          <h3>### Windows x64</h3>
           <p>展開したフォルダを好きな場所へ配置し、<code>utautts.exe</code>を起動します。</p>
-          <h3>macOS / Apple Silicon</h3>
+          <h3>### macOS / Apple Silicon</h3>
           <p>macOS版はAppleの署名が無いのでZIPを展開し、そのフォルダで次を実行してください。</p>
           <pre><code>xattr -rc "utautts.app" tools runtime
 open "utautts.app"</code></pre>
-          <h3>Linux x64</h3>
+          <h3>### Linux x64</h3>
           <p>Qt 6.5以降と日本語フォントが必要です。<a href="https://github.com/yh2237/UtauTTS/blob/main/docs/installation.md" target="_blank" rel="noopener noreferrer">ディストリビューションごとの準備</a>を確認し、展開したフォルダで実行します。</p>
           <pre><code>chmod +x utautts tools/*
 ./utautts</code></pre>
         </article>
         <hr>
         <article class="panel" id="usage">
-          <h2>Usage</h2>
+          <h2>## Usage</h2>
           <ol class="steps">
             <li>カードに読み上げる文章を入力し、音源を選びます。</li>
             <li>必要に応じて、画面下部のグラフで音高と発音の長さを調整します。</li>
@@ -38,13 +38,13 @@ open "utautts.app"</code></pre>
         </article>
         <hr>
         <article class="panel" id="voicebanks">
-          <h2>Voicebanks</h2>
+          <h2>## Voicebanks</h2>
           <p>「ファイル」→「音源」→「音源を追加...」で音源のZIPを選びます。配布フォルダの<code>voice/</code>へ音源フォルダを置き「音源を再読込」でも追加できます。</p>
           <p>同梱の「足立レイ ver3.5.0」と追加した音源には、それぞれの利用規約が適用されます。<a href="/terms">利用条件</a>を確認してください。</p>
         </article>
         <hr>
         <article class="panel" id="docs">
-          <h2>Documentation</h2>
+          <h2>## Documentation</h2>
           <ul class="plain-list">
             <li><a href="https://github.com/yh2237/UtauTTS/blob/main/docs/gui.md" target="_blank" rel="noopener noreferrer">GUIの操作と編集</a></li>
             <li><a href="https://github.com/yh2237/UtauTTS/blob/main/docs/multilingual.md" target="_blank" rel="noopener noreferrer">日本語以外の読み上げ</a></li>

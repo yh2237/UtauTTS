@@ -28,7 +28,6 @@
     --header-height-mobile: 64px;
 
     --font-body: "WDXLLubrifontJPN", "Noto Sans", Helvetica, Arial, sans-serif;
-    --font-content: "LINE Seed JP", "Noto Sans JP", sans-serif;
     --font-lite: "MS PMincho", "Hiragino Mincho ProN", "Noto Serif JP", serif;
     --font-mono: ui-monospace, monospace;
 }
@@ -75,8 +74,7 @@ hr {
     border-bottom: 1px solid var(--line);
 }
 
-body.lite-mode,
-body.lite-mode .grid {
+body.lite-mode {
     font-family: var(--font-lite);
 }
 
@@ -182,7 +180,6 @@ main.content {
     display: flex;
     flex-direction: column;
     gap: 24px;
-    font-family: var(--font-content);
 }
 
 .panel {
