@@ -294,9 +294,11 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 		voicedWeight, totalWeight, envelopeWeight := 0.0, 0.0, 0.0
 		normalizeOverlap := false
 		frameOffset := frame * bins
-		for bin := 0; bin < bins; bin++ {
-			result.Spectrum[frameOffset+bin] = 1e-12
-			result.Aperiodicity[frameOffset+bin] = 0
+		dstSpec := result.Spectrum[frameOffset : frameOffset+bins]
+		dstAp := result.Aperiodicity[frameOffset : frameOffset+bins]
+		for bin := range dstSpec {
+			dstSpec[bin] = 1e-12
+			dstAp[bin] = 0
 		}
 		for _, unitIndex := range frameUnits[frameOffsets[frame]:frameOffsets[frame+1]] {
 			item := input.Units[unitIndex]
@@ -314,28 +316,38 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 				normalizeOverlap = true
 			}
 			mix := mixUnits[unitIndex]
-			volumeGain := mix.gain
+			gain2 := mix.gain * mix.gain
 			sourceMS := mapWorldFeatureTimePrepared(item, entry, localMS, mix.speech, mix.retimed)
 			sourceFrame := sourceMS / worldFramePeriodMS
 			left := min(max(0, int(math.Floor(sourceFrame))), entry.features.Frames-1)
 			right := min(left+1, entry.features.Frames-1)
 			fraction := sourceFrame - float64(left)
-			voicedFrame := lerp(entry.features.F0[left], entry.features.F0[right], fraction) > 71
-			effectiveWeight := weight * volumeGain * volumeGain
+			oneMinusF := 1 - fraction
+			voicedFrame := entry.features.F0[left]*oneMinusF+entry.features.F0[right]*fraction > 71
+			effectiveWeight := weight * gain2
 			envelopeWeight += weight
 			totalWeight += effectiveWeight
 			if voicedFrame {
 				voicedWeight += effectiveWeight
 			}
-			for bin := 0; bin < bins; bin++ {
-				leftIndex, rightIndex := left*bins+bin, right*bins+bin
-				spectrum := lerp(entry.features.Spectrum[leftIndex], entry.features.Spectrum[rightIndex], fraction) * volumeGain * volumeGain
-				ap := lerp(entry.features.Aperiodicity[leftIndex], entry.features.Aperiodicity[rightIndex], fraction)
-				if !voicedFrame {
-					ap = 1
+			leftOff, rightOff := left*bins, right*bins
+			leftSpec := entry.features.Spectrum[leftOff : leftOff+bins]
+			rightSpec := entry.features.Spectrum[rightOff : rightOff+bins]
+			if !voicedFrame {
+				for bin := 0; bin < bins; bin++ {
+					ws := (leftSpec[bin]*oneMinusF + rightSpec[bin]*fraction) * effectiveWeight
+					dstSpec[bin] += ws
+					dstAp[bin] += ws
 				}
-				result.Spectrum[frameOffset+bin] += weight * spectrum
-				result.Aperiodicity[frameOffset+bin] += weight * spectrum * ap * ap
+			} else {
+				leftAp := entry.features.Aperiodicity[leftOff : leftOff+bins]
+				rightAp := entry.features.Aperiodicity[rightOff : rightOff+bins]
+				for bin := 0; bin < bins; bin++ {
+					ws := (leftSpec[bin]*oneMinusF + rightSpec[bin]*fraction) * effectiveWeight
+					ap := leftAp[bin]*oneMinusF + rightAp[bin]*fraction
+					dstSpec[bin] += ws
+					dstAp[bin] += ws * ap * ap
+				}
 			}
 			dirty[frame] = true
 		}
@@ -343,16 +355,24 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 			// 波形版と同じ比率で重なりを正規化する。
 			normalization := 1 / envelopeWeight
 			for bin := 0; bin < bins; bin++ {
-				result.Spectrum[frameOffset+bin] *= normalization
-				result.Aperiodicity[frameOffset+bin] *= normalization
+				dstSpec[bin] *= normalization
+				dstAp[bin] *= normalization
 			}
 		}
-		for bin := 0; bin < bins; bin++ {
-			i := frameOffset + bin
-			if !dirty[frame] || totalWeight <= 1e-12 {
-				result.Aperiodicity[i] = 1
-			} else {
-				result.Aperiodicity[i] = math.Sqrt(math.Max(0, math.Min(1, result.Aperiodicity[i]/result.Spectrum[i])))
+		if !dirty[frame] || totalWeight <= 1e-12 {
+			for bin := 0; bin < bins; bin++ {
+				dstAp[bin] = 1
+			}
+		} else {
+			for bin := 0; bin < bins; bin++ {
+				ratio := dstAp[bin] / dstSpec[bin]
+				if ratio <= 0 {
+					dstAp[bin] = 0
+				} else if ratio >= 1 {
+					dstAp[bin] = 1
+				} else {
+					dstAp[bin] = math.Sqrt(ratio)
+				}
 			}
 		}
 		if totalWeight <= 1e-12 || voicedWeight*2 <= totalWeight {

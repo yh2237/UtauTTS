@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"sync"
 )
 
 const (
@@ -174,8 +175,24 @@ func interpLogF0(f0 []float64, voiced []int, t int, mean float64) float64 {
 	return math.Log(f0[left])*(1-w) + math.Log(f0[right])*w - mean
 }
 
-// 学習と同じ40Hz〜12kHzの三角フィルタで対数メル(dB)へ変換する。
-func logMel(spectrum []float64, frames, fftSize, sampleRate, mels int) [][]float64 {
+type melWeight struct {
+	bin   int
+	value float64
+}
+
+type melFilterKey struct {
+	fftSize    int
+	sampleRate int
+	mels       int
+}
+
+var melFilterCache sync.Map
+
+func getMelFilters(fftSize, sampleRate, mels int) [][]melWeight {
+	key := melFilterKey{fftSize: fftSize, sampleRate: sampleRate, mels: mels}
+	if cached, ok := melFilterCache.Load(key); ok {
+		return cached.([][]melWeight)
+	}
 	bins := fftSize/2 + 1
 	mel := func(hz float64) float64 { return 2595 * math.Log10(1+hz/700) }
 	points := make([]float64, mels+2)
@@ -183,11 +200,7 @@ func logMel(spectrum []float64, frames, fftSize, sampleRate, mels int) [][]float
 	for i := range points {
 		points[i] = 700 * (math.Pow(10, (low+(high-low)*float64(i)/float64(mels+1))/2595) - 1)
 	}
-	type weight struct {
-		bin   int
-		value float64
-	}
-	filters := make([][]weight, mels)
+	filters := make([][]melWeight, mels)
 	for m := range mels {
 		lo, mid, hi := points[m], points[m+1], points[m+2]
 		var total float64
@@ -195,7 +208,7 @@ func logMel(spectrum []float64, frames, fftSize, sampleRate, mels int) [][]float
 			hz := float64(bin) * float64(sampleRate) / float64(fftSize)
 			value := math.Max(0, math.Min((hz-lo)/(mid-lo), (hi-hz)/(hi-mid)))
 			if value > 0 {
-				filters[m] = append(filters[m], weight{bin, value})
+				filters[m] = append(filters[m], melWeight{bin, value})
 				total += value
 			}
 		}
@@ -203,6 +216,14 @@ func logMel(spectrum []float64, frames, fftSize, sampleRate, mels int) [][]float
 			filters[m][i].value /= math.Max(total, 1e-12)
 		}
 	}
+	actual, _ := melFilterCache.LoadOrStore(key, filters)
+	return actual.([][]melWeight)
+}
+
+// 学習と同じ40Hz〜12kHzの三角フィルタで対数メル(dB)へ変換する。
+func logMel(spectrum []float64, frames, fftSize, sampleRate, mels int) [][]float64 {
+	bins := fftSize/2 + 1
+	filters := getMelFilters(fftSize, sampleRate, mels)
 	result := make([][]float64, frames)
 	values := make([]float64, frames*mels)
 	for t := range frames {
@@ -339,14 +360,19 @@ func dtwSegment(source, target [][]float64) []float64 {
 		return result
 	}
 	cost := make([]float64, n*m)
+	dims := len(target[0])
+	invDims := 1.0 / float64(dims)
 	for i := range n {
+		ti := target[i]
+		row := cost[i*m : (i+1)*m]
 		for j := range m {
+			sj := source[j]
 			var sum float64
-			for c := range target[i] {
-				d := target[i][c] - source[j][c]
+			for c := range dims {
+				d := ti[c] - sj[c]
 				sum += d * d
 			}
-			cost[i*m+j] = sum / float64(len(target[i]))
+			row[j] = sum * invDims
 		}
 	}
 	const inf = 1e18
@@ -355,63 +381,73 @@ func dtwSegment(source, target [][]float64) []float64 {
 		acc[i] = inf
 	}
 	acc[0] = cost[0]
-	at := func(i, j int) float64 {
-		if i < 0 || j < 0 {
-			return inf
-		}
-		return acc[i*m+j]
-	}
 	for i := 1; i < n; i++ {
+		prev1 := acc[(i-1)*m : i*m]
+		cur := acc[i*m : (i+1)*m]
+		costPrev := cost[(i-1)*m : i*m]
+		costCur := cost[i*m : (i+1)*m]
+		var prev2 []float64
+		if i >= 2 {
+			prev2 = acc[(i-2)*m : (i-1)*m]
+		}
 		for j := range m {
-			best := at(i-1, j-1)
-			if j >= 2 {
-				best = math.Min(best, at(i-1, j-2))
+			best := inf
+			if j >= 1 {
+				best = prev1[j-1]
+			}
+			if j >= 2 && prev1[j-2] < best {
+				best = prev1[j-2]
 			}
 			if i >= 2 && j >= 1 {
-				best = math.Min(best, at(i-2, j-1)+cost[(i-1)*m+j])
+				if cand := prev2[j-1] + costPrev[j]; cand < best {
+					best = cand
+				}
 			}
-			acc[i*m+j] = best + cost[i*m+j]
+			cur[j] = best + costCur[j]
 		}
 	}
-	path := map[int]int{n - 1: m - 1}
+	path := make([]int, n)
+	for k := range path {
+		path[k] = -1
+	}
+	path[n-1] = m - 1
 	i, j := n-1, m-1
 	for i > 0 {
-		type option struct {
-			value float64
-			i, j  int
-		}
-		var options []option
-		if j >= 1 {
-			options = append(options, option{at(i-1, j-1), i - 1, j - 1})
-		}
-		if j >= 2 {
-			options = append(options, option{at(i-1, j-2), i - 1, j - 2})
-		}
-		if i >= 2 && j >= 1 {
-			options = append(options, option{at(i-2, j-1), i - 2, j - 1})
-		}
-		if len(options) == 0 {
-			break
-		}
-		best := options[0]
-		for _, candidate := range options[1:] {
-			if candidate.value < best.value || (candidate.value == best.value && (candidate.i < best.i || (candidate.i == best.i && candidate.j < best.j))) {
-				best = candidate
+		bestVal := inf
+		bestI, bestJ := -1, -1
+		consider := func(val float64, ci, cj int) {
+			if bestI < 0 || val < bestVal || (val == bestVal && (ci < bestI || (ci == bestI && cj < bestJ))) {
+				bestVal, bestI, bestJ = val, ci, cj
 			}
 		}
-		i, j = best.i, best.j
+		if j >= 1 {
+			consider(acc[(i-1)*m+j-1], i-1, j-1)
+		}
+		if j >= 2 {
+			consider(acc[(i-1)*m+j-2], i-1, j-2)
+		}
+		if i >= 2 && j >= 1 {
+			consider(acc[(i-2)*m+j-1], i-2, j-1)
+		}
+		if bestI < 0 {
+			break
+		}
+		i, j = bestI, bestJ
 		path[i] = j
 	}
-	known := make([]int, 0, len(path))
-	for key := range path {
-		known = append(known, key)
+	known := make([]int, 0, n)
+	for k, v := range path {
+		if v >= 0 {
+			known = append(known, k)
+		}
 	}
-	sort.Ints(known)
 	for t := range result {
+		if path[t] >= 0 {
+			result[t] = float64(path[t])
+			continue
+		}
 		k := sort.SearchInts(known, t)
 		switch {
-		case k < len(known) && known[k] == t:
-			result[t] = float64(path[t])
 		case k == 0:
 			result[t] = float64(path[known[0]])
 		case k == len(known):
@@ -458,13 +494,33 @@ func resample(input Features, positions []float64) Features {
 	frames := input.Frames
 	bins := input.FFTSize/2 + 1
 	output := Features{Frames: frames, FFTSize: input.FFTSize, SampleRate: input.SampleRate,
-		F0: make([]float64, frames), Spectrum: make([]float64, frames*bins), Aperiodicity: make([]float64, frames*bins)}
+		F0: make([]float64, frames)}
 	var voiced []int
 	for t, value := range input.F0 {
 		if value > 0 {
 			voiced = append(voiced, t)
 		}
 	}
+	fillF0 := func(start, end int) {
+		for t := start; t < end; t++ {
+			nearest := min(max(int(math.Round(positions[t])), 0), frames-1)
+			if input.F0[nearest] > 0 && len(voiced) > 0 {
+				if input.F0[t] > 0 {
+					output.F0[t] = input.F0[t]
+				} else {
+					output.F0[t] = math.Exp(interpLogF0(input.F0, voiced, t, 0))
+				}
+			}
+		}
+	}
+	if outSpec, outAp, ok := accelResample(input.Spectrum, input.Aperiodicity, positions, frames, bins); ok {
+		output.Spectrum = outSpec
+		output.Aperiodicity = outAp
+		fillF0(0, len(positions))
+		return output
+	}
+	output.Spectrum = make([]float64, frames*bins)
+	output.Aperiodicity = make([]float64, frames*bins)
 	parallelRanges(len(positions), func(start, end int) {
 		logRows := [2][]float64{make([]float64, bins*2), make([]float64, bins*2)}
 		rowFrames := [2]int{-1, -1}
@@ -490,6 +546,17 @@ func resample(input Features, positions []float64) Features {
 			left := int(math.Floor(position))
 			right := min(left+1, frames-1)
 			w := position - float64(left)
+			if w == 0 || left == right {
+				srcSpec := input.Spectrum[left*bins : (left+1)*bins]
+				srcAp := input.Aperiodicity[left*bins : (left+1)*bins]
+				dstSpec := output.Spectrum[t*bins : (t+1)*bins]
+				dstAp := output.Aperiodicity[t*bins : (t+1)*bins]
+				for bin := range bins {
+					dstSpec[bin] = math.Max(srcSpec[bin], 1e-16)
+					dstAp[bin] = math.Min(math.Max(srcAp[bin], 1e-16), 1)
+				}
+				continue
+			}
 			keep := -1
 			for slot, cached := range rowFrames {
 				if cached == right {
@@ -504,15 +571,8 @@ func resample(input Features, positions []float64) Features {
 				output.Aperiodicity[t*bins+bin] = math.Exp(a[bins+bin]*(1-w) + b[bins+bin]*w)
 				output.Aperiodicity[t*bins+bin] = math.Min(output.Aperiodicity[t*bins+bin], 1)
 			}
-			nearest := min(max(int(math.Round(position)), 0), frames-1)
-			if input.F0[nearest] > 0 && len(voiced) > 0 {
-				if input.F0[t] > 0 {
-					output.F0[t] = input.F0[t]
-				} else {
-					output.F0[t] = math.Exp(interpLogF0(input.F0, voiced, t, 0))
-				}
-			}
 		}
+		fillF0(start, end)
 	})
 	return output
 }

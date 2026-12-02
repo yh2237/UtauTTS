@@ -11,6 +11,11 @@ func tcnForward(state [][]float64, layers []SequencePitchLayer, sameGroup func(s
 	if len(state) == 0 {
 		return state
 	}
+	if sameGroup == nil {
+		if accelerated, ok := accelFrameTCNForward(state, layers); ok {
+			return accelerated
+		}
+	}
 	for _, layer := range layers {
 		hidden := len(layer.Bias)
 		// [output][input][kernel]を連続に並べる。加算順は入力、カーネルの順のまま。

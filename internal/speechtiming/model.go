@@ -406,8 +406,11 @@ func (m *TCN) Predict(ids [][3]int, cont [][4]float32) ([][]float32, error) {
 		}
 		copy(row[3*m.embedDim:], cont[t][:])
 	}
-	h := m.runTrunk(x, frames, inputs, m.inW, m.inB, m.blockW, m.blockB, m.normG, m.normB, m.dilations, m.kernel)
-	out := pointwise(h, frames, m.hidden, m.outW.data, m.outB.data, m.mels)
+	out, ok := m.accelPredictMel(x, frames, inputs)
+	if !ok {
+		h := m.runTrunk(x, frames, inputs, m.inW, m.inB, m.blockW, m.blockB, m.normG, m.normB, m.dilations, m.kernel)
+		out = pointwise(h, frames, m.hidden, m.outW.data, m.outB.data, m.mels)
+	}
 	result := make([][]float32, frames)
 	for t := range result {
 		result[t] = out[t*m.mels : (t+1)*m.mels]
@@ -421,10 +424,14 @@ func (m *TCN) PredictF0(ids [][3]int, cont [][]float32) ([]float32, error) {
 	if !m.hasF0 {
 		return nil, fmt.Errorf("speech timing model: no F0 head")
 	}
-	h, frames, err := m.predictContextTrunk(ids, cont)
+	x, frames, inputs, err := m.buildContextInput(ids, cont)
 	if err != nil || frames == 0 {
 		return nil, err
 	}
+	if f0, _, ok := m.accelPredictProsody(x, frames, inputs, false); ok {
+		return f0, nil
+	}
+	h := m.runTrunk(x, frames, inputs, m.f0InW, m.f0InB, m.f0BlockW, m.f0BlockB, m.f0NormG, m.f0NormB, m.f0Dilations, m.f0Kernel)
 	return pointwise(h, frames, m.hidden, m.f0OutW.data, m.f0OutB.data, 1), nil
 }
 
@@ -434,10 +441,14 @@ func (m *TCN) PredictProsody(ids [][3]int, cont [][]float32) (f0, energy []float
 	if !m.hasF0 {
 		return nil, nil, fmt.Errorf("speech timing model: no F0 head")
 	}
-	h, frames, err := m.predictContextTrunk(ids, cont)
+	x, frames, inputs, err := m.buildContextInput(ids, cont)
 	if err != nil || frames == 0 {
 		return nil, nil, err
 	}
+	if f0, energy, ok := m.accelPredictProsody(x, frames, inputs, m.hasEnergy); ok {
+		return f0, energy, nil
+	}
+	h := m.runTrunk(x, frames, inputs, m.f0InW, m.f0InB, m.f0BlockW, m.f0BlockB, m.f0NormG, m.f0NormB, m.f0Dilations, m.f0Kernel)
 	f0 = pointwise(h, frames, m.hidden, m.f0OutW.data, m.f0OutB.data, 1)
 	if m.hasEnergy {
 		energy = pointwise(h, frames, m.hidden, m.energyW.data, m.energyB.data, 1)
@@ -445,31 +456,30 @@ func (m *TCN) PredictProsody(ids [][3]int, cont [][]float32) (f0, energy []float
 	return f0, energy, nil
 }
 
-func (m *TCN) predictContextTrunk(ids [][3]int, cont [][]float32) ([]float32, int, error) {
+func (m *TCN) buildContextInput(ids [][3]int, cont [][]float32) ([]float32, int, int, error) {
 	frames := len(ids)
 	if len(cont) != frames {
-		return nil, 0, fmt.Errorf("speech timing model: %d ids for %d context inputs", frames, len(cont))
+		return nil, 0, 0, fmt.Errorf("speech timing model: %d ids for %d context inputs", frames, len(cont))
 	}
 	if frames == 0 {
-		return nil, 0, nil
+		return nil, 0, 0, nil
 	}
 	inputs := 3*m.embedDim + m.f0Context
 	x := make([]float32, frames*inputs)
 	for t := range frames {
 		if len(cont[t]) != m.f0Context {
-			return nil, 0, fmt.Errorf("speech timing model: f0 context width %d", len(cont[t]))
+			return nil, 0, 0, fmt.Errorf("speech timing model: f0 context width %d", len(cont[t]))
 		}
 		row := x[t*inputs : (t+1)*inputs]
 		for slot, id := range ids[t] {
 			if id < 0 || id >= len(m.phones) {
-				return nil, 0, fmt.Errorf("speech timing model: phone id %d", id)
+				return nil, 0, 0, fmt.Errorf("speech timing model: phone id %d", id)
 			}
 			copy(row[slot*m.embedDim:(slot+1)*m.embedDim], m.embed.data[id*m.embedDim:(id+1)*m.embedDim])
 		}
 		copy(row[3*m.embedDim:], cont[t])
 	}
-	h := m.runTrunk(x, frames, inputs, m.f0InW, m.f0InB, m.f0BlockW, m.f0BlockB, m.f0NormG, m.f0NormB, m.f0Dilations, m.f0Kernel)
-	return h, frames, nil
+	return x, frames, inputs, nil
 }
 
 func (m *TCN) runTrunk(x []float32, frames, inputs int, inW, inB tensor, blockW, blockB, normG, normB []tensor, dilations []int, kernel int) []float32 {
