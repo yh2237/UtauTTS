@@ -684,3 +684,71 @@ test("createReferenceInference routes multiple encoders and stitches Whisper Pos
     globalThis.fetch = originalFetch;
   }
 });
+
+test("serveOrt prefers WebGPU when available and falls back to WASM per session on failure", async () => {
+  const loadedScripts = [];
+  const createCalls = [];
+  const sent = [];
+  const port = { postMessage(msg) { sent.push(msg); } };
+  const context = vm.createContext({
+    Uint8Array, Map, Object, Error, Boolean, String, Promise,
+    navigator: { hardwareConcurrency: 4, gpu: { async requestAdapter() { return {}; } } },
+    crossOriginIsolated: true,
+    importScripts(url) { loadedScripts.push(url); },
+    ort: {
+      env: { wasm: {} },
+      Tensor: class { constructor(type, data, dims) { this.type = type; this.data = data; this.dims = dims; } },
+      InferenceSession: {
+        async create(_bytes, opts) {
+          createCalls.push(opts.executionProviders);
+          if (opts.executionProviders[0] === "webgpu" && createCalls.length === 2) {
+            throw new Error("unsupported webgpu op");
+          }
+          return { async run() { return {}; } };
+        },
+      },
+    },
+    self: {},
+  });
+  vm.runInContext(source("web/reference-inference.js"), context);
+  context.serveOrt("https://example.test/ort/");
+  assert.deepEqual(loadedScripts, ["https://example.test/ort/ort.webgpu.min.js"]);
+  context.self.onmessage({ ports: [port] });
+  await port.onmessage({ data: { id: 1, op: "create", session: 0, bytes: new Uint8Array([1]).buffer } });
+  await port.onmessage({ data: { id: 2, op: "create", session: 1, bytes: new Uint8Array([2]).buffer } });
+  assert.deepEqual(createCalls.map(eps => Array.from(eps)), [["webgpu", "wasm"], ["webgpu", "wasm"], ["wasm"]]);
+  assert.equal(sent[0].outputs.provider, "webgpu");
+  assert.equal(sent[1].outputs.provider, "wasm");
+});
+
+test("Worker skips waveform prefetchSources for reference-matching and mounts prebuilt utsp indexes", async () => {
+  const vfs = createVirtualFs();
+  const calls = [], messages = [];
+  const context = vm.createContext({
+    importScripts() {}, console, Uint8Array, URL, Array, Promise, Response, testFs: vfs,
+    location: { href: "https://example.test/app/engine-worker.js" }, createUtauTTSAssetPaths,
+    self: { postMessage(message) { messages.push(message); } },
+    caches: { async open() { return { async put() {}, async delete() {} }; } },
+    async fetch(url) {
+      if (String(url).endsWith("indexes/manifest.json")) {
+        return { ok: true, async json() { return { indexes: ["prebuilt.utsp"] }; } };
+      }
+      if (String(url).endsWith("indexes/prebuilt.utsp")) {
+        return { ok: true, async arrayBuffer() { return new Uint8Array([5, 6, 7]).buffer; } };
+      }
+      return { ok: false, status: 404 };
+    },
+    utauttsWasm: {
+      call(method) {
+        calls.push(method);
+        return '{"ok":true,"result":{}}';
+      },
+    },
+  });
+  const worker = source("qt/wasm/engine-worker.js");
+  vm.runInContext(worker.slice(0, worker.indexOf("\ninit().catch(")), context);
+  vm.runInContext("virtualFs = testFs; referenceInference = {}; runtimePromise = Promise.resolve();", context);
+  await context.handleCall(1, "synthesize", JSON.stringify({ method: "reference-matching", language: "ja" }));
+  assert.deepEqual(calls, ["synthesize"]);
+  assert.deepEqual(Array.from(vfs.readFile("/cache/UtauTTS/reference-index/prebuilt.utsp")), [5, 6, 7]);
+});

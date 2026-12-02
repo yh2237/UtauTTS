@@ -101,6 +101,35 @@ async function loadOpenJTalk() {
 
 async function loadWorld() {
   status("WORLDを読み込み中…");
+  if (self.crossOriginIsolated) {
+    let mainBlobURL = null;
+    let workerBlobURL = null;
+    try {
+      const [mainText, workerText] = await Promise.all([
+        fetchAsset(paths.engine("world/utautts-world-mt.js")).then(r => r.text()),
+        fetchAsset(paths.engine("world/utautts-world-mt.worker.js")).then(r => r.text()),
+      ]);
+      mainBlobURL = URL.createObjectURL(new Blob([mainText], { type: "application/javascript" }));
+      workerBlobURL = URL.createObjectURL(new Blob([workerText], { type: "application/javascript" }));
+      importScripts(mainBlobURL);
+      const threads = Math.min(8, Math.max(2, navigator.hardwareConcurrency || 4));
+      const world = await Promise.race([
+        createUtauTTSWorldMT({
+          mainScriptUrlOrBlob: mainBlobURL,
+          locateFile: (file) => file.endsWith(".worker.js") ? workerBlobURL : ENGINE_BASE + "world/" + file,
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("multithreaded WORLD init timeout")), 5000)),
+      ]);
+      const bridge = createWorldBridge(world);
+      if (bridge.setThreads) bridge.setThreads(threads);
+      globalThis.utauttsWorld = bridge;
+      return;
+    } catch (error) {
+      if (mainBlobURL) URL.revokeObjectURL(mainBlobURL);
+      if (workerBlobURL) URL.revokeObjectURL(workerBlobURL);
+      console.warn("multithreaded WORLD unavailable, falling back to single-threaded", error);
+    }
+  }
   const world = await createUtauTTSWorld({
     locateFile: (file) => ENGINE_BASE + "world/" + file,
   });
@@ -183,12 +212,42 @@ function mountLexicon() {
   return referenceLexicon;
 }
 
-function requestLanguage(requestJSON) {
+let prebuiltIndexesPromise = null;
+function mountPrebuiltIndexes() {
+  if (!prebuiltIndexesPromise) {
+    prebuiltIndexesPromise = (async () => {
+      try {
+        const res = await fetch(REFERENCE_BASE + "indexes/manifest.json");
+        if (!res.ok) return;
+        const manifest = await res.json();
+        const files = Array.isArray(manifest.indexes) ? manifest.indexes : [];
+        for (const name of files) {
+          if (typeof name !== "string" || !name.endsWith(".utsp") || name.includes("/") || name.includes("\\")) continue;
+          const guest = INDEX_DIR + name;
+          if (virtualFs.readFile(guest)) continue;
+          status("参照照合の索引をダウンロード中…");
+          const fileRes = await fetch(REFERENCE_BASE + "indexes/" + encodeURIComponent(name));
+          if (!fileRes.ok) continue;
+          virtualFs.mountFile(guest, new Uint8Array(await fileRes.arrayBuffer()));
+        }
+      } catch (error) {
+        // 事前構築済みの索引がなければ通常の構築へ進む。
+      }
+    })();
+  }
+  return prebuiltIndexesPromise;
+}
+
+function requestField(requestJSON, key) {
   try {
-    return JSON.parse(requestJSON || "{}").language || "";
+    return JSON.parse(requestJSON || "{}")[key] || "";
   } catch (error) {
     return "";
   }
+}
+
+function requestLanguage(requestJSON) {
+  return requestField(requestJSON, "language");
 }
 
 async function init() {
@@ -264,7 +323,8 @@ async function handleCall(id, method, requestJSON) {
   const before = snapshot();
   let response;
   try {
-    if (method === "synthesize") {
+    const synthMethod = method === "synthesize" ? requestField(requestJSON, "method") : "";
+    if (method === "synthesize" && synthMethod !== "reference-matching") {
       const prepared = JSON.parse(globalThis.utauttsWasm.call("prefetchSources", requestJSON || "{}"));
       if (prepared.ok && Array.isArray(prepared.result)) {
         await virtualFs.prefetchFiles(prepared.result);
@@ -272,6 +332,7 @@ async function handleCall(id, method, requestJSON) {
     }
     const language = requestLanguage(requestJSON);
     if (referenceInference && language === "en") await mountLexicon();
+    if (referenceInference && synthMethod === "reference-matching") await mountPrebuiltIndexes();
     const call = (name, json) => globalThis.utauttsWasm.call(name, json || "{}");
     response = JSON.parse(call(method, requestJSON));
     // 参照照合の推論はGoの中で待てないため、ここで求めて渡し、同じ呼び出しをやり直す。

@@ -249,7 +249,6 @@ func (s *Service) indexService(worldEnginePath string) (*idxservice.Service, err
 	idxsvc, err := idxservice.New(idxservice.Config{
 		CacheDir: s.cacheDir, World: world, Renderer: &worldPhraseRenderer{worldPath: worldEnginePath},
 		Encoders: engine.registry, PoolMode: configuredPoolMode(), ReversedPool: &rev,
-		DisablePartCache: engine.external,
 	})
 	if err != nil {
 		_ = world.Close()
@@ -293,19 +292,42 @@ func (s *Service) Index(ctx context.Context, root, color string, entries []speec
 	return s.index(ctx, root, color, entries, world, nil, tone...)
 }
 
+func (s *Service) hasCachedIndex(spec idxservice.IndexSpec) bool {
+	if s.cacheDir == "" {
+		return false
+	}
+	infos, err := idxservice.ListIndexes(s.cacheDir)
+	if err != nil {
+		return false
+	}
+	root := filepath.Clean(spec.BankRoot)
+	for _, info := range infos {
+		if !info.Stale && info.Source == root && info.Color == spec.Color && info.Tone == spec.Tone {
+			return true
+		}
+	}
+	return false
+}
+
+func filesPrefetchKey(spec idxservice.IndexSpec) string {
+	return fmt.Sprintf("%s|%s|%s|%d", filepath.Clean(spec.BankRoot), spec.Color, spec.Tone, len(spec.Entries))
+}
+
 func (s *Service) index(ctx context.Context, root, color string, entries []speechpool.Entry, world string, logf func(string), tone ...string) (*index.Index, error) {
 	idxsvc, err := s.indexService(world)
 	if err != nil {
 		return nil, err
 	}
 	spec := indexSpec(root, color, entries, tone)
-	if s.engine.external {
-		job := idxsvc.Prepare(spec)
-		if err := s.engine.filesJob(job.CacheKey, entries); err != nil {
+	if s.engine.external && !s.hasCachedIndex(spec) {
+		if err := s.engine.filesJob(filesPrefetchKey(spec), entries); err != nil {
 			return nil, err
 		}
 	}
-	idx, err := idxsvc.EnsureIndex(ctx, spec, s.engine.external, logf)
+	idx, err := idxsvc.EnsureIndex(ctx, spec, false, logf)
+	if err == nil && s.engine.external && s.cacheDir != "" {
+		_ = os.RemoveAll(filepath.Join(s.cacheDir, "parts"))
+	}
 	return idx, wrapNeedInference(err)
 }
 

@@ -11,17 +11,72 @@ function inferenceThreads() {
 
 // serveOrtは推論用のWorkerで動き、最初のメッセージで受け取ったMessagePortからの頼みを処理する。
 function serveOrt(ortURL) {
-  importScripts(ortURL + "ort.wasm.min.js");
+  let webgpuScript = false;
+  if (typeof navigator !== "undefined" && navigator.gpu) {
+    try {
+      importScripts(ortURL + "ort.webgpu.min.js");
+      webgpuScript = true;
+    } catch (error) {
+      importScripts(ortURL + "ort.wasm.min.js");
+    }
+  } else {
+    importScripts(ortURL + "ort.wasm.min.js");
+  }
   ort.env.wasm.wasmPaths = ortURL;
   ort.env.wasm.numThreads = inferenceThreads();
+  let webgpuReady = null;
+  async function canUseWebGPU() {
+    if (!webgpuScript || typeof navigator === "undefined" || !navigator.gpu) return false;
+    if (webgpuReady === null) {
+      try {
+        webgpuReady = Boolean(await navigator.gpu.requestAdapter());
+      } catch (error) {
+        webgpuReady = false;
+      }
+    }
+    return webgpuReady;
+  }
   const sessions = new Map();
+  let createQueue = Promise.resolve();
   self.onmessage = ({ ports }) => {
     const port = ports[0];
     port.onmessage = async ({ data }) => {
       try {
         if (data.op === "create") {
-          sessions.set(data.session, await ort.InferenceSession.create(new Uint8Array(data.bytes), { executionProviders: ["wasm"] }));
-          port.postMessage({ id: data.id });
+          const runCreate = async () => {
+            const bytes = new Uint8Array(data.bytes);
+            let provider = "wasm";
+            let session;
+            if (await canUseWebGPU()) {
+              try {
+                session = await ort.InferenceSession.create(bytes, {
+                  executionProviders: ["webgpu", "wasm"],
+                  graphOptimizationLevel: "all",
+                });
+                provider = "webgpu";
+              } catch (webgpuError) {
+                try {
+                  session = await ort.InferenceSession.create(bytes, {
+                    executionProviders: ["wasm"],
+                    graphOptimizationLevel: "all",
+                  });
+                } catch (wasmError) {
+                  throw webgpuError;
+                }
+              }
+            } else {
+              session = await ort.InferenceSession.create(bytes, {
+                executionProviders: ["wasm"],
+                graphOptimizationLevel: "all",
+              });
+            }
+            sessions.set(data.session, session);
+            return provider;
+          };
+          const task = createQueue.then(runCreate, runCreate);
+          createQueue = task.catch(() => {});
+          const provider = await task;
+          port.postMessage({ id: data.id, outputs: { provider } });
           return;
         }
         const feeds = {};
@@ -56,8 +111,11 @@ function createReferenceInference({ baseURL, virtualFs, status, requestPort }) {
     ort.env.wasm.numThreads = threads;
     return {
       async create(data) {
-        const session = await ort.InferenceSession.create(data, { executionProviders: ["wasm"] });
-        return async feeds => {
+        const session = await ort.InferenceSession.create(data, {
+          executionProviders: ["wasm"],
+          graphOptimizationLevel: "all",
+        });
+        const run = async feeds => {
           const inputs = {};
           for (const [name, value] of Object.entries(feeds)) inputs[name] = new ort.Tensor(value.type, value.data, value.dims);
           const outputs = await session.run(inputs);
@@ -65,6 +123,8 @@ function createReferenceInference({ baseURL, virtualFs, status, requestPort }) {
           for (const [name, value] of Object.entries(outputs)) result[name] = { data: value.data, dims: value.dims };
           return result;
         };
+        run.provider = "wasm";
+        return run;
       },
     };
   }
@@ -99,8 +159,10 @@ function createReferenceInference({ baseURL, virtualFs, status, requestPort }) {
       async create(data) {
         const session = sessionCount++;
         const bytes = data.slice().buffer;
-        await request({ op: "create", session, bytes }, [bytes]);
-        return feeds => request({ op: "run", session, feeds });
+        const created = await request({ op: "create", session, bytes }, [bytes]);
+        const run = (feeds, transfer) => request({ op: "run", session, feeds }, transfer);
+        run.provider = (created && created.provider) || "wasm";
+        return run;
       },
     };
   }
@@ -164,7 +226,8 @@ function createReferenceInference({ baseURL, virtualFs, status, requestPort }) {
         status("モデルを読み込み中: " + file);
         const started = performance.now();
         const result = await (await loadOrt(logs)).create(data);
-        logs.push("モデルを読み込みました: " + file + "（" + ((performance.now() - started) / 1000).toFixed(1) + " 秒）");
+        const backend = result.provider === "webgpu" ? "WebGPU" : "WASM";
+        logs.push("モデルを読み込みました: " + file + "（" + backend + "、" + ((performance.now() - started) / 1000).toFixed(1) + " 秒）");
         return result;
       })();
       sessions.set(file, pending);
@@ -190,12 +253,18 @@ function createReferenceInference({ baseURL, virtualFs, status, requestPort }) {
 
   async function read(job, number, logs) {
     const started = performance.now();
-    const table = await voice(job.voice, logs);
+    let durations = job.durations;
+    const needDuration = !durations || durations.length === 0;
+    const voicePromise = voice(job.voice, logs);
+    const durationPromise = needDuration ? session(job.model + "/duration.onnx", logs) : null;
+    const decoderPromise = session(job.model + (job.audio ? "/synth.onnx" : "/prosody.onnx"), logs);
+    if (durationPromise) durationPromise.catch(() => {});
+    decoderPromise.catch(() => {});
+    const table = await voicePromise;
     const ids = tensor("int64", BigInt64Array.from(job.tokens.map(BigInt)), [1, job.tokens.length]);
     const ref = tensor("float32", table.slice(job.style * 256, (job.style + 1) * 256), [1, 256]);
-    let durations = job.durations;
-    if (!durations || durations.length === 0) {
-      const predicted = await (await session(job.model + "/duration.onnx", logs))({
+    if (needDuration) {
+      const predicted = await (await durationPromise)({
         input_ids: ids, ref_s: ref, speed: tensor("float32", Float32Array.from([job.speed || 1]), [1]),
       });
       durations = Array.from(predicted.duration.data, value => Math.max(1, Math.round(value)));
@@ -204,11 +273,11 @@ function createReferenceInference({ baseURL, virtualFs, status, requestPort }) {
     const result = { key: job.key, durations };
     if (job.audio) {
       status("参照の音声を作成中…");
-      const out = await (await session(job.model + "/synth.onnx", logs))({ input_ids: ids, ref_s: ref, pred_dur: lengths });
+      const out = await (await decoderPromise)({ input_ids: ids, ref_s: ref, pred_dur: lengths });
       result.f0 = Array.from(out.f0.data);
       result.audio_path = writeFloat32(OUT_DIR + "/read-" + number + ".f32", out.audio.data);
     } else {
-      const out = await (await session(job.model + "/prosody.onnx", logs))({ input_ids: ids, ref_s: ref, pred_dur: lengths });
+      const out = await (await decoderPromise)({ input_ids: ids, ref_s: ref, pred_dur: lengths });
       result.f0 = Array.from(out.f0.data);
     }
     logs.push("参照TTS: " + job.model + "（" + job.voice + "）で読みました（" +
@@ -250,6 +319,7 @@ function createReferenceInference({ baseURL, virtualFs, status, requestPort }) {
     const started = performance.now();
     const encoderIDs = new Set();
     let seconds = 0, shown = -1;
+    const loadedSessions = new Map();
     for (let i = 0; i < jobs.length; i++) {
       const job = jobs[i];
       const bytes = virtualFs.readFile(job.samples_path);
@@ -259,13 +329,17 @@ function createReferenceInference({ baseURL, virtualFs, status, requestPort }) {
       seconds += samples.length / 16000;
       const encoderID = job.encoder_id || "wavlm-base-plus-l6";
       encoderIDs.add(encoderID);
-      const file = encoderID === "wavlm-base-plus-l6" ? "wavlm6.onnx" : encoderID + ".onnx";
-      const extract = await session(file, logs);
+      let extract = loadedSessions.get(encoderID);
+      if (!extract) {
+        const file = encoderID === "wavlm-base-plus-l6" ? "wavlm6.onnx" : encoderID + ".onnx";
+        extract = await session(file, logs);
+        loadedSessions.set(encoderID, extract);
+      }
       let data, frames, dims;
       if (encoderID === "whisper-small-l12-posinv") {
         ({ data, frames, dims } = await extractWhisperPosInv(extract, samples));
       } else {
-        const out = await extract({ audio: tensor("float32", samples, [1, samples.length]) });
+        const out = await extract({ audio: tensor("float32", samples, [1, samples.length]) }, [samples.buffer]);
         [frames, dims] = out.features.dims;
         data = out.features.data;
       }

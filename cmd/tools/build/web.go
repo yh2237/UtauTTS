@@ -53,7 +53,7 @@ func cmdWebGo(root string, args []string) error {
 	ortDir := filepath.Join(distDir, "ort")
 	ortVerFile := filepath.Join(ortDir, "version")
 	curVer, _ := os.ReadFile(ortVerFile)
-	if !fileExists(filepath.Join(ortDir, "ort.wasm.min.js")) || strings.TrimSpace(string(curVer)) != ortVersion {
+	if !fileExists(filepath.Join(ortDir, "ort.wasm.min.js")) || !fileExists(filepath.Join(ortDir, "ort-wasm-simd-threaded.asyncify.wasm")) || strings.TrimSpace(string(curVer)) != ortVersion {
 		tmpTgz := filepath.Join(os.TempDir(), "onnxruntime-web-"+ortVersion+".tgz")
 		if err := downloadVerified(ortURL, tmpTgz, ortSHA256); err != nil {
 			return err
@@ -152,6 +152,7 @@ func cmdWebWorld(root string, args []string) error {
 	worldSrc := filepath.Join(root, "third_party", "world", "src")
 	sources := []string{
 		filepath.Join(root, "native", "world-engine", "world_engine.cpp"),
+		filepath.Join(root, "native", "world-engine", "dsp_wasm.cpp"),
 		filepath.Join(worldSrc, "cheaptrick.cpp"),
 		filepath.Join(worldSrc, "common.cpp"),
 		filepath.Join(worldSrc, "d4c.cpp"),
@@ -160,22 +161,38 @@ func cmdWebWorld(root string, args []string) error {
 		filepath.Join(worldSrc, "matlabfunctions.cpp"),
 		filepath.Join(worldSrc, "synthesis.cpp"),
 	}
-	exported := "_UtauTTSWorldF0,_UtauTTSWorldAnalysisShape,_UtauTTSWorldAnalyze,_UtauTTSWorldSynthesize,_UtauTTSWorldAnalyzeFlat,_UtauTTSWorldAnalyzeD4CFlat,_UtauTTSWorldSynthesizeFlat,_malloc,_free"
+	exported := "_UtauTTSWorldF0,_UtauTTSWorldAnalysisShape,_UtauTTSWorldAnalyze,_UtauTTSWorldSynthesize,_UtauTTSWorldAnalyzeFlat,_UtauTTSWorldAnalyzeD4CFlat,_UtauTTSWorldSynthesizeFlat,_UtauTTSWorldSetThreads,_UtauTTSDspTCNCreate,_UtauTTSDspTCNRun,_UtauTTSDspResample,_UtauTTSDspFrameTCNCreate,_UtauTTSDspFrameTCNRun,_malloc,_free"
 
-	emArgs := []string{"-O3", "-msimd128", "-std=c++17", "-I" + worldSrc}
-	emArgs = append(emArgs, sources...)
-	emArgs = append(emArgs,
+	commonFlags := []string{"-O3", "-flto", "-msimd128", "-std=c++17", "-I" + worldSrc}
+	commonFlags = append(commonFlags, sources...)
+	commonFlags = append(commonFlags,
 		"-fexceptions",
 		"-sMODULARIZE=1",
-		"-sEXPORT_NAME=createUtauTTSWorld",
 		"-sENVIRONMENT=web,worker,node",
 		"-sALLOW_MEMORY_GROWTH=1",
 		"-sSTACK_SIZE=16MB",
-		"-sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,HEAPF64,HEAP32,HEAPU8",
+		"-sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,HEAPF64,HEAPF32,HEAP32,HEAPU8",
 		"-sEXPORTED_FUNCTIONS="+exported,
+	)
+
+	stArgs := append(append([]string(nil), commonFlags...),
+		"-sEXPORT_NAME=createUtauTTSWorld",
 		"-o", filepath.Join(outDir, "utautts-world.js"),
 	)
-	if err := runCmd(root, nil, emxx, emArgs...); err != nil {
+	if err := runCmd(root, nil, emxx, stArgs...); err != nil {
+		return err
+	}
+
+	mtArgs := append(append([]string(nil), commonFlags...),
+		"-pthread",
+		"-sPTHREAD_POOL_SIZE=Math.min(8,Math.max(2,(typeof navigator!=='undefined'&&navigator.hardwareConcurrency)||4))",
+		"-sPTHREAD_POOL_SIZE_STRICT=2",
+		"-sINITIAL_MEMORY=134217728",
+		"-sMAXIMUM_MEMORY=1073741824",
+		"-sEXPORT_NAME=createUtauTTSWorldMT",
+		"-o", filepath.Join(outDir, "utautts-world-mt.js"),
+	)
+	if err := runCmd(root, nil, emxx, mtArgs...); err != nil {
 		return err
 	}
 	fmt.Printf("Built %s\n", outDir)

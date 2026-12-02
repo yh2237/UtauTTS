@@ -159,7 +159,7 @@ func checkedFile(root, relative string) (string, error) {
 }
 func assetFiles(source string) ([]string, error) {
 	files := []string{"utautts.wasm"}
-	for _, name := range []string{"utautts.wasm", "wasm_exec.js", "fs-shim.js", "openjtalk-bridge.js", "world-bridge.js", "openjtalk/utautts-openjtalk.js", "openjtalk/utautts-openjtalk.wasm", "world/utautts-world.js", "world/utautts-world.wasm", "reference-inference.js", "ort/ort.wasm.min.js", "ort/ort-wasm-simd-threaded.mjs", "ort/ort-wasm-simd-threaded.wasm", "openjtalk/dict-manifest.json", "models/manifest.json", "voice/manifest.json"} {
+	for _, name := range []string{"utautts.wasm", "wasm_exec.js", "fs-shim.js", "openjtalk-bridge.js", "world-bridge.js", "openjtalk/utautts-openjtalk.js", "openjtalk/utautts-openjtalk.wasm", "world/utautts-world.js", "world/utautts-world.wasm", "world/utautts-world-mt.js", "world/utautts-world-mt.wasm", "world/utautts-world-mt.worker.js", "reference-inference.js", "ort/ort.wasm.min.js", "ort/ort-wasm-simd-threaded.mjs", "ort/ort-wasm-simd-threaded.wasm", "ort/ort.webgpu.min.js", "ort/ort-wasm-simd-threaded.asyncify.mjs", "ort/ort-wasm-simd-threaded.asyncify.wasm", "openjtalk/dict-manifest.json", "models/manifest.json", "voice/manifest.json"} {
 		files = append(files, "web/dist/"+name)
 	}
 	for _, spec := range []struct{ manifest, field, prefix string }{

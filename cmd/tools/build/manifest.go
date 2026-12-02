@@ -32,6 +32,9 @@ var ortExtractFiles = []string{
 	"package/dist/ort.wasm.min.js",
 	"package/dist/ort-wasm-simd-threaded.mjs",
 	"package/dist/ort-wasm-simd-threaded.wasm",
+	"package/dist/ort.webgpu.min.js",
+	"package/dist/ort-wasm-simd-threaded.asyncify.mjs",
+	"package/dist/ort-wasm-simd-threaded.asyncify.wasm",
 }
 
 var referenceModelAssets = []pinnedAsset{
