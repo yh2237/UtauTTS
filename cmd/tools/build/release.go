@@ -463,9 +463,9 @@ func cmdWin(root string, args []string) error {
 		timer.step("Test release packages (skipped)")
 	} else {
 		timer.step("Test release packages")
-		pwsh, err := resolveTool("", "", "powershell")
+		pwsh, err := resolveTool("", "", "pwsh")
 		if err != nil {
-			pwsh, err = resolveTool("", "", "pwsh")
+			pwsh, err = resolveTool("", "", "powershell")
 			if err != nil {
 				return err
 			}
