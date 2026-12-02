@@ -66,7 +66,7 @@ async function capturePhone(browser, pagesURL) {
     await page.waitForTimeout(2500);
     await page.screenshot({ path: path.join(output, "phone-main.png") });
     const session = await context.newCDPSession(page);
-    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 354, y: 26 }] });
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 32, y: 26 }] });
     await page.waitForTimeout(250);
     await page.screenshot({ path: path.join(output, "phone-header-pressed.png") });
     await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

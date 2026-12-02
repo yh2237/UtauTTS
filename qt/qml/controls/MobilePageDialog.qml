@@ -5,7 +5,7 @@ import QtQuick.Controls
 
 Dialog {
     id: root
-    readonly property int pageMargin: Theme.spacingXLarge
+    readonly property int pageMargin: Theme.spacingLarge
     parent: Overlay.overlay
     modal: true
     width: parent ? parent.width : 0
@@ -14,13 +14,14 @@ Dialog {
     rightPadding: pageMargin
     topPadding: pageMargin
     bottomPadding: pageMargin
+    background: Rectangle { color: Theme.window }
     exit: Transition {}
     header: WindowHeader {
         leftPadding: 0
         rightPadding: 0
         heading: root.title
         contentMargin: root.pageMargin
-        closeButtonMargin: root.pageMargin
+        closeButtonMargin: Theme.spacingSmall
         onCloseClicked: root.close()
     }
 }

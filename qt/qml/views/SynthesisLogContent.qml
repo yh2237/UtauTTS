@@ -8,6 +8,7 @@ ColumnLayout {
     id: content
     required property var backend
     required property var translator
+    property bool compact: false
     signal closeRequested()
 
     readonly property bool failed: content.backend.logOperationState === "failed"
@@ -28,6 +29,7 @@ ColumnLayout {
         visible: content.headerKey.length > 0
         text: content.headerKey.length ? content.translator.tr(content.headerKey) : ""
         color: content.failed ? Theme.negative : content.palette.text
+        font.pixelSize: content.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
         font.bold: true
         wrapMode: Text.Wrap
     }
@@ -35,10 +37,12 @@ ColumnLayout {
     ListFrame {
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.minimumHeight: 0
         ScrollView {
             id: synthesisLogScroll
             anchors.fill: parent
             contentWidth: availableWidth
+            clip: true
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ScrollBar.vertical.policy: ScrollBar.AlwaysOn
             TextArea {
@@ -59,6 +63,8 @@ ColumnLayout {
             Layout.fillWidth: true
         }
         Button {
+            Layout.preferredHeight: content.compact ? Theme.mobileControlHeight : implicitHeight
+            font.pixelSize: content.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
             text: content.translator.tr("common.close")
             onClicked: content.closeRequested()
         }

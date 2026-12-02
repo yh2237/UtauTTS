@@ -84,6 +84,8 @@ ApplicationWindow {
             for (const menu of window.menuBar.menus)
                 menu.close();
         }
+        if (mobileLayout && synthesisLogWindowLoader.item)
+            synthesisLogWindowLoader.item.close();
     }
     readonly property bool showOnboarding: !window.injectedSelfTest && !window.intonationLab
                                              && !window.appBackend.onboardingCompleted
@@ -92,7 +94,7 @@ ApplicationWindow {
     readonly property real maxIntonationStrength: 8.0
     readonly property string projectDisplayName: {
         const name = window.projectFileName(window.displayPath(window.projectFile));
-        return name.length ? name : window.translator.tr("main.untitled");
+        return name.length ? name : window.translator.tr("main.untitled") + ".utautts";
     }
 
     property var translator: translatorInstance
@@ -770,15 +772,40 @@ ApplicationWindow {
 
     header: ToolBar {
         visible: window.intonationLab || window.mobileLayout
-        contentHeight: window.mobileLayout ? mobileToolRow.implicitHeight : Theme.touchTarget
+        contentHeight: Theme.touchTarget
+        background: Rectangle {
+            color: Theme.window
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: Theme.frameLine
+            }
+        }
 
         RowLayout {
             id: mobileToolRow
             anchors.fill: parent
-            anchors.leftMargin: Theme.spacing
-            anchors.rightMargin: Theme.spacing
+            anchors.leftMargin: Theme.spacingSmall
+            anchors.rightMargin: Theme.spacingSmall
             visible: window.mobileLayout
-            spacing: 0
+            spacing: Theme.spacingXSmall
+            IconButton {
+                glyph: "\ue5d2"
+                glyphSize: Theme.icon
+                Layout.preferredWidth: Theme.mobileControlHeight
+                Layout.preferredHeight: Theme.mobileControlHeight
+                onClicked: mobileChromeLoader.item.openMenu()
+            }
+            Label {
+                Layout.fillWidth: true
+                Layout.leftMargin: Theme.spacingSmall
+                text: (window.projectDirty ? "*" : "") + window.projectDisplayName
+                font.pixelSize: Theme.fontMobileBody
+                font.bold: true
+                elide: Text.ElideRight
+            }
             Repeater {
                 model: [
                     { icon: "\ue166", tip: "menu.edit.undo", redo: false },
@@ -787,23 +814,15 @@ ApplicationWindow {
                 delegate: IconButton {
                     id: historyButton
                     required property var modelData
-                    Layout.preferredWidth: Theme.touchTarget
-                    Layout.preferredHeight: Theme.touchTarget
+                    Layout.preferredWidth: Theme.mobileControlHeight
+                    Layout.preferredHeight: Theme.mobileControlHeight
                     enabled: (historyButton.modelData.redo ? window.canRedo : window.canUndo)
                              && !window.appBackend.busy && !window.batchExportActive && !window.playbackQueueActive
                     glyph: historyButton.modelData.icon
-                    glyphSize: Theme.iconLarge
+                    glyphSize: Theme.icon
                     Accessible.name: window.translator.tr(historyButton.modelData.tip)
                     onClicked: historyButton.modelData.redo ? window.redo() : window.undo()
                 }
-            }
-            Item { Layout.fillWidth: true }
-            IconButton {
-                glyph: "\ue5d2"
-                glyphSize: Theme.iconLarge
-                Layout.preferredWidth: Theme.touchTarget
-                Layout.preferredHeight: Theme.touchTarget
-                onClicked: mobileChromeLoader.item.openMenu()
             }
         }
 
@@ -1021,8 +1040,11 @@ ApplicationWindow {
     }
 
     function showLogWindow() {
-        if (window.mobileLayout)
+        if (window.mobileLayout) {
+            if (mobileChromeLoader.item)
+                mobileChromeLoader.item.openSynthesisLog();
             return;
+        }
         if (synthesisLogWindowLoader.item)
             window.showAuxiliaryWindow(synthesisLogWindowLoader.item);
         else
@@ -1030,6 +1052,8 @@ ApplicationWindow {
     }
 
     function closeLogWindow() {
+        if (mobileChromeLoader.item)
+            mobileChromeLoader.item.closeSynthesisLog();
         if (synthesisLogWindowLoader.item)
             synthesisLogWindowLoader.item.close();
     }

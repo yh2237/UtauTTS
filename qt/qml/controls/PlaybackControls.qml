@@ -9,6 +9,7 @@ RowLayout {
     required property var translator
 
     property bool busy: false
+    property bool compact: false
     property bool playing: false
     property bool hasAudio: false
     property bool canGenerate: false
@@ -33,6 +34,8 @@ RowLayout {
 
     AccentRoundButton {
         id: playbackButton
+        implicitWidth: root.compact ? Theme.mobileControlHeight : Theme.largeButton
+        implicitHeight: root.compact ? Theme.mobileControlHeight : Theme.largeButton
         enabled: root.playing || root.hasAudio || root.canGenerate || root.cancellable
         onClicked: {
             if (root.waiting && root.cancellable)

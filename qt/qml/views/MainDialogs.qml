@@ -6,16 +6,27 @@ import QtQuick.Layouts
 Item {
     id: root
     required property var host
+    readonly property bool compact: !!host && host.mobileLayout === true
     visible: false
 
     // 標準ボタンの文言は Qt の翻訳ファイルから来るので、アプリの翻訳で置き換える。
     function translateStandardButtons(dialog) {
         const ok = dialog.standardButton(Dialog.Ok);
-        if (ok)
+        if (ok) {
             ok.text = root.host.translator.tr("common.ok");
+            if (root.compact) {
+                ok.implicitHeight = Theme.mobileControlHeight;
+                ok.font.pixelSize = Theme.fontMobileBody;
+            }
+        }
         const cancel = dialog.standardButton(Dialog.Cancel);
-        if (cancel)
+        if (cancel) {
             cancel.text = root.host.translator.tr("common.cancel");
+            if (root.compact) {
+                cancel.implicitHeight = Theme.mobileControlHeight;
+                cancel.font.pixelSize = Theme.fontMobileBody;
+            }
+        }
     }
     property alias saveDialog : saveDialog
     property alias saveAllDialog : saveAllDialog
@@ -151,6 +162,8 @@ Item {
                 TextField {
                     id: projectNameField
                     Layout.fillWidth: true
+                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
                     placeholderText: root.host.translator.tr("main.untitled")
                     selectByMouse: true
                     onAccepted: projectNameDialog.accept()
@@ -219,15 +232,21 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: Theme.spacingMedium
+                columns: root.compact ? 1 : 4
+                columnSpacing: Theme.spacingMedium
+                rowSpacing: Theme.spacing
 
                 Item {
+                    visible: !root.compact
                     Layout.fillWidth: true
                 }
 
                 Button {
+                    Layout.fillWidth: root.compact
+                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
                     text: host.translator.tr("main.saveAndQuit")
                     highlighted: enabled
                     enabled: host.projectDirty && !host.appBackend.busy && !host.batchExportActive
@@ -241,6 +260,9 @@ Item {
                 }
 
                 Button {
+                    Layout.fillWidth: root.compact
+                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
                     text: host.translator.tr("main.quitWithoutSaving")
                     Keys.onReturnPressed: closeWarningDialog.close()
                     Keys.onEnterPressed: closeWarningDialog.close()
@@ -252,6 +274,9 @@ Item {
 
                 Button {
                     id: closeWarningCancelButton
+                    Layout.fillWidth: root.compact
+                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
                     // EscとEnterは安全側の「中止」に割り当てる。
                     focus: true
                     text: host.translator.tr("common.cancel")
@@ -308,15 +333,21 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
-            RowLayout {
+            GridLayout {
                 Layout.fillWidth: true
-                spacing: Theme.spacingMedium
+                columns: root.compact ? 1 : 4
+                columnSpacing: Theme.spacingMedium
+                rowSpacing: Theme.spacing
 
                 Item {
+                    visible: !root.compact
                     Layout.fillWidth: true
                 }
 
                 Button {
+                    Layout.fillWidth: root.compact
+                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
                     text: host.translator.tr(host.pendingNewProject ? "main.saveAndNew" : "main.saveAndOpen")
                     highlighted: enabled
                     enabled: !host.appBackend.busy && !host.batchExportActive
@@ -326,6 +357,9 @@ Item {
                 }
 
                 Button {
+                    Layout.fillWidth: root.compact
+                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
                     text: host.translator.tr(host.pendingNewProject ? "main.newWithoutSaving" : "main.openWithoutSaving")
                     Keys.onReturnPressed: projectOpenWarningDialog.close()
                     Keys.onEnterPressed: projectOpenWarningDialog.close()
@@ -334,6 +368,9 @@ Item {
 
                 Button {
                     id: projectOpenCancelButton
+                    Layout.fillWidth: root.compact
+                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
                     // EscとEnterは安全側の「中止」に割り当てる。
                     focus: true
                     text: host.translator.tr("common.cancel")
@@ -566,7 +603,10 @@ Item {
             }
 
             Button {
-                Layout.alignment: Qt.AlignRight
+                Layout.fillWidth: root.compact
+                Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
+                Layout.alignment: root.compact ? Qt.AlignVCenter : Qt.AlignRight
+                font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
                 visible: root.host.metadataReloadStage === "referenceIndex"
                 enabled: (root.host.appBackend.referenceIndexJobs || []).some(
                     job => job.state === "queued" || job.state === "building")
@@ -601,7 +641,10 @@ Item {
             }
 
             Button {
-                Layout.alignment: Qt.AlignRight
+                Layout.fillWidth: root.compact
+                Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
+                Layout.alignment: root.compact ? Qt.AlignVCenter : Qt.AlignRight
+                font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
                 text: root.host.translator.tr("common.cancel")
                 onClicked: root.host.cancelBatchExport()
             }

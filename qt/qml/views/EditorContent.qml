@@ -8,6 +8,11 @@ import UtauTTS.Media
         id: editorSplitView
         required property var window
         readonly property bool mobileLayout: window.mobileLayout
+        readonly property int cardControlHeight: mobileLayout ? Theme.mobileControlHeight : Theme.cardHeight
+        readonly property int paramComboHeight: mobileLayout ? Theme.mobileControlHeight : -1
+        readonly property int paramSpinHeight: mobileLayout ? Theme.largeButton : -1
+        readonly property int paramSpinWidth: mobileLayout ? 116 : Theme.fieldWidthSmall
+        readonly property int paramSliderHeight: mobileLayout ? 36 : -1
         readonly property bool extendedPitchEditorVisible: pitchModeTabs.currentIndex === 1
         readonly property bool referenceMatching: methodCombo.currentValue === "reference-matching"
         readonly property var volumeUnits: window.hasCurrentSynthesisLayout() && window.synthesisUnits.length
@@ -74,11 +79,11 @@ import UtauTTS.Media
                     anchors.fill: parent
                     model: window.utterancesModel
                     clip: true
-                    spacing: Theme.spacingSmall
+                    spacing: editorSplitView.mobileLayout ? Theme.spacingMedium : Theme.spacingSmall
                     boundsBehavior: Flickable.StopAtBounds
-                    leftMargin: Theme.spacingLarge
-                    rightMargin: Theme.spacingLarge + scrollBarWidth
-                    topMargin: Theme.spacingLarge
+                    leftMargin: editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge
+                    rightMargin: (editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge) + scrollBarWidth
+                    topMargin: editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge
                     bottomMargin: window.intonationLab ? Theme.spacingLarge : addButton.height + Theme.spacingLarge * 2
                     ScrollBar.vertical: ScrollBar {
                         id: utteranceScrollBar
@@ -109,8 +114,8 @@ import UtauTTS.Media
                             Rectangle {
                                 id: imageHandle
                                 visible: !window.intonationLab
-                                Layout.preferredWidth: Theme.cardHeight
-                                Layout.preferredHeight: Theme.cardHeight
+                                Layout.preferredWidth: editorSplitView.cardControlHeight
+                                Layout.preferredHeight: editorSplitView.cardControlHeight
                                 radius: Theme.radius
                                 color: window.palette.alternateBase
                                 border.color: card.index === window.selectedIndex ? Theme.selection : Theme.border
@@ -157,7 +162,7 @@ import UtauTTS.Media
                                 Accessible.name: window.translator.tr("main.textPlaceholder")
                                 readOnly: window.intonationLab || window.batchExportActive
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: Theme.cardHeight
+                                Layout.preferredHeight: editorSplitView.cardControlHeight
                                 text: card.content
                                 font.pixelSize: Theme.fontLarge
                                 placeholderText: window.translator.tr("main.textPlaceholder")
@@ -196,8 +201,8 @@ import UtauTTS.Media
                                 visible: !window.intonationLab
                                 opacity: editorSplitView.mobileLayout || card.index === window.selectedIndex
                                          || cardMenuButton.hovered || cardMenu.opened ? 1 : 0
-                                Layout.preferredWidth: editorSplitView.mobileLayout ? Theme.cardHeight : Theme.largeButton
-                                Layout.preferredHeight: Theme.cardHeight
+                                Layout.preferredWidth: editorSplitView.mobileLayout ? Theme.mobileControlHeight : Theme.largeButton
+                                Layout.preferredHeight: editorSplitView.cardControlHeight
                                 onClicked: {
                                     window.selectUtterance(card.index);
                                     if (editorSplitView.mobileLayout) {
@@ -285,12 +290,14 @@ import UtauTTS.Media
 
                 AccentRoundButton {
                     id: addButton
+                    implicitWidth: editorSplitView.mobileLayout ? Theme.mobileControlHeight : Theme.largeButton
+                    implicitHeight: editorSplitView.mobileLayout ? Theme.mobileControlHeight : Theme.largeButton
                     enabled: !window.batchExportActive
                     visible: !window.intonationLab
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
-                    anchors.rightMargin: Theme.spacingLarge + utteranceList.scrollBarWidth
-                    anchors.bottomMargin: Theme.spacingLarge
+                    anchors.rightMargin: (editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge) + utteranceList.scrollBarWidth
+                    anchors.bottomMargin: editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge
                     z: 2
                     glyph: "\ue145"
                     onClicked: window.addUtterance()
@@ -335,21 +342,34 @@ import UtauTTS.Media
                         width: Math.max(0, parameterScroll.availableWidth - parameterScroll.contentPadding * 2)
                         spacing: Theme.spacingLarge
 
-                        ColumnLayout {
+                        Rectangle {
                             Layout.fillWidth: true
-                            spacing: Theme.spacingMedium
+                            implicitHeight: primaryParamColumn.implicitHeight + (editorSplitView.mobileLayout ? Theme.spacingLarge * 2 : 0)
+                            radius: editorSplitView.mobileLayout ? Theme.radiusLarge : 0
+                            color: editorSplitView.mobileLayout ? Theme.view : "transparent"
+                            border.width: editorSplitView.mobileLayout ? 1 : 0
+                            border.color: Theme.frameLine
+
+                        ColumnLayout {
+                            id: primaryParamColumn
+                            anchors.fill: parent
+                            anchors.margins: editorSplitView.mobileLayout ? Theme.spacingLarge : 0
+                            spacing: editorSplitView.mobileLayout ? Theme.spacingLarge : Theme.spacingMedium
 
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spacingSmall
                             Label {
                                 text: window.translator.tr("main.param.voicebank")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             ComboBox {
                                 id: voiceCombo
                                 objectName: "voicebankCombo"
                                 Layout.fillWidth: true
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
                                 model: window.appBackend.voicebanks
                                 textRole: "name"
                                 valueRole: "id"
@@ -386,12 +406,15 @@ import UtauTTS.Media
                             spacing: Theme.spacingSmall
                             Label {
                                 text: window.translator.tr("main.param.method")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             ComboBox {
                                 id: methodCombo
                                 objectName: "methodCombo"
                                 Layout.fillWidth: true
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
                                 model: window.methodOptions()
                                 textRole: "display_name"
                                 valueRole: "id"
@@ -404,11 +427,14 @@ import UtauTTS.Media
                             spacing: Theme.spacingSmall
                             Label {
                                 text: window.translator.tr("main.param.language")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             ComboBox {
                                 id: speechLanguageCombo
                                 Layout.fillWidth: true
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
                                 model: window.languageOptions(methodCombo.currentValue)
                                 textRole: "display_name"
                                 valueRole: "id"
@@ -436,11 +462,14 @@ import UtauTTS.Media
                             spacing: Theme.spacingSmall
                             Label {
                                 text: window.translator.tr("main.param.voicebankType")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             ComboBox {
                                 id: colorCombo
                                 Layout.fillWidth: true
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
                                 model: window.voicebankTypeOptions(
                                             window.utterancesModel.count ? window.current().voicebankId : "",
                                             window.utterancesModel.count ? window.current().color || "" : "")
@@ -458,11 +487,14 @@ import UtauTTS.Media
                             Layout.fillWidth: true
                             Label {
                                 text: window.translator.tr("main.param.intonation")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             SpinBox {
                                 id: intonationInput
-                                Layout.preferredWidth: Theme.fieldWidthSmall
+                                Layout.preferredWidth: editorSplitView.paramSpinWidth
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSpinHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 from: 0
                                 to: Math.round(window.maxIntonationStrength * 100)
                                 stepSize: 5
@@ -484,6 +516,7 @@ import UtauTTS.Media
                         ParameterSlider {
                             id: intonationSlider
                             Layout.fillWidth: true
+                            Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSliderHeight : implicitHeight
                             from: 0
                             to: window.maxIntonationStrength
                             stepSize: .05
@@ -495,11 +528,14 @@ import UtauTTS.Media
                             Layout.fillWidth: true
                             Label {
                                 text: window.translator.tr("main.param.tone")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             ToneSpinBox {
                                 id: toneInput
-                                Layout.preferredWidth: Theme.fieldWidthSmall
+                                Layout.preferredWidth: editorSplitView.paramSpinWidth
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSpinHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 automaticText: window.translator.tr("main.aliasPolicy.auto")
                                 value: Math.round(toneSlider.value)
                                 onToneModified: tone => {
@@ -511,6 +547,7 @@ import UtauTTS.Media
                         ParameterSlider {
                             id: toneSlider
                             Layout.fillWidth: true
+                            Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSliderHeight : implicitHeight
                             from: toneInput.from
                             to: toneInput.to
                             onMoved: window.updateUtteranceField("tone", toneInput.valueToTone(Math.round(value)))
@@ -521,11 +558,14 @@ import UtauTTS.Media
                             Layout.fillWidth: true
                             Label {
                                 text: window.translator.tr("main.param.moraDuration")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             SpinBox {
                                 id: moraInput
-                                Layout.preferredWidth: Theme.fieldWidthSmall
+                                Layout.preferredWidth: editorSplitView.paramSpinWidth
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSpinHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 from: 60
                                 to: 300
                                 stepSize: 5
@@ -547,6 +587,7 @@ import UtauTTS.Media
                         ParameterSlider {
                             id: moraSlider
                             Layout.fillWidth: true
+                            Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSliderHeight : implicitHeight
                             from: 60
                             to: 300
                             stepSize: 5
@@ -559,11 +600,14 @@ import UtauTTS.Media
                             visible: !editorSplitView.referenceMatching
                             Label {
                                 text: window.translator.tr("main.param.pauseDuration")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             SpinBox {
                                 id: pauseInput
-                                Layout.preferredWidth: Theme.fieldWidthSmall
+                                Layout.preferredWidth: editorSplitView.paramSpinWidth
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSpinHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 from: 0
                                 to: 800
                                 stepSize: 10
@@ -586,6 +630,7 @@ import UtauTTS.Media
                             id: pauseSlider
                             visible: !editorSplitView.referenceMatching
                             Layout.fillWidth: true
+                            Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSliderHeight : implicitHeight
                             from: 0
                             to: 800
                             stepSize: 10
@@ -598,11 +643,14 @@ import UtauTTS.Media
                             enabled: editorSplitView.volumeUnits.length > 0
                             Label {
                                 text: window.translator.tr("main.param.volume")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             SpinBox {
                                 id: volumeInput
-                                Layout.preferredWidth: Theme.fieldWidthSmall
+                                Layout.preferredWidth: editorSplitView.paramSpinWidth
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSpinHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 from: 0
                                 to: 200
                                 stepSize: 5
@@ -624,6 +672,7 @@ import UtauTTS.Media
                         ParameterSlider {
                             id: volumeSlider
                             Layout.fillWidth: true
+                            Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSliderHeight : implicitHeight
                             enabled: editorSplitView.volumeUnits.length > 0
                             from: 0
                             to: 200
@@ -639,24 +688,42 @@ import UtauTTS.Media
                             restoreMode: Binding.RestoreNone
                         }
 
+                        }
+                        }
+
                         Item {
+                            visible: !editorSplitView.mobileLayout
                             Layout.fillWidth: true
                             Layout.preferredHeight: Theme.spacingXLarge + Theme.spacing
                         }
-                        ColumnLayout {
+
+                        Rectangle {
                             Layout.fillWidth: true
-                            spacing: Theme.spacingMedium
+                            implicitHeight: advancedParamColumn.implicitHeight + (editorSplitView.mobileLayout ? Theme.spacingLarge * 2 : 0)
+                            radius: editorSplitView.mobileLayout ? Theme.radiusLarge : 0
+                            color: editorSplitView.mobileLayout ? Theme.view : "transparent"
+                            border.width: editorSplitView.mobileLayout ? 1 : 0
+                            border.color: Theme.frameLine
+
+                        ColumnLayout {
+                            id: advancedParamColumn
+                            anchors.fill: parent
+                            anchors.margins: editorSplitView.mobileLayout ? Theme.spacingLarge : 0
+                            spacing: editorSplitView.mobileLayout ? Theme.spacingLarge : Theme.spacingMedium
 
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spacingSmall
                             Label {
                                 text: window.translator.tr("main.param.phonemizer")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             ComboBox {
                                 id: phonemizerCombo
                                 Layout.fillWidth: true
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
                                 model: window.phonemizerOptions(window.utterancesModel.count
                                         ? window.current().language || "ja" : "ja")
                                 textRole: "display_name"
@@ -671,11 +738,14 @@ import UtauTTS.Media
                             spacing: Theme.spacingSmall
                             Label {
                                 text: window.translator.tr("main.param.aliasPolicy")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             ComboBox {
                                 id: aliasPolicyCombo
                                 Layout.fillWidth: true
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
                                 model: [
                                     { id: "auto", display_name: window.translator.tr("main.aliasPolicy.auto") },
                                     { id: "cvvc-enhanced", display_name: window.translator.tr("main.aliasPolicy.cvvcEnhanced") },
@@ -695,11 +765,14 @@ import UtauTTS.Media
                             visible: !editorSplitView.referenceMatching
                             Label {
                                 text: window.translator.tr("main.param.intonationModel")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             ComboBox {
                                 id: modelCombo
                                 Layout.fillWidth: true
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
                                 model: [{
                                     id: "none",
                                     display_name: window.translator.tr("main.modelNone")
@@ -717,11 +790,14 @@ import UtauTTS.Media
                             Layout.topMargin: Theme.spacing
                             Label {
                                 text: window.translator.tr("main.param.leadingPreutterance")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 Layout.fillWidth: true
                             }
                             SpinBox {
                                 id: leadingPreutteranceInput
-                                Layout.preferredWidth: Theme.fieldWidthSmall
+                                Layout.preferredWidth: editorSplitView.paramSpinWidth
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSpinHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
                                 from: 0
                                 to: 300
                                 stepSize: 5
@@ -751,6 +827,7 @@ import UtauTTS.Media
                             id: leadingPreutteranceSlider
                             visible: !editorSplitView.referenceMatching
                             Layout.fillWidth: true
+                            Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSliderHeight : implicitHeight
                             from: 0
                             to: 300
                             stepSize: 5
@@ -759,11 +836,11 @@ import UtauTTS.Media
                         }
 
                         }
+                        }
 
                         Item {
                             Layout.fillHeight: true
                         }
-                    }
                     }
                 }
             }
@@ -798,8 +875,8 @@ import UtauTTS.Media
                 Item {
                     id: pitchEditorStage
                     Layout.fillWidth: true
-                    Layout.leftMargin: Theme.spacingLarge
-                    Layout.rightMargin: Theme.spacingLarge
+                    Layout.leftMargin: editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge
+                    Layout.rightMargin: editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge
                     Layout.fillHeight: true
                     Layout.topMargin: Theme.spacing
                     Layout.bottomMargin: Theme.spacing
@@ -901,7 +978,6 @@ import UtauTTS.Media
                                 objectName: "basicPitchScrollBar"
                                 Layout.fillWidth: true
                                 editor: pitchEditor
-                                policy: editorSplitView.mobileLayout ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
                             }
                         }
 
@@ -954,10 +1030,13 @@ import UtauTTS.Media
             }
                 PlaybackControls {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Theme.touchTarget
-                    Layout.leftMargin: Theme.spacingLarge
-                    Layout.rightMargin: Theme.spacingLarge
-                    Layout.bottomMargin: Theme.spacingLarge - (Theme.touchTarget - Theme.largeButton) / 2
+                    Layout.preferredHeight: editorSplitView.mobileLayout ? Theme.mobileControlHeight : Theme.touchTarget
+                    Layout.leftMargin: editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge
+                    Layout.rightMargin: editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge
+                    Layout.bottomMargin: editorSplitView.mobileLayout
+                            ? Theme.spacing
+                            : Theme.spacingLarge - (Theme.touchTarget - Theme.largeButton) / 2
+                    compact: editorSplitView.mobileLayout
                     translator: window.translator
                     busy: window.appBackend.busy
                     playing: !window.batchExportActive
@@ -999,13 +1078,40 @@ import UtauTTS.Media
                 visible: editorSplitView.mobileLayout
                 leftPadding: utteranceSettingsDialog.pageMargin
                 rightPadding: utteranceSettingsDialog.pageMargin
-                topPadding: 0
+                topPadding: Theme.spacingLarge
                 bottomPadding: utteranceSettingsDialog.pageMargin
-                background: Item {}
+                background: Rectangle {
+                    color: Theme.window
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        height: 1
+                        color: Theme.frameLine
+                    }
+                }
                 contentItem: RowLayout {
-                    Item { Layout.fillWidth: true }
+                    spacing: Theme.spacing
                     Button {
-                        Layout.preferredHeight: Theme.touchTarget
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Theme.mobileControlHeight
+                        font.pixelSize: Theme.fontMobileBody
+                        text: window.translator.tr("main.card.moveUp")
+                        enabled: window.selectedIndex > 0
+                        onClicked: window.moveUtterance(-1)
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Theme.mobileControlHeight
+                        font.pixelSize: Theme.fontMobileBody
+                        text: window.translator.tr("main.card.moveDown")
+                        enabled: window.selectedIndex >= 0 && window.selectedIndex < window.utterancesModel.count - 1
+                        onClicked: window.moveUtterance(1)
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Theme.mobileControlHeight
+                        font.pixelSize: Theme.fontMobileBody
                         text: window.translator.tr("main.card.delete")
                         onClicked: {
                             window.removeUtterance();

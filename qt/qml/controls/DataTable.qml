@@ -200,7 +200,8 @@ ListFrame {
                     required property var modelData
                     readonly property int sourceRow: modelData
                     width: ListView.view.width
-                    height: root.compact ? Math.max(implicitHeight, Theme.touchTarget) : implicitHeight
+                    height: root.compact ? Math.max(implicitHeight, Theme.mobileControlHeight) : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
                     leftPadding: 0
                     rightPadding: 0
                     highlighted: sourceRow === root.selectedRow

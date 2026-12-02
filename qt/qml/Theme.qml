@@ -42,6 +42,7 @@ QtObject {
     readonly property int fontXSmall: 10
     readonly property int fontSmall: 11
     readonly property int fontMedium: 13
+    readonly property int fontMobileBody: 14
     readonly property int fontLarge: 16
     readonly property int fontTitle: 20
 
@@ -68,6 +69,7 @@ QtObject {
     readonly property int sidebarWidth: 200
     readonly property int cardHeight: 42
     readonly property int largeButton: 40
+    readonly property int mobileControlHeight: 44
     readonly property int touchTarget: 48
 
     readonly property int radius: 2

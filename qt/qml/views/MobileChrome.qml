@@ -10,6 +10,8 @@ Item {
     readonly property var backend: window.appBackend
 
     function openMenu() { menuDrawer.open(); }
+    function openSynthesisLog() { synthesisLogDialog.open(); }
+    function closeSynthesisLog() { synthesisLogDialog.close(); }
 
     Connections {
         target: root.window
@@ -21,6 +23,7 @@ Item {
                 licenseDialog.close();
                 onboardingDialog.close();
                 voicebankDetailsDialog.close();
+                synthesisLogDialog.close();
             }
         }
     }
@@ -28,16 +31,13 @@ Item {
     Drawer {
         id: menuDrawer
         parent: Overlay.overlay
-        edge: Qt.RightEdge
-        width: Math.min(root.window.width * 0.85, 360)
+        edge: Qt.LeftEdge
+        width: Math.min(root.window.width * 0.82, 300)
         height: parent ? parent.height : 0
         y: 0
         modal: root.window.mobileLayout
         interactive: root.window.mobileLayout
-        leftPadding: Theme.spacingXLarge
-        rightPadding: Theme.spacingXLarge
-        topPadding: Theme.spacingXLarge
-        bottomPadding: Theme.spacingXLarge
+        padding: 0
         exit: Transition {
             NumberAnimation {
                 property: "position"
@@ -45,7 +45,16 @@ Item {
                 duration: root.window.mobileLayout ? 150 : 0
             }
         }
-        background: Rectangle { color: root.window.palette.window }
+        background: Rectangle {
+            color: Theme.window
+            Rectangle {
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                anchors.right: parent.right
+                width: 1
+                color: Theme.frameLine
+            }
+        }
 
         contentItem: ScrollView {
             id: menuScroll
@@ -53,98 +62,118 @@ Item {
             contentWidth: availableWidth
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ScrollBar.vertical.policy: ScrollBar.AlwaysOff
-            // デスクトップのメニューバーと同じ順に並べる。スマホで使わない項目（終了・フォルダを開く・exo）と、
-            // 同じ動作になる項目（Webでは「名前を付けて保存」は「保存」と同じ）は置かない。元に戻す・やり直すは見出しにある。
+
+            // デスクトップのメニューバーと同じ順に並べる。スマホで使わない項目と重複項目は省く。
             ColumnLayout {
                 width: menuScroll.availableWidth
-                spacing: Theme.spacingMedium
+                spacing: 0
 
-                component SectionLabel: Label {
+                component SectionDivider: Rectangle {
                     Layout.fillWidth: true
-                    Layout.topMargin: Theme.spacing
-                    font.bold: true
-                    font.pixelSize: Theme.fontMedium
-                    opacity: 0.6
+                    Layout.topMargin: Theme.spacingSmall
+                    Layout.bottomMargin: Theme.spacingSmall
+                    Layout.preferredHeight: 1
+                    color: Theme.frameLine
                 }
-                component MenuButton: Button {
+                component MenuRow: ItemDelegate {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Theme.touchTarget
+                    Layout.preferredHeight: Theme.mobileControlHeight
+                    leftPadding: Theme.spacingXLarge
+                    rightPadding: Theme.spacingXLarge
+                    font.pixelSize: Theme.fontMobileBody
                 }
 
-                SectionLabel { text: root.window.translator.tr("menu.file"); Layout.topMargin: 0 }
-                MenuButton {
+                Item { Layout.preferredHeight: Theme.spacingSmall }
+
+                MenuRow {
                     text: root.window.translator.tr("menu.file.new")
                     enabled: !root.backend.busy && !root.window.batchExportActive
                     onClicked: { menuDrawer.close(); root.window.requestNewProject(); }
                 }
-                MenuButton {
+                MenuRow {
                     text: root.window.translator.tr("menu.file.open")
                     enabled: !root.backend.busy && !root.window.batchExportActive
                     onClicked: { menuDrawer.close(); root.window.openProject(); }
                 }
-                MenuButton {
+                MenuRow {
                     text: root.window.translator.tr("menu.file.save")
                     enabled: !root.backend.busy && !root.window.batchExportActive
                     onClicked: { menuDrawer.close(); root.window.saveCurrentProject(); }
                 }
 
-                SectionLabel { text: root.window.translator.tr("menu.file.export") }
-                MenuButton {
+                SectionDivider {}
+                MenuRow {
                     text: root.window.translator.tr("menu.file.saveWav")
                     enabled: !root.backend.busy && !root.window.batchExportActive && root.window.utterancesModel.count > 0
                              && root.window.current().reading.length > 0
                     onClicked: { menuDrawer.close(); root.window.saveCurrentAudio(); }
                 }
-                MenuButton {
+                MenuRow {
                     text: root.window.translator.tr("menu.file.saveAllWav")
                     enabled: !root.backend.busy && !root.window.batchExportActive && root.window.hasExportableText()
                     onClicked: { menuDrawer.close(); root.window.openSaveAllDialog(); }
                 }
-                MenuButton {
+                MenuRow {
+                    text: root.window.translator.tr("menu.file.saveWavWithSidecars")
+                    enabled: !root.backend.busy && !root.window.batchExportActive && root.window.utterancesModel.count > 0
+                             && root.window.current().reading.length > 0
+                    onClicked: { menuDrawer.close(); root.window.saveCurrentAudio(true); }
+                }
+                MenuRow {
+                    text: root.window.translator.tr("menu.file.saveAllWavWithSidecars")
+                    enabled: !root.backend.busy && !root.window.batchExportActive && root.window.hasExportableText()
+                    onClicked: { menuDrawer.close(); root.window.openSaveAllDialog(true); }
+                }
+                MenuRow {
                     text: root.window.translator.tr("menu.file.exportUstx")
                     enabled: !root.backend.busy && !root.window.batchExportActive && root.window.utterancesModel.count > 0
                     onClicked: { menuDrawer.close(); root.window.openUstxExportDialog(); }
                 }
 
-                SectionLabel { text: root.window.translator.tr("menu.file.voicebanks") }
-                MenuButton {
-                    text: root.window.translator.tr("menu.file.addVoicebank")
-                    enabled: !root.backend.busy && !root.window.batchExportActive
-                    onClicked: { menuDrawer.close(); root.window.addVoicebanks(); }
-                }
-                MenuButton {
-                    text: root.window.translator.tr("menu.file.reloadVoicebanks")
-                    enabled: !root.backend.busy
-                    onClicked: { menuDrawer.close(); root.window.reloadVoicebanks(); }
-                }
-
-                SectionLabel { text: root.window.translator.tr("menu.playback") }
-                MenuButton {
+                SectionDivider {}
+                MenuRow {
                     text: root.window.translator.tr("menu.playback.all")
                     enabled: !root.backend.busy && !root.window.batchExportActive && !root.window.playbackQueueActive
                              && root.window.hasPlayableTextFrom(0)
                     onClicked: { menuDrawer.close(); root.window.startPlaybackQueue(0); }
                 }
-                MenuButton {
+                MenuRow {
                     text: root.window.translator.tr("menu.playback.fromSelected")
                     enabled: !root.backend.busy && !root.window.batchExportActive && !root.window.playbackQueueActive
                              && root.window.hasPlayableTextFrom(root.window.selectedIndex)
                     onClicked: { menuDrawer.close(); root.window.startPlaybackQueue(root.window.selectedIndex); }
                 }
-                MenuButton {
+                MenuRow {
                     text: root.window.translator.tr("menu.playback.replay")
                     enabled: !root.backend.busy && !root.window.batchExportActive && !root.window.playbackQueueActive
                              && root.window.hasCachedAudio()
                     onClicked: { menuDrawer.close(); root.window.replayCachedAudio(); }
                 }
 
-                SectionLabel { text: root.window.translator.tr("menu.settings") }
-                MenuButton {
+                SectionDivider {}
+                MenuRow {
+                    text: root.window.translator.tr("menu.file.addVoicebank")
+                    enabled: !root.backend.busy && !root.window.batchExportActive
+                    onClicked: { menuDrawer.close(); root.window.addVoicebanks(); }
+                }
+                MenuRow {
+                    text: root.window.translator.tr("menu.file.reloadVoicebanks")
+                    enabled: !root.backend.busy
+                    onClicked: { menuDrawer.close(); root.window.reloadVoicebanks(); }
+                }
+                MenuRow {
+                    text: root.window.translator.tr("menu.help.voicebankDetails")
+                    enabled: root.backend.voicebanks.length > 0
+                    onClicked: { menuDrawer.close(); voicebankDetailsDialog.open(); }
+                }
+
+                SectionDivider {}
+                MenuRow {
                     text: root.window.translator.tr("menu.settings.settings")
                     enabled: !root.window.batchExportActive
                     onClicked: { menuDrawer.close(); settingsDialog.open(); }
                 }
-                MenuButton {
+                MenuRow {
                     text: root.window.translator.tr("menu.settings.dictionary")
                     enabled: !root.window.batchExportActive
                     onClicked: {
@@ -154,8 +183,23 @@ Item {
                     }
                 }
 
-                SectionLabel { text: root.window.translator.tr("menu.help") }
-                MenuButton {
+                SectionDivider {}
+                MenuRow {
+                    text: root.window.translator.tr("onboarding.title")
+                    onClicked: { menuDrawer.close(); onboardingDialog.open(); }
+                }
+                MenuRow {
+                    text: root.window.translator.tr("menu.help.license")
+                    onClicked: { menuDrawer.close(); licenseDialog.open(); }
+                }
+                MenuRow {
+                    text: root.window.translator.tr("menu.help.exportDiagnostics")
+                    onClicked: {
+                        menuDrawer.close();
+                        root.window.exportDiagnosticsTo(root.backend.defaultSaveFile("utautts-diagnostics.json"));
+                    }
+                }
+                MenuRow {
                     text: root.window.translator.tr("menu.help.about")
                     onClicked: {
                         menuDrawer.close();
@@ -163,30 +207,12 @@ Item {
                             root.window.menuDialogs.about.open();
                     }
                 }
-                MenuButton {
+                MenuRow {
                     text: root.window.translator.tr("menu.help.repository")
                     onClicked: { menuDrawer.close(); Qt.openUrlExternally(root.window.repositoryUrl); }
                 }
-                MenuButton {
-                    text: root.window.translator.tr("menu.help.license")
-                    onClicked: { menuDrawer.close(); licenseDialog.open(); }
-                }
-                MenuButton {
-                    text: root.window.translator.tr("menu.help.voicebankDetails")
-                    enabled: root.backend.voicebanks.length > 0
-                    onClicked: { menuDrawer.close(); voicebankDetailsDialog.open(); }
-                }
-                MenuButton {
-                    text: root.window.translator.tr("menu.help.exportDiagnostics")
-                    onClicked: {
-                        menuDrawer.close();
-                        root.window.exportDiagnosticsTo(root.backend.defaultSaveFile("utautts-diagnostics.json"));
-                    }
-                }
-                MenuButton {
-                    text: root.window.translator.tr("onboarding.title")
-                    onClicked: { menuDrawer.close(); onboardingDialog.open(); }
-                }
+
+                Item { Layout.preferredHeight: Theme.spacingXLarge }
             }
         }
     }
@@ -212,62 +238,113 @@ Item {
             ColumnLayout {
                 width: settingsScroll.availableWidth
                 spacing: Theme.spacingLarge
-                ColumnLayout {
+
+                Rectangle {
                     Layout.fillWidth: true
-                    spacing: Theme.spacingSmall
-                    Label {
-                        Layout.fillWidth: true
-                        text: root.window.translator.tr("settings.language")
-                        font.bold: true
+                    implicitHeight: appearanceCard.implicitHeight + Theme.spacingLarge * 2
+                    radius: Theme.radiusLarge
+                    color: Theme.view
+                    border.width: 1
+                    border.color: Theme.frameLine
+
+                    ColumnLayout {
+                        id: appearanceCard
+                        anchors.fill: parent
+                        anchors.margins: Theme.spacingLarge
+                        spacing: Theme.spacingLarge
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingSmall
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.window.translator.tr("settings.theme")
+                                font.pixelSize: Theme.fontMedium
+                            }
+                            ComboBox {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Theme.mobileControlHeight
+                                font.pixelSize: Theme.fontMobileBody
+                                model: [root.window.translator.tr("settings.theme.light"),
+                                        root.window.translator.tr("settings.theme.dark")]
+                                currentIndex: root.backend.darkMode ? 1 : 0
+                                onActivated: root.backend.setDarkMode(currentIndex === 1)
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingSmall
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.window.translator.tr("settings.language")
+                                font.pixelSize: Theme.fontMedium
+                            }
+                            ComboBox {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Theme.mobileControlHeight
+                                font.pixelSize: Theme.fontMobileBody
+                                model: root.backend.languageCodes().map(code => ({
+                                    id: code, label: code === "auto" ? root.window.translator.tr("settings.language.auto")
+                                                                   : root.backend.languageDisplayName(code)
+                                }))
+                                textRole: "label"
+                                valueRole: "id"
+                                currentIndex: root.backend.languageCodes().indexOf(root.backend.language)
+                                onActivated: root.backend.setLanguage(currentValue)
+                            }
+                        }
                     }
-                    ComboBox {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Theme.touchTarget
-                        model: root.backend.languageCodes().map(code => ({
-                            id: code, label: code === "auto" ? root.window.translator.tr("settings.language.auto")
-                                                           : root.backend.languageDisplayName(code)
-                        }))
-                        textRole: "label"
-                        valueRole: "id"
-                        currentIndex: root.backend.languageCodes().indexOf(root.backend.language)
-                        onActivated: root.backend.setLanguage(currentValue)
-                    }
                 }
-                Switch {
+
+                Rectangle {
                     Layout.fillWidth: true
-                    Layout.minimumHeight: Theme.touchTarget
-                    text: root.window.translator.tr("settings.theme.dark")
-                    checked: root.backend.darkMode
-                    onToggled: root.backend.setDarkMode(checked)
-                }
-                CheckBox {
-                    Layout.fillWidth: true
-                    Layout.minimumHeight: Theme.touchTarget
-                    text: root.window.translator.tr("settings.exportTextWithWav")
-                    checked: settingsDialog.exportText
-                    onToggled: settingsDialog.exportText = checked
-                }
-                CheckBox {
-                    Layout.fillWidth: true
-                    Layout.minimumHeight: Theme.touchTarget
-                    text: root.window.translator.tr("settings.exportLabWithWav")
-                    checked: settingsDialog.exportLab
-                    onToggled: settingsDialog.exportLab = checked
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spacingSmall
-                    Label {
-                        Layout.fillWidth: true
-                        text: root.window.translator.tr("settings.exportTextEncoding")
-                        font.bold: true
-                    }
-                    ComboBox {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: Theme.touchTarget
-                        model: ["UTF-8", "Shift_JIS (CP932)"]
-                        currentIndex: settingsDialog.exportEncoding === "shift_jis" ? 1 : 0
-                        onActivated: settingsDialog.exportEncoding = currentIndex === 1 ? "shift_jis" : "utf-8"
+                    implicitHeight: exportCard.implicitHeight + Theme.spacingLarge * 2
+                    radius: Theme.radiusLarge
+                    color: Theme.view
+                    border.width: 1
+                    border.color: Theme.frameLine
+
+                    ColumnLayout {
+                        id: exportCard
+                        anchors.fill: parent
+                        anchors.margins: Theme.spacingLarge
+                        spacing: Theme.spacingMedium
+
+                        CheckBox {
+                            Layout.fillWidth: true
+                            Layout.minimumHeight: Theme.mobileControlHeight
+                            font.pixelSize: Theme.fontMobileBody
+                            text: root.window.translator.tr("settings.exportTextWithWav")
+                            checked: settingsDialog.exportText
+                            onToggled: settingsDialog.exportText = checked
+                        }
+                        CheckBox {
+                            Layout.fillWidth: true
+                            Layout.minimumHeight: Theme.mobileControlHeight
+                            font.pixelSize: Theme.fontMobileBody
+                            text: root.window.translator.tr("settings.exportLabWithWav")
+                            checked: settingsDialog.exportLab
+                            onToggled: settingsDialog.exportLab = checked
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.topMargin: Theme.spacingSmall
+                            spacing: Theme.spacingSmall
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.window.translator.tr("settings.exportTextEncoding")
+                                font.pixelSize: Theme.fontMedium
+                            }
+                            ComboBox {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: Theme.mobileControlHeight
+                                font.pixelSize: Theme.fontMobileBody
+                                model: ["UTF-8", "Shift_JIS (CP932)"]
+                                currentIndex: settingsDialog.exportEncoding === "shift_jis" ? 1 : 0
+                                onActivated: settingsDialog.exportEncoding = currentIndex === 1 ? "shift_jis" : "utf-8"
+                            }
+                        }
                     }
                 }
             }
@@ -289,13 +366,17 @@ Item {
     MobilePageDialog {
         id: licenseDialog
         title: root.window.translator.tr("license.title")
-        contentItem: LicenseContent { documents: root.window.licenseDocuments }
+        contentItem: LicenseContent {
+            compact: true
+            documents: root.window.licenseDocuments
+        }
     }
 
     MobilePageDialog {
         id: voicebankDetailsDialog
         title: root.window.translator.tr("voicebankDetails.title")
         contentItem: VoicebankDetailsContent {
+            compact: true
             backend: root.backend
             translator: root.window.translator
         }
@@ -305,8 +386,29 @@ Item {
         id: onboardingDialog
         title: root.window.translator.tr("onboarding.title")
         contentItem: OnboardingContent {
+            compact: true
             backend: root.backend
             translator: root.window.translator
+        }
+    }
+
+    Dialog {
+        id: synthesisLogDialog
+        objectName: "mobileSynthesisLogDialog"
+        parent: Overlay.overlay
+        anchors.centerIn: Overlay.overlay
+        title: root.window.translator.tr("log.title")
+        modal: true
+        width: Math.min(root.window.width - Theme.spacingXLarge * 2, 720)
+        height: Math.min(root.window.height - Theme.spacingXLarge * 4, 420)
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        standardButtons: Dialog.NoButton
+
+        contentItem: SynthesisLogContent {
+            compact: true
+            backend: root.backend
+            translator: root.window.translator
+            onCloseRequested: synthesisLogDialog.close()
         }
     }
 }

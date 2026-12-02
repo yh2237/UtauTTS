@@ -1591,7 +1591,6 @@ Item {
             objectName: "extendedPitchScrollBar"
             Layout.fillWidth: true
             editor: root
-            policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
         }
 
         Rectangle {
@@ -1622,16 +1621,19 @@ Item {
 
             GridLayout {
                 Layout.fillWidth: true
-                columns: 4
+                columns: root.compact ? 2 : 4
                 columnSpacing: Theme.spacing
-                rowSpacing: Theme.spacingSmall
+                rowSpacing: root.compact ? Theme.spacing : Theme.spacingSmall
 
                 Label {
                     text: root.translator.tr("main.pitch.position")
                 }
                 SpinBox {
                     id: positionSpin
-                    Layout.preferredWidth: Theme.fieldWidthSmall
+                    Layout.fillWidth: root.compact
+                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
+                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
                     from: 0
                     to: 100000
                     editable: true
@@ -1652,7 +1654,10 @@ Item {
                 }
                 SpinBox {
                     id: durationSpin
-                    Layout.preferredWidth: Theme.fieldWidthSmall
+                    Layout.fillWidth: root.compact
+                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
+                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
                     from: 1
                     to: 100000
                     editable: true
@@ -1671,7 +1676,10 @@ Item {
                 Label { text: root.translator.tr("main.pitch.offset") }
                 SpinBox {
                     id: offsetSpin
-                    Layout.preferredWidth: Theme.fieldWidthSmall
+                    Layout.fillWidth: root.compact
+                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
+                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
                     from: -60000
                     to: 60000
                     editable: true
@@ -1684,7 +1692,10 @@ Item {
                 Label { text: root.translator.tr("main.pitch.cutoff") }
                 SpinBox {
                     id: cutoffSpin
-                    Layout.preferredWidth: Theme.fieldWidthSmall
+                    Layout.fillWidth: root.compact
+                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
+                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
                     from: -60000
                     to: 60000
                     editable: true
@@ -1698,7 +1709,10 @@ Item {
                 Label { text: root.translator.tr("main.pitch.consonant") }
                 SpinBox {
                     id: consonantSpin
-                    Layout.preferredWidth: Theme.fieldWidthSmall
+                    Layout.fillWidth: root.compact
+                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
+                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
                     from: 0
                     to: 60000
                     editable: true
@@ -1711,7 +1725,10 @@ Item {
                 Label { text: root.translator.tr("main.pitch.preutterance") }
                 SpinBox {
                     id: preutteranceSpin
-                    Layout.preferredWidth: Theme.fieldWidthSmall
+                    Layout.fillWidth: root.compact
+                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
+                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
                     from: 0
                     to: 60000
                     editable: true
@@ -1725,7 +1742,10 @@ Item {
                 Label { text: root.translator.tr("main.pitch.overlap") }
                 SpinBox {
                     id: overlapSpin
-                    Layout.preferredWidth: Theme.fieldWidthSmall
+                    Layout.fillWidth: root.compact
+                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
+                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
                     from: 0
                     to: 60000
                     editable: true
@@ -1738,7 +1758,10 @@ Item {
                 Label { text: root.translator.tr("main.pitch.pitchFactor") }
                 TextField {
                     id: pitchFactorField
-                    Layout.preferredWidth: Theme.fieldWidthSmall
+                    Layout.fillWidth: root.compact
+                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
+                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
                     enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
                     text: enabled ? root.unitNumber(root.selectedUnitIndex, "pitch_factor", 1).toFixed(3) : ""
                     validator: DoubleValidator { bottom: 0.001; top: 100.0 }
@@ -1747,7 +1770,10 @@ Item {
                 Label { text: root.translator.tr("main.pitch.energyFactor") }
                 TextField {
                     id: energyFactorField
-                    Layout.preferredWidth: Theme.fieldWidthSmall
+                    Layout.fillWidth: root.compact
+                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
+                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
                     enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
                     text: enabled ? root.unitNumber(root.selectedUnitIndex, "energy_factor", 1).toFixed(3) : ""
                     validator: DoubleValidator { bottom: 0.001; top: 100.0 }
@@ -1757,7 +1783,10 @@ Item {
                 Label { text: root.translator.tr("main.pitch.volume") }
                 SpinBox {
                     id: volumeSpin
-                    Layout.preferredWidth: Theme.fieldWidthSmall
+                    Layout.fillWidth: root.compact
+                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
+                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
+                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
                     from: 0
                     to: 200
                     enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
@@ -1767,7 +1796,7 @@ Item {
 
 
                 Label {
-                    Layout.columnSpan: 4
+                    Layout.columnSpan: root.compact ? 2 : 4
                     Layout.fillWidth: true
                     visible: root.selectedUnitIndex >= 0 && !!root.selectedUnit
                     text: root.selectedUnit

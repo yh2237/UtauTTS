@@ -22,7 +22,9 @@ T.ComboBox {
         required property var model
         required property int index
         width: ListView.view.width
+        implicitHeight: Math.max(control.height, implicitContentHeight + topPadding + bottomPadding, 20)
         leftPadding: control.leftPadding - control.popup.leftPadding
+        font: control.font
         text: model[control.textRole]
         highlighted: control.highlightedIndex === index
         hoverEnabled: control.hoverEnabled

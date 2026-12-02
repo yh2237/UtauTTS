@@ -14,7 +14,7 @@ ColumnLayout {
     readonly property bool compact: !!hostWindow && hostWindow.mobileLayout === true
     signal closeRequested()
 
-    anchors.margins: Theme.spacingLarge
+    anchors.margins: content.compact ? 0 : Theme.spacingLarge
     spacing: Theme.spacingLarge
 
 
@@ -111,7 +111,8 @@ ColumnLayout {
         TextField {
             id: dictionaryFilterField
             Layout.fillWidth: true
-            Layout.preferredHeight: content.compact ? Theme.touchTarget : implicitHeight
+            Layout.preferredHeight: content.compact ? Theme.mobileControlHeight : implicitHeight
+            font.pixelSize: content.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
             placeholderText: content.translator.tr("dictionary.filter")
             selectByMouse: true
         }
@@ -180,14 +181,16 @@ ColumnLayout {
 
         Button {
             Layout.fillWidth: content.compact
-            Layout.preferredHeight: content.compact ? Theme.touchTarget : implicitHeight
+            Layout.preferredHeight: content.compact ? Theme.mobileControlHeight : implicitHeight
+            font.pixelSize: content.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
             text: content.translator.tr("dictionary.addEntry")
             onClicked: content.addEntry()
         }
 
         Button {
             Layout.fillWidth: content.compact
-            Layout.preferredHeight: content.compact ? Theme.touchTarget : implicitHeight
+            Layout.preferredHeight: content.compact ? Theme.mobileControlHeight : implicitHeight
+            font.pixelSize: content.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
             text: content.translator.tr("dictionary.delete")
             enabled: dictionaryTable.selectedRow >= 0
             onClicked: content.deleteSelected()
@@ -201,7 +204,8 @@ ColumnLayout {
         Button {
             Layout.columnSpan: content.compact ? 2 : 1
             Layout.fillWidth: content.compact
-            Layout.preferredHeight: content.compact ? Theme.touchTarget : implicitHeight
+            Layout.preferredHeight: content.compact ? Theme.mobileControlHeight : implicitHeight
+            font.pixelSize: content.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
             text: content.translator.tr("common.ok")
             highlighted: true
             onClicked: content.saveCurrent(true)
@@ -209,7 +213,8 @@ ColumnLayout {
 
         Button {
             Layout.fillWidth: content.compact
-            Layout.preferredHeight: content.compact ? Theme.touchTarget : implicitHeight
+            Layout.preferredHeight: content.compact ? Theme.mobileControlHeight : implicitHeight
+            font.pixelSize: content.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
             text: content.translator.tr("common.cancel")
             onClicked: {
                 content.loadCurrent();
@@ -219,7 +224,8 @@ ColumnLayout {
 
         Button {
             Layout.fillWidth: content.compact
-            Layout.preferredHeight: content.compact ? Theme.touchTarget : implicitHeight
+            Layout.preferredHeight: content.compact ? Theme.mobileControlHeight : implicitHeight
+            font.pixelSize: content.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
             text: content.translator.tr("common.apply")
             onClicked: content.saveCurrent(false)
         }
