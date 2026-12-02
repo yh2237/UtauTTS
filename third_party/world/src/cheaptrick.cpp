@@ -8,6 +8,12 @@
 #include "world/cheaptrick.h"
 
 #include <math.h>
+#include <vector>
+#ifdef __EMSCRIPTEN_PTHREADS__
+#include <atomic>
+#include <system_error>
+#include <thread>
+#endif
 
 #include "world/common.h"
 #include "world/constantnumbers.h"
@@ -22,8 +28,12 @@ namespace {
 static void SmoothingWithRecovery(double f0, int fs, int fft_size, double q1,
     const ForwardRealFFT *forward_real_fft,
     const InverseRealFFT *inverse_real_fft, double *spectral_envelope) {
-  double *smoothing_lifter = new double[fft_size];
-  double *compensation_lifter = new double[fft_size];
+  thread_local std::vector<double> smoothing_lifter;
+  thread_local std::vector<double> compensation_lifter;
+  if (static_cast<int>(smoothing_lifter.size()) < fft_size) {
+    smoothing_lifter.resize(static_cast<size_t>(fft_size));
+    compensation_lifter.resize(static_cast<size_t>(fft_size));
+  }
 
   smoothing_lifter[0] = 1.0;
   compensation_lifter[0] = (1.0 - 2.0 * q1) + 2.0 * q1;
@@ -46,18 +56,16 @@ static void SmoothingWithRecovery(double f0, int fs, int fft_size, double q1,
     forward_real_fft->waveform[fft_size - i] = forward_real_fft->waveform[i];
   fft_execute(forward_real_fft->forward_fft);
 
+  double inv_fft_size = 1.0 / fft_size;
   for (int i = 0; i <= fft_size / 2; ++i) {
     inverse_real_fft->spectrum[i][0] = forward_real_fft->spectrum[i][0] *
-      smoothing_lifter[i] * compensation_lifter[i] / fft_size;
+      smoothing_lifter[i] * compensation_lifter[i] * inv_fft_size;
     inverse_real_fft->spectrum[i][1] = 0.0;
   }
   fft_execute(inverse_real_fft->inverse_fft);
 
   for (int i = 0; i <= fft_size / 2; ++i)
     spectral_envelope[i] = exp(inverse_real_fft->waveform[i]);
-
-  delete[] smoothing_lifter;
-  delete[] compensation_lifter;
 }
 
 //-----------------------------------------------------------------------------
@@ -122,13 +130,19 @@ static void GetWindowedWaveform(const double *x, int x_length, int fs,
     double current_f0, double currnet_position,
     const ForwardRealFFT *forward_real_fft, RandnState *randn_state) {
   int half_window_length = matlab_round(1.5 * fs / current_f0);
+  int window_len = half_window_length * 2 + 1;
 
-  int *base_index = new int[half_window_length * 2 + 1];
-  int *safe_index = new int[half_window_length * 2 + 1];
-  double *window  = new double[half_window_length * 2 + 1];
+  thread_local std::vector<int> base_index;
+  thread_local std::vector<int> safe_index;
+  thread_local std::vector<double> window;
+  if (static_cast<int>(base_index.size()) < window_len) {
+    base_index.resize(static_cast<size_t>(window_len));
+    safe_index.resize(static_cast<size_t>(window_len));
+    window.resize(static_cast<size_t>(window_len));
+  }
 
   SetParametersForGetWindowedWaveform(half_window_length, x_length,
-      currnet_position, fs, current_f0, base_index, safe_index, window);
+      currnet_position, fs, current_f0, base_index.data(), safe_index.data(), window.data());
 
   // F0-adaptive windowing
   double *waveform = forward_real_fft->waveform;
@@ -144,10 +158,6 @@ static void GetWindowedWaveform(const double *x, int x_length, int fs,
   double weighting_coefficient = tmp_weight1 / tmp_weight2;
   for (int i = 0; i <= half_window_length * 2; ++i)
     waveform[i] -= window[i] * weighting_coefficient;
-
-  delete[] base_index;
-  delete[] safe_index;
-  delete[] window;
 }
 
 //-----------------------------------------------------------------------------
@@ -210,11 +220,58 @@ void CheapTrick(const double *x, int x_length, int fs,
     const double *temporal_positions, const double *f0, int f0_length,
     const CheapTrickOption *option, double **spectrogram) {
   int fft_size = option->fft_size;
+  double f0_floor = GetF0FloorForCheapTrick(fs, fft_size);
+
+#ifdef __EMSCRIPTEN_PTHREADS__
+  int threads = WorldMaxThreads();
+  if (threads <= 0) threads = 4;
+  threads = MyMinInt(threads, f0_length / 2);
+  if (threads > 1) {
+    std::vector<ForwardRealFFT> fwds(static_cast<size_t>(threads));
+    std::vector<InverseRealFFT> invs(static_cast<size_t>(threads));
+    std::vector<std::vector<double>> envs(static_cast<size_t>(threads), std::vector<double>(static_cast<size_t>(fft_size)));
+    for (int t = 0; t < threads; ++t) {
+      fwds[t] = {0};
+      invs[t] = {0};
+      InitializeForwardRealFFT(fft_size, &fwds[t]);
+      InitializeInverseRealFFT(fft_size, &invs[t]);
+    }
+    std::atomic<int> next_frame(0);
+    auto work = [&](int worker) {
+      double *env = envs[worker].data();
+      for (int i = next_frame++; i < f0_length; i = next_frame++) {
+        RandnState local_rng = {};
+        randn_reseed(&local_rng);
+        local_rng.g_randn_x ^= static_cast<uint32_t>(i + 1) * 2654435761u;
+        local_rng.g_randn_w ^= static_cast<uint32_t>(i + 1) * 2246822519u;
+        double current_f0 = f0[i] <= f0_floor ? world::kDefaultF0 : f0[i];
+        CheapTrickGeneralBody(x, x_length, fs, current_f0, fft_size,
+            temporal_positions[i], option->q1, &fwds[worker],
+            &invs[worker], env, &local_rng);
+        for (int j = 0; j <= fft_size / 2; ++j)
+          spectrogram[i][j] = env[j];
+      }
+    };
+    std::vector<std::thread> helpers;
+    helpers.reserve(static_cast<size_t>(threads - 1));
+    try {
+      for (int worker = 1; worker < threads; ++worker)
+        helpers.emplace_back(work, worker);
+    } catch (const std::system_error &) {
+    }
+    work(0);
+    for (std::thread &helper : helpers) helper.join();
+    for (int t = 0; t < threads; ++t) {
+      DestroyForwardRealFFT(&fwds[t]);
+      DestroyInverseRealFFT(&invs[t]);
+    }
+    return;
+  }
+#endif
 
   RandnState randn_state = {};
   randn_reseed(&randn_state);
 
-  double f0_floor = GetF0FloorForCheapTrick(fs, fft_size);
   double *spectral_envelope = new double[fft_size];
 
   ForwardRealFFT forward_real_fft = {0};

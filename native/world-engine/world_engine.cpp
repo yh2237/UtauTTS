@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "world/cheaptrick.h"
+#include "world/common.h"
 #include "world/d4c.h"
 #include "world/harvest.h"
 #include "world/synthesis.h"
@@ -311,4 +312,8 @@ int UtauTTSWorldSynthesizeFlat(const double* f0, int frame_count,
                                        aperiodicity, fft_size, frame_period_ms,
                                        sample_rate, output, output_count};
   return UtauTTSWorldSynthesize(&request, error, error_capacity);
+}
+
+void UtauTTSWorldSetThreads(int threads) {
+  WorldSetMaxThreads(threads);
 }

@@ -407,8 +407,17 @@ void SynthesisParallel(const double *f0, int f0_length,
   for (double &value : noise) value = randn(&randn_state);
 
 #ifdef WORLD_SYNTHESIS_THREADS
-  if (threads <= 0)
-    threads = static_cast<int>(std::thread::hardware_concurrency());
+  if (threads <= 0) {
+    int configured = WorldMaxThreads();
+    if (configured > 0) {
+      threads = configured;
+    } else {
+      threads = static_cast<int>(std::thread::hardware_concurrency());
+#ifdef __EMSCRIPTEN_PTHREADS__
+      threads = std::min(threads, 4);
+#endif
+    }
+  }
 #else
   threads = 1;
 #endif

@@ -9,6 +9,12 @@
 
 #include <math.h>
 #include <algorithm>  // for std::sort()
+#include <vector>
+#ifdef __EMSCRIPTEN_PTHREADS__
+#include <atomic>
+#include <system_error>
+#include <thread>
+#endif
 
 #include "world/common.h"
 #include "world/constantnumbers.h"
@@ -55,14 +61,20 @@ static void GetWindowedWaveform(const double *x, int x_length, int fs,
     double window_length_ratio, double *waveform, RandnState *randn_state) {
   int half_window_length =
     matlab_round(window_length_ratio * fs / current_f0 / 2.0);
+  int window_len = half_window_length * 2 + 1;
 
-  int *base_index = new int[half_window_length * 2 + 1];
-  int *safe_index = new int[half_window_length * 2 + 1];
-  double *window  = new double[half_window_length * 2 + 1];
+  thread_local std::vector<int> base_index;
+  thread_local std::vector<int> safe_index;
+  thread_local std::vector<double> window;
+  if (static_cast<int>(base_index.size()) < window_len) {
+    base_index.resize(static_cast<size_t>(window_len));
+    safe_index.resize(static_cast<size_t>(window_len));
+    window.resize(static_cast<size_t>(window_len));
+  }
 
   SetParametersForGetWindowedWaveform(half_window_length, x_length,
       current_position, fs, current_f0, window_type, window_length_ratio,
-      base_index, safe_index, window);
+      base_index.data(), safe_index.data(), window.data());
 
   // F0-adaptive windowing
   for (int i = 0; i <= half_window_length * 2; ++i)
@@ -78,10 +90,6 @@ static void GetWindowedWaveform(const double *x, int x_length, int fs,
   double weighting_coefficient = tmp_weight1 / tmp_weight2;
   for (int i = 0; i <= half_window_length * 2; ++i)
     waveform[i] -= window[i] * weighting_coefficient;
-
-  delete[] base_index;
-  delete[] safe_index;
-  delete[] window;
 }
 
 //-----------------------------------------------------------------------------
@@ -96,14 +104,21 @@ static void GetCentroid(const double *x, int x_length, int fs,
   GetWindowedWaveform(x, x_length, fs, current_f0,
       current_position, world::kBlackman, 4.0, forward_real_fft->waveform, randn_state);
   double power = 0.0;
-  for (int i = 0; i <= matlab_round(2.0 * fs / current_f0) * 2; ++i)
+  int limit = matlab_round(2.0 * fs / current_f0) * 2;
+  for (int i = 0; i <= limit; ++i)
     power += forward_real_fft->waveform[i] * forward_real_fft->waveform[i];
-  for (int i = 0; i <= matlab_round(2.0 * fs / current_f0) * 2; ++i)
-    forward_real_fft->waveform[i] /= sqrt(power);
+  double inv_rms = 1.0 / sqrt(power);
+  for (int i = 0; i <= limit; ++i)
+    forward_real_fft->waveform[i] *= inv_rms;
 
   fft_execute(forward_real_fft->forward_fft);
-  double *tmp_real = new double[fft_size / 2 + 1];
-  double *tmp_imag = new double[fft_size / 2 + 1];
+  int half_len = fft_size / 2 + 1;
+  thread_local std::vector<double> tmp_real;
+  thread_local std::vector<double> tmp_imag;
+  if (static_cast<int>(tmp_real.size()) < half_len) {
+    tmp_real.resize(static_cast<size_t>(half_len));
+    tmp_imag.resize(static_cast<size_t>(half_len));
+  }
   for (int i = 0; i <= fft_size / 2; ++i) {
     tmp_real[i] = forward_real_fft->spectrum[i][0];
     tmp_imag[i] = forward_real_fft->spectrum[i][1];
@@ -115,9 +130,6 @@ static void GetCentroid(const double *x, int x_length, int fs,
   for (int i = 0; i <= fft_size / 2; ++i)
     centroid[i] = forward_real_fft->spectrum[i][0] * tmp_real[i] +
       tmp_imag[i] * forward_real_fft->spectrum[i][1];
-
-  delete[] tmp_real;
-  delete[] tmp_imag;
 }
 
 //-----------------------------------------------------------------------------
@@ -127,20 +139,23 @@ static void GetCentroid(const double *x, int x_length, int fs,
 static void GetStaticCentroid(const double *x, int x_length, int fs,
     double current_f0, int fft_size, double current_position,
     const ForwardRealFFT *forward_real_fft, double *static_centroid, RandnState *randn_state) {
-  double *centroid1 = new double[fft_size / 2 + 1];
-  double *centroid2 = new double[fft_size / 2 + 1];
+  int half_len = fft_size / 2 + 1;
+  thread_local std::vector<double> centroid1;
+  thread_local std::vector<double> centroid2;
+  if (static_cast<int>(centroid1.size()) < half_len) {
+    centroid1.resize(static_cast<size_t>(half_len));
+    centroid2.resize(static_cast<size_t>(half_len));
+  }
 
   GetCentroid(x, x_length, fs, current_f0, fft_size,
-      current_position - 0.25 / current_f0, forward_real_fft, centroid1, randn_state);
+      current_position - 0.25 / current_f0, forward_real_fft, centroid1.data(), randn_state);
   GetCentroid(x, x_length, fs, current_f0, fft_size,
-      current_position + 0.25 / current_f0, forward_real_fft, centroid2, randn_state);
+      current_position + 0.25 / current_f0, forward_real_fft, centroid2.data(), randn_state);
 
   for (int i = 0; i <= fft_size / 2; ++i)
     static_centroid[i] = centroid1[i] + centroid2[i];
 
   DCCorrection(static_centroid, current_f0, fs, fft_size, static_centroid);
-  delete[] centroid1;
-  delete[] centroid2;
 }
 
 //-----------------------------------------------------------------------------
@@ -178,14 +193,15 @@ static void GetStaticGroupDelay(const double *static_centroid,
   LinearSmoothing(static_group_delay, f0 / 2.0, fs, fft_size,
       static_group_delay);
 
-  double *smoothed_group_delay = new double[fft_size / 2 + 1];
+  int half_len = fft_size / 2 + 1;
+  thread_local std::vector<double> smoothed_group_delay;
+  if (static_cast<int>(smoothed_group_delay.size()) < half_len)
+    smoothed_group_delay.resize(static_cast<size_t>(half_len));
   LinearSmoothing(static_group_delay, f0, fs, fft_size,
-      smoothed_group_delay);
+      smoothed_group_delay.data());
 
   for (int i = 0; i <= fft_size / 2; ++i)
     static_group_delay[i] -= smoothed_group_delay[i];
-
-  delete[] smoothed_group_delay;
 }
 
 //-----------------------------------------------------------------------------
@@ -202,7 +218,11 @@ static void GetCoarseAperiodicity(const double *static_group_delay, int fs,
 
   for (int i = 0; i < fft_size; ++i) forward_real_fft->waveform[i] = 0.0;
 
-  double *power_spectrum = new double[fft_size / 2 + 1];
+  int half_len = fft_size / 2 + 1;
+  thread_local std::vector<double> power_spectrum;
+  if (static_cast<int>(power_spectrum.size()) < half_len)
+    power_spectrum.resize(static_cast<size_t>(half_len));
+  double *ps = power_spectrum.data();
   int center;
   for (int i = 0; i < number_of_aperiodicities; ++i) {
     center =
@@ -212,29 +232,29 @@ static void GetCoarseAperiodicity(const double *static_group_delay, int fs,
         static_group_delay[center - half_window_length + j] * window[j];
     fft_execute(forward_real_fft->forward_fft);
     for (int j = 0 ; j <= fft_size / 2; ++j)
-      power_spectrum[j] =
+      ps[j] =
         forward_real_fft->spectrum[j][0] * forward_real_fft->spectrum[j][0] +
         forward_real_fft->spectrum[j][1] * forward_real_fft->spectrum[j][1];
     // Only the sum of the smallest values and the total are needed, so the
     // values are partitioned instead of sorted.
     int lower = fft_size / 2 - boundary;
-    std::nth_element(power_spectrum, power_spectrum + lower,
-        power_spectrum + fft_size / 2 + 1);
+    std::nth_element(ps, ps + lower, ps + half_len);
     double lower_sum = 0.0;
     double total = 0.0;
-    for (int j = 0; j < lower; ++j) lower_sum += power_spectrum[j];
+    for (int j = 0; j < lower; ++j) lower_sum += ps[j];
     total = lower_sum;
-    for (int j = lower; j <= fft_size / 2; ++j) total += power_spectrum[j];
+    for (int j = lower; j <= fft_size / 2; ++j) total += ps[j];
     coarse_aperiodicity[i] = 10 * log10(lower_sum / total);
   }
-  delete[] power_spectrum;
 }
 
 static double D4CLoveTrainSub(const double *x, int fs, int x_length,
     double current_f0, double current_position, int f0_length, int fft_size,
     int boundary0, int boundary1, int boundary2,
     ForwardRealFFT *forward_real_fft, RandnState *randn_state) {
-  double *power_spectrum = new double[fft_size];
+  thread_local std::vector<double> power_spectrum;
+  if (static_cast<int>(power_spectrum.size()) < fft_size)
+    power_spectrum.resize(static_cast<size_t>(fft_size));
 
   int window_length = matlab_round(1.5 * fs / current_f0) * 2 + 1;
   GetWindowedWaveform(x, x_length, fs, current_f0, current_position,
@@ -252,9 +272,7 @@ static double D4CLoveTrainSub(const double *x, int fs, int x_length,
   for (int i = boundary0; i <= boundary2; ++i)
     power_spectrum[i] += +power_spectrum[i - 1];
 
-  double aperiodicity0 = power_spectrum[boundary1] / power_spectrum[boundary2];
-  delete[] power_spectrum;
-  return aperiodicity0;
+  return power_spectrum[boundary1] / power_spectrum[boundary2];
 }
 
 //-----------------------------------------------------------------------------
@@ -276,6 +294,47 @@ static void D4CLoveTrain(const double *x, int fs, int x_length,
   int boundary0 = static_cast<int>(ceil(100.0 * fft_size / fs));
   int boundary1 = static_cast<int>(ceil(4000.0 * fft_size / fs));
   int boundary2 = static_cast<int>(ceil(7900.0 * fft_size / fs));
+#ifdef __EMSCRIPTEN_PTHREADS__
+  int threads = WorldMaxThreads();
+  if (threads <= 0) threads = 4;
+  threads = MyMinInt(threads, f0_length / 2);
+  if (threads > 1) {
+    std::vector<ForwardRealFFT> fwds(static_cast<size_t>(threads));
+    for (int t = 0; t < threads; ++t) {
+      fwds[t] = {0};
+      InitializeForwardRealFFT(fft_size, &fwds[t]);
+    }
+    std::atomic<int> next_frame(0);
+    auto work = [&](int worker) {
+      for (int i = next_frame++; i < f0_length; i = next_frame++) {
+        if (f0[i] == 0.0) {
+          aperiodicity0[i] = 0.0;
+          continue;
+        }
+        RandnState local_rng = {};
+        randn_reseed(&local_rng);
+        local_rng.g_randn_x ^= static_cast<uint32_t>(i + 1) * 2654435761u;
+        local_rng.g_randn_w ^= static_cast<uint32_t>(i + 1) * 2246822519u;
+        aperiodicity0[i] = D4CLoveTrainSub(x, fs, x_length,
+            MyMaxDouble(f0[i], lowest_f0), temporal_positions[i], f0_length,
+            fft_size, boundary0, boundary1, boundary2, &fwds[worker],
+            &local_rng);
+      }
+    };
+    std::vector<std::thread> helpers;
+    helpers.reserve(static_cast<size_t>(threads - 1));
+    try {
+      for (int worker = 1; worker < threads; ++worker)
+        helpers.emplace_back(work, worker);
+    } catch (const std::system_error &) {
+    }
+    work(0);
+    for (std::thread &helper : helpers) helper.join();
+    for (int t = 0; t < threads; ++t) DestroyForwardRealFFT(&fwds[t]);
+    DestroyForwardRealFFT(&forward_real_fft);
+    return;
+  }
+#endif
   for (int i = 0; i < f0_length; ++i) {
     if (f0[i] == 0.0) {
       aperiodicity0[i] = 0.0;
@@ -301,18 +360,24 @@ static void D4CGeneralBody(const double *x, int x_length, int fs,
     int number_of_aperiodicities, const double *window, int window_length,
     const ForwardRealFFT *forward_real_fft, double *coarse_aperiodicity,
     RandnState *randn_state) {
-  double *static_centroid = new double[fft_size / 2 + 1];
-  double *smoothed_power_spectrum = new double[fft_size / 2 + 1];
-  double *static_group_delay = new double[fft_size / 2 + 1];
+  int half_len = fft_size / 2 + 1;
+  thread_local std::vector<double> static_centroid;
+  thread_local std::vector<double> smoothed_power_spectrum;
+  thread_local std::vector<double> static_group_delay;
+  if (static_cast<int>(static_centroid.size()) < half_len) {
+    static_centroid.resize(static_cast<size_t>(half_len));
+    smoothed_power_spectrum.resize(static_cast<size_t>(half_len));
+    static_group_delay.resize(static_cast<size_t>(half_len));
+  }
   GetStaticCentroid(x, x_length, fs, current_f0, fft_size, current_position,
-      forward_real_fft, static_centroid, randn_state);
+      forward_real_fft, static_centroid.data(), randn_state);
   GetSmoothedPowerSpectrum(x, x_length, fs, current_f0, fft_size,
-      current_position, forward_real_fft, smoothed_power_spectrum,
+      current_position, forward_real_fft, smoothed_power_spectrum.data(),
       randn_state);
-  GetStaticGroupDelay(static_centroid, smoothed_power_spectrum,
-      fs, current_f0, fft_size, static_group_delay);
+  GetStaticGroupDelay(static_centroid.data(), smoothed_power_spectrum.data(),
+      fs, current_f0, fft_size, static_group_delay.data());
 
-  GetCoarseAperiodicity(static_group_delay, fs, fft_size,
+  GetCoarseAperiodicity(static_group_delay.data(), fs, fft_size,
       number_of_aperiodicities, window, window_length, forward_real_fft,
       coarse_aperiodicity);
 
@@ -320,10 +385,6 @@ static void D4CGeneralBody(const double *x, int x_length, int fs,
   for (int i = 0; i < number_of_aperiodicities; ++i)
     coarse_aperiodicity[i] = MyMinDouble(0.0,
       coarse_aperiodicity[i] + (current_f0 - 100) / 50.0);
-
-  delete[] static_centroid;
-  delete[] smoothed_power_spectrum;
-  delete[] static_group_delay;
 }
 
 static void InitializeAperiodicity(int f0_length, int fft_size,
@@ -339,8 +400,9 @@ static void GetAperiodicity(const double *coarse_frequency_axis,
   interp1(coarse_frequency_axis, coarse_aperiodicity,
     number_of_aperiodicities + 2, frequency_axis, fft_size / 2 + 1,
     aperiodicity);
+  constexpr double kLn10Over20 = 0.11512925464970228420089957273422;
   for (int i = 0; i <= fft_size / 2; ++i)
-    aperiodicity[i] = pow(10.0, aperiodicity[i] / 20.0);
+    aperiodicity[i] = exp(aperiodicity[i] * kLn10Over20);
 }
 
 }  // namespace
@@ -388,16 +450,62 @@ void D4C(const double *x, int x_length, int fs,
   for (int i = 0; i <= fft_size / 2; ++i)
     frequency_axis[i] = static_cast<double>(i) * fs / fft_size;
 
-  for (int i = 0; i < f0_length; ++i) {
-    if (f0[i] == 0 || aperiodicity0[i] <= option->threshold) continue;
-    D4CGeneralBody(x, x_length, fs, MyMaxDouble(world::kFloorF0D4C, f0[i]),
-        fft_size_d4c, temporal_positions[i], number_of_aperiodicities, window,
-        window_length, &forward_real_fft, &coarse_aperiodicity[1], &randn_state);
+#ifdef __EMSCRIPTEN_PTHREADS__
+  int threads = WorldMaxThreads();
+  if (threads <= 0) threads = 4;
+  threads = MyMinInt(threads, f0_length / 2);
+  if (threads > 1) {
+    std::vector<ForwardRealFFT> fwds(static_cast<size_t>(threads));
+    std::vector<std::vector<double>> coarse_bufs(static_cast<size_t>(threads),
+        std::vector<double>(static_cast<size_t>(number_of_aperiodicities + 2)));
+    for (int t = 0; t < threads; ++t) {
+      fwds[t] = {0};
+      InitializeForwardRealFFT(fft_size_d4c, &fwds[t]);
+      coarse_bufs[t][0] = -60.0;
+      coarse_bufs[t][number_of_aperiodicities + 1] = -world::kMySafeGuardMinimum;
+    }
+    std::atomic<int> next_frame(0);
+    auto work = [&](int worker) {
+      double *local_coarse = coarse_bufs[worker].data();
+      for (int i = next_frame++; i < f0_length; i = next_frame++) {
+        if (f0[i] == 0 || aperiodicity0[i] <= option->threshold) continue;
+        RandnState local_rng = {};
+        randn_reseed(&local_rng);
+        local_rng.g_randn_x ^= static_cast<uint32_t>(i + 1) * 2654435761u;
+        local_rng.g_randn_w ^= static_cast<uint32_t>(i + 1) * 2246822519u;
+        D4CGeneralBody(x, x_length, fs, MyMaxDouble(world::kFloorF0D4C, f0[i]),
+            fft_size_d4c, temporal_positions[i], number_of_aperiodicities, window,
+            window_length, &fwds[worker], &local_coarse[1], &local_rng);
+        GetAperiodicity(coarse_frequency_axis, local_coarse,
+            number_of_aperiodicities, frequency_axis, fft_size, aperiodicity[i]);
+      }
+    };
+    std::vector<std::thread> helpers;
+    helpers.reserve(static_cast<size_t>(threads - 1));
+    try {
+      for (int worker = 1; worker < threads; ++worker)
+        helpers.emplace_back(work, worker);
+    } catch (const std::system_error &) {
+    }
+    work(0);
+    for (std::thread &helper : helpers) helper.join();
+    for (int t = 0; t < threads; ++t) {
+      DestroyForwardRealFFT(&fwds[t]);
+    }
+  } else
+#endif
+  {
+    for (int i = 0; i < f0_length; ++i) {
+      if (f0[i] == 0 || aperiodicity0[i] <= option->threshold) continue;
+      D4CGeneralBody(x, x_length, fs, MyMaxDouble(world::kFloorF0D4C, f0[i]),
+          fft_size_d4c, temporal_positions[i], number_of_aperiodicities, window,
+          window_length, &forward_real_fft, &coarse_aperiodicity[1], &randn_state);
 
-    // Linear interpolation to convert the coarse aperiodicity into its
-    // spectral representation.
-    GetAperiodicity(coarse_frequency_axis, coarse_aperiodicity,
-        number_of_aperiodicities, frequency_axis, fft_size, aperiodicity[i]);
+      // Linear interpolation to convert the coarse aperiodicity into its
+      // spectral representation.
+      GetAperiodicity(coarse_frequency_axis, coarse_aperiodicity,
+          number_of_aperiodicities, frequency_axis, fft_size, aperiodicity[i]);
+    }
   }
 
   DestroyForwardRealFFT(&forward_real_fft);

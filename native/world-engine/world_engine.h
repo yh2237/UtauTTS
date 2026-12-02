@@ -81,4 +81,5 @@ UTAUTTS_WORLD_API int UtauTTSWorldSynthesizeFlat(
     const double* aperiodicity, int fft_size, double frame_period_ms,
     int sample_rate, double* output, int output_count, char* error,
     int error_capacity);
+UTAUTTS_WORLD_API void UtauTTSWorldSetThreads(int threads);
 }

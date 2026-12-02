@@ -133,6 +133,9 @@ void InitializeMinimumPhaseAnalysis(int fft_size,
 void GetMinimumPhaseSpectrum(const MinimumPhaseAnalysis *minimum_phase);
 void DestroyMinimumPhaseAnalysis(MinimumPhaseAnalysis *minimum_phase);
 
+void WorldSetMaxThreads(int threads);
+int WorldMaxThreads();
+
 WORLD_END_C_DECLS
 
 #endif  // WORLD_COMMON_H_
