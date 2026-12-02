@@ -1,0 +1,26 @@
+:root {
+    --accent: #ed908b;
+    --accent-dark: #c9625c;
+    --accent-light: #f4b4b0;
+
+    --nav-bg: linear-gradient(to bottom, var(--accent), #d9726c);
+    --nav-bg-hover: linear-gradient(to bottom, var(--accent-dark), #b04c46);
+}
+
+.download-list li {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.download-list a {
+    min-width: 210px;
+}
+
+.download-list span {
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}

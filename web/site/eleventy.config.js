@@ -7,7 +7,7 @@ export default function (eleventyConfig) {
   eleventyConfig.ignores.add('vitepress/**')
   eleventyConfig.ignores.add('dist/**')
 
-  for (const dir of ['css', 'js', 'img']) {
+  for (const dir of ['css', 'img']) {
     eleventyConfig.addPassthroughCopy(dir)
   }
 
