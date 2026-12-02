@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/yh2237/UtauTTS/cmd/tools/training/internal/f0cache"
 	"github.com/yh2237/UtauTTS/cmd/tools/internal/toolutil"
+	"github.com/yh2237/UtauTTS/cmd/tools/training/internal/f0cache"
 	"github.com/yh2237/audiodsp/wav"
 )
 
