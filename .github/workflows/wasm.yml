@@ -8,6 +8,7 @@ on:
       - 'web/**'
       - 'qt/**'
       - 'cmd/utautts-wasm/**'
+      - 'cmd/tools/build/**'
       - 'cmd/tools/build-voice/**'
       - 'cmd/tools/cloudflare/**'
       - 'internal/**'
@@ -15,7 +16,7 @@ on:
       - 'third_party/open_jtalk/**'
       - '.github/workflows/wasm.yml'
   pull_request:
-    paths: ['web/**', 'qt/**', 'cmd/tools/build-voice/**', 'cmd/tools/cloudflare/**', '.github/workflows/wasm.yml']
+    paths: ['web/**', 'qt/**', 'cmd/tools/build/**', 'cmd/tools/build-voice/**', 'cmd/tools/cloudflare/**', '.github/workflows/wasm.yml']
   workflow_dispatch:
     inputs:
       preview_name:
@@ -54,7 +55,7 @@ jobs:
           cache: true
       - name: Check wasm regressions and deployment packaging
         run: |
-          node --test web/test-wasm-regressions.cjs web/test-asset-paths.cjs
+          node --test web/tests/test-wasm-regressions.cjs web/tests/test-asset-paths.cjs
           go test ./cmd/tools/build-voice ./cmd/tools/cloudflare
       - name: Build and test website
         run: |
@@ -124,17 +125,15 @@ jobs:
           "$EMSDK_DIR/emsdk" activate "$EMSDK_BRIDGE_VERSION"
       - name: Fetch Open JTalk dictionary
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/dic.tar.gz" https://github.com/r9y9/open_jtalk/releases/download/v1.11.1/open_jtalk_dic_utf_8-1.11.tar.gz
-          echo 'fe6ba0e43542cef98339abdffd903e062008ea170b04e7e2a35da805902f382a  '"$RUNNER_TEMP/dic.tar.gz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/dic.tar.gz" -C "$RUNNER_TEMP"
+          go run ./cmd/tools/build dict -out "$RUNNER_TEMP"
           echo "OPENJTALK_DICT=$RUNNER_TEMP/open_jtalk_dic_utf_8-1.11" >> "$GITHUB_ENV"
       - name: Build Go wasm
-        run: bash web/build.sh
+        run: go run ./cmd/tools/build web-go
       - name: Build WORLD and Open JTalk wasm
         run: |
           source "$EMSDK_DIR/emsdk_env.sh"
-          bash web/build-world.sh
-          bash web/build-openjtalk.sh
+          go run ./cmd/tools/build web-world
+          go run ./cmd/tools/build web-openjtalk
       - name: Cache Qt (desktop host and wasm kit)
         id: qt-wasm-cache
         uses: actions/cache@v4
@@ -173,7 +172,7 @@ jobs:
           QT_HOST_PATH: ${{ env.QT_HOST_DIR }}/${{ env.QT_VERSION }}/gcc_64
         run: |
           source "$EMSDK_QT_DIR/emsdk_env.sh"
-          bash qt/wasm/build.sh
+          go run ./cmd/tools/build web-qt
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -186,7 +185,7 @@ jobs:
         run: |
           npm install --prefix "$RUNNER_TEMP/wasm-browser" --no-package-lock --no-save playwright@1.51.1
           "$RUNNER_TEMP/wasm-browser/node_modules/.bin/playwright" install --with-deps chromium
-          NODE_PATH="$RUNNER_TEMP/wasm-browser/node_modules" node web/test-cloudflare-browser.cjs
+          NODE_PATH="$RUNNER_TEMP/wasm-browser/node_modules" node web/tests/test-cloudflare-browser.cjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

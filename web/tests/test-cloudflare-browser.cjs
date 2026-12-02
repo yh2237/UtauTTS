@@ -1,13 +1,12 @@
 "use strict";
 
-// PagesとR2を別オリジンで再現する。build/web-release、web/site/dist、Playwright Chromiumが必要。
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
 const { execFileSync } = require("node:child_process");
 const { chromium } = require("playwright");
-const root = path.resolve(__dirname, "..");
+const root = path.resolve(__dirname, "../..");
 const output = path.join(root, "out", `cloudflare-smoke-${process.pid}-${Date.now()}`);
 let manifest;
 const requests = [];
@@ -43,7 +42,6 @@ async function listen(server) {
   return "http://127.0.0.1:" + server.address().port;
 }
 
-// 実機に近い条件（タッチ、画素密度3倍）での見た目を写しに残す。
 async function capturePhone(browser, pagesURL) {
   const context = await browser.newContext({ locale: "ja-JP", viewport: { width: 390, height: 844 },
     deviceScaleFactor: 3, isMobile: true, hasTouch: true });
@@ -101,7 +99,6 @@ async function installTestCalls(page) {
   await page.evaluate(() => {
     const pending = new Map();
     let serial = 1000000;
-    // FSミラー更新後に結果を見るため、ローダーの後でWorkerを監視する。
     window.utauttsTestWorker.addEventListener("message", event => {
       const data = event.data;
       if (data.type !== "callResult") return;
@@ -153,7 +150,7 @@ async function projectSnapshot(page) {
   });
   const download = page.waitForEvent("download", { timeout: 30000 });
   await page.keyboard.press("Control+s");
-  await page.waitForTimeout(400); // 保存名のダイアログが開いて入力欄にフォーカスが移るまで。
+  await page.waitForTimeout(400);
   await page.keyboard.press("Enter");
   const stream = await (await download).createReadStream();
   const chunks = [];
@@ -167,7 +164,7 @@ async function openMobileMenu(page, edge) {
   await page.waitForTimeout(250);
   await page.mouse.move(150, 420);
   await page.mouse.wheel(0, edge === "bottom" ? 3000 : -3000);
-  await page.waitForTimeout(1000); // スクロールが止まる前のタップはスクロールを止めるだけになる。
+  await page.waitForTimeout(1000);
   await page.screenshot({ path: path.join(output, "mobile-menu-" + edge + "-" + (++menuShots) + ".png") });
 }
 
@@ -175,20 +172,20 @@ async function checkMobilePagesAndDrag(page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await expectMobileLayout(page, true);
   await openMobileMenu(page, "top");
-  await page.mouse.click(140, 771); // Settings in the 16px-inset Drawer.
+  await page.mouse.click(140, 771);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "mobile-settings-insets.png") });
-  await page.mouse.click(348, 24); // Common page header's close button.
+  await page.mouse.click(348, 24);
   await openMobileMenu(page, "top");
-  await page.mouse.click(140, 815); // Dictionary settings.
+  await page.mouse.click(140, 815);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "mobile-dictionary-open.png") });
-  await page.mouse.click(103, 691); // Add an entry in the compact action grid.
+  await page.mouse.click(103, 691);
   await page.waitForTimeout(100);
   await page.screenshot({ path: path.join(output, "mobile-dictionary-insets.png") });
   await page.mouse.click(348, 24);
   await openMobileMenu(page, "bottom");
-  await page.mouse.click(140, 642); // License page.
+  await page.mouse.click(140, 642);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "mobile-license.png") });
   await page.mouse.click(348, 24);
@@ -215,7 +212,7 @@ async function checkMobileSaveAll(page) {
   const downloads = [];
   page.on("download", download => downloads.push(download.suggestedFilename()));
   await openMobileMenu(page, "top");
-  await page.mouse.click(140, 305); // Save all WAV.
+  await page.mouse.click(140, 305);
   for (let i = 0; i < 360 && downloads.length < 1; ++i) await page.waitForTimeout(500);
   if (downloads.length < 1) {
     console.error("save-all trace:", await page.evaluate(() => window.utauttsCallTrace));
@@ -227,11 +224,10 @@ async function checkMobileSaveAll(page) {
   await checkMobilePlayAll(page);
 }
 
-// 一括書き出しのあとは、どの発話にも読みがある。
 async function checkMobilePlayAll(page) {
   const before = await page.evaluate(() => (window.utauttsPlaybackEnds || []).length);
   await openMobileMenu(page, "top");
-  await page.mouse.click(156, 580); // Play all.
+  await page.mouse.click(156, 580);
   try {
     await page.waitForFunction(count => (window.utauttsPlaybackEnds || []).length >= count + 2, before, { timeout: 120000 });
   } catch (error) {
@@ -293,15 +289,15 @@ async function checkResponsiveState(page) {
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await expectMobileLayout(page, true);
-  await page.mouse.click(362, 141); // Second utterance's edit button.
-  await page.waitForTimeout(250); // Qt popup entrance animation.
+  await page.mouse.click(362, 141);
+  await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "responsive-sheet.png") });
   await page.setViewportSize({ width: 1024, height: 844 });
   await expectMobileLayout(page, false);
   assert.deepEqual(editable(await projectSnapshot(page)), editable(before));
   await page.setViewportSize({ width: 390, height: 844 });
   await expectMobileLayout(page, true);
-  await page.mouse.click(354, 28); // Mobile navigation.
+  await page.mouse.click(354, 28);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "responsive-drawer.png") });
   await page.setViewportSize({ width: 1024, height: 844 });
@@ -309,7 +305,7 @@ async function checkResponsiveState(page) {
   assert.deepEqual(editable(await projectSnapshot(page)), editable(before));
   const previousCalls = await page.evaluate(() => window.utauttsSynthesisCallCount || 0);
   const previousAudio = await page.evaluate(() => window.utauttsAudioUrl || "");
-  await page.mouse.click(32, 820, { delay: 80 }); // Actual Qt playback control.
+  await page.mouse.click(32, 820, { delay: 80 });
   try {
     await page.waitForFunction(count => (window.utauttsSynthesisCallCount || 0) > count, previousCalls);
   } catch (error) {
@@ -397,7 +393,6 @@ async function checkResponsiveState(page) {
           }
         };
       });
-      // エディタは/editor/に置く。
       await page.goto(pagesURL + (mode === "responsive" || mode === "automatic-mobile" ? "/editor/" : mobile ? "/editor/?mobile=1" : "/editor/?mobile=0"));
       try {
         await page.waitForSelector("#loading.hidden", { state: "attached", timeout: 180000 });
@@ -429,7 +424,7 @@ async function checkResponsiveState(page) {
         await expectMobileLayout(page, true);
       } else {
         await page.setViewportSize({ width: mobile ? 1024 : 390, height: 844 });
-        await expectMobileLayout(page, mobile); // URL overrides remain fixed while resizing.
+        await expectMobileLayout(page, mobile);
       }
       assert.deepEqual(errors, [], "layout JavaScript/QML errors");
       await page.close();

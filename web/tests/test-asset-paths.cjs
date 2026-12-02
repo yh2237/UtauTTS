@@ -5,7 +5,7 @@ const { test } = require("node:test");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { createUtauTTSAssetPaths } = require("../qt/wasm/asset-paths.js");
+const { createUtauTTSAssetPaths } = require("../../qt/wasm/asset-paths.js");
 
 test("local Qt build resolves engine assets in the repo, not below the build directory", () => {
   const paths = createUtauTTSAssetPaths("http://localhost:8010/build/qt-wasm/bootstrap.js", {
@@ -60,7 +60,7 @@ test("bootstrap loads only the mirror on main in Worker mode and directs Qt wasm
     WebAssembly: { async compileStreaming() { return {}; }, async compile() { return {}; }, async instantiate() { return {}; } },
   });
   context.window = context;
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "../qt/wasm/bootstrap.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../../qt/wasm/bootstrap.js"), "utf8"), context);
   for (let i = 0; i < 20 && !qtConfig; i++) await new Promise(resolve => setImmediate(resolve));
   assert.ok(qtConfig);
   assert.equal(qtConfig.locateFile("utautts.wasm"), "https://assets.example.test/release/utautts.wasm");

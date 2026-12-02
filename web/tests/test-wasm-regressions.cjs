@@ -5,14 +5,14 @@ const { test } = require("node:test");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const { createVirtualFs } = require("./fs-shim.js");
-const { createUtauTTSAssetPaths } = require("../qt/wasm/asset-paths.js");
-const UtteranceCore = require("../qt/qml/UtteranceCore.js");
-const UnitOverrides = require("../qt/qml/UnitOverrides.js");
-const QmlCore = require("../qt/qml/QmlCore.js");
-const EditorValues = require("../qt/qml/EditorValues.js");
-const HistoryCore = require("../qt/qml/HistoryCore.js");
-const root = path.join(__dirname, "..");
+const { createVirtualFs } = require("../fs-shim.js");
+const { createUtauTTSAssetPaths } = require("../../qt/wasm/asset-paths.js");
+const UtteranceCore = require("../../qt/qml/UtteranceCore.js");
+const UnitOverrides = require("../../qt/qml/UnitOverrides.js");
+const QmlCore = require("../../qt/qml/QmlCore.js");
+const EditorValues = require("../../qt/qml/EditorValues.js");
+const HistoryCore = require("../../qt/qml/HistoryCore.js");
+const root = path.join(__dirname, "..", "..");
 const source = name => fs.readFileSync(path.join(root, name), "utf8");
 
 function callbackCall(vfs, method, ...args) {
@@ -603,7 +603,7 @@ test("Worker excludes internal cache and inference files from mirroring and stor
 });
 
 test("createReferenceInference routes multiple encoders and stitches Whisper PosInv 2s sliding windows", async () => {
-  const { createReferenceInference } = require("./reference-inference.js");
+  const { createReferenceInference } = require("../reference-inference.js");
   const vfs = createVirtualFs();
   const sampleCount = 48000;
   const wave = new Float32Array(sampleCount);

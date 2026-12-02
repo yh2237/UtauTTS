@@ -1,4 +1,4 @@
-// 実行前にweb/build、build-openjtalk、build-worldで資産を用意する。
+// 実行前に go run ./cmd/tools/build web -skip-qt で資産を用意する。
 "use strict";
 
 const fs = require("fs");
@@ -13,12 +13,13 @@ if (!globalThis.crypto) {
   Object.defineProperty(globalThis, "crypto", { value: require("crypto").webcrypto, configurable: true });
 }
 
-const DIST = path.join(__dirname, "dist");
-const ROOT = path.join(__dirname, "..");
+const WEB = path.resolve(__dirname, "..");
+const DIST = path.join(WEB, "dist");
+const ROOT = path.resolve(__dirname, "../..");
 require(path.join(DIST, "wasm_exec.js"));
-const { installVirtualFs } = require(path.join(__dirname, "fs-shim.js"));
-const { createOpenJTalkBridge } = require(path.join(__dirname, "openjtalk-bridge.js"));
-const { createWorldBridge } = require(path.join(__dirname, "world-bridge.js"));
+const { installVirtualFs } = require(path.join(WEB, "fs-shim.js"));
+const { createOpenJTalkBridge } = require(path.join(WEB, "openjtalk-bridge.js"));
+const { createWorldBridge } = require(path.join(WEB, "world-bridge.js"));
 
 const VOICE_NAME = process.env.UTAUTTS_TEST_VOICE || testVoiceName();
 const VOICE_DIR = path.join(ROOT, "voice", VOICE_NAME);

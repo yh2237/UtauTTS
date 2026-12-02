@@ -1,5 +1,5 @@
 // Web版の参照照合を node で通す。Goが頼む推論をONNX Runtime Webで求め、渡してやり直す流れを確かめる。
-// 実行前に web/build（UTAUTTS_WEB_REFERENCE 付き）、build-openjtalk、build-world で資産を用意する。
+// 実行前に go run ./cmd/tools/build web -skip-qt（UTAUTTS_WEB_REFERENCE 付き）で資産を用意する。
 // ONNX Runtime Web は ORT_WEB_MODULE（node_modules/onnxruntime-web）から読む。
 "use strict";
 
@@ -7,14 +7,15 @@ const fs = require("fs");
 const path = require("path");
 const assert = require("node:assert/strict");
 
-const DIST = path.join(__dirname, "dist");
-const ROOT = path.join(__dirname, "..");
+const WEB = path.resolve(__dirname, "..");
+const DIST = path.join(WEB, "dist");
+const ROOT = path.resolve(__dirname, "../..");
 const REFERENCE_DIR = process.env.UTAUTTS_TEST_REFERENCE_DIR || path.join(DIST, "reference");
 require(path.join(DIST, "wasm_exec.js"));
-const { installVirtualFs } = require(path.join(__dirname, "fs-shim.js"));
-const { createWorldBridge } = require(path.join(__dirname, "world-bridge.js"));
-const { createOpenJTalkBridge } = require(path.join(__dirname, "openjtalk-bridge.js"));
-const { createReferenceInference } = require(path.join(__dirname, "reference-inference.js"));
+const { installVirtualFs } = require(path.join(WEB, "fs-shim.js"));
+const { createWorldBridge } = require(path.join(WEB, "world-bridge.js"));
+const { createOpenJTalkBridge } = require(path.join(WEB, "openjtalk-bridge.js"));
+const { createReferenceInference } = require(path.join(WEB, "reference-inference.js"));
 
 const VOICE_DIR = process.env.UTAUTTS_TEST_VOICE_DIR || path.join(ROOT, "voice",
   process.env.UTAUTTS_TEST_VOICE || fs.readdirSync(path.join(ROOT, "voice"), { withFileTypes: true }).find(e => e.isDirectory()).name);
