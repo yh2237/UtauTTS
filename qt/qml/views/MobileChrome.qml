@@ -220,132 +220,185 @@ Item {
     MobilePageDialog {
         id: settingsDialog
         title: root.window.translator.tr("menu.settings")
+        property bool draftDarkMode: false
+        property string draftLanguage: "auto"
         property bool exportText: false
         property bool exportLab: false
         property string exportEncoding: "utf-8"
-        onOpened: {
+        function loadCurrent() {
+            draftDarkMode = root.backend.darkMode;
+            draftLanguage = root.backend.language;
             exportText = root.backend.exportTextWithWav;
             exportLab = root.backend.exportLabWithWav;
             exportEncoding = root.backend.exportTextEncoding;
         }
-        onClosed: root.backend.setExportSettings(exportText, exportLab, exportEncoding)
-        contentItem: ScrollView {
-            id: settingsScroll
-            implicitWidth: 0
-            contentWidth: availableWidth
-            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-            ScrollBar.vertical.policy: ScrollBar.AlwaysOff
-            ColumnLayout {
-                width: settingsScroll.availableWidth
-                spacing: Theme.spacingLarge
+        function applyCurrent(closeAfter) {
+            root.backend.setDarkMode(draftDarkMode);
+            root.backend.setLanguage(draftLanguage);
+            root.backend.setExportSettings(exportText, exportLab, exportEncoding);
+            if (closeAfter)
+                settingsDialog.close();
+        }
+        onOpened: settingsDialog.loadCurrent()
+        contentItem: ColumnLayout {
+            spacing: Theme.spacingLarge
 
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: appearanceCard.implicitHeight + Theme.spacingLarge * 2
-                    radius: Theme.radiusLarge
-                    color: Theme.view
-                    border.width: 1
-                    border.color: Theme.frameLine
+            ScrollView {
+                id: settingsScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                implicitWidth: 0
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ScrollBar.vertical.policy: ScrollBar.AlwaysOff
+                ColumnLayout {
+                    width: settingsScroll.availableWidth
+                    spacing: Theme.spacingLarge
 
-                    ColumnLayout {
-                        id: appearanceCard
-                        anchors.fill: parent
-                        anchors.margins: Theme.spacingLarge
-                        spacing: Theme.spacingLarge
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: appearanceCard.implicitHeight + Theme.spacingLarge * 2
+                        radius: Theme.radiusLarge
+                        color: Theme.view
+                        border.width: 1
+                        border.color: Theme.frameLine
 
                         ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingSmall
-                            Label {
+                            id: appearanceCard
+                            anchors.fill: parent
+                            anchors.margins: Theme.spacingLarge
+                            spacing: Theme.spacingLarge
+
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                text: root.window.translator.tr("settings.theme")
-                                font.pixelSize: Theme.fontMedium
+                                spacing: Theme.spacingSmall
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: root.window.translator.tr("settings.theme")
+                                    font.pixelSize: Theme.fontMedium
+                                }
+                                ComboBox {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Theme.mobileControlHeight
+                                    font.pixelSize: Theme.fontMobileBody
+                                    model: [root.window.translator.tr("settings.theme.light"),
+                                            root.window.translator.tr("settings.theme.dark")]
+                                    currentIndex: settingsDialog.draftDarkMode ? 1 : 0
+                                    onActivated: settingsDialog.draftDarkMode = (currentIndex === 1)
+                                }
                             }
-                            ComboBox {
+
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: Theme.mobileControlHeight
-                                font.pixelSize: Theme.fontMobileBody
-                                model: [root.window.translator.tr("settings.theme.light"),
-                                        root.window.translator.tr("settings.theme.dark")]
-                                currentIndex: root.backend.darkMode ? 1 : 0
-                                onActivated: root.backend.setDarkMode(currentIndex === 1)
+                                spacing: Theme.spacingSmall
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: root.window.translator.tr("settings.language")
+                                    font.pixelSize: Theme.fontMedium
+                                }
+                                ComboBox {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Theme.mobileControlHeight
+                                    font.pixelSize: Theme.fontMobileBody
+                                    model: root.backend.languageCodes().map(code => ({
+                                        id: code, label: code === "auto" ? root.window.translator.tr("settings.language.auto")
+                                                                       : root.backend.languageDisplayName(code)
+                                    }))
+                                    textRole: "label"
+                                    valueRole: "id"
+                                    currentIndex: root.backend.languageCodes().indexOf(settingsDialog.draftLanguage)
+                                    onActivated: settingsDialog.draftLanguage = String(currentValue)
+                                }
                             }
                         }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: exportCard.implicitHeight + Theme.spacingLarge * 2
+                        radius: Theme.radiusLarge
+                        color: Theme.view
+                        border.width: 1
+                        border.color: Theme.frameLine
 
                         ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: Theme.spacingSmall
-                            Label {
+                            id: exportCard
+                            anchors.fill: parent
+                            anchors.margins: Theme.spacingLarge
+                            spacing: Theme.spacingMedium
+
+                            CheckBox {
                                 Layout.fillWidth: true
-                                text: root.window.translator.tr("settings.language")
-                                font.pixelSize: Theme.fontMedium
-                            }
-                            ComboBox {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: Theme.mobileControlHeight
+                                Layout.minimumHeight: Theme.mobileControlHeight
                                 font.pixelSize: Theme.fontMobileBody
-                                model: root.backend.languageCodes().map(code => ({
-                                    id: code, label: code === "auto" ? root.window.translator.tr("settings.language.auto")
-                                                                   : root.backend.languageDisplayName(code)
-                                }))
-                                textRole: "label"
-                                valueRole: "id"
-                                currentIndex: root.backend.languageCodes().indexOf(root.backend.language)
-                                onActivated: root.backend.setLanguage(currentValue)
+                                text: root.window.translator.tr("settings.exportTextWithWav")
+                                checked: settingsDialog.exportText
+                                onToggled: settingsDialog.exportText = checked
+                            }
+                            CheckBox {
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: Theme.mobileControlHeight
+                                font.pixelSize: Theme.fontMobileBody
+                                text: root.window.translator.tr("settings.exportLabWithWav")
+                                checked: settingsDialog.exportLab
+                                onToggled: settingsDialog.exportLab = checked
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                Layout.topMargin: Theme.spacingSmall
+                                spacing: Theme.spacingSmall
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: root.window.translator.tr("settings.exportTextEncoding")
+                                    font.pixelSize: Theme.fontMedium
+                                }
+                                ComboBox {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: Theme.mobileControlHeight
+                                    font.pixelSize: Theme.fontMobileBody
+                                    model: ["UTF-8", "Shift_JIS (CP932)"]
+                                    currentIndex: settingsDialog.exportEncoding === "shift_jis" ? 1 : 0
+                                    onActivated: settingsDialog.exportEncoding = currentIndex === 1 ? "shift_jis" : "utf-8"
+                                }
                             }
                         }
                     }
                 }
+            }
 
-                Rectangle {
+            GridLayout {
+                Layout.fillWidth: true
+                columns: 2
+                columnSpacing: Theme.spacing
+                rowSpacing: Theme.spacing
+
+                Button {
+                    Layout.columnSpan: 2
                     Layout.fillWidth: true
-                    implicitHeight: exportCard.implicitHeight + Theme.spacingLarge * 2
-                    radius: Theme.radiusLarge
-                    color: Theme.view
-                    border.width: 1
-                    border.color: Theme.frameLine
+                    Layout.preferredHeight: Theme.mobileControlHeight
+                    font.pixelSize: Theme.fontMobileBody
+                    text: root.window.translator.tr("common.ok")
+                    highlighted: true
+                    onClicked: settingsDialog.applyCurrent(true)
+                }
 
-                    ColumnLayout {
-                        id: exportCard
-                        anchors.fill: parent
-                        anchors.margins: Theme.spacingLarge
-                        spacing: Theme.spacingMedium
-
-                        CheckBox {
-                            Layout.fillWidth: true
-                            Layout.minimumHeight: Theme.mobileControlHeight
-                            font.pixelSize: Theme.fontMobileBody
-                            text: root.window.translator.tr("settings.exportTextWithWav")
-                            checked: settingsDialog.exportText
-                            onToggled: settingsDialog.exportText = checked
-                        }
-                        CheckBox {
-                            Layout.fillWidth: true
-                            Layout.minimumHeight: Theme.mobileControlHeight
-                            font.pixelSize: Theme.fontMobileBody
-                            text: root.window.translator.tr("settings.exportLabWithWav")
-                            checked: settingsDialog.exportLab
-                            onToggled: settingsDialog.exportLab = checked
-                        }
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            Layout.topMargin: Theme.spacingSmall
-                            spacing: Theme.spacingSmall
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.window.translator.tr("settings.exportTextEncoding")
-                                font.pixelSize: Theme.fontMedium
-                            }
-                            ComboBox {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: Theme.mobileControlHeight
-                                font.pixelSize: Theme.fontMobileBody
-                                model: ["UTF-8", "Shift_JIS (CP932)"]
-                                currentIndex: settingsDialog.exportEncoding === "shift_jis" ? 1 : 0
-                                onActivated: settingsDialog.exportEncoding = currentIndex === 1 ? "shift_jis" : "utf-8"
-                            }
-                        }
+                Button {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Theme.mobileControlHeight
+                    font.pixelSize: Theme.fontMobileBody
+                    text: root.window.translator.tr("common.cancel")
+                    onClicked: {
+                        settingsDialog.loadCurrent();
+                        settingsDialog.close();
                     }
+                }
+
+                Button {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Theme.mobileControlHeight
+                    font.pixelSize: Theme.fontMobileBody
+                    text: root.window.translator.tr("common.apply")
+                    onClicked: settingsDialog.applyCurrent(false)
                 }
             }
         }

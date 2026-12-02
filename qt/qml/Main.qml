@@ -440,7 +440,7 @@ ApplicationWindow {
             files: window.dragExportFiles
             exportDirectory: window.batchExportDirectory
             ready: window.dragExportReady
-            onDragError: window.showLogWindow()
+            onDragError: window.showLogWindow(true)
         }
     }
 
@@ -702,6 +702,8 @@ ApplicationWindow {
                     window.referenceIndexDialogShown = false;
                     dialogs.metadataReloadDialog.close();
                 }
+                if (window.mobileLayout)
+                    window.showLogWindow(true);
             }
             if (window.metadataReloadActive && window.appBackend.error.length) {
                 window.metadataReloadActive = false;
@@ -1039,9 +1041,9 @@ ApplicationWindow {
         auxiliaryWindow.requestActivate();
     }
 
-    function showLogWindow() {
+    function showLogWindow(onError) {
         if (window.mobileLayout) {
-            if (mobileChromeLoader.item)
+            if (onError === true && mobileChromeLoader.item)
                 mobileChromeLoader.item.openSynthesisLog();
             return;
         }
