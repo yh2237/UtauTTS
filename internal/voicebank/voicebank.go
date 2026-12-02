@@ -62,21 +62,38 @@ func Load(root string) (*Bank, error) {
 		}
 	}
 
+	rootEntries, err := os.ReadDir(absRoot)
+	if err != nil {
+		return nil, err
+	}
 	var otoFiles []string
-	err = filepath.WalkDir(absRoot, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
+	var walkSubdirs []string
+	for _, entry := range rootEntries {
+		path := filepath.Join(absRoot, entry.Name())
 		if entry.IsDir() {
-			return nil
+			walkSubdirs = append(walkSubdirs, path)
+			continue
 		}
 		if strings.EqualFold(entry.Name(), "oto.ini") {
 			otoFiles = append(otoFiles, path)
 		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
+	}
+	for _, subdir := range walkSubdirs {
+		err = filepath.WalkDir(subdir, func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if entry.IsDir() {
+				return nil
+			}
+			if strings.EqualFold(entry.Name(), "oto.ini") {
+				otoFiles = append(otoFiles, path)
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, err
+		}
 	}
 	if len(otoFiles) == 0 {
 		return nil, ErrNoOto
@@ -91,11 +108,11 @@ func Load(root string) (*Bank, error) {
 		PrefixMap: map[string]Affix{},
 		extractor: connection.NewExtractor(),
 	}
-	rootEntries, _ := os.ReadDir(absRoot)
 	bank.loadMetadata(rootEntries)
 	bank.loadARPAsing(rootEntries)
 	bank.loadPresamp(rootEntries)
 	pathValidator := newSourcePathValidator(absRoot)
+	pathValidator.seedDir(absRoot, rootEntries)
 	for _, path := range otoFiles {
 		ini, err := oto.ReadIni(path)
 		if err != nil {
@@ -219,6 +236,15 @@ func (v *sourcePathValidator) check(candidate string) bool {
 	}
 	resolvedRelative, err := filepath.Rel(v.resolvedRoot, resolvedCandidate)
 	return err == nil && resolvedRelative != ".." && !strings.HasPrefix(resolvedRelative, ".."+string(filepath.Separator)) && !filepath.IsAbs(resolvedRelative)
+}
+
+func (v *sourcePathValidator) seedDir(dir string, list []os.DirEntry) {
+	dir = filepath.Clean(dir)
+	names := make(map[string]bool, len(list))
+	for _, item := range list {
+		names[item.Name()] = item.Type()&os.ModeSymlink != 0
+	}
+	v.entries[dir] = names
 }
 
 // entryは、ディレクトリの一覧に名前があるかと、シンボリックリンクかを返す。

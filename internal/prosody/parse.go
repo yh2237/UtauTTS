@@ -7,19 +7,60 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/speechtiming"
 )
 
+type cachedModelFile struct {
+	size    int64
+	modTime int64
+	model   *Model
+}
+
+var (
+	modelFileCacheMu sync.RWMutex
+	modelFileCache   = map[string]cachedModelFile{}
+)
+
 func LoadModel(path string) (*Model, error) {
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		absPath = filepath.Clean(path)
+	}
+	if info, statErr := os.Stat(absPath); statErr == nil {
+		size, modTime := info.Size(), info.ModTime().UnixNano()
+		modelFileCacheMu.RLock()
+		cached, ok := modelFileCache[absPath]
+		modelFileCacheMu.RUnlock()
+		if ok && cached.size == size && cached.modTime == modTime && cached.model != nil {
+			return cached.model, nil
+		}
+		data, err := os.ReadFile(absPath)
+		if err != nil {
+			return nil, err
+		}
+		model, err := LoadModelBytes(absPath, data)
+		if err != nil {
+			return nil, err
+		}
+		modelFileCacheMu.Lock()
+		modelFileCache[absPath] = cachedModelFile{size: size, modTime: modTime, model: model}
+		modelFileCacheMu.Unlock()
+		return model, nil
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
+	return LoadModelBytes(path, data)
+}
+
+func LoadModelBytes(path string, data []byte) (*Model, error) {
 	var head f0HeadManifest
 	if err := json.Unmarshal(data, &head); err == nil && (head.BaseModel != "" || len(head.BaseModelData) > 0) {
-		return loadF0HeadModel(path, data, head)
+		return loadF0HeadModel(path, head)
 	}
 	return ParseModel(data)
 }
@@ -27,6 +68,14 @@ func LoadModel(path string) (*Model, error) {
 // f0HeadManifestは、基準の抑揚モデルにF0ヘッド（統合韻律モデル）を重ねるモデルJSON。
 // 基準モデルがアクセント特徴とモーラの予測を、F0ヘッドが自動ピッチ曲線とモーラの音量を担う。
 type f0HeadManifest struct {
+	ID              string           `json:"id"`
+	DisplayName     string           `json:"display_name"`
+	Description     string           `json:"description"`
+	License         string           `json:"license"`
+	LicenseNotices  []string         `json:"license_notices"`
+	Language        string           `json:"language"`
+	Provenance      *ModelProvenance `json:"provenance"`
+	DefaultPriority int              `json:"default_priority"`
 	// BaseModelは同じディレクトリにある基準モデルのJSON。BaseModelDataがあればそちらを使う。
 	BaseModel string `json:"base_model"`
 	// BaseModelDataは埋め込んだ基準モデルのJSON（基準モデルを別に配布しない場合）。
@@ -41,7 +90,7 @@ type f0HeadManifest struct {
 	PitchOffsetCents float64 `json:"pitch_offset_cents"`
 }
 
-func loadF0HeadModel(path string, data []byte, head f0HeadManifest) (*Model, error) {
+func loadF0HeadModel(path string, head f0HeadManifest) (*Model, error) {
 	var base *Model
 	var err error
 	if len(head.BaseModelData) > 0 {
@@ -65,23 +114,10 @@ func loadF0HeadModel(path string, data []byte, head f0HeadManifest) (*Model, err
 	if !tcn.HasF0Head() {
 		return nil, fmt.Errorf("F0 head model has no F0 head")
 	}
-	var identity struct {
-		ID              string           `json:"id"`
-		DisplayName     string           `json:"display_name"`
-		Description     string           `json:"description"`
-		License         string           `json:"license"`
-		LicenseNotices  []string         `json:"license_notices"`
-		Language        string           `json:"language"`
-		Provenance      *ModelProvenance `json:"provenance"`
-		DefaultPriority int              `json:"default_priority"`
-	}
-	if err := json.Unmarshal(data, &identity); err != nil {
-		return nil, err
-	}
 	model := *base
-	model.ID, model.DisplayName, model.Description = identity.ID, identity.DisplayName, identity.Description
-	model.License, model.LicenseNotices, model.Provenance = identity.License, identity.LicenseNotices, identity.Provenance
-	model.Language, model.DefaultPriority = identity.Language, identity.DefaultPriority
+	model.ID, model.DisplayName, model.Description = head.ID, head.DisplayName, head.Description
+	model.License, model.LicenseNotices, model.Provenance = head.License, head.LicenseNotices, head.Provenance
+	model.Language, model.DefaultPriority = head.Language, head.DefaultPriority
 	model.F0Head = tcn
 	model.F0HeadEnergy = head.UseEnergy == nil || *head.UseEnergy
 	if head.BaseBlend < 0 || head.BaseBlend > 1 {

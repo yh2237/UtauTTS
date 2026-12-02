@@ -69,16 +69,19 @@ func DiscoverModels(directories []string) ([]Model, error) {
 				problems = append(problems, fmt.Errorf("read model %q: %w", path, err))
 				continue
 			}
-			var identity struct {
-				ID          string `json:"id"`
-				DisplayName string `json:"display_name"`
-			}
-			if err := json.Unmarshal(data, &identity); err != nil {
-				problems = append(problems, fmt.Errorf("decode model %q: %w", path, err))
-				continue
-			}
-			if strings.TrimSpace(identity.ID) == "" || strings.TrimSpace(identity.DisplayName) == "" {
-				continue
+			// 抑揚モデル以外のJSON（マニフェスト等）を除外するため、まず先頭の必須キーを確認する。
+			if !strings.Contains(string(data[:min(len(data), 4096)]), `"display_name"`) {
+				var identity struct {
+					ID          string `json:"id"`
+					DisplayName string `json:"display_name"`
+				}
+				if err := json.Unmarshal(data, &identity); err != nil {
+					problems = append(problems, fmt.Errorf("decode model %q: %w", path, err))
+					continue
+				}
+				if strings.TrimSpace(identity.ID) == "" || strings.TrimSpace(identity.DisplayName) == "" {
+					continue
+				}
 			}
 			loaded, err := prosody.LoadModel(path)
 			if err != nil {

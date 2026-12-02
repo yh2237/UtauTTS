@@ -116,7 +116,12 @@ func findNestedVoicebankRoot(root string) (string, error) {
 	return "", ErrNoOto
 }
 
-func hasVoicebankMetadata(root string) bool {
+func hasDirectFile(root string, names ...string) bool {
+	for _, name := range names {
+		if info, err := os.Stat(filepath.Join(root, name)); err == nil && !info.IsDir() {
+			return true
+		}
+	}
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return false
@@ -125,25 +130,21 @@ func hasVoicebankMetadata(root string) bool {
 		if entry.IsDir() {
 			continue
 		}
-		name := strings.ToLower(entry.Name())
-		if name == "character.txt" || name == "character.yaml" || name == "prefix.map" {
-			return true
+		for _, name := range names {
+			if strings.EqualFold(entry.Name(), name) {
+				return true
+			}
 		}
 	}
 	return false
 }
 
+func hasVoicebankMetadata(root string) bool {
+	return hasDirectFile(root, "character.txt", "character.yaml", "prefix.map")
+}
+
 func hasDirectOto(root string) bool {
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return false
-	}
-	for _, entry := range entries {
-		if !entry.IsDir() && strings.EqualFold(entry.Name(), "oto.ini") {
-			return true
-		}
-	}
-	return false
+	return hasDirectFile(root, "oto.ini")
 }
 
 // ResolveDirectoryは開発時の作業ディレクトリを優先し、次に実行ファイル基準で解決する。
@@ -183,33 +184,58 @@ func Inspect(root string) (Summary, error) {
 		}
 		absRoot = filepath.Dir(absRoot)
 	}
+	rootEntries, err := os.ReadDir(absRoot)
+	if err != nil {
+		return Summary{}, err
+	}
 	found := false
-	err = filepath.WalkDir(absRoot, func(_ string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
+	for _, entry := range rootEntries {
 		if !entry.IsDir() && strings.EqualFold(entry.Name(), "oto.ini") {
 			found = true
-			return errOtoFound
+			break
 		}
-		return nil
-	})
-	if err != nil && !errors.Is(err, errOtoFound) {
-		return Summary{}, err
+	}
+	if !found {
+		for _, entry := range rootEntries {
+			if !entry.IsDir() {
+				continue
+			}
+			err = filepath.WalkDir(filepath.Join(absRoot, entry.Name()), func(_ string, item fs.DirEntry, walkErr error) error {
+				if walkErr != nil {
+					return walkErr
+				}
+				if !item.IsDir() && strings.EqualFold(item.Name(), "oto.ini") {
+					found = true
+					return errOtoFound
+				}
+				return nil
+			})
+			if err != nil && !errors.Is(err, errOtoFound) {
+				return Summary{}, err
+			}
+			if found {
+				break
+			}
+		}
 	}
 	if !found {
 		return Summary{}, ErrNoOto
 	}
-	characterPath := findRootFile(absRoot, "character.txt")
-	name, imagePath := presentationIdentity(absRoot, characterPath)
-	readmePath := findRootFile(absRoot, "readme.txt")
+	characterPath := findRootFile(absRoot, "character.txt", rootEntries)
+	name, imagePath := presentationIdentityWithEntries(absRoot, characterPath, rootEntries)
+	readmePath := findRootFile(absRoot, "readme.txt", rootEntries)
 	if readmePath == "" {
-		readmePath = findRootFile(absRoot, "readme.md")
+		readmePath = findRootFile(absRoot, "readme.md", rootEntries)
 	}
 	return Summary{Name: name, Path: absRoot, Kind: "utau", ImagePath: imagePath, CharacterPath: characterPath, ReadmePath: readmePath}, nil
 }
 
 func presentationIdentity(root, characterPath string) (string, string) {
+	entries, _ := os.ReadDir(root)
+	return presentationIdentityWithEntries(root, characterPath, entries)
+}
+
+func presentationIdentityWithEntries(root, characterPath string, rootEntries []os.DirEntry) (string, string) {
 	name := filepath.Base(root)
 	imagePath := ""
 	if characterPath != "" {
@@ -230,18 +256,18 @@ func presentationIdentity(root, characterPath string) (string, string) {
 		}
 	}
 	if imagePath == "" {
-		imagePath = characterYAMLImage(root)
+		imagePath = characterYAMLImage(root, rootEntries)
 	}
 	if imagePath == "" {
-		imagePath = findRootImage(root)
+		imagePath = findRootImageIn(root, rootEntries)
 	}
 	return name, imagePath
 }
 
-func characterYAMLImage(root string) string {
-	path := findRootFile(root, "character.yaml")
+func characterYAMLImage(root string, rootEntries []os.DirEntry) string {
+	path := findRootFile(root, "character.yaml", rootEntries)
 	if path == "" {
-		path = findRootFile(root, "character.yml")
+		path = findRootFile(root, "character.yml", rootEntries)
 	}
 	if path == "" {
 		return ""
@@ -268,11 +294,7 @@ func unquoteMetadataValue(value string) string {
 	return value
 }
 
-func findRootImage(root string) string {
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return ""
-	}
+func findRootImageIn(root string, entries []os.DirEntry) string {
 	fallback := ""
 	for _, entry := range entries {
 		if entry.IsDir() || !isImageFile(entry.Name()) {
@@ -335,18 +357,5 @@ func LoadPresentation(summary Summary) (Presentation, error) {
 }
 
 func looksLikeVoicebankRoot(root string) bool {
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return false
-	}
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		switch {
-		case strings.EqualFold(entry.Name(), "oto.ini"), strings.EqualFold(entry.Name(), "character.txt"), strings.EqualFold(entry.Name(), "prefix.map"), strings.EqualFold(entry.Name(), "dsconfig.yaml"):
-			return true
-		}
-	}
-	return false
+	return hasDirectFile(root, "oto.ini", "character.txt", "prefix.map", "dsconfig.yaml")
 }
