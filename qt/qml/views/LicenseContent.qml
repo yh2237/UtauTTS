@@ -51,7 +51,7 @@ GridLayout {
         ScrollView {
             id: documentScroll
             anchors.fill: parent
-            contentWidth: availableWidth
+            contentWidth: -1
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ScrollBar.vertical.policy: content.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
             TextArea {

@@ -441,7 +441,7 @@ Item {
                 ScrollView {
                     id: updateNotesScroll
                     anchors.fill: parent
-                    contentWidth: availableWidth
+                    contentWidth: -1
                     clip: true
                     TextArea {
                         width: updateNotesScroll.availableWidth

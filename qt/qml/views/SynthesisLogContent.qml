@@ -41,7 +41,7 @@ ColumnLayout {
         ScrollView {
             id: synthesisLogScroll
             anchors.fill: parent
-            contentWidth: availableWidth
+            contentWidth: -1
             clip: true
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ScrollBar.vertical.policy: ScrollBar.AlwaysOn
