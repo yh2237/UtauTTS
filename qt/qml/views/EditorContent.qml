@@ -127,13 +127,6 @@ import UtauTTS.Media
                                     fillMode: Image.PreserveAspectFit
                                     asynchronous: true
                                 }
-                                Label {
-                                    anchors.centerIn: parent
-                                    visible: !card.imagePath
-                                    text: window.translator.tr("main.card.icon")
-                                    color: Theme.inactiveText
-                                    font.pixelSize: Theme.fontXSmall
-                                }
 
                                 DragHandler {
                                     id: imageDrag
