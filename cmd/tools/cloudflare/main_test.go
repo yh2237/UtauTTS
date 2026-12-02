@@ -80,6 +80,17 @@ func TestPackage(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(output, "r2", "utautts.wasm")); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Stat(filepath.Join(output, "r2", "web", "dist", "world", "utautts-world-mt.worker.js")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected absent optional worker file: %v", err)
+	}
+	write("web/dist/world/utautts-world-mt.worker.js", "// legacy emscripten worker")
+	if _, err := assemble(source, output+"-with-worker", "https://assets.example.test", "v1.2.3-abc-123-2", "v1.2.3", strings.Repeat("a", 40), "releases", ""); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(output + "-with-worker") })
+	if _, err := os.Stat(filepath.Join(output+"-with-worker", "r2", "web", "dist", "world", "utautts-world-mt.worker.js")); err != nil {
+		t.Fatalf("optional worker file missing when present in source: %v", err)
+	}
 	if _, err := assemble(source, output, "https://assets.example.test", "v1.2.3-abc-123-1", "v1.2.3", strings.Repeat("a", 40), "releases", ""); err == nil || !strings.Contains(err.Error(), "overwrite") {
 		t.Fatalf("expected overwrite refusal: %v", err)
 	}

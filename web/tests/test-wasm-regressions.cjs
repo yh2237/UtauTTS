@@ -752,3 +752,69 @@ test("Worker skips waveform prefetchSources for reference-matching and mounts pr
   assert.deepEqual(calls, ["synthesize"]);
   assert.deepEqual(Array.from(vfs.readFile("/cache/UtauTTS/reference-index/prebuilt.utsp")), [5, 6, 7]);
 });
+
+test("Worker loads MT WORLD with and without legacy .worker.js", async () => {
+  for (const hasLegacyWorker of [false, true]) {
+    const fetched = [];
+    const blobURLs = [];
+    let mtOptions = null;
+    let configuredThreads = 0;
+    class TestURL extends URL {
+      static createObjectURL(blob) {
+        const url = "blob:test/" + blobURLs.length;
+        blobURLs.push({ url, blob });
+        return url;
+      }
+      static revokeObjectURL() {}
+    }
+    const context = vm.createContext({
+      console, Promise, Blob, setTimeout, clearTimeout,
+      navigator: { hardwareConcurrency: 4 },
+      location: { href: "https://example.test/app/engine-worker.js" },
+      createUtauTTSAssetPaths,
+      URL: TestURL,
+      importScripts() {},
+      self: { crossOriginIsolated: true, postMessage() {} },
+      async fetch(url) {
+        fetched.push(String(url));
+        if (String(url).endsWith("utautts-world-mt.js")) {
+          return {
+            ok: true,
+            async text() {
+              return hasLegacyWorker ? 'locateFile("utautts-world-mt.worker.js")' : "new Worker(mainScriptUrlOrBlob)";
+            },
+          };
+        }
+        if (hasLegacyWorker && String(url).endsWith("utautts-world-mt.worker.js")) {
+          return { ok: true, async text() { return "// worker"; } };
+        }
+        return { ok: false, status: 404 };
+      },
+      async createUtauTTSWorldMT(options) {
+        mtOptions = options;
+        return { module: "mt" };
+      },
+      async createUtauTTSWorld() {
+        throw new Error("should not fall back to single-threaded WORLD");
+      },
+      createWorldBridge(mod) {
+        return {
+          mod,
+          setThreads(n) { configuredThreads = n; },
+        };
+      },
+    });
+    const worker = source("qt/wasm/engine-worker.js");
+    vm.runInContext(worker.slice(0, worker.indexOf("\ninit().catch(")), context);
+    await context.loadWorld();
+    assert.equal(configuredThreads, 4);
+    assert.equal(mtOptions.mainScriptUrlOrBlob, "blob:test/0");
+    assert.equal(mtOptions.locateFile("utautts-world-mt.wasm"), "https://example.test/app/web/dist/world/utautts-world-mt.wasm");
+    if (hasLegacyWorker) {
+      assert.equal(fetched.length, 2);
+      assert.equal(mtOptions.locateFile("utautts-world-mt.worker.js"), "blob:test/1");
+    } else {
+      assert.equal(fetched.length, 1);
+    }
+  }
+});

@@ -14,9 +14,10 @@ on:
       - 'internal/**'
       - 'native/**'
       - 'third_party/open_jtalk/**'
+      - 'third_party/world/**'
       - '.github/workflows/wasm.yml'
   pull_request:
-    paths: ['web/**', 'qt/**', 'cmd/tools/build/**', 'cmd/tools/build-voice/**', 'cmd/tools/cloudflare/**', '.github/workflows/wasm.yml']
+    paths: ['web/**', 'qt/**', 'cmd/tools/build/**', 'cmd/tools/build-voice/**', 'cmd/tools/cloudflare/**', 'third_party/world/**', '.github/workflows/wasm.yml']
   workflow_dispatch:
     inputs:
       preview_name:

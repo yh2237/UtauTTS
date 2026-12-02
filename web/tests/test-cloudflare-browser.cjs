@@ -120,14 +120,25 @@ async function installTestCalls(page) {
 }
 
 async function closeStartupWindow(page) {
-  await page.locator("#qt-shadow-container .qt-window").evaluateAll(windows => {
+  const framelessClosePoints = await page.locator("#qt-shadow-container .qt-window").evaluateAll(windows => {
+    const points = [];
     for (const window of windows) {
       if (/(^| - )UtauTTS$/.test(window.querySelector(".window-name")?.textContent || "")) continue;
       if (getComputedStyle(window).display === "none") continue;
+      if (window.classList.contains("frameless")) {
+        const rect = window.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) points.push({ x: rect.right - 23, y: rect.top + 18 });
+        continue;
+      }
       const buttons = window.querySelectorAll(".title-bar .action-button");
       buttons[buttons.length - 1]?.click();
     }
+    return points;
   });
+  for (const point of framelessClosePoints) {
+    await page.mouse.click(point.x, point.y);
+    await page.waitForTimeout(200);
+  }
 }
 
 async function expectMobileLayout(page, mobile) {
@@ -160,7 +171,7 @@ async function projectSnapshot(page) {
 
 let menuShots = 0;
 async function openMobileMenu(page, edge) {
-  await page.mouse.click(354, 28);
+  await page.mouse.click(26, 24);
   await page.waitForTimeout(250);
   await page.mouse.move(150, 420);
   await page.mouse.wheel(0, edge === "bottom" ? 3000 : -3000);
@@ -172,30 +183,30 @@ async function checkMobilePagesAndDrag(page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await expectMobileLayout(page, true);
   await openMobileMenu(page, "top");
-  await page.mouse.click(140, 771);
+  await page.mouse.click(140, 678);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "mobile-settings-insets.png") });
-  await page.mouse.click(348, 24);
+  await page.mouse.click(364, 24);
   await openMobileMenu(page, "top");
-  await page.mouse.click(140, 815);
+  await page.mouse.click(140, 722);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "mobile-dictionary-open.png") });
-  await page.mouse.click(103, 691);
+  await page.mouse.click(103, 706);
   await page.waitForTimeout(100);
   await page.screenshot({ path: path.join(output, "mobile-dictionary-insets.png") });
-  await page.mouse.click(348, 24);
+  await page.mouse.click(364, 24);
   await openMobileMenu(page, "bottom");
-  await page.mouse.click(140, 642);
+  await page.mouse.click(140, 674);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "mobile-license.png") });
-  await page.mouse.click(348, 24);
+  await page.mouse.click(364, 24);
   const before = await projectSnapshot(page);
   const session = await page.context().newCDPSession(page);
   await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart", touchPoints: [{ x: 33, y: 91 }],
+    type: "touchStart", touchPoints: [{ x: 30, y: 80 }],
   });
-  for (const y of [101, 111, 121, 131, 141]) {
-    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 33, y }] });
+  for (const y of [90, 100, 110, 120, 130]) {
+    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: 30, y }] });
     await page.waitForTimeout(40);
   }
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
@@ -212,7 +223,7 @@ async function checkMobileSaveAll(page) {
   const downloads = [];
   page.on("download", download => downloads.push(download.suggestedFilename()));
   await openMobileMenu(page, "top");
-  await page.mouse.click(140, 305);
+  await page.mouse.click(140, 211);
   for (let i = 0; i < 360 && downloads.length < 1; ++i) await page.waitForTimeout(500);
   if (downloads.length < 1) {
     console.error("save-all trace:", await page.evaluate(() => window.utauttsCallTrace));
@@ -227,7 +238,7 @@ async function checkMobileSaveAll(page) {
 async function checkMobilePlayAll(page) {
   const before = await page.evaluate(() => (window.utauttsPlaybackEnds || []).length);
   await openMobileMenu(page, "top");
-  await page.mouse.click(156, 580);
+  await page.mouse.click(156, 396);
   try {
     await page.waitForFunction(count => (window.utauttsPlaybackEnds || []).length >= count + 2, before, { timeout: 120000 });
   } catch (error) {
@@ -297,7 +308,7 @@ async function checkResponsiveState(page) {
   assert.deepEqual(editable(await projectSnapshot(page)), editable(before));
   await page.setViewportSize({ width: 390, height: 844 });
   await expectMobileLayout(page, true);
-  await page.mouse.click(354, 28);
+  await page.mouse.click(26, 24);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "responsive-drawer.png") });
   await page.setViewportSize({ width: 1024, height: 844 });

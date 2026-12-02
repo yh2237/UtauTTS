@@ -77,7 +77,7 @@ EM_JS(void, syncWasmWindowChrome, (int dark), {
         '  background-color: #f3f3f3;',
         '  border-bottom: 1px solid #d4d4d4;',
         '}',
-        '.qt-window.has-border > .title-bar .window-name {',
+        '.qt-window .title-bar .window-name {',
         '  font-family: "LINE Seed JP", system-ui, sans-serif;',
         '  font-size: 13px;',
         '  color: #1a1a1a;',

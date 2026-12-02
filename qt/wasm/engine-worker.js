@@ -105,18 +105,18 @@ async function loadWorld() {
     let mainBlobURL = null;
     let workerBlobURL = null;
     try {
-      const [mainText, workerText] = await Promise.all([
-        fetchAsset(paths.engine("world/utautts-world-mt.js")).then(r => r.text()),
-        fetchAsset(paths.engine("world/utautts-world-mt.worker.js")).then(r => r.text()),
-      ]);
+      const mainText = await fetchAsset(paths.engine("world/utautts-world-mt.js")).then(r => r.text());
       mainBlobURL = URL.createObjectURL(new Blob([mainText], { type: "application/javascript" }));
-      workerBlobURL = URL.createObjectURL(new Blob([workerText], { type: "application/javascript" }));
+      if (mainText.includes(".worker.js")) {
+        const workerText = await fetchAsset(paths.engine("world/utautts-world-mt.worker.js")).then(r => r.text());
+        workerBlobURL = URL.createObjectURL(new Blob([workerText], { type: "application/javascript" }));
+      }
       importScripts(mainBlobURL);
       const threads = Math.min(8, Math.max(2, navigator.hardwareConcurrency || 4));
       const world = await Promise.race([
         createUtauTTSWorldMT({
           mainScriptUrlOrBlob: mainBlobURL,
-          locateFile: (file) => file.endsWith(".worker.js") ? workerBlobURL : ENGINE_BASE + "world/" + file,
+          locateFile: (file) => (workerBlobURL && file.endsWith(".worker.js")) ? workerBlobURL : ENGINE_BASE + "world/" + file,
         }),
         new Promise((_, reject) => setTimeout(() => reject(new Error("multithreaded WORLD init timeout")), 5000)),
       ]);
