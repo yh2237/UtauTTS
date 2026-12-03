@@ -24,7 +24,7 @@ Source
 - File: variablefont/MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf
 - Subset command (requires Python fonttools):
   python -m fontTools.subset <upstream>.ttf
-  --unicodes="U+E925,U+E3C9,U+E5D4,U+E5CD,U+E145,U+E037,U+E034,U+E5D3,U+E5D5"
+  --unicodes="U+E925,U+E3C9,U+E5D4,U+E5CD,U+E145,U+E037,U+E034,U+E047,U+E5D5,U+E166,U+E15A,U+E5D2"
   --layout-features="" --no-hinting --desubroutinize
   --output-file=MaterialSymbolsOutlined-subset.ttf
 - A regeneration helper is available via `go run ./cmd/tools/build subset-icons`.

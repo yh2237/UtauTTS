@@ -112,20 +112,6 @@ is included once as licenses/Go/github_com_yh2237_utauio-v0.4.1-LICENSE.txt.
 Source: https://github.com/yh2237/UtauIDX
 
 
-UtauWLD
-=======
-
-UtauTTS uses github.com/yh2237/UtauWLD v0.2.0 for WORLD analysis/synthesis
-wrapping, timing models, and phrase rendering helpers. The library was
-extracted from UtauTTS and is distributed under the MIT License,
-Copyright (c) 2026 yh. Its license text is identical to utauio's and is
-included once as licenses/Go/github_com_yh2237_utauio-v0.4.1-LICENSE.txt;
-the WORLD license in its world/ subdirectory is included as
-licenses/WORLD/WORLD-LICENSE.txt.
-
-Source: https://github.com/yh2237/UtauWLD
-
-
 gograd
 ======
 
@@ -281,8 +267,9 @@ The UtauTTS WORLD phrase renderer builds the official WORLD
 sources at commit d625e7608ca23a870018f01e7c562ac683d9847f into an UtauTTS-owned
 analysis and synthesis library. The WORLD license and bundled component
 notices are included under licenses/WORLD in each release package.
-UtauTTS modifies fft.cpp, harvest.cpp, cheaptrick.cpp and d4c.cpp to speed up
-analysis; third_party/world/README.md lists the changes.
+UtauTTS modifies fft.cpp, harvest.cpp, cheaptrick.cpp, d4c.cpp, and
+synthesis.cpp to speed up analysis and synthesis; third_party/world/README.md
+lists the changes.
 
 Copyright (c) 2010 M. Morise
 All rights reserved.
@@ -454,7 +441,7 @@ with Irodori-TTS v4.1-Small (MIT License); the generated audio, scripts and
 the text-to-speech model are not bundled. See
 licenses/IRODORI-TEACHER-NOTICE.txt.
 
-The speech-timing-target-v1 weights (UtauWLD/speechtiming, embedded in the
+The speech-timing-target-v1 weights (internal/speechtiming, embedded in the
 UtauTTS binaries) are UtauTTS weights distributed under the MIT License. They were
 trained on the same Tsukuyomi-chan Corpus Vol.1 and Minnade JSUT basic5000
 BASIC5000_0001-0600 data as the base model of frame-intonation-tcn-v12 with the same notices
@@ -548,7 +535,7 @@ Material Symbols (icon font subset)
 ===================================
 
 The GUI embeds a subset of the Material Symbols Outlined variable font
-(glyphs pan_tool U+E925 and edit U+E3C9, used for the hand and pen tools).
+containing the UI icon glyphs listed in licenses/MATERIAL-SYMBOLS.txt.
 Upstream: https://github.com/google/material-design-icons
 (variant file variablefont/MaterialSymbolsOutlined[FILL,GRAD,opsz,wght].ttf).
 Licensed under the Apache License, Version 2.0. Its notice is
