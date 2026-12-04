@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -132,9 +131,10 @@ func invokeExternalWavtool(ctx context.Context, executable, output, input string
 func execWavtool(ctx context.Context, executable string, args []string) error {
 	cmdCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(cmdCtx, executable, args...)
-	cmd.Dir = filepath.Dir(args[0])
-	configureCommand(cmd)
+	cmd, err := toolCommand(cmdCtx, executable, filepath.Dir(args[0]), args)
+	if err != nil {
+		return err
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		detail := strings.TrimSpace(string(out))

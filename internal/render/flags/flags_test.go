@@ -113,9 +113,19 @@ func TestValidateRejectsWhitespaceAndControl(t *testing.T) {
 	if err := Validate("g-5Mt+10"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	for _, bad := range []string{"g-5 Mt+10", "g-5\tB20", "g-5\nB20"} {
+	for _, bad := range []string{"g-5 Mt+10", "g-5\tB20", `g5"&echo X&"`, "g5|x", "g5%PATH%", "ｇ5"} {
 		if err := Validate(bad); err == nil {
 			t.Fatalf("expected error for %q", bad)
 		}
+	}
+}
+
+func TestNormalizeRemovesWhitespace(t *testing.T) {
+	got, err := Normalize(" g-5 B60\tMt+15\n")
+	if err != nil || got != "g-5B60Mt+15" {
+		t.Fatalf("Normalize = %q, %v", got, err)
+	}
+	if _, err := Normalize("g5&B60"); err == nil {
+		t.Fatal("expected error for '&'")
 	}
 }

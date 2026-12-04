@@ -56,21 +56,32 @@ func (fs FlagSet) Get(key string) (Entry, bool) {
 	return Entry{}, false
 }
 
-// Validateはフラグ文字列に空白や制御文字が含まれないことを確かめる。
+// Validateはフラグ文字列がUTAUの構文の文字（英字・数字・+・-・.）だけでできていることを確かめる。
+// フラグはリサンプラーのコマンドラインにそのまま渡るので、ほかの文字は通さない。
 func Validate(raw string) error {
-	trimmed := strings.TrimSpace(raw)
-	if strings.IndexFunc(trimmed, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
-		return fmt.Errorf("flags must not contain whitespace or control characters")
+	for _, r := range raw {
+		if !allowedRune(r) {
+			return fmt.Errorf("flags may contain only letters, digits, '+', '-' and '.', got %q", r)
+		}
 	}
 	return nil
 }
 
 func Normalize(raw string) (string, error) {
-	trimmed := strings.TrimSpace(raw)
-	if err := Validate(trimmed); err != nil {
+	cleaned := strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, raw)
+	if err := Validate(cleaned); err != nil {
 		return "", err
 	}
-	return trimmed, nil
+	return cleaned, nil
+}
+
+func allowedRune(r rune) bool {
+	return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '+' || r == '-' || r == '.'
 }
 
 // 既定の複数文字フラグ接頭辞（descriptors未指定時・未知キーのフォールバック用）。

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -178,9 +177,10 @@ func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resample
 func invokeResampler(ctx context.Context, executable string, args resamplerArgs) error {
 	cmdCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(cmdCtx, executable, args.commandLine()...)
-	cmd.Dir = filepath.Dir(executable)
-	configureCommand(cmd)
+	cmd, err := toolCommand(cmdCtx, executable, filepath.Dir(executable), args.commandLine())
+	if err != nil {
+		return err
+	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		detail := strings.TrimSpace(string(out))

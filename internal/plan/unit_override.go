@@ -3,8 +3,8 @@ package plan
 import (
 	"fmt"
 	"math"
-	"strings"
-	"unicode"
+
+	"github.com/yh2237/UtauTTS/internal/render/flags"
 )
 
 // 発話内の原音1つだけに適用する。otoや録音は変更しない。
@@ -64,7 +64,7 @@ func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
 			unit.ResamplerVolumeOverride = true
 		}
 		if override.Flags != nil {
-			unit.Flags = strings.TrimSpace(*override.Flags)
+			unit.Flags, _ = flags.Normalize(*override.Flags)
 			unit.FlagsOverride = true
 		}
 	}
@@ -99,9 +99,8 @@ func validateUnitOverride(override UnitOverride) error {
 		return fmt.Errorf("resampler_volume must be between 0 and 200")
 	}
 	if override.Flags != nil {
-		trimmed := strings.TrimSpace(*override.Flags)
-		if strings.IndexFunc(trimmed, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
-			return fmt.Errorf("flags must not contain whitespace or control characters")
+		if _, err := flags.Normalize(*override.Flags); err != nil {
+			return err
 		}
 	}
 	return nil

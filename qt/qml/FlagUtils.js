@@ -3,8 +3,9 @@
 // FlagUtilsは構造化されたFlagEntry配列 [{key, value, raw_value, has_value}] を扱う。
 // 生UTAUフラグ文字列の字句解析はGo（Backend.parseFlags）のみが担当する。
 
+// Goのflags.Validateと同じく、英字・数字・+・-・.だけを残す。
 function sanitizeFlags(raw) {
-    return String(raw || "").replace(/[\s\x00-\x1f\x7f]+/g, "");
+    return String(raw || "").replace(/[^A-Za-z0-9+\-.]+/g, "");
 }
 
 function normalizeEntry(item) {

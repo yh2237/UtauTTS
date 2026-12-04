@@ -411,7 +411,7 @@ components:
         renderer: {type: string, nullable: true, default: '', description: 'レンダラーID（worldまたはclassic）。空ならworld。'}
         resampler: {type: string, nullable: true, default: '', description: 'classicレンダラーで使うresamplers配下のリサンプラーID。'}
         wavtool: {type: string, nullable: true, default: '', description: 'classicレンダラーで使うWavtool（convergence・simpleまたはwavtools配下のID）。空ならconvergence。'}
-        flags: {type: string, nullable: true, default: '', description: 'UTAU互換のフラグ文字列（例: g-5B20Mt+15）。'}
+        flags: {type: string, nullable: true, default: '', description: 'UTAU互換のフラグ文字列（例: g-5B20Mt+15）。英字・数字・+・-・.だけを使え、空白は詰める。波形合成（waveform-synthesis）でだけ効く。'}
         phonemizer: {type: string, nullable: true, default: '', description: 'ja-kana・en-arpasing・en-delta・en-vccv・en-cv・zh-cvvc。空なら自動選択。'}
         voicebank_id: {type: string, description: 登録音源のID。省略できない。}
         model_id: {type: string, nullable: true, default: '', description: 抑揚モデルID。空またはnoneなら使わない。同梱から外したIDはエラー。}
