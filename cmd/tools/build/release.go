@@ -138,31 +138,6 @@ func stageModels(root, profile, goCmd string, env []string, packageDirs ...strin
 	return nil
 }
 
-func stageDependencies(root string, packageDirs ...string) error {
-	out, err := runCmdOutput(root, nil, "git", "-C", root, "ls-files", "--", "Dependencies")
-	if err != nil {
-		return fmt.Errorf("git ls-files Dependencies failed: %w", err)
-	}
-	var tracked []string
-	for _, line := range strings.Split(out, "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" {
-			tracked = append(tracked, line)
-		}
-	}
-	for _, pkgDir := range packageDirs {
-		if err := os.MkdirAll(filepath.Join(pkgDir, "Dependencies"), 0o755); err != nil {
-			return err
-		}
-		for _, rel := range tracked {
-			if err := copyFile(filepath.Join(root, filepath.FromSlash(rel)), filepath.Join(pkgDir, filepath.FromSlash(rel))); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
 func stageToolFolders(packageDirs ...string) error {
 	for _, pkgDir := range packageDirs {
 		for _, name := range []string{"resamplers", "wavtools"} {
@@ -412,9 +387,6 @@ func cmdWin(root string, args []string) error {
 	if err := stageModels(root, opts.Profile, "go", goEnv, guiDir, serverDir); err != nil {
 		return err
 	}
-	if err := stageDependencies(root, guiDir, serverDir); err != nil {
-		return err
-	}
 	if err := stageToolFolders(guiDir, serverDir); err != nil {
 		return err
 	}
@@ -659,9 +631,6 @@ func cmdLinux(root string, args []string) error {
 
 	timer.step("Models, voicebank, docs, and licenses")
 	if err := stageModels(root, opts.Profile, "go", env, guiDir, serverDir); err != nil {
-		return err
-	}
-	if err := stageDependencies(root, guiDir, serverDir); err != nil {
 		return err
 	}
 	if err := stageToolFolders(guiDir, serverDir); err != nil {
@@ -965,9 +934,6 @@ func cmdMacOS(root string, args []string) error {
 
 	timer.step("Models, voicebank, docs, and licenses")
 	if err := stageModels(root, opts.Profile, "go", env, guiDir, serverDir); err != nil {
-		return err
-	}
-	if err := stageDependencies(root, guiDir, serverDir); err != nil {
 		return err
 	}
 	if err := stageToolFolders(guiDir, serverDir); err != nil {

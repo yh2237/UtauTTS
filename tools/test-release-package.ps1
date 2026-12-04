@@ -210,8 +210,7 @@ try {
         foreach ($toolDirectory in @('resamplers', 'wavtools')) {
             Assert-Path (Join-Path $packageRoot $toolDirectory) "$toolDirectory folder"
         }
-        # 利用者が置くフォルダはREADMEだけを同梱し、手元のvocoderの重みやツールを入れない。
-        foreach ($userDirectory in @('Dependencies', 'resamplers', 'wavtools')) {
+        foreach ($userDirectory in @('resamplers', 'wavtools')) {
             $userDirectoryPath = Join-Path $packageRoot $userDirectory
             if (-not (Test-Path -LiteralPath $userDirectoryPath)) { continue }
             $unexpected = @(Get-ChildItem -LiteralPath $userDirectoryPath -Recurse -Force -File |
@@ -222,6 +221,9 @@ try {
         }
         if (Test-Path -LiteralPath (Join-Path $packageRoot 'renderer')) {
             throw "Removed renderer directory is still packaged: $packageRoot"
+        }
+        if (Test-Path -LiteralPath (Join-Path $packageRoot 'Dependencies')) {
+            throw "Removed Dependencies directory is still packaged: $packageRoot"
         }
         if (Test-Path -LiteralPath (Join-Path $packageRoot 'runtime/utautts-diffsinger-bridge.exe')) {
             throw "Release package still contains the DiffSinger bridge: $packageRoot"

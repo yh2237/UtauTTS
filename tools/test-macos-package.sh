@@ -106,6 +106,8 @@ for package_root in "${gui_root}" "${server_root}"; do
     || fail "obsolete OpenSSL notice is present: ${package_root}"
   [[ ! -e "${package_root}/runtime/licenses/OPENSSL-LICENSE.txt" ]] \
     || fail "obsolete OpenSSL license is present: ${package_root}"
+  [[ ! -e "${package_root}/Dependencies" ]] \
+    || fail "removed Dependencies directory is still packaged: ${package_root}"
 done
 voice_archives=()
 for candidate in "${root_dir}/voice"/*.zip; do

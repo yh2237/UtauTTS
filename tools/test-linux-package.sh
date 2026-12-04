@@ -148,6 +148,8 @@ for package_root in "${gui_root}" "${server_root}"; do
     || fail "Linux package contains the Windows GUI third-party addendum: ${package_root}"
   [ ! -e "${package_root}/licenses/openjtalk" ] \
     || fail "Open JTalk licenses are duplicated under a lowercase directory: ${package_root}"
+  [ ! -e "${package_root}/Dependencies" ] \
+    || fail "removed Dependencies directory is still packaged: ${package_root}"
 done
 for removed_runtime in libcoreclr.so libhostpolicy.so utautts-worldline-bridge.runtimeconfig.json utautts-worldline-bridge utautts-openjtalk-features; do
   [ ! -e "${server_root}/runtime/${removed_runtime}" ] && [ ! -e "${gui_root}/runtime/${removed_runtime}" ] \
