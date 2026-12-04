@@ -12,6 +12,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/prosody"
+	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"gopkg.in/yaml.v3"
 )
 
@@ -19,41 +20,58 @@ import (
 
 const utauTTSProjectFormat = "utautts-project"
 
+type UtauTTSProjectSettings struct {
+	RendererID string `json:"renderer_id,omitempty"`
+	Resampler  string `json:"resampler,omitempty"`
+	Wavtool    string `json:"wavtool,omitempty"`
+	Flags      string `json:"flags,omitempty"`
+}
+
+type UtauTTSPhonemeOverride struct {
+	UnitIndex int    `json:"unit_index"`
+	Flags     string `json:"flags,omitempty"`
+}
+
 type UtauTTSProject struct {
-	Format        string             `json:"format"`
-	FormatVersion int                `json:"format_version"`
-	AppVersion    string             `json:"app_version,omitempty"`
-	Utterances    []UtauTTSUtterance `json:"utterances"`
-	SelectedIndex int                `json:"selected_index,omitempty"`
+	Format          string                  `json:"format"`
+	FormatVersion   int                     `json:"format_version"`
+	AppVersion      string                  `json:"app_version,omitempty"`
+	ProjectSettings *UtauTTSProjectSettings `json:"project_settings,omitempty"`
+	Utterances      []UtauTTSUtterance      `json:"utterances"`
+	SelectedIndex   int                     `json:"selected_index,omitempty"`
 }
 
 type UtauTTSUtterance struct {
-	Text                 string               `json:"text"`
-	VoicebankID          string               `json:"voicebank_id"`
-	Language             string               `json:"language,omitempty"`
-	Phonemizer           string               `json:"phonemizer,omitempty"`
-	Method               string               `json:"method,omitempty"`
-	ModelID              string               `json:"model_id,omitempty"`
-	RendererID           string               `json:"renderer_id,omitempty"`
-	AliasPolicy          string               `json:"alias_policy,omitempty"`
-	Tone                 string               `json:"tone"`
-	Color                string               `json:"color,omitempty"`
-	MoraDurationMS       float64              `json:"mora_duration_ms"`
-	PauseDurationMS      float64              `json:"pause_duration_ms"`
-	Intonation           float64              `json:"intonation"`
-	ApplyPitch           bool                 `json:"apply_pitch"`
-	PitchPoints          []float64            `json:"pitch_points,omitempty"`
-	PitchFrames          []float64            `json:"pitch_frames,omitempty"`
-	MoraDurationsMS      []float64            `json:"mora_durations_ms,omitempty"`
-	MoraPositionsMS      []float64            `json:"mora_positions_ms,omitempty"`
-	AutomaticPitchPoints []float64            `json:"automatic_pitch_points,omitempty"`
-	AutomaticFramePitch  []float64            `json:"automatic_frame_pitch,omitempty"`
-	AutomaticFrameMS     float64              `json:"automatic_frame_ms,omitempty"`
-	AutomaticMoraDurMS   []float64            `json:"automatic_mora_durations_ms,omitempty"`
-	AutomaticMoraPosMS   []float64            `json:"automatic_mora_positions_ms,omitempty"`
-	ManualPitchEdited    bool                 `json:"manual_pitch_edited"`
-	ManualMoraDurEdited  bool                 `json:"manual_mora_duration_edited"`
-	AnalysisCache        UtauTTSAnalysisCache `json:"analysis_cache"`
+	Text                 string                   `json:"text"`
+	VoicebankID          string                   `json:"voicebank_id"`
+	Language             string                   `json:"language,omitempty"`
+	Phonemizer           string                   `json:"phonemizer,omitempty"`
+	Method               string                   `json:"method,omitempty"`
+	ModelID              string                   `json:"model_id,omitempty"`
+	RendererID           string                   `json:"renderer_id,omitempty"`
+	Resampler            string                   `json:"resampler,omitempty"`
+	Wavtool              string                   `json:"wavtool,omitempty"`
+	Flags                string                   `json:"flags,omitempty"`
+	PhonemeOverrides     []UtauTTSPhonemeOverride `json:"phoneme_overrides,omitempty"`
+	AliasPolicy          string                   `json:"alias_policy,omitempty"`
+	Tone                 string                   `json:"tone"`
+	Color                string                   `json:"color,omitempty"`
+	MoraDurationMS       float64                  `json:"mora_duration_ms"`
+	PauseDurationMS      float64                  `json:"pause_duration_ms"`
+	Intonation           float64                  `json:"intonation"`
+	ApplyPitch           bool                     `json:"apply_pitch"`
+	PitchPoints          []float64                `json:"pitch_points,omitempty"`
+	PitchFrames          []float64                `json:"pitch_frames,omitempty"`
+	MoraDurationsMS      []float64                `json:"mora_durations_ms,omitempty"`
+	MoraPositionsMS      []float64                `json:"mora_positions_ms,omitempty"`
+	AutomaticPitchPoints []float64                `json:"automatic_pitch_points,omitempty"`
+	AutomaticFramePitch  []float64                `json:"automatic_frame_pitch,omitempty"`
+	AutomaticFrameMS     float64                  `json:"automatic_frame_ms,omitempty"`
+	AutomaticMoraDurMS   []float64                `json:"automatic_mora_durations_ms,omitempty"`
+	AutomaticMoraPosMS   []float64                `json:"automatic_mora_positions_ms,omitempty"`
+	ManualPitchEdited    bool                     `json:"manual_pitch_edited"`
+	ManualMoraDurEdited  bool                     `json:"manual_mora_duration_edited"`
+	AnalysisCache        UtauTTSAnalysisCache     `json:"analysis_cache"`
 }
 
 type UtauTTSAnalysisCache struct {
@@ -182,21 +200,46 @@ func ExportUSTX(project *UtauTTSProject, opts ExportOptions) ([]byte, error) {
 			}
 			curve = &FrameCurve{FrameMS: frameMS, Cents: utterance.AutomaticFramePitch}
 		}
+		effectiveRenderer := utterance.RendererID
+		effectiveResampler := utterance.Resampler
+		effectiveWavtool := utterance.Wavtool
+		projectFlags := ""
+		if project.ProjectSettings != nil {
+			if effectiveRenderer == "" {
+				effectiveRenderer = project.ProjectSettings.RendererID
+			}
+			if effectiveResampler == "" {
+				effectiveResampler = project.ProjectSettings.Resampler
+			}
+			if effectiveWavtool == "" {
+				effectiveWavtool = project.ProjectSettings.Wavtool
+			}
+			projectFlags = project.ProjectSettings.Flags
+		}
+
 		voicebank := utterance.VoicebankID
 		trackIndex, ok := trackByVoicebank[voicebank]
 		if !ok {
 			trackIndex = len(document.Tracks)
 			trackByVoicebank[voicebank] = trackIndex
-			document.Tracks = append(document.Tracks, USTXTrack{
+			track := USTXTrack{
 				TrackName:   voicebank,
 				Singer:      voicebank,
 				Phonemizer:  "OpenUtau.Core.DefaultPhonemizer",
 				TrackColor:  "Blue",
 				VoiceColors: []string{""},
-			})
+			}
+			if strings.EqualFold(effectiveRenderer, "classic") {
+				track.RendererSettings = &USTXRendererSettings{
+					Renderer:  "CLASSIC",
+					Resampler: effectiveResampler,
+					Wavtool:   effectiveWavtool,
+				}
+			}
+			document.Tracks = append(document.Tracks, track)
 		}
 
-		part, err := utteranceToVoicePart(utterance, trackIndex, msToTicks, curve)
+		part, err := utteranceToVoicePart(utterance, projectFlags, document.Expressions, trackIndex, msToTicks, curve)
 		if err != nil {
 			return nil, fmt.Errorf("utterance %q: %w", utterance.Text, err)
 		}
@@ -230,7 +273,7 @@ func hasVoicedMora(utterance UtauTTSUtterance) bool {
 	return false
 }
 
-func utteranceToVoicePart(utterance UtauTTSUtterance, trackIndex int, msToTicks func(float64) int, curve *FrameCurve) (USTXVoicePart, error) {
+func utteranceToVoicePart(utterance UtauTTSUtterance, projectFlags string, expressions map[string]USTXExpr, trackIndex int, msToTicks func(float64) int, curve *FrameCurve) (USTXVoicePart, error) {
 	tone, err := ToneToMIDI(utterance.Tone)
 	if err != nil {
 		return USTXVoicePart{}, err
@@ -321,6 +364,14 @@ func utteranceToVoicePart(utterance UtauTTSUtterance, trackIndex int, msToTicks 
 		}
 	}
 
+	baseFlags := flags.Merge(projectFlags, utterance.Flags)
+	unitFlagsByIndex := make(map[int]string, len(utterance.PhonemeOverrides))
+	for _, ov := range utterance.PhonemeOverrides {
+		if strings.TrimSpace(ov.Flags) != "" {
+			unitFlagsByIndex[ov.UnitIndex] = ov.Flags
+		}
+	}
+
 	for index, mora := range utterance.AnalysisCache.Morae {
 		if mora.Pause {
 			continue
@@ -367,6 +418,7 @@ func utteranceToVoicePart(utterance UtauTTSUtterance, trackIndex int, msToTicks 
 		}
 		// USTXのピッチ形式: Xはノート先頭からのms、Yは0.1半音単位。
 		// snap_firstをfalseにしないとOpenUtauが先頭値を0へ戻す。
+		noteFlags := flags.Merge(baseFlags, unitFlagsByIndex[index])
 		note := USTXNote{
 			Position: positionTicks,
 			Duration: durationTicks,
@@ -377,6 +429,7 @@ func utteranceToVoicePart(utterance UtauTTSUtterance, trackIndex int, msToTicks 
 				Data:      pitchData,
 				SnapFirst: false,
 			},
+			PhonemeExpressions: buildNoteFlagExpressions(noteFlags, expressions),
 		}
 		part.Notes = append(part.Notes, note)
 	}
@@ -512,15 +565,22 @@ type USTXExpr struct {
 }
 
 type USTXTrack struct {
-	TrackName   string   `yaml:"track_name,omitempty"`
-	TrackColor  string   `yaml:"track_color,omitempty"`
-	VoiceColors []string `yaml:"voice_color_names,omitempty"`
-	Singer      string   `yaml:"singer,omitempty"`
-	Phonemizer  string   `yaml:"phonemizer,omitempty"`
-	Mute        bool     `yaml:"mute"`
-	Solo        bool     `yaml:"solo"`
-	Volume      float64  `yaml:"volume"`
-	TrackExps   []any    `yaml:"track_expressions,omitempty"`
+	TrackName        string                `yaml:"track_name,omitempty"`
+	TrackColor       string                `yaml:"track_color,omitempty"`
+	VoiceColors      []string              `yaml:"voice_color_names,omitempty"`
+	Singer           string                `yaml:"singer,omitempty"`
+	Phonemizer       string                `yaml:"phonemizer,omitempty"`
+	RendererSettings *USTXRendererSettings `yaml:"renderer_settings,omitempty"`
+	Mute             bool                  `yaml:"mute"`
+	Solo             bool                  `yaml:"solo"`
+	Volume           float64               `yaml:"volume"`
+	TrackExps        []any                 `yaml:"track_expressions,omitempty"`
+}
+
+type USTXRendererSettings struct {
+	Renderer  string `yaml:"renderer,omitempty"`
+	Resampler string `yaml:"resampler,omitempty"`
+	Wavtool   string `yaml:"wavtool,omitempty"`
 }
 
 type USTXVoicePart struct {
@@ -562,6 +622,100 @@ type USTXVibrato struct {
 	Out    float64 `yaml:"out"`
 	Shift  float64 `yaml:"shift"`
 	Drift  float64 `yaml:"drift"`
+}
+
+type USTXPhonemeExpression struct {
+	Index int     `yaml:"index"`
+	Abbr  string  `yaml:"abbr"`
+	Value float64 `yaml:"value"`
+}
+
+func buildNoteFlagExpressions(rawFlags string, expressions map[string]USTXExpr) []any {
+	tokens := flags.Parse(rawFlags)
+	if len(tokens) == 0 {
+		return nil
+	}
+	var out []any
+	for _, tok := range tokens {
+		abbr, value, ok := ensureUSTXFlagExpression(expressions, tok)
+		if !ok {
+			continue
+		}
+		out = append(out, USTXPhonemeExpression{
+			Index: 0,
+			Abbr:  abbr,
+			Value: value,
+		})
+	}
+	return out
+}
+
+func ensureUSTXFlagExpression(expressions map[string]USTXExpr, tok flags.Entry) (string, float64, bool) {
+	if tok.Key == "" {
+		return "", 0, false
+	}
+	switch tok.Key {
+	case "g":
+		if !tok.HasValue {
+			return "", 0, false
+		}
+		return "gen", float64(tok.Value), true
+	case "B":
+		if !tok.HasValue {
+			return "", 0, false
+		}
+		return "bre", float64(tok.Value), true
+	case "H":
+		if !tok.HasValue {
+			return "", 0, false
+		}
+		return "lpf", float64(tok.Value), true
+	}
+	for abbr, expr := range expressions {
+		if expr.IsFlag && expr.Flag == tok.Key {
+			if tok.HasValue {
+				return abbr, float64(tok.Value), true
+			}
+			return abbr, 1, true
+		}
+	}
+	abbr := strings.ToLower(tok.Key)
+	if _, clash := expressions[abbr]; clash {
+		abbr = "f_" + abbr
+	}
+	expr := USTXExpr{
+		Name:   tok.Key,
+		Abbr:   abbr,
+		Type:   "Numerical",
+		Min:    -100,
+		Max:    100,
+		IsFlag: true,
+		Flag:   tok.Key,
+	}
+	for _, desc := range flags.WorldDescriptors() {
+		if desc.Flag == tok.Key {
+			expr.Name = desc.Name
+			expr.Min = desc.Min
+			expr.Max = desc.Max
+			expr.DefaultValue = desc.Default
+			break
+		}
+	}
+	if !tok.HasValue {
+		expr.Min = 0
+		expr.Max = 1
+		expr.DefaultValue = 0
+		expressions[abbr] = expr
+		return abbr, 1, true
+	}
+	if float64(tok.Value) < expr.Min {
+		expr.Min = float64(tok.Value)
+	}
+	if float64(tok.Value) > expr.Max {
+		expr.Max = float64(tok.Value)
+	}
+	expressions[abbr] = expr
+	return abbr, float64(tok.Value), true
 }
 
 func defaultUSTXExpressions() map[string]USTXExpr {

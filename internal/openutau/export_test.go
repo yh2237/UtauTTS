@@ -456,3 +456,74 @@ func TestExportUSTXUsesAutomaticMoraTiming(t *testing.T) {
 		}
 	}
 }
+
+func TestExportUSTXIncludesLayeredFlagExpressions(t *testing.T) {
+	project := &UtauTTSProject{
+		Format:        utauTTSProjectFormat,
+		FormatVersion: 10,
+		ProjectSettings: &UtauTTSProjectSettings{
+			RendererID: "classic",
+			Resampler:  "moresampler.exe",
+			Wavtool:    "convergence",
+			Flags:      "g-5B60",
+		},
+		Utterances: []UtauTTSUtterance{
+			{
+				Text: "あい", VoicebankID: "足立レイ", Tone: "C4",
+				Flags: "Mt+20",
+				PhonemeOverrides: []UtauTTSPhonemeOverride{
+					{UnitIndex: 1, Flags: "B80H15"},
+				},
+				MoraDurationMS: 120, PauseDurationMS: 180,
+				AnalysisCache: UtauTTSAnalysisCache{
+					Morae: []UtauTTSMora{
+						{Position: 0, Mora: "あ", Vowel: "a"},
+						{Position: 1, Mora: "い", Vowel: "i"},
+					},
+				},
+			},
+		},
+	}
+	data, err := ExportUSTX(project, ExportOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal(data, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	exprs := parsed["expressions"].(map[string]any)
+	mtExpr, ok := exprs["mt"].(map[string]any)
+	if !ok || mtExpr["flag"] != "Mt" {
+		t.Fatalf("expected custom mt flag expression in USTX, got %v", exprs["mt"])
+	}
+	tracks := parsed["tracks"].([]any)
+	rs := tracks[0].(map[string]any)["renderer_settings"].(map[string]any)
+	if rs["renderer"] != "CLASSIC" || rs["resampler"] != "moresampler.exe" {
+		t.Fatalf("unexpected renderer_settings: %+v", rs)
+	}
+	notes := parsed["voice_parts"].([]any)[0].(map[string]any)["notes"].([]any)
+	note0Exps := notes[0].(map[string]any)["phoneme_expressions"].([]any)
+	note1Exps := notes[1].(map[string]any)["phoneme_expressions"].([]any)
+	toMap := func(list []any) map[string]float64 {
+		m := map[string]float64{}
+		for _, item := range list {
+			obj := item.(map[string]any)
+			abbr := obj["abbr"].(string)
+			switch v := obj["value"].(type) {
+			case int:
+				m[abbr] = float64(v)
+			case float64:
+				m[abbr] = v
+			}
+		}
+		return m
+	}
+	m0, m1 := toMap(note0Exps), toMap(note1Exps)
+	if m0["gen"] != -5 || m0["bre"] != 60 || m0["mt"] != 20 {
+		t.Fatalf("note 0 phoneme_expressions = %+v", m0)
+	}
+	if m1["gen"] != -5 || m1["bre"] != 80 || m1["mt"] != 20 || m1["lpf"] != 15 {
+		t.Fatalf("note 1 phoneme_expressions = %+v", m1)
+	}
+}
