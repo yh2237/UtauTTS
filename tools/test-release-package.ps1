@@ -207,8 +207,11 @@ try {
         if ($forbiddenBundledData.Count -ne 0) {
             throw "Release package contains ignored training/build data: $($forbiddenBundledData -join ', ')"
         }
-        # 利用者が置くモデルのフォルダはREADMEだけを同梱し、手元のvocoderの重みを入れない。
-        foreach ($userDirectory in @('Dependencies')) {
+        foreach ($toolDirectory in @('resamplers', 'wavtools')) {
+            Assert-Path (Join-Path $packageRoot $toolDirectory) "$toolDirectory folder"
+        }
+        # 利用者が置くフォルダはREADMEだけを同梱し、手元のvocoderの重みやツールを入れない。
+        foreach ($userDirectory in @('Dependencies', 'resamplers', 'wavtools')) {
             $userDirectoryPath = Join-Path $packageRoot $userDirectory
             if (-not (Test-Path -LiteralPath $userDirectoryPath)) { continue }
             $unexpected = @(Get-ChildItem -LiteralPath $userDirectoryPath -Recurse -Force -File |

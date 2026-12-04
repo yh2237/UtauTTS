@@ -527,7 +527,13 @@ func createZipGo(srcDir, dstZip string) error {
 			return err
 		}
 		if info.IsDir() {
-			return nil
+			hdr, err := zip.FileInfoHeader(info)
+			if err != nil {
+				return err
+			}
+			hdr.Name = relSlash + "/"
+			_, err = zw.CreateHeader(hdr)
+			return err
 		}
 		hdr, err := zip.FileInfoHeader(info)
 		if err != nil {

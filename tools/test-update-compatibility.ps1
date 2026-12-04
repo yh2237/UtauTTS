@@ -113,8 +113,8 @@ try {
     [IO.File]::WriteAllText((Join-Path $installRoot 'config.ini'), $configFixture)
     $preservedFiles = @{
         'voice/update-compatibility/marker.txt' = 'voice marker'
-        'Resamplers/update-compatibility/marker.txt' = 'resampler marker'
-        'Wavtools/update-compatibility/marker.txt' = 'wavtool marker'
+        'resamplers/update-compatibility/marker.txt' = 'resampler marker'
+        'wavtools/update-compatibility/marker.txt' = 'wavtool marker'
     }
     if ($carriesRenderers) {
         $preservedFiles['renderer/update-compatibility/marker.txt'] = 'renderer marker'

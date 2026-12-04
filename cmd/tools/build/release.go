@@ -163,6 +163,17 @@ func stageDependencies(root string, packageDirs ...string) error {
 	return nil
 }
 
+func stageToolFolders(packageDirs ...string) error {
+	for _, pkgDir := range packageDirs {
+		for _, name := range []string{"resamplers", "wavtools"} {
+			if err := os.MkdirAll(filepath.Join(pkgDir, name), 0o755); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func stageBundledVoicebank(root, guiDir, serverDir string) error {
 	voiceDir := filepath.Join(root, "voice")
 	archives, err := filepath.Glob(filepath.Join(voiceDir, "*.zip"))
@@ -402,6 +413,9 @@ func cmdWin(root string, args []string) error {
 		return err
 	}
 	if err := stageDependencies(root, guiDir, serverDir); err != nil {
+		return err
+	}
+	if err := stageToolFolders(guiDir, serverDir); err != nil {
 		return err
 	}
 	if err := stageBundledVoicebank(root, guiDir, serverDir); err != nil {
@@ -648,6 +662,9 @@ func cmdLinux(root string, args []string) error {
 		return err
 	}
 	if err := stageDependencies(root, guiDir, serverDir); err != nil {
+		return err
+	}
+	if err := stageToolFolders(guiDir, serverDir); err != nil {
 		return err
 	}
 	if err := stageBundledVoicebank(root, guiDir, serverDir); err != nil {
@@ -951,6 +968,9 @@ func cmdMacOS(root string, args []string) error {
 		return err
 	}
 	if err := stageDependencies(root, guiDir, serverDir); err != nil {
+		return err
+	}
+	if err := stageToolFolders(guiDir, serverDir); err != nil {
 		return err
 	}
 	if err := stageBundledVoicebank(root, guiDir, serverDir); err != nil {

@@ -144,6 +144,37 @@ func TestExtractCP932Zip(t *testing.T) {
 	}
 }
 
+func TestCreateZipGoKeepsEmptyToolFolders(t *testing.T) {
+	pkg := filepath.Join(t.TempDir(), "pkg")
+	if err := stageToolFolders(pkg); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pkg, "utautts.exe"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	zipPath := filepath.Join(t.TempDir(), "pkg.zip")
+	if err := createZipGo(pkg, zipPath); err != nil {
+		t.Fatal(err)
+	}
+	reader, err := zip.OpenReader(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	entries := map[string]bool{}
+	for _, file := range reader.File {
+		entries[file.Name] = file.FileInfo().IsDir()
+	}
+	for _, name := range []string{"resamplers/", "wavtools/"} {
+		if isDir, ok := entries[name]; !ok || !isDir {
+			t.Errorf("zip lacks directory entry %s: %v", name, entries)
+		}
+	}
+	if isDir, ok := entries["utautts.exe"]; !ok || isDir {
+		t.Errorf("zip lacks file entry utautts.exe: %v", entries)
+	}
+}
+
 func TestExtractTarGzStripAndAllowlist(t *testing.T) {
 	dir := t.TempDir()
 	tgzPath := filepath.Join(dir, "pkg.tgz")
