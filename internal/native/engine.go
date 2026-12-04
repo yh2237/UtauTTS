@@ -26,6 +26,7 @@ type Config struct {
 	OpenJTalkPath       string   `json:"openjtalk_path"`
 	OpenJTalkDictionary string   `json:"openjtalk_dictionary"`
 	ModelDirectories    []string `json:"model_directories,omitempty"`
+	ToolDirectories     []string `json:"tool_directories,omitempty"`
 }
 
 type Engine struct {
@@ -49,6 +50,7 @@ func New(config Config) (*Engine, error) {
 	runtime, err := synth.NewRuntime(synth.RuntimeConfig{
 		OpenJTalkPath: config.OpenJTalkPath, OpenJTalkDictionary: config.OpenJTalkDictionary,
 		ModelDirectories: config.ModelDirectories,
+		ToolDirectories:  config.ToolDirectories,
 	}, nativeVoicebankResolver{library: engine.voicebanks})
 	if err != nil {
 		engine.cancel()
@@ -139,9 +141,16 @@ func (e *Engine) Call(method string, requestJSON []byte) ([]byte, error) {
 		result = map[string]any{"voicebanks": e.voicebankList()}
 	case "reloadVoicebanks":
 		err = e.reload()
-		result = map[string]any{"voicebanks": e.voicebankList()}
+		result = map[string]any{"voicebanks": e.voicebankList(), "renderers": e.synth.Renderers()}
 	case "models":
 		result = map[string]any{"models": e.models(), "retired_models": synth.RetiredModelIDs()}
+	case "renderers":
+		result = e.synth.Renderers()
+	case "reloadRenderers":
+		e.synth.RefreshTools()
+		result = e.synth.Renderers()
+	case "parseFlags":
+		result, err = e.parseFlags(requestJSON)
 	case "referenceProviders":
 		result = map[string]any{"reference_providers": e.synth.ReferenceProviders()}
 	case "settings":
@@ -289,6 +298,31 @@ func (e *Engine) voicebankEntry(libraryItem voicebank.LibraryItem) map[string]an
 
 func (e *Engine) models() []plugin.Model {
 	return append([]plugin.Model(nil), e.catalog.Models...)
+}
+
+func (e *Engine) parseFlags(data []byte) (any, error) {
+	var request struct {
+		Raw       string `json:"raw"`
+		Renderer  string `json:"renderer"`
+		Resampler string `json:"resampler"`
+	}
+	if len(data) != 0 {
+		if err := json.Unmarshal(data, &request); err != nil {
+			return nil, fmt.Errorf("decode parseFlags request: %w", err)
+		}
+	}
+	parsed, err := e.synth.ParseFlags(request.Raw, request.Renderer, request.Resampler)
+	if err != nil {
+		return nil, err
+	}
+	entries := parsed.Entries
+	if entries == nil {
+		entries = []render.FlagEntry{}
+	}
+	return map[string]any{
+		"entries":   entries,
+		"canonical": parsed.String(),
+	}, nil
 }
 
 func (e *Engine) analyze(data []byte) (any, error) {

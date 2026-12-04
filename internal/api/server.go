@@ -54,6 +54,7 @@ type Config struct {
 	VoiceDir                           string
 	OpenJTalkPath, OpenJTalkDictionary string
 	ModelDirectories                   []string
+	ToolDirectories                    []string
 	// MaxConcurrentSynthesisは同時に実行する合成と読み解析の上限。0なら既定値。
 	MaxConcurrentSynthesis int
 	// MaxConcurrentBatchesは同時に実行する一括合成の上限。0なら既定値。
@@ -119,6 +120,7 @@ func New(config Config) (*Server, error) {
 	runtime, err := synth.NewRuntime(synth.RuntimeConfig{
 		OpenJTalkPath: config.OpenJTalkPath, OpenJTalkDictionary: config.OpenJTalkDictionary,
 		ModelDirectories: config.ModelDirectories,
+		ToolDirectories:  config.ToolDirectories,
 	}, apiVoicebankResolver{library: srv.voiceLibrary})
 	if err != nil {
 		return nil, err
@@ -165,6 +167,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/synthesize/jobs/{job_id}", s.handleSynthesisJob)
 	mux.HandleFunc("GET /api/synthesize/jobs/{job_id}/audio", s.handleSynthesisJobAudio)
 	mux.HandleFunc("GET /api/models", s.handleModels)
+	mux.HandleFunc("GET /api/renderers", s.handleRenderers)
 	mux.HandleFunc("GET /api/settings", s.handleSettings)
 	mux.HandleFunc("POST /api/analyze", s.handleAnalyze)
 	mux.HandleFunc("GET /ui", func(w http.ResponseWriter, r *http.Request) {
@@ -258,6 +261,10 @@ func (s *Server) concurrencyStatus(sem chan struct{}, waiting *atomic.Int64) map
 
 func (s *Server) handleModels(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"models": s.runtime.Catalog.Models})
+}
+
+func (s *Server) handleRenderers(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.runtime.Service.Renderers())
 }
 
 func (s *Server) handleSettings(w http.ResponseWriter, _ *http.Request) {

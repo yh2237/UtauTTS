@@ -100,6 +100,10 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 		phonemizer              string
 		aliasPolicy             string
 		method                  string
+		rendererID              string
+		resamplerID             string
+		wavtoolID               string
+		utauFlags               string
 		modelDirectories        []string
 		writeText               bool
 		writeLab                bool
@@ -111,7 +115,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	)
 	flag.BoolVar(&showVersion, "version", false, "print application version")
 	flag.BoolVar(jsonOutput, "json", false, "print result, catalog, doctor, version or error JSON to standard output")
-	flag.StringVar(&listKind, "list", "", "list voicebanks or models without synthesizing")
+	flag.StringVar(&listKind, "list", "", "list voicebanks, models, renderers, resamplers, or wavtools without synthesizing")
 	flag.BoolVar(&doctor, "doctor", false, "inspect selected resources without synthesizing")
 	flag.DurationVar(&timeout, "timeout", 0, "synthesis timeout after input and initialization (e.g. 30s; 0 disables)")
 	flag.StringVar(&voicebankPath, "voicebank", "", "path to a UTAU voicebank directory")
@@ -162,6 +166,10 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	flag.BoolVar(&cvvcPreBoundaryFade, "cvvc-pre-boundary-fade", false, "fade CVVC transitions out before the following CV consonant")
 	flag.StringVar(&aliasPolicy, "alias-policy", string(voicebank.AliasPolicyAuto), "voicebank mode: auto, cvvc-enhanced, vcv-prefer, cvvc-prefer, or cv-only")
 	flag.StringVar(&method, "method", "", "synthesis method (required): waveform-synthesis or reference-matching")
+	flag.StringVar(&rendererID, "renderer", "", "renderer ID: world (default) or classic")
+	flag.StringVar(&resamplerID, "resampler", "", "classic renderer resampler ID (under resamplers/) or executable path")
+	flag.StringVar(&wavtoolID, "wavtool", "", "classic renderer wavtool ID: convergence (default), simple, or under wavtools/")
+	flag.StringVar(&utauFlags, "flags", "", "UTAU-compatible flags string (e.g. g-5B20Mt+15)")
 	flag.BoolVar(&writeText, "write-text", false, "write a text file next to the WAV")
 	flag.BoolVar(&writeLab, "write-lab", false, "write an HTK label file next to the WAV")
 	flag.StringVar(&textEncoding, "text-encoding", sidecar.EncodingUTF8, "text sidecar encoding: utf-8 or shift_jis")
@@ -361,7 +369,11 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 		request := utautts.Request{
 			Text: text, Reading: reading, Language: language, Phonemizer: phonemizer,
 			Tone: tone, Color: color, ModelID: prosodyPath, Dictionary: dictionary,
-			Method: method,
+			Method:    method,
+			Renderer:  rendererID,
+			Resampler: resamplerID,
+			Wavtool:   wavtoolID,
+			Flags:     utauFlags,
 			Options: utautts.Options{
 				MoraDurationMS: &moraMS, PauseDurationMS: &pauseMS, ReleaseMS: &releaseMS,
 				IntonationStrength: &intonationStrength, ApplyPitch: &applyPitch,
@@ -369,9 +381,19 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 				StretchAdapt: &stretchAdapt, PauseContext: &pauseContext,
 			},
 		}
+		var classicOpts render.ClassicOptions
+		if info, statErr := os.Stat(resamplerID); statErr == nil && !info.IsDir() {
+			classicOpts.ResamplerPath = resamplerID
+			request.Resampler = ""
+		}
+		if info, statErr := os.Stat(wavtoolID); statErr == nil && !info.IsDir() {
+			classicOpts.WavtoolPath = wavtoolID
+			request.Wavtool = ""
+		}
 		// 配置、詳細編集、評価用入力は通常の発話要求に含めない。
 		synthesisRequest = entryinput.Apply(request, synth.Request{
 			VoicebankPath:           voicebankPath,
+			Classic:                 classicOpts,
 			MoraDurationsMS:         moraDurations,
 			PhoneWeights:            phoneWeights,
 			ConsonantMS:             consonantMS,

@@ -11,6 +11,7 @@ type RuntimeConfig struct {
 	OpenJTalkPath       string
 	OpenJTalkDictionary string
 	ModelDirectories    []string
+	ToolDirectories     []string
 }
 
 type Runtime struct {
@@ -23,6 +24,7 @@ func NewRuntime(config RuntimeConfig, voicebanks VoicebankResolver) (*Runtime, e
 	catalog := plugin.DiscoverWithDefaults(config.ModelDirectories)
 	scope := lifecycle.New()
 	service := NewService(catalog, config.OpenJTalkPath, config.OpenJTalkDictionary, voicebanks)
+	service.toolDirectories = append([]string(nil), config.ToolDirectories...)
 	service.scope = scope
 	return &Runtime{Catalog: catalog, Service: service, scope: scope}, nil
 }
@@ -32,7 +34,15 @@ func (r *Runtime) Begin(ctx context.Context) (context.Context, func(), error) {
 }
 
 func (r *Runtime) Reload(reload func() error) error {
-	return r.scope.Reset(reload)
+	return r.scope.Reset(func() error {
+		if r.Service != nil {
+			r.Service.RefreshTools()
+		}
+		if reload != nil {
+			return reload()
+		}
+		return nil
+	})
 }
 
 func (r *Runtime) Close() error {

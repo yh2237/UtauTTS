@@ -82,7 +82,7 @@ func TestCLICatalogConflictsAndOutputFailure(t *testing.T) {
 		t.Fatalf("unknown kind exit=%d", code)
 	}
 	hint := decodeResponse(t, stdout.Bytes())["error"].(map[string]any)["hint"]
-	if hint != "valid kinds are voicebanks, models" {
+	if hint != "valid kinds are voicebanks, models, renderers, resamplers, wavtools" {
 		t.Fatalf("unknown kind hint = %#v", hint)
 	}
 	if code := executeCLI([]string{"--list", "voicebanks", "--voicebank", t.TempDir()}, strings.NewReader(""), failingWriter{io.ErrClosedPipe}, io.Discard); code != exitOutput {

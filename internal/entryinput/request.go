@@ -16,6 +16,7 @@ func Apply(request utautts.Request, input synth.Request) synth.Request {
 	input.VoicebankID, input.ModelID = request.VoicebankID, request.ModelID
 	input.Tone, input.Color = request.Tone, request.Color
 	input.Method = request.Method
+	input.Renderer, input.Resampler, input.Wavtool, input.Flags = request.Renderer, request.Resampler, request.Wavtool, request.Flags
 	input.Dictionary = make([]synth.DictionaryEntry, len(request.Dictionary))
 	for i, entry := range request.Dictionary {
 		input.Dictionary[i] = synth.DictionaryEntry{Surface: entry.Surface, Reading: entry.Reading}

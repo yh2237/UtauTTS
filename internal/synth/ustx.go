@@ -92,6 +92,10 @@ func projectFromPlan(cfg tts.Config, p *plan.Plan, voicebankID string) *openutau
 	utterance := openutau.UtauTTSUtterance{
 		Text:            cfg.Text,
 		VoicebankID:     voicebankID,
+		RendererID:      cfg.Renderer,
+		Resampler:       cfg.Classic.Resampler,
+		Wavtool:         cfg.Classic.Wavtool,
+		Flags:           cfg.Flags,
 		Tone:            p.Tone,
 		MoraDurationMS:  cfg.MoraDurationMS,
 		PauseDurationMS: cfg.PauseDurationMS,
@@ -119,6 +123,12 @@ func projectFromPlan(cfg tts.Config, p *plan.Plan, voicebankID string) *openutau
 		positionsMS[unit.Position] = unit.NoteStartMS
 		if unit.DurationMS > 0 {
 			durationsMS[unit.Position] = unit.DurationMS
+		}
+		if unit.Flags != "" {
+			utterance.PhonemeOverrides = append(utterance.PhonemeOverrides, openutau.UtauTTSPhonemeOverride{
+				UnitIndex: unit.Position,
+				Flags:     unit.Flags,
+			})
 		}
 	}
 	utterance.AutomaticPitchPoints = cents

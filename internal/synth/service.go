@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/yh2237/UtauIDX/encoder"
 	"github.com/yh2237/UtauTTS/internal/lifecycle"
@@ -116,6 +117,11 @@ type Request struct {
 	ModelPath        string `json:"model_path"`
 	// Methodは合成の方法。省略できない。tts.MethodWaveformSynthesisかtts.MethodReferenceMatching。
 	Method      string                `json:"method"`
+	Renderer    string                `json:"renderer,omitempty"`
+	Resampler   string                `json:"resampler,omitempty"`
+	Wavtool     string                `json:"wavtool,omitempty"`
+	Flags       string                `json:"flags,omitempty"`
+	Classic     render.ClassicOptions `json:"-"`
 	AliasPolicy voicebank.AliasPolicy `json:"alias_policy"`
 	Dictionary  []DictionaryEntry     `json:"dictionary"`
 	// 互換用の固定フィールド。同じIDがsettingsにあればそちらを優先する。
@@ -194,8 +200,60 @@ type Service struct {
 	catalog             *plugin.Catalog
 	openJTalkPath       string
 	openJTalkDictionary string
+	toolDirectories     []string
+	toolCatalogMu       sync.RWMutex
+	toolCatalog         *render.ClassicToolCatalog
 	voicebanks          VoicebankResolver
 	scope               *lifecycle.Scope
+}
+
+type RendererInfo = render.RendererInfo
+
+type RendererCatalog struct {
+	Renderers    []string             `json:"renderers"`
+	RendererInfo []RendererInfo       `json:"renderer_info,omitempty"`
+	Resamplers   []render.ClassicTool `json:"resamplers"`
+	Wavtools     []render.ClassicTool `json:"wavtools"`
+}
+
+func (s *Service) classicToolCatalog() *render.ClassicToolCatalog {
+	s.toolCatalogMu.RLock()
+	cached := s.toolCatalog
+	s.toolCatalogMu.RUnlock()
+	if cached != nil {
+		return cached
+	}
+	discovered := render.DiscoverClassicTools(s.toolDirectories)
+	s.toolCatalogMu.Lock()
+	s.toolCatalog = &discovered
+	s.toolCatalogMu.Unlock()
+	return &discovered
+}
+
+// RefreshToolsは探索済みのresamplers/・wavtools/キャッシュを破棄し、次回参照時に再走査する。
+func (s *Service) RefreshTools() {
+	s.toolCatalogMu.Lock()
+	s.toolCatalog = nil
+	s.toolCatalogMu.Unlock()
+}
+
+func (s *Service) Renderers() RendererCatalog {
+	infos := render.RendererInfos()
+	ids := make([]string, 0, len(infos))
+	for _, info := range infos {
+		ids = append(ids, info.ID)
+	}
+	tools := s.classicToolCatalog()
+	return RendererCatalog{
+		Renderers:    ids,
+		RendererInfo: infos,
+		Resamplers:   tools.Resamplers,
+		Wavtools:     tools.Wavtools,
+	}
+}
+
+func (s *Service) ParseFlags(raw, rendererID, resamplerID string) (render.FlagSet, error) {
+	return render.ParseFlags(raw, rendererID, resamplerID, s.classicToolCatalog())
 }
 
 func NewService(catalog *plugin.Catalog, openJTalkPath, openJTalkDictionary string, voicebanks VoicebankResolver) *Service {
@@ -377,6 +435,9 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		Tone:                    request.Tone,
 		Color:                   request.Color,
 		AliasPolicy:             request.AliasPolicy,
+		Renderer:                request.Renderer,
+		Flags:                   request.Flags,
+		Classic:                 request.Classic,
 		MoraDurationsMS:         request.MoraDurationsMS,
 		PhoneWeights:            request.PhoneWeights,
 		ConsonantMS:             request.ConsonantMS,
@@ -398,7 +459,21 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		CVVCTransitionGain:      request.CVVCTransitionGain,
 		CVVCPreBoundaryFade:     request.CVVCPreBoundaryFade,
 	}
+	if request.Resampler != "" {
+		cfg.Classic.Resampler = request.Resampler
+	}
+	if request.Wavtool != "" {
+		cfg.Classic.Wavtool = request.Wavtool
+	}
 	diagnostics := resolveSettings(request, &cfg)
+	if len(cfg.Classic.ToolDirectories) == 0 {
+		if len(s.toolDirectories) > 0 {
+			cfg.Classic.ToolDirectories = append([]string(nil), s.toolDirectories...)
+		}
+		if cfg.Classic.Catalog == nil {
+			cfg.Classic.Catalog = s.classicToolCatalog()
+		}
+	}
 	voicebankPath := request.VoicebankPath
 	if voicebankPath == "" && s.voicebanks != nil && (requireVoicebank || request.VoicebankID != "") {
 		if path, ok := s.voicebanks.Resolve(request.VoicebankID); ok {

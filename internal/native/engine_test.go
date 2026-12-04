@@ -276,6 +276,49 @@ func TestShutdownStopsFurtherCalls(t *testing.T) {
 	}
 }
 
+func TestReloadRenderersFindsNewResampler(t *testing.T) {
+	root := t.TempDir()
+	engine := newTestEngine(t, Config{VoiceDir: filepath.Join(root, "voice"), ToolDirectories: []string{root}})
+	resamplerIDs := func(method string) []string {
+		resultJSON, err := engine.Call(method, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result struct {
+			Resamplers []struct {
+				ID string `json:"id"`
+			} `json:"resamplers"`
+		}
+		if err := json.Unmarshal(resultJSON, &result); err != nil {
+			t.Fatalf("%s=%s: %v", method, resultJSON, err)
+		}
+		ids := make([]string, len(result.Resamplers))
+		for index, resampler := range result.Resamplers {
+			ids[index] = resampler.ID
+		}
+		return ids
+	}
+	if ids := resamplerIDs("renderers"); len(ids) != 0 {
+		t.Fatalf("resamplers before adding = %v", ids)
+	}
+	ext := ".sh"
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	if err := os.MkdirAll(filepath.Join(root, "resamplers"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "resamplers", "added"+ext), []byte("stub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if ids := resamplerIDs("renderers"); len(ids) != 0 {
+		t.Fatalf("resamplers are rescanned without reload: %v", ids)
+	}
+	if ids := resamplerIDs("reloadRenderers"); len(ids) != 1 || ids[0] != "added"+ext {
+		t.Fatalf("resamplers after reload = %v", ids)
+	}
+}
+
 func TestNewAllowsMissingVoiceDirectory(t *testing.T) {
 	engine := newTestEngine(t, Config{VoiceDir: filepath.Join(t.TempDir(), "missing")})
 	result, err := engine.Call("voicebanks", nil)

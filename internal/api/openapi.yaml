@@ -87,6 +87,36 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '405': {$ref: '#/components/responses/MethodNotAllowed'}
+  /api/renderers:
+    get:
+      operationId: listRenderers
+      summary: レンダラーとリサンプラー・Wavtoolの一覧
+      responses:
+        '200':
+          description: 利用可能なレンダラーとresamplers・wavtoolsの探索結果
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [renderers, resamplers, wavtools]
+                properties:
+                  renderers:
+                    type: array
+                    items: {type: string}
+                  renderer_info:
+                    type: array
+                    items: {type: object}
+                  resamplers:
+                    type: array
+                    nullable: true
+                    items: {type: object}
+                  wavtools:
+                    type: array
+                    nullable: true
+                    items: {type: object}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {$ref: '#/components/responses/MethodNotAllowed'}
   /api/settings:
     get:
       operationId: listSettings
@@ -378,6 +408,10 @@ components:
         kana: {type: string, nullable: true, default: '', x-default-maxLength: 500, deprecated: true, description: readingの互換名。readingが空の場合に使う。}
         language: {type: string, description: 'ja・en・zh・es・pt。省略できない。'}
         method: {type: string, enum: [waveform-synthesis, reference-matching], description: 合成の方式。省略できない。}
+        renderer: {type: string, nullable: true, default: '', description: 'レンダラーID（worldまたはclassic）。空ならworld。'}
+        resampler: {type: string, nullable: true, default: '', description: 'classicレンダラーで使うresamplers配下のリサンプラーID。'}
+        wavtool: {type: string, nullable: true, default: '', description: 'classicレンダラーで使うWavtool（convergence・simpleまたはwavtools配下のID）。空ならconvergence。'}
+        flags: {type: string, nullable: true, default: '', description: 'UTAU互換のフラグ文字列（例: g-5B20Mt+15）。'}
         phonemizer: {type: string, nullable: true, default: '', description: 'ja-kana・en-arpasing・en-delta・en-vccv・en-cv・zh-cvvc。空なら自動選択。'}
         voicebank_id: {type: string, description: 登録音源のID。省略できない。}
         model_id: {type: string, nullable: true, default: '', description: 抑揚モデルID。空またはnoneなら使わない。同梱から外したIDはエラー。}
@@ -484,6 +518,7 @@ components:
         pitch_factor: {type: number, nullable: true, minimum: 0, exclusiveMinimum: true}
         energy_factor: {type: number, nullable: true, minimum: 0, exclusiveMinimum: true}
         resampler_volume: {type: integer, nullable: true, minimum: 0, maximum: 200}
+        flags: {type: string, nullable: true, description: ユニット単位のUTAUフラグ上書き。}
     BatchRequest:
       type: object
       additionalProperties: false

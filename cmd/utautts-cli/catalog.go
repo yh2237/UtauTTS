@@ -16,7 +16,7 @@ var catalogFlags = map[string]bool{
 	"openjtalk-engine": true, "openjtalk-dictionary": true,
 }
 
-var catalogKinds = []string{"voicebanks", "models"}
+var catalogKinds = []string{"voicebanks", "models", "renderers", "resamplers", "wavtools"}
 
 type cliCatalogReport struct {
 	Kind      string           `json:"kind"`
@@ -50,7 +50,7 @@ func loadCatalog(kind, voiceDirectory string, config synth.RuntimeConfig) (repor
 			})
 		}
 		return report, nil
-	case "models":
+	case "models", "renderers", "resamplers", "wavtools":
 	default:
 		return nil, cliFailureHint("invalid_arguments", "valid kinds are "+strings.Join(catalogKinds, ", "),
 			fmt.Errorf("unknown --list kind %q", kind))
@@ -66,6 +66,20 @@ func loadCatalog(kind, voiceDirectory string, config synth.RuntimeConfig) (repor
 		report.DefaultID = "none"
 		for _, model := range runtime.Catalog.Models {
 			report.Items = append(report.Items, cliCatalogItem{ID: model.ID, Name: model.DisplayName, Path: model.Path, Language: model.Language})
+		}
+	case "renderers":
+		report.DefaultID = "world"
+		for _, id := range runtime.Service.Renderers().Renderers {
+			report.Items = append(report.Items, cliCatalogItem{ID: id, Name: id})
+		}
+	case "resamplers":
+		for _, tool := range runtime.Service.Renderers().Resamplers {
+			report.Items = append(report.Items, cliCatalogItem{ID: tool.ID, Name: tool.DisplayName, Path: tool.Path})
+		}
+	case "wavtools":
+		report.DefaultID = "convergence"
+		for _, tool := range runtime.Service.Renderers().Wavtools {
+			report.Items = append(report.Items, cliCatalogItem{ID: tool.ID, Name: tool.DisplayName, Path: tool.Path})
 		}
 	}
 	return report, nil

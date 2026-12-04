@@ -28,8 +28,20 @@ func TestJSONRequestPreservesSynthesisFields(t *testing.T) {
 	}
 }
 
+func TestJSONRequestPreservesRendererAndFlags(t *testing.T) {
+	raw := `{"text":"あ","language":"ja","voicebank_id":"bank","method":"waveform-synthesis","renderer":"classic","resampler":"moresampler/moresampler.exe","wavtool":"convergence","flags":"g-5Mt+15"}`
+	var request JSONRequest
+	if err := json.Unmarshal([]byte(raw), &request); err != nil {
+		t.Fatal(err)
+	}
+	input := request.InternalRequest()
+	if input.Renderer != "classic" || input.Resampler != "moresampler/moresampler.exe" || input.Wavtool != "convergence" || input.Flags != "g-5Mt+15" {
+		t.Fatalf("renderer/flags fields lost: %+v", input)
+	}
+}
+
 func TestJSONRequestRejectsRemovedFields(t *testing.T) {
-	for _, field := range []string{`"renderer":"x"`, `"diffsinger_steps":20`, `"resampler":"x.exe"`, `"speech_timing":true`} {
+	for _, field := range []string{`"diffsinger_steps":20`, `"resampler_expressions":[]`, `"speech_timing":true`} {
 		var request JSONRequest
 		if err := json.Unmarshal([]byte(`{"text":"あ",`+field+`}`), &request); err == nil {
 			t.Errorf("%s was accepted", field)

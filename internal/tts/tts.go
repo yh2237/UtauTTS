@@ -84,6 +84,9 @@ type Config struct {
 	CVVCPreBoundaryFade     bool
 	PitchCurve              *render.PitchCurve
 	AliasPolicy             voicebank.AliasPolicy
+	Renderer                string
+	Flags                   string
+	Classic                 render.ClassicOptions
 	World                   render.WorldOptions
 	// WorldEnginePathとReferenceDirは参照照合に使うWORLDエンジンとモデルのフォルダ。Rendererに関係なく使う。
 	WorldEnginePath string

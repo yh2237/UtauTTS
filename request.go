@@ -19,6 +19,7 @@ func (r Request) internal() (synth.Request, error) {
 	input.VoicebankID, input.ModelID = r.VoicebankID, r.ModelID
 	input.Tone, input.Color = r.Tone, r.Color
 	input.Method = r.Method
+	input.Renderer, input.Resampler, input.Wavtool, input.Flags = r.Renderer, r.Resampler, r.Wavtool, r.Flags
 	for _, entry := range r.Dictionary {
 		if entry.Surface == "" || entry.Reading == "" {
 			return synth.Request{}, fmt.Errorf("%w: dictionary surface and reading are required", ErrInvalidRequest)

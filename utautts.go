@@ -29,6 +29,7 @@ type Config struct {
 	OpenJTalkPath       string
 	OpenJTalkDictionary string
 	ModelDirectories    []string
+	ToolDirectories     []string
 }
 
 type Engine struct {
@@ -49,6 +50,7 @@ func New(config Config) (*Engine, error) {
 	runtime, err := synth.NewRuntime(synth.RuntimeConfig{
 		OpenJTalkPath: config.OpenJTalkPath, OpenJTalkDictionary: config.OpenJTalkDictionary,
 		ModelDirectories: append([]string(nil), config.ModelDirectories...),
+		ToolDirectories:  append([]string(nil), config.ToolDirectories...),
 	}, voiceResolver{voices})
 	if err != nil {
 		return nil, err
@@ -109,6 +111,10 @@ type Request struct {
 	Tone, Color                         string
 	// Methodは合成の方法。省略できない。`waveform-synthesis`か`reference-matching`。
 	Method     string
+	Renderer   string
+	Resampler  string
+	Wavtool    string
+	Flags      string
 	Dictionary []DictionaryEntry
 	Options    Options
 	// SettingsはOptionsにない設定をIDで指定する。IDはHTTPの/api/settingsと同じ。

@@ -65,6 +65,8 @@ func synthesisUnits(synthesisPlan *plan.Plan) []map[string]any {
 			"energy_factor":             unit.EnergyFactor,
 			"resampler_volume":          unit.ResamplerVolume,
 			"resampler_volume_override": unit.ResamplerVolumeOverride,
+			"flags":                     unit.Flags,
+			"effective_flags":           unit.EffectiveFlags,
 		})
 	}
 	return units

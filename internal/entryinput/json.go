@@ -23,6 +23,10 @@ type JSONRequest struct {
 	Tone               string                     `json:"tone"`
 	Color              string                     `json:"color"`
 	Method             string                     `json:"method"`
+	Renderer           string                     `json:"renderer"`
+	Resampler          string                     `json:"resampler"`
+	Wavtool            string                     `json:"wavtool"`
+	Flags              string                     `json:"flags"`
 	Dictionary         []utautts.DictionaryEntry  `json:"dictionary"`
 	MoraDurationMS     float64                    `json:"mora_duration_ms"`
 	PauseDurationMS    float64                    `json:"pause_duration_ms"`
@@ -110,8 +114,12 @@ func (request JSONRequest) publicRequest() utautts.Request {
 		Language: request.Language, Phonemizer: request.Phonemizer,
 		VoicebankID: request.VoicebankID, ModelID: request.ModelID,
 		Tone: request.Tone, Color: request.Color, Dictionary: request.Dictionary,
-		Method:   request.Method,
-		Settings: request.Settings,
+		Method:    request.Method,
+		Renderer:  request.Renderer,
+		Resampler: request.Resampler,
+		Wavtool:   request.Wavtool,
+		Flags:     request.Flags,
+		Settings:  request.Settings,
 		Options: utautts.Options{
 			MoraDurationMS: &request.MoraDurationMS, PauseDurationMS: &request.PauseDurationMS,
 			IntonationStrength: &request.IntonationStrength, ApplyPitch: &request.ApplyPitch,
