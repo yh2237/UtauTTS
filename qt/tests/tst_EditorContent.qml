@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import UtauTTS 1.0
+import "../qml/FlagUtils.js" as FlagUtils
 
 Item {
     Main {
@@ -241,6 +242,10 @@ Item {
                 fuzzyCompare(editor0.width, editor1.width, 0.5);
             }
 
+            function flagsOf(index) {
+                return FlagUtils.formatEntries(FlagUtils.decodeEntries(appWindow.utterancesModel.get(index).flagEntriesJson));
+            }
+
             function test_rendererAndFlagsControlsSyncWithUtterance() {
                 const flagEditor = findChild(appWindow.contentItem, "flagLayerEditor");
                 const flagsInput = findChild(appWindow.contentItem, "flagsInput");
@@ -250,8 +255,8 @@ Item {
                 verify(rendererCombo !== null);
 
                 appWindow.selectUtterance(0);
-                flagEditor.commitRawText("g-5Mt+20");
-                compare(appWindow.utterancesModel.get(0).flags, "g-5Mt+20");
+                flagEditor.commitRawText("g-5Mt+20", flagEditor.target);
+                compare(flagsOf(0), "g-5Mt+20");
                 compare(flagsInput.text, "g-5Mt+20");
 
                 appWindow.selectUtterance(1);
@@ -270,11 +275,73 @@ Item {
                 keyClick(Qt.Key_Minus);
                 keyClick(Qt.Key_5);
                 keyClick(Qt.Key_Return);
-                compare(appWindow.utterancesModel.get(0).flags, "g-5");
-                compare(JSON.parse(appWindow.utterancesModel.get(0).flagsJson)[0].value, -5);
+                compare(flagsOf(0), "g-5");
+                compare(JSON.parse(appWindow.utterancesModel.get(0).flagEntriesJson)[0].value, -5);
                 nonTextFocus.forceActiveFocus();
                 compare(input.text, "g-5");
                 appWindow.updateUtteranceFlags([]);
+            }
+
+            function test_flagEditsGoToTheUtteranceBeingEdited() {
+                const flagEditor = findChild(appWindow.contentItem, "flagLayerEditor");
+                const input = findChild(appWindow.contentItem, "flagsInput");
+                appWindow.selectUtterance(0);
+                appWindow.updateUtteranceFlags([], appWindow.utterancesModel.get(0).utteranceId);
+                appWindow.updateUtteranceFlags([], appWindow.utterancesModel.get(1).utteranceId);
+                input.forceActiveFocus();
+                tryCompare(input, "activeFocus", true);
+                keyClick(Qt.Key_G);
+                keyClick(Qt.Key_Plus);
+                appWindow.selectUtterance(1);
+                input.text = "g+3";
+                nonTextFocus.forceActiveFocus();
+                compare(flagsOf(0), "g+3");
+                compare(flagsOf(1), "");
+                appWindow.updateUtteranceFlags([], appWindow.utterancesModel.get(0).utteranceId);
+            }
+
+            function test_asyncFlagParseGoesToRequestedUtterance() {
+                const flagEditor = findChild(appWindow.contentItem, "flagLayerEditor");
+                const model = appWindow.utterancesModel;
+                appWindow.selectUtterance(0);
+                const firstId = model.get(0).utteranceId;
+                testBackend.asyncParse = true;
+                testBackend.parseRequests = [];
+                flagEditor.commitRawText("g3", flagEditor.target);
+                compare(testBackend.parseRequests.length, 1);
+                appWindow.selectUtterance(1);
+                testBackend.flagsParsed(testBackend.parseRequests[0].id,
+                                        { entries: [{ key: "g", value: 3, raw_value: "3", has_value: true }] });
+                testBackend.asyncParse = false;
+                compare(flagsOf(0), "g3");
+                compare(flagsOf(1), "");
+                appWindow.updateUtteranceFlags([], firstId);
+            }
+
+            function test_unitFlagEditsChangeOnlyEditedKeys() {
+                const model = appWindow.utterancesModel;
+                appWindow.selectUtterance(0);
+                const original = model.get(0).phonemeOverridesJson;
+                const pitchEditor = findChild(appWindow.contentItem, "pitchEditor");
+                const originalMorae = pitchEditor.morae;
+                pitchEditor.morae = [{ mora: "あ", pause: false }, { mora: "い", pause: false }];
+                const units = appWindow.editorUnits();
+                compare(units.length, 2);
+                const g = value => ({ key: "g", value: value, raw_value: String(value), has_value: true });
+                const B = value => ({ key: "B", value: value, raw_value: String(value), has_value: true });
+                model.setProperty(0, "phonemeOverridesJson", JSON.stringify([
+                    { position: Number(units[0].position), role: "mora", flag_entries: [g(-3)] },
+                    { position: Number(units[1].position), role: "mora", flag_entries: [g(7)] }
+                ]));
+                appWindow.updateUnitFlags([0, 1], [g(-3)], [g(-3), B(60)]);
+                const values = JSON.parse(model.get(0).phonemeOverridesJson);
+                compare(FlagUtils.formatEntries(values[0].flag_entries), "g-3B60");
+                compare(FlagUtils.formatEntries(values[1].flag_entries), "g7B60");
+                appWindow.undo();
+                compare(JSON.parse(model.get(0).phonemeOverridesJson).length, 2);
+                compare(FlagUtils.formatEntries(JSON.parse(model.get(0).phonemeOverridesJson)[1].flag_entries), "g7");
+                model.setProperty(0, "phonemeOverridesJson", original);
+                pitchEditor.morae = originalMorae;
             }
 
             function test_duplicateUtteranceInsertsSameCard() {
@@ -284,7 +351,8 @@ Item {
                 model.setProperty(0, "tone", "3");
                 model.setProperty(0, "renderer", "classic");
                 model.setProperty(0, "resampler", "moresampler/moresampler.exe");
-                model.setProperty(0, "phonemeOverridesJson", JSON.stringify([{ unit_index: 0, flags: "g-3" }]));
+                model.setProperty(0, "phonemeOverridesJson", JSON.stringify([
+                    { position: 0, role: "mora", flag_entries: [{ key: "g", value: -3, raw_value: "-3", has_value: true }] }]));
                 appWindow.updateUtteranceFlags([{ key: "g", value: -5, raw_value: "-5", has_value: true }]);
                 const secondId = model.get(1).utteranceId;
 
@@ -295,14 +363,14 @@ Item {
                 const source = model.get(0);
                 const copy = model.get(1);
                 verify(copy.utteranceId !== source.utteranceId);
-                for (const key of ["content", "tone", "renderer", "resampler", "wavtool", "flags", "flagsJson",
+                for (const key of ["content", "tone", "renderer", "resampler", "wavtool", "flagEntriesJson",
                                    "phonemeOverridesJson", "voicebankId", "language", "method",
                                    "moraDuration", "pauseDuration", "intonation", "applyPitch"])
                     compare(copy[key], source[key], key);
 
                 appWindow.undo();
                 compare(model.count, 2);
-                compare(model.get(0).flags, "g-5");
+                compare(flagsOf(0), "g-5");
                 compare(model.get(1).utteranceId, secondId);
             }
 
@@ -379,30 +447,42 @@ Item {
                 appWindow.statusNotice = "";
             }
 
-            function test_changingToolsClearsFlags() {
+            function test_changingToolsKeepsFlags() {
                 const flagsInput = findChild(appWindow.contentItem, "flagsInput");
                 verify(flagsInput !== null);
                 appWindow.selectUtterance(0);
                 const model = appWindow.utterancesModel;
                 const original = { renderer: model.get(0).renderer, resampler: model.get(0).resampler,
-                    wavtool: model.get(0).wavtool, phonemeOverridesJson: model.get(0).phonemeOverridesJson };
-                model.setProperty(0, "phonemeOverridesJson", JSON.stringify([
-                    { unit_index: 0, flags: "g-3", duration_ms: 90 },
-                    { unit_index: 1, flags: "Mt+5" }
-                ]));
+                    wavtool: model.get(0).wavtool, phonemeOverridesJson: model.get(0).phonemeOverridesJson,
+                    flagEntriesJson: model.get(0).flagEntriesJson };
+                const overrides = JSON.stringify([{ position: 0, role: "mora", duration_ms: 90,
+                    flag_entries: [{ key: "g", value: -3, raw_value: "-3", has_value: true }] }]);
+                model.setProperty(0, "phonemeOverridesJson", overrides);
+                const flagEditor = findChild(appWindow.contentItem, "flagLayerEditor");
+                flagEditor.commitRawText("g-5", flagEditor.target);
                 for (const field of ["renderer", "resampler", "wavtool"]) {
-                    const flagEditor = findChild(appWindow.contentItem, "flagLayerEditor");
-                    flagEditor.commitRawText("g-5");
-                    compare(model.get(0).flags, "g-5");
-                    appWindow.updateUtteranceField(field, field === "wavtool" ? "simple" : "changed-" + field);
-                    compare(model.get(0).flags, "", field);
-                    compare(model.get(0).flagsJson, "[]", field);
-                    compare(flagsInput.text, "", field);
+                    appWindow.updateUtteranceField(field, "changed-" + field);
+                    compare(flagsOf(0), "g-5", field);
+                    compare(flagsInput.text, "g-5", field);
+                    compare(model.get(0).phonemeOverridesJson, overrides, field);
                 }
-                compare(JSON.parse(model.get(0).phonemeOverridesJson),
-                        [{ unit_index: 0, duration_ms: 90 }]);
                 for (const key in original)
                     model.setProperty(0, key, original[key]);
+            }
+
+            function test_missingRendererStaysSelectedAndSynthesizesWithDefault() {
+                const model = appWindow.utterancesModel;
+                appWindow.selectUtterance(0);
+                const original = model.get(0).renderer;
+                model.setProperty(0, "renderer", "gone");
+                appWindow.selectUtterance(0);
+                const options = appWindow.rendererOptionsFor("gone");
+                compare(options[0].id, "gone");
+                verify(options[0].missing);
+                compare(appWindow.buildSynthesisRequest(model.get(0)).renderer, "");
+                compare(appWindow.effectiveRenderer(""), "");
+                compare(appWindow.effectiveRenderer("WORLD"), "world");
+                model.setProperty(0, "renderer", original);
             }
 
             function cleanupTestCase() {

@@ -142,7 +142,7 @@ function run(ctx) {
         return error;
 
     host.updateAllUnitVolume(ctx.editorContent.volumeUnits, 70);
-    error = check(host.current().phonemeOverridesJson === JSON.stringify([{unit_index: 0, resampler_volume: 70}])
+    error = check(host.current().phonemeOverridesJson === JSON.stringify([{position: 0, role: "mora", resampler_volume: 70}])
                   && ctx.editorContent.volumeSlider.value === 70,
                   "volume did not set VOL on every voiced unit");
     if (error.length)

@@ -75,5 +75,18 @@ TestCase {
         const frameOnly = FlagUtils.filterDescriptorsByScope(sampleDescriptors, "frame");
         verify(frameOnly.every(d => d.flag !== "P"));
         compare(FlagUtils.sanitizeFlags(" g-5 \t Mt+20\n"), "g-5Mt+20");
+        compare(FlagUtils.sanitizeFlags('g5"&echo X&"'), "g5echoX");
+    }
+
+    function test_optionsWithSeparateFlagNames() {
+        const stretch = { flag: "e", name: "Stretch", type: "options", options: ["", "e", "E"], scope: "frame" };
+        compare(FlagUtils.descriptorKeys(stretch), ["e", "E"]);
+        let entries = FlagUtils.setOption([{ key: "g", value: 5, raw_value: "5", has_value: true }], stretch, 2, []);
+        compare(FlagUtils.formatEntries(entries), "g5E");
+        compare(FlagUtils.valueFor(entries, stretch, []), 2);
+        entries = FlagUtils.setOption(entries, stretch, 1, []);
+        compare(FlagUtils.formatEntries(entries), "g5e");
+        entries = FlagUtils.setOption(entries, stretch, 0, []);
+        compare(FlagUtils.formatEntries(entries), "g5");
     }
 }

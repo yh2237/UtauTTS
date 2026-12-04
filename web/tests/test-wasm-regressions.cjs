@@ -14,6 +14,13 @@ const EditorValues = require("../../qt/qml/EditorValues.js");
 const HistoryCore = require("../../qt/qml/HistoryCore.js");
 const root = path.join(__dirname, "..", "..");
 const source = name => fs.readFileSync(path.join(root, name), "utf8");
+// .pragma libraryのQMLスクリプトを、.importの代わりにimportsを渡して読む。
+const qmlScript = (name, imports, exportsExpression) => vm.runInNewContext(
+  source(name).replace(/^\uFEFF?\.pragma library\s*/, "").replace(/^\.import .*$/gm, "")
+    + "\n" + exportsExpression, { ...imports });
+const FlagUtils = qmlScript("qt/qml/FlagUtils.js", {},
+  "({ decodeEntries, encodeEntries, formatEntries, applyChanges, withoutPhraseFlags })");
+const moraUnits = count => Array.from({ length: count }, (_, position) => ({ position, role: "mora" }));
 
 function callbackCall(vfs, method, ...args) {
   let value;
@@ -200,54 +207,98 @@ test("Worker applies file messages in order around an asynchronous call", async 
 });
 
 test("bulk overrides preserve update semantics", () => {
-  const initial = [{unit_index: 3, energy_factor: 1.5}, {unit_index: 1, pitch_factor: 2}];
+  const units = moraUnits(6);
+  const initial = [{ unit_index: 3, energy_factor: 1.5 }, { position: 1, role: "mora", pitch_factor: 2 }];
   const indices = [1, 3, 5, 1, -1, 2.5];
   let expected = initial;
-  for (const index of indices) expected = UnitOverrides.update(expected, index, "resampler_volume", 80);
-  assert.deepEqual(UnitOverrides.updateMany(initial, indices, "resampler_volume", 80), expected);
-  assert.equal(EditorValues.commonUnitValue([{}, {}, {}, {}, {}, {}], expected, "resampler_volume"), 100);
+  for (const index of indices) expected = UnitOverrides.update(expected, units, index, "resampler_volume", 80);
+  assert.deepEqual(UnitOverrides.updateMany(initial, units, indices, "resampler_volume", 80), expected);
+  assert.deepEqual(expected[0], { position: 3, role: "mora", energy_factor: 1.5, resampler_volume: 80 });
+  assert.equal(EditorValues.commonUnitValue(units, expected, "resampler_volume", UnitOverrides.find), 100);
 });
 
 test("unit edits preserve sparse identity through project state and editor preview", () => {
   const item = { utteranceId: "a", revision: 0, phonemeOverridesJson: "[]" };
   const context = sharedState([item]);
+  const units = moraUnits(4);
+  units[3].pitch_factor = 1;
+  context.editorUnits = () => units;
   UtteranceCore.updateUnitOverride(context, 3, "pitch_factor", 2);
   UtteranceCore.updateUnitOverride(context, 1, "resampler_volume", 80);
   UtteranceCore.updateUnitOverride(context, 3, "energy_factor", 1.5);
   let values = JSON.parse(item.phonemeOverridesJson);
   assert.deepEqual(values, [
-    { unit_index: 3, pitch_factor: 2, energy_factor: 1.5 },
-    { unit_index: 1, resampler_volume: 80 },
+    { position: 3, role: "mora", pitch_factor: 2, energy_factor: 1.5 },
+    { position: 1, role: "mora", resampler_volume: 80 },
   ]);
-  const units = [{}, {}, {}, { pitch_factor: 1 }];
-  assert.equal(EditorValues.unitValue(units, values, null, 3, "pitch_factor"), 2);
-  assert.equal(EditorValues.unitValue(units, values, null, 1, "resampler_volume"), 80);
+  const at = index => UnitOverrides.find(values, units, index);
+  assert.equal(EditorValues.unitValue(units, at(3), null, 3, "pitch_factor"), 2);
+  assert.equal(EditorValues.unitValue(units, at(1), null, 1, "resampler_volume"), 80);
   const preview = { index: 3, key: "pitch_factor", value: 2.2 };
-  assert.equal(EditorValues.unitValue(units, values, preview, 3, "pitch_factor"), 2.2);
+  assert.equal(EditorValues.unitValue(units, at(3), preview, 3, "pitch_factor"), 2.2);
   UtteranceCore.clearUnitOverride(context, 3);
   values = JSON.parse(item.phonemeOverridesJson);
-  assert.deepEqual(values, [{ unit_index: 1, resampler_volume: 80 }]);
-  assert.equal(EditorValues.unitValue(units, values, null, 3, "pitch_factor"), 1);
-  assert.equal(EditorValues.unitValue(units, values, null, 0, "resampler_volume"), 100);
-  assert.equal(UnitOverrides.update(values, 1, "pitch_factor", NaN)[0].pitch_factor, undefined);
+  assert.deepEqual(values, [{ position: 1, role: "mora", resampler_volume: 80 }]);
+  assert.equal(EditorValues.unitValue(units, at(3), null, 3, "pitch_factor"), 1);
+  assert.equal(EditorValues.unitValue(units, at(0), null, 0, "resampler_volume"), 100);
+  assert.equal(UnitOverrides.update(values, units, 1, "pitch_factor", NaN)[0].pitch_factor, undefined);
   assert.equal(UnitOverrides.normalize([null, { pitch_factor: 2 }])[0].unit_index, 1);
+});
+
+test("unit overrides follow the mora and role across provisional and planned units", () => {
+  const planned = [
+    { position: 0, role: "mora" }, { position: 1, role: "transition" }, { position: 1, role: "mora" },
+    { position: 1, role: "ending" }, { position: 1, role: "ending" },
+  ];
+  const provisional = [{ position: 0, role: "mora" }, { position: 1, role: "mora" }, { position: 2, role: "pause", silent: true }];
+  let values = UnitOverrides.update([], planned, 2, "pitch_factor", 1.5);
+  values = UnitOverrides.update(values, planned, 4, "resampler_volume", 50);
+  assert.deepEqual(values, [
+    { position: 1, role: "mora", pitch_factor: 1.5 },
+    { position: 1, role: "ending", ordinal: 1, resampler_volume: 50 },
+  ]);
+  assert.equal(UnitOverrides.find(values, provisional, 1).pitch_factor, 1.5);
+  assert.equal(UnitOverrides.find(values, planned, 1), null);
+  assert.equal(UnitOverrides.find(values, planned, 3), null);
+  assert.equal(UnitOverrides.update(values, provisional, 2, "pitch_factor", 2).length, 2);
+});
+
+test("unit flags change only the edited keys and travel as a flags string", () => {
+  const g = value => ({ key: "g", value, raw_value: String(value), has_value: true });
+  const B = value => ({ key: "B", value, raw_value: String(value), has_value: true });
+  const before = [g(-5)];
+  const after = [g(-5), B(60)];
+  const plain = value => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(FlagUtils.applyChanges([g(10)], before, after, [])), [g(10), B(60)]);
+  assert.deepEqual(plain(FlagUtils.applyChanges([g(10), B(60)], after, before, [])), [g(10)]);
+  const units = moraUnits(2);
+  const values = UnitOverrides.update([], units, 1, "flag_entries", [g(10), B(60)]);
+  assert.deepEqual(UnitOverrides.forRequest(values, FlagUtils.formatEntries),
+                   [{ position: 1, role: "mora", flags: "g10B60" }]);
+  assert.deepEqual(UnitOverrides.forRequest(UnitOverrides.update([], units, 0, "flag_entries", []),
+                                            FlagUtils.formatEntries), []);
+  const phrase = [{ flag: "P", scope: "phrase" }];
+  assert.deepEqual(plain(FlagUtils.withoutPhraseFlags([g(1), { key: "P", value: 86, raw_value: "86", has_value: true }], phrase)),
+                   [g(1)]);
 });
 
 test("volume edits every voiced unit and resets only VOL", () => {
   const item = { utteranceId: "a", revision: 0, phonemeOverridesJson: '[{"unit_index":0,"pitch_factor":2}]' };
   const context = sharedState([item]);
-  const units = [{}, { silent: true }, {}, {}];
+  const units = [{ position: 0, role: "mora" }, { position: 1, role: "pause", silent: true },
+                 { position: 2, role: "mora" }, { position: 3, role: "mora" }];
+  context.editorUnits = () => units;
   const indices = EditorValues.voicedUnitIndices(units);
   assert.deepEqual(indices, [0, 2, 3]);
-  UtteranceCore.updateAllUnitOverrides(context, indices, "resampler_volume", 70);
+  UtteranceCore.updateAllUnitOverrides(context, units, indices, "resampler_volume", 70);
   UtteranceCore.updateUnitOverride(context, 3, "resampler_volume", 120);
   let values = JSON.parse(item.phonemeOverridesJson);
-  assert.equal(EditorValues.commonUnitValue(units, values, "resampler_volume"), 70);
-  assert.equal(EditorValues.unitValue(units, values, null, 1, "resampler_volume"), 100);
+  assert.equal(EditorValues.commonUnitValue(units, values, "resampler_volume", UnitOverrides.find), 70);
+  assert.equal(EditorValues.unitValue(units, UnitOverrides.find(values, units, 1), null, 1, "resampler_volume"), 100);
   UtteranceCore.clearAllUnitOverrides(context, "resampler_volume");
   values = JSON.parse(item.phonemeOverridesJson);
-  assert.deepEqual(values, [{ unit_index: 0, pitch_factor: 2 }]);
-  assert.equal(EditorValues.commonUnitValue(units, values, "resampler_volume"), 100);
+  assert.deepEqual(values, [{ position: 0, role: "mora", pitch_factor: 2 }]);
+  assert.equal(EditorValues.commonUnitValue(units, values, "resampler_volume", UnitOverrides.find), 100);
 });
 
 test("Worker mirrors same-size output rewrites, excludes source WAVs and reports deletion", async () => {
@@ -473,14 +524,12 @@ test("synthesis settings stay in the draft until Apply or OK", () => {
 });
 
 test("synthesis requests preserve both pitch layers and the frame sample interval", () => {
-  const synthesis = vm.runInNewContext(source("qt/qml/SynthesisRequest.js")
-    .replace(/^\.pragma library\s*/, "") + "; synthesis");
+  const synthesis = qmlScript("qt/qml/SynthesisRequest.js", { FlagUtils, UnitOverrides }, "synthesis");
   const host = {
     decodeSequence: QmlCore.decodeSequence, hasManualPitch: () => true,
     hasManualMoraDurations: () => false, resolvedPhonemizer: () => "auto",
     normalizeMethod: value => value, normalizeAliasPolicy: value => value,
-    normalizeRenderer: value => value, normalizeResampler: value => value,
-    normalizeWavtool: value => value,
+    effectiveRenderer: value => value,
     addSynthesisSettings() {}, appBackend: { dictionaryEntries: [] },
   };
   const item = {

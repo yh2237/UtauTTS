@@ -298,7 +298,7 @@
     "settings.defaultResampler": "重采样器",
     "settings.defaultWavtool": "Wavtool",
     "settings.defaultFlags": "标志 (Flags)",
-    "main.param.resamplerMissing": "未找到",
+    "main.param.missing": "未找到",
     "flag.scope.card": "当前语句",
     "flag.scope.project": "整个工程",
     "flag.hint.project": "整个工程的基础声色设置",

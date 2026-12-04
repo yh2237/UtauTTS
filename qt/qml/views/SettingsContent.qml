@@ -30,7 +30,7 @@ Item {
     property alias pendingDefaultRenderer: draftObject.defaultRenderer
     property alias pendingDefaultResampler: draftObject.defaultResampler
     property alias pendingDefaultWavtool: draftObject.defaultWavtool
-    property alias pendingDefaultFlags: draftObject.defaultFlags
+    property alias pendingDefaultFlagEntries: draftObject.defaultFlagEntries
     property alias pendingExportTextEncoding: draftObject.exportTextEncoding
     property alias pendingExportDirectory: draftObject.exportDirectory
     property alias pendingExportOverwrite: draftObject.exportOverwrite
@@ -303,7 +303,7 @@ Item {
     function resetDefaultRenderer() { SettingsIO.reset(draftObject, "defaultRenderer"); }
     function resetDefaultResampler() { SettingsIO.reset(draftObject, "defaultResampler"); }
     function resetDefaultWavtool() { SettingsIO.reset(draftObject, "defaultWavtool"); }
-    function resetDefaultFlags() { SettingsIO.reset(draftObject, "defaultFlags"); }
+    function resetDefaultFlags() { SettingsIO.reset(draftObject, "defaultFlagEntries"); }
     function resetPreviewCacheFileCount() { SettingsIO.reset(draftObject, "previewCacheFileCount"); }
     function resetExportTextEncoding() { SettingsIO.reset(draftObject, "exportTextEncoding"); }
     function resetExportDirectory() { SettingsIO.reset(draftObject, "exportDirectory", root.backend); }
@@ -976,8 +976,8 @@ Item {
                                         }
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            readonly property var availableRenderers: root.hostWindow && typeof root.hostWindow.availableRendererOptions === "function"
-                                                                                      ? root.hostWindow.availableRendererOptions() : []
+                                            readonly property var availableRenderers: root.hostWindow && typeof root.hostWindow.rendererOptionsFor === "function"
+                                                                                      ? root.hostWindow.rendererOptionsFor(root.pendingDefaultRenderer) : []
                                             visible: availableRenderers.length > 1
                                             Label {
                                                 text: root.translator.tr("settings.defaultRenderer")
@@ -985,12 +985,10 @@ Item {
                                             }
                                             ComboBox {
                                                 Layout.preferredWidth: Theme.fieldWidthLarge
-                                                model: parent.availableRenderers.length
-                                                       ? parent.availableRenderers
-                                                       : [{ id: "world", display_name: "UtauTTS WORLD", available: true }]
+                                                model: parent.availableRenderers
                                                 textRole: "display_name"
                                                 valueRole: "id"
-                                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.pendingDefaultRenderer)) : -1
+                                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeRenderer(root.pendingDefaultRenderer))) : -1
                                                 onActivated: root.pendingDefaultRenderer = currentValue
                                             }
                                             SettingsResetButton {
@@ -1000,8 +998,8 @@ Item {
                                         }
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            visible: root.pendingDefaultRenderer === "classic"
-                                                     && (root.backend.renderers || []).some(r => r && r.id === "classic" && r.available !== false)
+                                            visible: !!root.hostWindow && root.hostWindow.rendererUsesTools(root.pendingDefaultRenderer)
+                                                     && root.hostWindow.rendererAvailable(root.pendingDefaultRenderer)
                                             Label {
                                                 text: root.translator.tr("settings.defaultResampler")
                                                 Layout.fillWidth: true
@@ -1014,7 +1012,7 @@ Item {
                                                        : [{ id: "", display_name: root.translator.tr("main.param.noResamplers") }]
                                                 textRole: "display_name"
                                                 valueRole: "id"
-                                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.pendingDefaultResampler)) : -1
+                                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeResampler(root.pendingDefaultResampler))) : -1
                                                 onActivated: root.pendingDefaultResampler = currentValue
                                             }
                                             SettingsResetButton {
@@ -1024,20 +1022,18 @@ Item {
                                         }
                                         RowLayout {
                                             Layout.fillWidth: true
-                                            visible: root.pendingDefaultRenderer === "classic"
-                                                     && (root.backend.renderers || []).some(r => r && r.id === "classic" && r.available !== false)
+                                            visible: !!root.hostWindow && root.hostWindow.rendererUsesTools(root.pendingDefaultRenderer)
+                                                     && root.hostWindow.rendererAvailable(root.pendingDefaultRenderer)
                                             Label {
                                                 text: root.translator.tr("settings.defaultWavtool")
                                                 Layout.fillWidth: true
                                             }
                                             ComboBox {
                                                 Layout.preferredWidth: Theme.fieldWidthLarge
-                                                model: (root.backend.wavtools && root.backend.wavtools.length > 0)
-                                                       ? root.backend.wavtools
-                                                       : [{ id: "convergence", display_name: "convergence" }, { id: "simple", display_name: "simple" }]
+                                                model: root.backend.wavtools || []
                                                 textRole: "display_name"
                                                 valueRole: "id"
-                                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.pendingDefaultWavtool)) : -1
+                                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeWavtool(root.pendingDefaultWavtool))) : -1
                                                 onActivated: root.pendingDefaultWavtool = currentValue
                                             }
                                             SettingsResetButton {
@@ -1068,13 +1064,12 @@ Item {
                                                 descriptors: root.hostWindow && typeof root.hostWindow.activeFlagDescriptors === "function"
                                                              ? root.hostWindow.activeFlagDescriptors(root.pendingDefaultRenderer, root.pendingDefaultResampler)
                                                              : []
-                                                entries: FlagUtils.parseWithBackend(
-                                                             root.backend, root.pendingDefaultFlags,
-                                                             root.pendingDefaultRenderer, root.pendingDefaultResampler).entries
+                                                target: "settings"
+                                                entries: FlagUtils.decodeEntries(root.pendingDefaultFlagEntries)
                                                 fallbackEntries: []
                                                 showSliders: true
                                                 onEntriesEdited: entries => {
-                                                    root.pendingDefaultFlags = FlagUtils.formatEntries(entries);
+                                                    root.pendingDefaultFlagEntries = FlagUtils.encodeEntries(entries);
                                                 }
                                             }
                                         }

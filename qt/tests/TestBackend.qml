@@ -30,10 +30,10 @@ QtObject {
     property string defaultModelId: "none"
     property string defaultAliasPolicy: "auto"
     property string defaultTone: ""
-    property string defaultRenderer: "world"
+    property string defaultRenderer: ""
     property string defaultResampler: ""
-    property string defaultWavtool: "convergence"
-    property string defaultFlags: ""
+    property string defaultWavtool: ""
+    property string defaultFlagEntries: "[]"
     property int defaultMoraDuration: 120
     property int defaultPauseDuration: 180
     property int defaultLeadingPreutterance: 0
@@ -62,7 +62,16 @@ QtObject {
     signal audioOutputSettingsChanged()
     signal flagsParsed(string requestId, var result)
 
+    // asyncParseのときはWebと同じく、parseFlagsは_asyncを返し、結果は後からflagsParsedで届く。
+    property bool asyncParse: false
+    property var parseRequests: []
+    function parseFlagsAsync(requestId, raw, renderer, resampler) {
+        parseRequests = parseRequests.concat([{ id: requestId, raw: raw }]);
+    }
+
     function parseFlags(raw, renderer, resampler) {
+        if (asyncParse)
+            return { _async: true };
         const s = String(raw || "").trim();
         if (!s.length)
             return { entries: [], canonical: "" };

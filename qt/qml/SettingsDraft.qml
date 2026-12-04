@@ -6,10 +6,10 @@ QtObject {
     property string defaultModelId: "frame-intonation-tcn-v12"
     property string defaultAliasPolicy: "auto"
     property string defaultTone: ""
-    property string defaultRenderer: "world"
+    property string defaultRenderer: ""
     property string defaultResampler: ""
-    property string defaultWavtool: "convergence"
-    property string defaultFlags: ""
+    property string defaultWavtool: ""
+    property string defaultFlagEntries: "[]"
     property var synthesisSettings: ({})
     property string exportTextEncoding: "utf-8"
     property string exportDirectory: ""

@@ -109,6 +109,21 @@ TestCase {
         tryCompare(scrollBar, "position", 0);
     }
 
+    function test_flagLanesFollowFlagsEnabledAndKeyedOverrides() {
+        const numerical = key => ({ flag: key, type: "numerical", scope: "frame", min: -100, max: 100, default: 0 });
+        editor.flagDescriptors = [numerical("g")];
+        editor.overrides = [{ position: 1, role: "mora",
+                              flag_entries: [{ key: "g", value: 30, raw_value: "30", has_value: true }] }];
+        compare(editor.unitValue(1, "flag:g"), 30);
+        compare(editor.unitValue(0, "flag:g"), 0);
+        editor.flagsEnabled = false;
+        compare(editor.exprLanes.map(lane => lane.code), ["PIT", "VOL"]);
+        editor.flagsEnabled = true;
+        compare(editor.exprLanes.map(lane => lane.code), ["PIT", "VOL", "g"]);
+        editor.flagDescriptors = [];
+        editor.overrides = [];
+    }
+
     function test_horizontalScrollBarMetricsSyncWithZoomAndOffset() {
         editor.zoomAt(3, 120);
         verify(editor.horizontalMaximum > 0);

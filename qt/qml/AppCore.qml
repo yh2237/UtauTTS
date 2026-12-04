@@ -114,9 +114,7 @@ QtObject {
 
     function rendererOptions() {
         const list = core.backend.renderers || [];
-        if (!list.length)
-            return [{ id: "world", display_name: "UtauTTS WORLD", available: true, flags: [] }];
-        return list.map(info => info && info.deprecated
+        return Array.from(list).map(info => info && info.deprecated
                 ? Object.assign({}, info, {
                     display_name: core.translator.tr("main.param.deprecatedRenderer", info.display_name)
                 })
@@ -127,9 +125,18 @@ QtObject {
         return core.rendererOptions().filter(r => r && r.available !== false);
     }
 
+    function missingLabel(id) {
+        const suffix = core.translator && typeof core.translator.tr === "function"
+                ? core.translator.tr("main.param.missing") : "missing";
+        return id + " (" + suffix + ")";
+    }
+
+    // 保存された値が空なら既定（一覧の先頭）を指す。
     function rendererInfoById(value) {
-        const id = String(value || "").toLowerCase();
         const options = core.rendererOptions();
+        const id = String(value || "").trim().toLowerCase();
+        if (!id.length)
+            return options.length ? options[0] : null;
         for (let i = 0; i < options.length; ++i) {
             if (String(options[i].id || "").toLowerCase() === id)
                 return options[i];
@@ -142,16 +149,40 @@ QtObject {
         return info ? info.available !== false : false;
     }
 
+    function rendererUsesTools(value) {
+        const info = core.rendererInfoById(value);
+        return !!(info && info.uses_tools);
+    }
+
+    // 画面で選ぶ値。見つからない保存値はそのまま残す。
     function normalizeRenderer(value) {
-        const id = String(value || "").toLowerCase();
-        const available = core.availableRendererOptions();
-        if (id.length) {
-            for (let i = 0; i < available.length; ++i) {
-                if (String(available[i].id || "").toLowerCase() === id)
-                    return String(available[i].id);
-            }
+        const id = String(value || "").trim();
+        const info = core.rendererInfoById(id);
+        if (info)
+            return String(info.id);
+        return id;
+    }
+
+    // 合成に渡す値。使えないレンダラーは空（既定）にする。
+    function effectiveRenderer(value) {
+        const id = String(value || "").trim();
+        return id.length && core.rendererAvailable(id) ? core.normalizeRenderer(id) : "";
+    }
+
+    function rendererOptionsFor(selectedId) {
+        const list = core.availableRendererOptions().slice();
+        const id = core.normalizeRenderer(selectedId);
+        if (id.length && !core.rendererAvailable(id)) {
+            const info = core.rendererInfoById(id);
+            list.unshift({
+                id: id,
+                display_name: core.missingLabel(info ? String(info.display_name || id) : id),
+                available: false,
+                missing: true,
+                flags: []
+            });
         }
-        return available.length ? String(available[0].id) : "world";
+        return list;
     }
 
     function resamplerOptions() {
@@ -170,11 +201,11 @@ QtObject {
         return false;
     }
 
-    // preserveResamplerは保存済みの未検出リサンプラーIDを黙って別IDへ上書きしない。
     function preserveResampler(value) {
         return String(value || "").trim();
     }
 
+    // 空なら見つかった最初のリサンプラーを指す。
     function normalizeResampler(value) {
         const id = core.preserveResampler(value);
         if (id.length)
@@ -184,56 +215,37 @@ QtObject {
     }
 
     function resamplerOptionsFor(selectedId) {
-        const list = core.resamplerOptions().slice();
+        const list = Array.from(core.resamplerOptions());
         const id = core.preserveResampler(selectedId);
-        if (id.length && !core.resamplerExists(id)) {
-            const missingSuffix = core.translator && typeof core.translator.tr === "function"
-                    ? core.translator.tr("main.param.resamplerMissing") : "missing";
-            list.unshift({
-                id: id,
-                display_name: id + " (" + missingSuffix + ")",
-                missing: true,
-                flags: []
-            });
-        }
+        if (id.length && !core.resamplerExists(id))
+            list.unshift({id: id, display_name: core.missingLabel(id), missing: true, flags: []});
         return list;
     }
 
     function wavtoolOptions() {
-        const list = core.backend.wavtools || [];
-        if (list.length)
-            return list;
-        return [
-            { id: "convergence", display_name: "convergence", built_in: true },
-            { id: "simple", display_name: "simple", built_in: true }
-        ];
+        return core.backend.wavtools || [];
     }
 
+    // 空なら一覧の先頭（内蔵のconvergence）を指す。
     function normalizeWavtool(value) {
-        const id = String(value || "convergence");
+        const id = String(value || "").trim();
+        if (id.length)
+            return id;
         const list = core.wavtoolOptions();
-        for (let i = 0; i < list.length; ++i) {
-            if (String(list[i].id || "") === id)
-                return id;
-        }
-        return id.length ? id : "convergence";
+        return list.length ? String(list[0].id || "") : "";
     }
 
     function activeFlagDescriptors(rendererId, resamplerId) {
-        const normRenderer = core.normalizeRenderer(rendererId);
-        if (normRenderer === "classic") {
-            const target = core.normalizeResampler(resamplerId);
-            const list = core.resamplerOptions();
-            for (let i = 0; i < list.length; ++i) {
-                if (String(list[i].id || "") === target)
-                    return list[i].flags || [];
-            }
+        const info = core.rendererInfoById(rendererId);
+        if (!info)
             return [];
-        }
-        const renderers = core.rendererOptions();
-        for (let i = 0; i < renderers.length; ++i) {
-            if (String(renderers[i].id || "") === normRenderer)
-                return renderers[i].flags || [];
+        if (!info.uses_tools)
+            return info.flags || [];
+        const target = core.normalizeResampler(resamplerId);
+        const list = core.resamplerOptions();
+        for (let i = 0; i < list.length; ++i) {
+            if (String(list[i].id || "") === target)
+                return list[i].flags || [];
         }
         return [];
     }

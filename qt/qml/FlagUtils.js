@@ -1,7 +1,8 @@
 .pragma library
 
 // FlagUtilsは構造化されたFlagEntry配列 [{key, value, raw_value, has_value}] を扱う。
-// 生UTAUフラグ文字列の字句解析はGo（Backend.parseFlags）のみが担当する。
+// フラグは発話もユニットもこの配列で持ち、文字列は合成要求と表示の欄を作るときだけ組み立てる。
+// 文字列の区切り方はレンダラーとリサンプラーで変わるので、解析はGo（Backend.parseFlags）だけが行う。
 
 // Goのflags.Validateと同じく、英字・数字・+・-・.だけを残す。
 function sanitizeFlags(raw) {
@@ -54,7 +55,7 @@ function normalizeEntries(entries) {
 }
 
 function decodeEntries(jsonOrArray) {
-    if (Array.isArray(jsonOrArray))
+    if (jsonOrArray && typeof jsonOrArray === "object")
         return normalizeEntries(jsonOrArray);
     const text = String(jsonOrArray || "").trim();
     if (!text.length || text === "[]")
@@ -119,12 +120,17 @@ function descriptorKeys(descriptor) {
     if (String(descriptor.type || "") === "options") {
         const opts = descriptor.options || [];
         for (let i = 0; i < opts.length; ++i) {
-            const opt = String(opts[i] || "").trim();
-            if (opt.length && keys.indexOf(opt) < 0)
-                keys.push(opt);
+            const key = optionKey(opts[i]);
+            if (key.length && keys.indexOf(key) < 0)
+                keys.push(key);
         }
     }
     return keys;
+}
+
+// GoのOptionKeyと同じく、選択肢の文字列からフラグ名を取り出す（"E"→"E"、"X1"→"X"）。
+function optionKey(option) {
+    return String(option || "").trim().replace(/[+-]?\d+$/, "");
 }
 
 function canonicalKeyFor(key, descriptors) {
@@ -287,21 +293,46 @@ function setOption(entries, descriptor, index, fallbackEntries) {
         return cleaned;
     if (index >= 0 && index < opts.length) {
         const chosen = String(opts[index] || "").trim();
-        if (chosen.length) {
-            if (chosen.startsWith(descriptor.flag)) {
-                cleaned.push({ key: chosen, value: 0, raw_value: "", has_value: false });
-            } else {
-                const parsed = parseInt(chosen, 10);
-                cleaned.push({
-                    key: String(descriptor.flag || ""),
-                    value: Number.isFinite(parsed) ? parsed : 0,
-                    raw_value: chosen,
-                    has_value: true
-                });
-            }
+        const key = optionKey(chosen) || String(descriptor.flag || "");
+        const rawValue = chosen.slice(optionKey(chosen).length);
+        if (chosen.length && key.length) {
+            cleaned.push(rawValue.length
+                    ? { key: key, value: parseInt(rawValue, 10), raw_value: rawValue, has_value: true }
+                    : { key: key, value: 0, raw_value: "", has_value: false });
         }
     }
     return cleaned;
+}
+
+function canonicalKeys(entries, descriptors) {
+    const result = {};
+    for (const entry of normalizeEntries(entries))
+        result[canonicalKeyFor(entry.key, descriptors)] = formatEntries([entry]);
+    return result;
+}
+
+// applyChangesは、beforeからafterで変わったフラグだけをentriesへ写す。複数のユニットを一度に編集するときに使う。
+function applyChanges(entries, before, after, descriptors) {
+    const old = canonicalKeys(before, descriptors);
+    const next = canonicalKeys(after, descriptors);
+    const changed = {};
+    for (const key of Object.keys(old).concat(Object.keys(next))) {
+        if (old[key] !== next[key])
+            changed[key] = true;
+    }
+    const result = normalizeEntries(entries).filter(e => !changed[canonicalKeyFor(e.key, descriptors)]);
+    for (const entry of normalizeEntries(after)) {
+        if (changed[canonicalKeyFor(entry.key, descriptors)])
+            result.push(entry);
+    }
+    return result;
+}
+
+function withoutPhraseFlags(entries, descriptors) {
+    return normalizeEntries(entries).filter(entry => {
+        const descriptor = descriptorByKey(entry.key, descriptors);
+        return !descriptor || String(descriptor.scope || "frame") !== "phrase";
+    });
 }
 
 function filterDescriptorsByScope(descriptors, allowedScope) {

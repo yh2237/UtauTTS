@@ -1,4 +1,6 @@
 .pragma library
+.import "FlagUtils.js" as FlagUtils
+.import "UnitOverrides.js" as UnitOverrides
 
 // synthesisは、発話から合成の要求を作る。
 // ctxはhost（Main.qmlのwindow）とvoicebankFallback（音源が未選択のときの値）を持つ。
@@ -15,10 +17,10 @@ function synthesis(item, ctx) {
         language: item.language || "ja",
         phonemizer: host.resolvedPhonemizer(item.language, item.phonemizer, item.voicebankId),
         method: host.normalizeMethod(item.method, item.language || "ja"),
-        renderer: host.normalizeRenderer(item.renderer),
-        resampler: host.normalizeResampler(item.resampler),
-        wavtool: host.normalizeWavtool(item.wavtool),
-        flags: String(item.flags || "").trim(),
+        renderer: host.effectiveRenderer(item.renderer),
+        resampler: String(item.resampler || ""),
+        wavtool: String(item.wavtool || ""),
+        flags: FlagUtils.formatEntries(FlagUtils.decodeEntries(item.flagEntriesJson)),
         dictionary: host.appBackend.dictionaryEntries,
         voicebank_id: item.voicebankId || ctx.voicebankFallback,
         model_id: item.modelId,
@@ -31,7 +33,7 @@ function synthesis(item, ctx) {
         mora_durations_ms: manualDurations,
         intonation_strength: item.intonation,
         apply_pitch: item.applyPitch,
-        unit_overrides: host.decodeSequence(item.phonemeOverridesJson)
+        unit_overrides: UnitOverrides.forRequest(host.decodeSequence(item.phonemeOverridesJson), FlagUtils.formatEntries)
     };
     host.addSynthesisSettings(request);
     const frameOffsets = host.decodeSequence(item.pitchFramesJson);

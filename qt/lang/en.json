@@ -298,7 +298,7 @@
     "settings.defaultResampler": "Resampler",
     "settings.defaultWavtool": "Wavtool",
     "settings.defaultFlags": "Flags",
-    "main.param.resamplerMissing": "missing",
+    "main.param.missing": "missing",
     "flag.scope.card": "This Utterance",
     "flag.scope.project": "Whole Project",
     "flag.hint.project": "Base voice settings for all utterances",

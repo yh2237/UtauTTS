@@ -1,6 +1,7 @@
 // 文章カードの状態更新とプレビュー処理。QMLのidに依存せず、ctxで受け取る。
 // ctx = {window: ApplicationWindow相当, utterances: ListModel, player: MediaPlayer,
 //        overrides: UnitOverrides, qt: Qt, platform: Platform, saveDialog}
+// unitIndexは拡張編集に表示中の原音（window.editorUnits()）の番号。
 
 function updateUnitOverride(ctx, unitIndex, key, value) {
     if (!ctx.utterances.count || unitIndex < 0 || !String(key || "").length)
@@ -11,7 +12,7 @@ function updateUnitOverride(ctx, unitIndex, key, value) {
     if (value === undefined || value === null || (typeof value === "number" && !Number.isFinite(value)))
         return;
     const values = ctx.overrides.update(host.decodeSequence(item.phonemeOverridesJson),
-                                        unitIndex, normalizedKey, value);
+                                        host.editorUnits(), unitIndex, normalizedKey, value);
     commitUnitOverrides(ctx, item, values, unitIndex + ":" + normalizedKey);
 }
 
@@ -20,16 +21,17 @@ function clearUnitOverride(ctx, unitIndex) {
         return;
     const host = ctx.window;
     const item = host.current();
-    const values = ctx.overrides.remove(host.decodeSequence(item.phonemeOverridesJson), unitIndex);
+    const values = ctx.overrides.remove(host.decodeSequence(item.phonemeOverridesJson), host.editorUnits(), unitIndex);
     commitUnitOverrides(ctx, item, values, unitIndex + ":clear");
 }
 
-function updateAllUnitOverrides(ctx, unitIndices, key, value) {
+// unitsはunitIndicesが指す原音の並び。音量の欄は、拡張編集を開く前でも合成後の並びを使う。
+function updateAllUnitOverrides(ctx, units, unitIndices, key, value) {
     if (!ctx.utterances.count || !unitIndices.length || typeof value !== "number" || !Number.isFinite(value))
         return;
     const item = ctx.window.current();
     const values = ctx.overrides.updateMany(ctx.window.decodeSequence(item.phonemeOverridesJson),
-                                            unitIndices, key, value);
+                                            units, unitIndices, key, value);
     commitUnitOverrides(ctx, item, values, "all:" + key);
 }
 
@@ -161,10 +163,17 @@ function handlePreviewReady(ctx) {
         return;
     }
     if (host.saveRequestPending) {
-        if (index < 0 || ctx.utterances.get(index).revision !== pendingRevision) {
+        if (index < 0) {
             host.saveRequestPending = false;
             host.pendingUtteranceId = "";
             host.pendingRevision = -1;
+            return;
+        }
+        // 合成中に編集されたら、編集後の内容で作り直してから保存する。
+        if (ctx.utterances.get(index).revision !== pendingRevision) {
+            const edited = ctx.utterances.get(index);
+            host.pendingRevision = edited.revision;
+            ctx.qt.callLater(function() { host.appBackend.synthesize(host.buildSynthesisRequest(edited)); });
             return;
         }
         host.saveRequestPending = false;

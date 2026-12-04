@@ -298,7 +298,7 @@
     "settings.defaultResampler": "Resampler",
     "settings.defaultWavtool": "Wavtool",
     "settings.defaultFlags": "Flags",
-    "main.param.resamplerMissing": "no encontrado",
+    "main.param.missing": "no encontrado",
     "flag.scope.card": "Esta frase",
     "flag.scope.project": "Todo el proyecto",
     "flag.hint.project": "Ajustes base para todo el proyecto",

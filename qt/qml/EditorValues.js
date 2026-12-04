@@ -5,19 +5,10 @@ function unitAt(units, index) {
     return units[index];
 }
 
-function overrideAt(overrides, index) {
-    for (const value of overrides || []) {
-        if (value && Number(value.unit_index) === Number(index))
-            return value;
-    }
-    return null;
-}
-
-function unitValue(units, overrides, previewUnit, index, key) {
+function unitValue(units, override, previewUnit, index, key) {
     if (previewUnit && Number(previewUnit.index) === Number(index)
             && String(previewUnit.key) === String(key))
         return previewUnit.value;
-    const override = overrideAt(overrides, index);
     if (override && override[key] !== undefined)
         return override[key];
     const unit = unitAt(units, index);
@@ -37,19 +28,12 @@ function voicedUnitIndices(units) {
     return result;
 }
 
-// commonUnitValueは、無音以外の原音で最も多い値。全部同じならその値になる。
-function commonUnitValue(units, overrides, key) {
+// commonUnitValueは、無音以外の原音で最も多い値。
+function commonUnitValue(units, overrides, key, find) {
     const counts = new Map();
-    const byIndex = new Map();
-    for (const override of overrides || []) {
-        if (override && !byIndex.has(Number(override.unit_index)))
-            byIndex.set(Number(override.unit_index), override);
-    }
     let best = paramRange(key).def, bestCount = 0;
     for (const index of voicedUnitIndices(units)) {
-        const override = byIndex.get(index);
-        const value = Number(override && override[key] !== undefined
-                             ? override[key] : unitValue(units, [], null, index, key));
+        const value = Number(unitValue(units, find(overrides, units, index), null, index, key));
         const count = (counts.get(value) || 0) + 1;
         counts.set(value, count);
         if (count > bestCount) {
@@ -80,4 +64,4 @@ function paramRange(key) {
 }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = {unitAt, overrideAt, unitValue, voicedUnitIndices, commonUnitValue, paramRange};
+    module.exports = {unitAt, unitValue, voicedUnitIndices, commonUnitValue, paramRange};

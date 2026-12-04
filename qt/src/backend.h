@@ -79,7 +79,7 @@ class Backend final : public QObject {
     Q_PROPERTY(QString defaultRenderer READ defaultRenderer NOTIFY synthesisDefaultsChanged)
     Q_PROPERTY(QString defaultResampler READ defaultResampler NOTIFY synthesisDefaultsChanged)
     Q_PROPERTY(QString defaultWavtool READ defaultWavtool NOTIFY synthesisDefaultsChanged)
-    Q_PROPERTY(QString defaultFlags READ defaultFlags NOTIFY synthesisDefaultsChanged)
+    Q_PROPERTY(QString defaultFlagEntries READ defaultFlagEntries NOTIFY synthesisDefaultsChanged)
     Q_PROPERTY(bool exportTextWithWav READ exportTextWithWav NOTIFY exportSettingsChanged)
     Q_PROPERTY(bool exportLabWithWav READ exportLabWithWav NOTIFY exportSettingsChanged)
     Q_PROPERTY(QString exportTextEncoding READ exportTextEncoding NOTIFY exportSettingsChanged)
@@ -149,7 +149,7 @@ public:
     QString defaultRenderer() const { return m_defaultRenderer; }
     QString defaultResampler() const { return m_defaultResampler; }
     QString defaultWavtool() const { return m_defaultWavtool; }
-    QString defaultFlags() const { return m_defaultFlags; }
+    QString defaultFlagEntries() const { return m_defaultFlagEntries; }
     bool exportTextWithWav() const { return m_exportTextWithWav; }
     bool exportLabWithWav() const { return m_exportLabWithWav; }
     QString exportTextEncoding() const { return m_exportTextEncoding; }
@@ -242,7 +242,7 @@ public:
     Q_INVOKABLE void setSynthesisDefaults(const QString &modelId, const QString &tone,
                                           const QString &aliasPolicy);
     Q_INVOKABLE void setRendererDefaults(const QString &renderer, const QString &resampler,
-                                         const QString &wavtool, const QString &flags);
+                                         const QString &wavtool, const QString &flagEntriesJson);
     Q_INVOKABLE QVariantMap parseFlags(const QString &raw, const QString &renderer = {},
                                        const QString &resampler = {});
     Q_INVOKABLE void parseFlagsAsync(const QString &requestId, const QString &raw,
@@ -412,10 +412,10 @@ private:
     QVariantMap m_synthesisSettings;
     QString m_defaultTone;
     QString m_defaultAliasPolicy = QStringLiteral("auto");
-    QString m_defaultRenderer = QStringLiteral("world");
+    QString m_defaultRenderer;
     QString m_defaultResampler;
-    QString m_defaultWavtool = QStringLiteral("convergence");
-    QString m_defaultFlags;
+    QString m_defaultWavtool;
+    QString m_defaultFlagEntries = QStringLiteral("[]");
     bool m_exportTextWithWav = false;
     bool m_exportLabWithWav = false;
     QString m_exportTextEncoding = QStringLiteral("utf-8");

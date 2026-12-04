@@ -7,6 +7,7 @@ import UtauTTS.Platform 1.0
 import "../controls"
 import "../EditorValues.js" as EditorValues
 import "../FlagUtils.js" as FlagUtils
+import "../UnitOverrides.js" as UnitOverrides
 
 Item {
     id: root
@@ -14,10 +15,13 @@ Item {
 
     property var translator: ({})
     property var backend: null
-    property string rendererId: "world"
+    property string rendererId: ""
     property string resamplerId: ""
     property var flagDescriptors: []
     property var baseFlagEntries: []
+    property bool flagsEnabled: true
+    // 編集中の発話のID。
+    property string targetKey: ""
     property var selectedUnitIndices: []
     property var units: []
     property var waveformMin: []
@@ -80,8 +84,8 @@ Item {
             root.leadingMargin + (root.timingEditor ? root.timingEditor.totalDuration() : 0) + 200)
     readonly property real pixelsPerMs: root.timingEditor && root.timingEditor.durationScale > 0
             ? root.timingEditor.durationScale : 0.5
-    readonly property var numericalFrameDescriptors: FlagUtils.filterDescriptorsByScope(
-            root.flagDescriptors, "frame").filter(d => d && String(d.type || "numerical") === "numerical")
+    readonly property var numericalFrameDescriptors: root.flagsEnabled ? FlagUtils.filterDescriptorsByScope(
+            root.flagDescriptors, "frame").filter(d => d && String(d.type || "numerical") === "numerical") : []
     readonly property var exprLanes: {
         const lanes = [
             {key: "pitch_factor", code: "PIT"},
@@ -349,7 +353,7 @@ Item {
     }
 
     signal unitValueEdited(int unitIndex, string key, var value)
-    signal unitFlagsEdited(var unitIndices, var entries)
+    signal unitFlagsEdited(var unitIndices, var before, var after)
     signal framesEdited(var frames)
     signal moraStartEdited(int position, real startMs)
     signal moraDurationEdited(int position, real durationMs)
@@ -374,7 +378,7 @@ Item {
     }
 
     function overrideAt(index) {
-        return EditorValues.overrideAt(root.overrides, index);
+        return UnitOverrides.find(root.overrides, root.units, index);
     }
 
     function isFlagLaneKey(key) {
@@ -387,10 +391,12 @@ Item {
 
     function unitFlagEntries(unitIndex) {
         const ov = root.overrideAt(unitIndex);
-        if (!ov || !String(ov.flags || "").trim().length)
-            return [];
-        return FlagUtils.parseWithBackend(
-                root.backend, ov.flags, root.rendererId, root.resamplerId).entries;
+        return ov ? FlagUtils.decodeEntries(ov.flag_entries) : [];
+    }
+
+    function editUnitFlags(unitIndex, after) {
+        root.unitFlagsEdited(root.targetUnitIndicesForFlagEdit(unitIndex),
+                             root.unitFlagEntries(unitIndex), after);
     }
 
     function unitFlagValue(unitIndex, descriptor) {
@@ -470,7 +476,7 @@ Item {
             const desc = FlagUtils.descriptorByKey(root.flagKeyFromLane(key), root.flagDescriptors);
             return root.unitFlagValue(index, desc);
         }
-        return EditorValues.unitValue(root.units, root.overrides, root.previewUnit, index, key);
+        return EditorValues.unitValue(root.units, root.overrideAt(index), root.previewUnit, index, key);
     }
 
     function paramRange(key) {
@@ -496,11 +502,12 @@ Item {
     function paramLabel(key) {
         if (root.isFlagLaneKey(key)) {
             const fk = root.flagKeyFromLane(key);
-            const translated = root.translator && typeof root.translator.tr === "function"
+            const desc = FlagUtils.descriptorByKey(fk, root.flagDescriptors);
+            const builtin = desc && String(desc.source || "") === "builtin";
+            const translated = builtin && root.translator && typeof root.translator.tr === "function"
                     ? root.translator.tr("flag." + fk + ".name") : "";
             if (translated.length && translated !== "flag." + fk + ".name")
                 return translated + " (" + fk + ")";
-            const desc = FlagUtils.descriptorByKey(fk, root.flagDescriptors);
             return (desc ? String(desc.name || fk) : fk) + " (" + fk + ")";
         }
         const names = {
@@ -568,12 +575,9 @@ Item {
                 && String(pv.key) === String(vg.key)) {
             if (root.isFlagLaneKey(vg.key)) {
                 const desc = FlagUtils.descriptorByKey(root.flagKeyFromLane(vg.key), root.flagDescriptors);
-                if (desc) {
-                    const targets = root.targetUnitIndicesForFlagEdit(vg.index);
-                    const nextEntries = FlagUtils.setNumerical(
-                            root.unitFlagEntries(vg.index), desc, pv.value, root.baseFlagEntries);
-                    root.unitFlagsEdited(targets, nextEntries);
-                }
+                if (desc)
+                    root.editUnitFlags(vg.index, FlagUtils.setNumerical(
+                            root.unitFlagEntries(vg.index), desc, pv.value, root.baseFlagEntries));
             } else {
                 const range = root.paramRange(vg.key);
                 const current = root.unitNumber(vg.index, vg.key, range.def);
@@ -1410,6 +1414,8 @@ Item {
                 property int dragCursor: 0
                 property real panStartContentX: 0
                 property real panStartFingerX: 0
+                property real panStartContentY: 0
+                property real panStartFingerY: 0
                 property var frameBackup: []
                 property int frameLast: -1
                 cursorShape: dragCursor !== 0 ? dragCursor : root.timelineCursor
@@ -1480,8 +1486,11 @@ Item {
                         }
                     }
                     if (pendingKind === "background") {
+                        const finger = mapToItem(timelineViewport, mouse.x, mouse.y);
                         panStartContentX = timelineViewport.contentX;
-                        panStartFingerX = mapToItem(timelineViewport, mouse.x, mouse.y).x;
+                        panStartFingerX = finger.x;
+                        panStartContentY = timelineViewport.contentY;
+                        panStartFingerY = finger.y;
                     }
                 }
                 onPositionChanged: mouse => {
@@ -1547,9 +1556,12 @@ Item {
                         }
                     } else if (pendingKind === "background") {
                         const maximum = Math.max(0, timelineViewport.contentWidth - timelineViewport.width);
-                        const fingerX = mapToItem(timelineViewport, mouse.x, mouse.y).x;
+                        const maximumY = Math.max(0, timelineViewport.contentHeight - timelineViewport.height);
+                        const finger = mapToItem(timelineViewport, mouse.x, mouse.y);
                         timelineViewport.contentX = Math.max(0, Math.min(maximum,
-                                panStartContentX - (fingerX - panStartFingerX)));
+                                panStartContentX - (finger.x - panStartFingerX)));
+                        timelineViewport.contentY = Math.max(0, Math.min(maximumY,
+                                panStartContentY - (finger.y - panStartFingerY)));
                         activeKind = "background";
                         dragCursor = Qt.OpenHandCursor;
                     }
@@ -1647,10 +1659,8 @@ Item {
                     if (e) {
                         if (root.isFlagLaneKey(e.key)) {
                             const desc = FlagUtils.descriptorByKey(root.flagKeyFromLane(e.key), root.flagDescriptors);
-                            if (desc) {
-                                const targets = root.targetUnitIndicesForFlagEdit(e.u);
-                                root.unitFlagsEdited(targets, FlagUtils.removeFlag(root.unitFlagEntries(e.u), desc));
-                            }
+                            if (desc)
+                                root.editUnitFlags(e.u, FlagUtils.removeFlag(root.unitFlagEntries(e.u), desc));
                         } else {
                             root.unitValueEdited(e.u, e.key, root.paramRange(e.key).def);
                         }
@@ -2023,7 +2033,8 @@ Item {
             ColumnLayout {
                 Layout.fillWidth: true
                 spacing: 4
-                visible: root.selectedUnitIndex >= 0 && !!root.selectedUnit && root.flagDescriptors.length > 0
+                visible: root.flagsEnabled && root.selectedUnitIndex >= 0 && !!root.selectedUnit
+                         && root.flagDescriptors.length > 0
 
                 RowLayout {
                     Layout.fillWidth: true
@@ -2049,14 +2060,14 @@ Item {
                     rendererId: root.rendererId
                     resamplerId: root.resamplerId
                     descriptors: root.flagDescriptors
+                    target: root.targetKey + "#" + root.selectedUnitIndex
                     entries: root.selectedUnitIndex >= 0 ? root.unitFlagEntries(root.selectedUnitIndex) : []
                     fallbackEntries: root.baseFlagEntries
-                    onEntriesEdited: entries => {
-                        if (root.selectedUnitIndex < 0)
+                    // 選ぶユニットが変わった後に届いた確定は捨てる。ユニットの並びが変わっている場合があるため。
+                    onEntriesEdited: (entries, target) => {
+                        if (root.selectedUnitIndex < 0 || target !== unitFlagEditor.target)
                             return;
-                        root.unitFlagsEdited(
-                                root.targetUnitIndicesForFlagEdit(root.selectedUnitIndex),
-                                entries);
+                        root.editUnitFlags(root.selectedUnitIndex, entries);
                     }
                 }
             }

@@ -1,61 +1,150 @@
-// Goとの受け渡しは [{unit_index: 0, pitch_factor: 1.2}, ...]。配列位置を音素番号にしない。
+// Goとの受け渡しは [{position: 2, role: "mora", pitch_factor: 1.2}, ...]。
+// 原音はモーラの番号と役割（mora・transition・ending）で指す。表示中の原音の並びが仮のモーラだけでも、合成後の並びでも同じ原音を指す。
+// unit_indexだけの項目は旧形式で、合成計画の原音の番号。
+const KEY_FIELDS = ["unit_index", "position", "role", "ordinal"];
+
+function isKeyField(key) {
+    return KEY_FIELDS.indexOf(String(key)) >= 0;
+}
+
+function keyOf(units, index) {
+    const list = units || [];
+    const unit = list[index];
+    if (!unit || unit.silent)
+        return null;
+    const position = Number(unit.position);
+    if (!Number.isInteger(position) || position < 0)
+        return null;
+    const role = String(unit.role || "mora");
+    let ordinal = 0;
+    for (let i = 0; i < index; ++i) {
+        const other = list[i];
+        if (other && Number(other.position) === position && String(other.role || "mora") === role)
+            ++ordinal;
+    }
+    const key = {position: position, role: role};
+    if (ordinal > 0)
+        key.ordinal = ordinal;
+    return key;
+}
+
+function legacyIndexOf(units, index) {
+    const unit = (units || [])[index];
+    return unit && unit.unit_index !== undefined ? Number(unit.unit_index) : Number(index);
+}
+
+function matches(value, units, index) {
+    if (!value || typeof value !== "object")
+        return false;
+    if (value.position === undefined)
+        return value.unit_index !== undefined && Number(value.unit_index) === legacyIndexOf(units, index);
+    const key = keyOf(units, index);
+    return !!key && Number(value.position) === key.position
+            && String(value.role || "mora") === key.role
+            && Number(value.ordinal || 0) === Number(key.ordinal || 0);
+}
+
 function normalize(values) {
     const result = [];
-    for (let index = 0; index < (values || []).length; ++index) {
-        const value = values[index];
+    const list = values && typeof values.length === "number" ? Array.from(values) : [];
+    for (let index = 0; index < list.length; ++index) {
+        const value = list[index];
         if (!value || typeof value !== "object")
             continue;
-        const unitIndex = value.unit_index === undefined ? index : Number(value.unit_index);
-        if (!Number.isInteger(unitIndex) || unitIndex < 0)
-            continue;
-        const copy = {unit_index: unitIndex};
-        for (const key of Object.keys(value)) {
-            if (key !== "unit_index" && value[key] !== null && value[key] !== undefined)
-                copy[key] = value[key];
+        const copy = {};
+        if (value.position !== undefined) {
+            const position = Number(value.position);
+            if (!Number.isInteger(position) || position < 0)
+                continue;
+            copy.position = position;
+            copy.role = String(value.role || "mora");
+            const ordinal = Number(value.ordinal || 0);
+            if (Number.isInteger(ordinal) && ordinal > 0)
+                copy.ordinal = ordinal;
+        } else {
+            // 最も古い形式は配列の位置が原音の番号。
+            const unitIndex = value.unit_index === undefined ? index : Number(value.unit_index);
+            if (!Number.isInteger(unitIndex) || unitIndex < 0)
+                continue;
+            copy.unit_index = unitIndex;
         }
-        if (Object.keys(copy).length > 1)
+        let fields = 0;
+        for (const key of Object.keys(value)) {
+            if (isKeyField(key) || value[key] === null || value[key] === undefined)
+                continue;
+            if (key === "flag_entries" && !(value[key] && value[key].length))
+                continue;
+            copy[key] = key === "flag_entries" ? Array.from(value[key]) : value[key];
+            ++fields;
+        }
+        if (fields > 0)
             result.push(copy);
     }
     return result;
 }
 
-function update(values, unitIndex, key, value) {
-    const result = normalize(values);
-    if (!Number.isInteger(Number(unitIndex)) || Number(unitIndex) < 0 || !String(key || "")
-            || key === "unit_index" || value === undefined || value === null
-            || (typeof value === "number" && !Number.isFinite(value)))
-        return result;
-    let entry = result.find(item => item.unit_index === Number(unitIndex));
-    if (!entry) {
-        entry = {unit_index: Number(unitIndex)};
-        result.push(entry);
+function find(values, units, index) {
+    const list = values && typeof values.length === "number" ? Array.from(values) : [];
+    for (const value of list) {
+        if (matches(value, units, index))
+            return value;
     }
-    entry[String(key)] = value;
-    return result;
+    return null;
 }
 
-function updateMany(values, unitIndices, key, value) {
-    const result = normalize(values);
-    if (!String(key || "") || key === "unit_index" || value === undefined || value === null
-            || (typeof value === "number" && !Number.isFinite(value)))
-        return result;
-    const entries = new Map();
-    for (const item of result)
-        if (!entries.has(item.unit_index))
-            entries.set(item.unit_index, item);
-    for (const unitIndex of unitIndices || []) {
-        const number = Number(unitIndex);
-        if (!Number.isInteger(number) || number < 0)
-            continue;
-        let entry = entries.get(number);
-        if (!entry) {
-            entry = {unit_index: number};
-            entries.set(number, entry);
-            result.push(entry);
+function validValue(key, value) {
+    return String(key || "").length && !isKeyField(key) && value !== undefined && value !== null
+            && !(typeof value === "number" && !Number.isFinite(value));
+}
+
+// 旧形式の項目は、編集した時点でモーラと役割の鍵へ書き換える。
+function entryFor(result, units, index) {
+    const key = keyOf(units, index);
+    if (!key)
+        return null;
+    const existing = result.findIndex(item => matches(item, units, index));
+    if (existing >= 0) {
+        const entry = result[existing];
+        if (entry.position === undefined) {
+            const converted = Object.assign({}, key);
+            for (const field of Object.keys(entry)) {
+                if (!isKeyField(field))
+                    converted[field] = entry[field];
+            }
+            result[existing] = converted;
+            return converted;
         }
-        entry[String(key)] = value;
+        return entry;
     }
-    return result;
+    const entry = Object.assign({}, key);
+    result.push(entry);
+    return entry;
+}
+
+function update(values, units, index, key, value) {
+    return updateMany(values, units, [index], key, value);
+}
+
+function updateMany(values, units, indices, key, value) {
+    const result = normalize(values);
+    if (!validValue(key, value))
+        return result;
+    for (const index of indices || []) {
+        const entry = entryFor(result, units, Number(index));
+        if (entry)
+            entry[String(key)] = value;
+    }
+    return normalize(result);
+}
+
+function removeField(values, units, index, key) {
+    return normalize(normalize(values).map(item => {
+        if (!matches(item, units, index))
+            return item;
+        const copy = Object.assign({}, item);
+        delete copy[String(key)];
+        return copy;
+    }));
 }
 
 function removeKey(values, key) {
@@ -66,9 +155,23 @@ function removeKey(values, key) {
     }));
 }
 
-function remove(values, unitIndex) {
-    return normalize(values).filter(item => item.unit_index !== Number(unitIndex));
+function remove(values, units, index) {
+    return normalize(values).filter(item => !matches(item, units, index));
+}
+
+// forRequestは、保存用のflag_entriesを合成要求のflags文字列にする。
+function forRequest(values, formatEntries) {
+    return normalize(values).map(item => {
+        if (!item.flag_entries)
+            return item;
+        const copy = Object.assign({}, item);
+        delete copy.flag_entries;
+        const flags = formatEntries(item.flag_entries);
+        if (flags.length)
+            copy.flags = flags;
+        return copy;
+    }).filter(item => Object.keys(item).some(key => !isKeyField(key)));
 }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = {normalize, update, updateMany, removeKey, remove};
+    module.exports = {keyOf, matches, normalize, find, update, updateMany, removeField, removeKey, remove, forRequest};

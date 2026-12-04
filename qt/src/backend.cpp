@@ -332,6 +332,13 @@ QVariant portableSettingValue(const QString &key, const QVariant &defaultValue =
     QSettings settings(portableSettingsPath(), QSettings::IniFormat);
     return settings.value(key, defaultValue);
 }
+
+QString normalizeFlagEntriesJson(const QString &value) {
+    const QJsonDocument document = QJsonDocument::fromJson(value.toUtf8());
+    if (!document.isArray())
+        return QStringLiteral("[]");
+    return QString::fromUtf8(document.toJson(QJsonDocument::Compact));
+}
 }
 
 QStringList updateLockPaths(const QString &target) {
@@ -471,10 +478,11 @@ Backend::Backend(QObject *parent)
       m_defaultTone(portableSettingValue("synthesis/defaultBaseTone", QString()).toString().trimmed()),
       m_defaultAliasPolicy(normalizeAliasPolicySetting(
           portableSettingValue("synthesis/defaultAliasPolicy", QStringLiteral("auto")).toString())),
-      m_defaultRenderer(portableSettingValue("synthesis/defaultRenderer", QStringLiteral("world")).toString().trimmed()),
+      m_defaultRenderer(portableSettingValue("synthesis/defaultRenderer", QString()).toString().trimmed()),
       m_defaultResampler(portableSettingValue("synthesis/defaultResampler", QString()).toString().trimmed()),
-      m_defaultWavtool(portableSettingValue("synthesis/defaultWavtool", QStringLiteral("convergence")).toString().trimmed()),
-      m_defaultFlags(portableSettingValue("synthesis/defaultFlags", QString()).toString().trimmed()),
+      m_defaultWavtool(portableSettingValue("synthesis/defaultWavtool", QString()).toString().trimmed()),
+      m_defaultFlagEntries(normalizeFlagEntriesJson(
+          portableSettingValue("synthesis/defaultFlagEntries", QString()).toString())),
       m_exportTextWithWav(portableSettingValue("export/writeTextWithWav", false).toBool()),
       m_exportLabWithWav(portableSettingValue("export/writeLabWithWav", false).toBool()),
       m_exportTextEncoding(portableSettingValue("export/textEncoding", QStringLiteral("utf-8")).toString().trimmed().toLower()),
@@ -1076,49 +1084,29 @@ void Backend::setSynthesisDefaults(const QString &modelId, const QString &tone,
     emit synthesisDefaultsChanged();
 }
 
+// 空の値はエンジンの既定（WORLD、最初のリサンプラー、convergence）を指す。
 void Backend::setRendererDefaults(const QString &renderer, const QString &resampler,
-                                  const QString &wavtool, const QString &flags) {
-    QString normalizedRenderer = renderer.trimmed().toLower();
-    if (!m_renderers.isEmpty()) {
-        QString fallbackAvailable;
-        bool matchedAvailable = false;
-        for (const QVariant &entry : m_renderers) {
-            const QVariantMap info = entry.toMap();
-            const QString id = info.value(QStringLiteral("id")).toString().trimmed().toLower();
-            const bool available = info.value(QStringLiteral("available"), true).toBool();
-            if (available && fallbackAvailable.isEmpty())
-                fallbackAvailable = id;
-            if (id == normalizedRenderer && available) {
-                matchedAvailable = true;
-                break;
-            }
-        }
-        if (!matchedAvailable && !fallbackAvailable.isEmpty())
-            normalizedRenderer = fallbackAvailable;
-    }
-    if (normalizedRenderer.isEmpty())
-        normalizedRenderer = QStringLiteral("world");
+                                  const QString &wavtool, const QString &flagEntriesJson) {
+    const QString normalizedRenderer = renderer.trimmed().toLower();
     const QString normalizedResampler = resampler.trimmed();
-    QString normalizedWavtool = wavtool.trimmed();
-    if (normalizedWavtool.isEmpty()) {
-        normalizedWavtool = QStringLiteral("convergence");
-    }
-    const QString normalizedFlags = flags.trimmed();
+    const QString normalizedWavtool = wavtool.trimmed();
+    const QString normalizedFlagEntries = normalizeFlagEntriesJson(flagEntriesJson);
     if (m_defaultRenderer == normalizedRenderer
             && m_defaultResampler == normalizedResampler
             && m_defaultWavtool == normalizedWavtool
-            && m_defaultFlags == normalizedFlags) {
+            && m_defaultFlagEntries == normalizedFlagEntries) {
         return;
     }
     m_defaultRenderer = normalizedRenderer;
     m_defaultResampler = normalizedResampler;
     m_defaultWavtool = normalizedWavtool;
-    m_defaultFlags = normalizedFlags;
+    m_defaultFlagEntries = normalizedFlagEntries;
     QSettings settings(portableSettingsPath(), QSettings::IniFormat);
     settings.setValue("synthesis/defaultRenderer", m_defaultRenderer);
     settings.setValue("synthesis/defaultResampler", m_defaultResampler);
     settings.setValue("synthesis/defaultWavtool", m_defaultWavtool);
-    settings.setValue("synthesis/defaultFlags", m_defaultFlags);
+    settings.setValue("synthesis/defaultFlagEntries", m_defaultFlagEntries);
+    settings.remove("synthesis/defaultFlags");
     settings.sync();
     reportSettingsStatus(settings);
     emit synthesisDefaultsChanged();
@@ -1850,19 +1838,6 @@ void Backend::applyRendererCatalog(const QVariantMap &catalog) {
     m_renderers = catalog.value(QStringLiteral("renderer_info")).toList();
     m_resamplers = catalog.value(QStringLiteral("resamplers")).toList();
     m_wavtools = catalog.value(QStringLiteral("wavtools")).toList();
-    QString fallbackAvailable;
-    bool defaultAvailable = false;
-    for (const QVariant &entry : m_renderers) {
-        const QVariantMap info = entry.toMap();
-        const QString id = info.value(QStringLiteral("id")).toString().trimmed().toLower();
-        const bool available = info.value(QStringLiteral("available"), true).toBool();
-        if (available && fallbackAvailable.isEmpty())
-            fallbackAvailable = id;
-        if (id == m_defaultRenderer.toLower() && available)
-            defaultAvailable = true;
-    }
-    if (!defaultAvailable && !fallbackAvailable.isEmpty())
-        m_defaultRenderer = fallbackAvailable;
 }
 
 void Backend::reloadVoicebanks() {

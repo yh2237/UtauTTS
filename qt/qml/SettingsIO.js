@@ -24,7 +24,7 @@ function applySettings(draft, backend) {
         backend.setRendererDefaults(draft.defaultRenderer,
                                     draft.defaultResampler,
                                     draft.defaultWavtool,
-                                    draft.defaultFlags);
+                                    draft.defaultFlagEntries);
     }
     backend.setDarkMode(draft.darkMode);
     backend.setLanguage(draft.language);
@@ -64,10 +64,10 @@ function loadCurrent(draft, backend, valid) {
     draft.defaultModelId = valid.model(backend.defaultModelId);
     draft.defaultAliasPolicy = backend.defaultAliasPolicy;
     draft.defaultTone = backend.defaultTone;
-    draft.defaultRenderer = backend.defaultRenderer || "world";
+    draft.defaultRenderer = backend.defaultRenderer || "";
     draft.defaultResampler = backend.defaultResampler || "";
-    draft.defaultWavtool = backend.defaultWavtool || "convergence";
-    draft.defaultFlags = backend.defaultFlags || "";
+    draft.defaultWavtool = backend.defaultWavtool || "";
+    draft.defaultFlagEntries = backend.defaultFlagEntries || "[]";
     draft.exportTextEncoding = backend.exportTextEncoding;
     draft.exportDirectory = backend.exportDirectory;
     draft.exportOverwrite = backend.exportOverwrite;
@@ -108,10 +108,10 @@ const defaults = {
     defaultVoicebankId: "",
     defaultAliasPolicy: "auto",
     defaultTone: "",
-    defaultRenderer: "world",
+    defaultRenderer: "",
     defaultResampler: "",
-    defaultWavtool: "convergence",
-    defaultFlags: "",
+    defaultWavtool: "",
+    defaultFlagEntries: "[]",
     exportTextEncoding: "utf-8",
     exportOverwrite: false,
     darkMode: false,

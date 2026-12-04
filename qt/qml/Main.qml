@@ -931,10 +931,10 @@ ApplicationWindow {
             voicebank_id: item.voicebankId || "",
             model_id: window.normalizeModelId(item.modelId, item.language || "ja"),
             alias_policy: window.normalizeAliasPolicy(item.aliasPolicy),
-            renderer: window.normalizeRenderer(item.renderer),
-            resampler: window.normalizeResampler(item.resampler),
-            wavtool: window.normalizeWavtool(item.wavtool),
-            flags: String(item.flags || ""),
+            renderer: String(item.renderer || ""),
+            resampler: String(item.resampler || ""),
+            wavtool: String(item.wavtool || ""),
+            flag_entries: FlagUtils.decodeEntries(item.flagEntriesJson),
             tone: item.tone || "",
             color: item.color || "",
             mora_duration_ms: item.moraDuration,
@@ -1230,6 +1230,8 @@ ApplicationWindow {
         if (window.appBackend.busy || window.batchExportActive)
             return;
         window.clearPlayback();
+        if (window.synthesisViewUtteranceId.length)
+            window.synthesisViewStale = true;
         window.appBackend.reloadRenderers();
     }
 
@@ -1255,6 +1257,9 @@ ApplicationWindow {
     function availableRendererOptions() { return core.availableRendererOptions(); }
     function rendererAvailable(value) { return core.rendererAvailable(value); }
     function normalizeRenderer(value) { return core.normalizeRenderer(value); }
+    function effectiveRenderer(value) { return core.effectiveRenderer(value); }
+    function rendererUsesTools(value) { return core.rendererUsesTools(value); }
+    function rendererOptionsFor(selectedId) { return core.rendererOptionsFor(selectedId); }
     function resamplerOptions() { return core.resamplerOptions(); }
     function resamplerOptionsFor(selectedId) { return core.resamplerOptionsFor(selectedId); }
     function resamplerExists(value) { return core.resamplerExists(value); }
@@ -1267,60 +1272,49 @@ ApplicationWindow {
     }
 
     function utteranceFlagEntries(item) {
-        if (!item)
-            return [];
-        const decoded = FlagUtils.decodeEntries(item.flagsJson);
-        if (decoded.length || !String(item.flags || "").trim().length)
-            return decoded;
-        return FlagUtils.parseWithBackend(
-                window.appBackend, item.flags,
-                window.normalizeRenderer(item.renderer),
-                window.normalizeResampler(item.resampler)).entries;
+        return item ? FlagUtils.decodeEntries(item.flagEntriesJson) : [];
     }
 
-    function updateUtteranceFlags(entries) {
-        if (!utterances.count || selectedIndex < 0 || selectedIndex >= utterances.count)
+    function editorUnits() {
+        return editorContent.phonemeEditor.units || [];
+    }
+
+    function updateUtteranceFlags(entries, utteranceId) {
+        const index = utteranceId ? window.utteranceIndex(utteranceId) : selectedIndex;
+        if (index < 0 || index >= utterances.count)
             return;
-        const normalized = FlagUtils.normalizeEntries(entries);
-        const encoded = FlagUtils.encodeEntries(normalized);
-        const formatted = FlagUtils.formatEntries(normalized);
-        const item = utterances.get(selectedIndex);
-        if (String(item.flagsJson || "[]") === encoded && String(item.flags || "") === formatted)
+        const encoded = FlagUtils.encodeEntries(FlagUtils.normalizeEntries(entries));
+        const item = utterances.get(index);
+        if (String(item.flagEntriesJson || "[]") === encoded)
             return;
-        utterances.setProperty(selectedIndex, "flagsJson", encoded);
-        utterances.setProperty(selectedIndex, "flags", formatted);
+        utterances.setProperty(index, "flagEntriesJson", encoded);
         window.flagRevision += 1;
-        markUtteranceDirty(selectedIndex, true);
+        markUtteranceDirty(index, true);
     }
 
-    function updateUnitFlags(unitIndices, entries) {
+    function updateUnitFlags(targets, before, after) {
         if (!utterances.count || selectedIndex < 0 || selectedIndex >= utterances.count)
             return;
-        const indices = Array.isArray(unitIndices) ? unitIndices : [unitIndices];
+        const indices = (typeof targets === "number" ? [targets] : FlagUtils.toArray(targets))
+                .map(Number).filter(i => Number.isInteger(i) && i >= 0);
         if (!indices.length)
             return;
-        const normalized = FlagUtils.normalizeEntries(entries);
-        const formatted = FlagUtils.formatEntries(normalized);
         const item = utterances.get(selectedIndex);
+        const units = window.editorUnits();
+        const descriptors = window.activeFlagDescriptors(item.renderer, item.resampler);
         let overrides = UnitOverrides.normalize(window.decodeSequence(item.phonemeOverridesJson));
-        for (let i = 0; i < indices.length; ++i) {
-            const idx = Number(indices[i]);
-            if (!Number.isInteger(idx) || idx < 0)
-                continue;
-            if (formatted.length) {
-                overrides = UnitOverrides.update(overrides, idx, "flags", formatted);
-            } else {
-                overrides = UnitOverrides.normalize(overrides.map(ov => {
-                    if (ov.unit_index !== idx)
-                        return ov;
-                    const copy = Object.assign({}, ov);
-                    delete copy.flags;
-                    return copy;
-                }));
-            }
+        for (const index of indices) {
+            const current = UnitOverrides.find(overrides, units, index);
+            const next = FlagUtils.applyChanges(current ? current.flag_entries : [], before, after, descriptors);
+            overrides = next.length
+                    ? UnitOverrides.update(overrides, units, index, "flag_entries", next)
+                    : UnitOverrides.removeField(overrides, units, index, "flag_entries");
         }
+        const encoded = JSON.stringify(overrides);
+        if (encoded === JSON.stringify(UnitOverrides.normalize(window.decodeSequence(item.phonemeOverridesJson))))
+            return;
         window.beginHistoryChange("unit-flags:" + item.utteranceId, true);
-        utterances.setProperty(selectedIndex, "phonemeOverridesJson", JSON.stringify(overrides));
+        utterances.setProperty(selectedIndex, "phonemeOverridesJson", encoded);
         window.flagRevision += 1;
         markUtteranceDirty(selectedIndex, true);
     }
@@ -1726,8 +1720,7 @@ ApplicationWindow {
                 voicebank: window.voicebankById(voicebankId),
                 id: window.nextUtteranceId++,
                 formatVersion: projectFormatVersion,
-                analysisContext: analysisContext,
-                legacyProjectSettings: project.project_settings || null
+                analysisContext: analysisContext
             }));
         }
         window.flagRevision += 1;
@@ -1882,13 +1875,8 @@ ApplicationWindow {
         }
         if (["voicebankId", "modelId", "aliasPolicy", "phonemizer"].indexOf(name) >= 0)
             utterances.setProperty(selectedIndex, "phonemeOverridesJson", "[]");
-        if (["renderer", "resampler", "wavtool"].indexOf(name) >= 0) {
-            utterances.setProperty(selectedIndex, "flagsJson", "[]");
-            utterances.setProperty(selectedIndex, "flags", "");
-            utterances.setProperty(selectedIndex, "phonemeOverridesJson", JSON.stringify(
-                    UnitOverrides.removeKey(window.decodeSequence(item.phonemeOverridesJson), "flags")));
+        if (["renderer", "resampler", "wavtool"].indexOf(name) >= 0)
             window.flagRevision += 1;
-        }
         if (["voicebankId", "aliasPolicy", "modelId", "tone", "color", "moraDuration",
              "pauseDuration", "intonation", "applyPitch"].indexOf(name) >= 0) {
             window.requestMissingProsodyPreview(selectedIndex);
@@ -2071,7 +2059,7 @@ ApplicationWindow {
     }
 
     function updateAllUnitVolume(units, value) {
-        UtteranceCore.updateAllUnitOverrides(window.utteranceCoreContext, EditorValues.voicedUnitIndices(units),
+        UtteranceCore.updateAllUnitOverrides(window.utteranceCoreContext, units, EditorValues.voicedUnitIndices(units),
                                              "resampler_volume", Math.round(value));
     }
 
@@ -2080,7 +2068,7 @@ ApplicationWindow {
     }
 
     function commonUnitVolume(units, overrides) {
-        return EditorValues.commonUnitValue(units, overrides, "resampler_volume");
+        return EditorValues.commonUnitValue(units, overrides, "resampler_volume", UnitOverrides.find);
     }
 
     function clearSynthesisView() {
@@ -2273,10 +2261,6 @@ ApplicationWindow {
             }
             if (!item.aliasPolicy) {
                 utterances.setProperty(index, "aliasPolicy", "auto");
-                changed = true;
-            }
-            if (!window.rendererAvailable(item.renderer)) {
-                utterances.setProperty(index, "renderer", window.normalizeRenderer(item.renderer));
                 changed = true;
             }
             if (changed)
@@ -2536,13 +2520,7 @@ ApplicationWindow {
         const language = voice && voice.suggested_language
                 ? String(voice.suggested_language) : "ja";
         const phonemizer = "auto";
-        const defaultRenderer = window.normalizeRenderer(window.appBackend.defaultRenderer);
-        const defaultResampler = window.normalizeResampler(window.appBackend.defaultResampler);
-        const defaultWavtool = window.normalizeWavtool(window.appBackend.defaultWavtool);
-        const rawDefaultFlags = String(window.appBackend.defaultFlags || "").trim();
-        const defaultFlagEntries = rawDefaultFlags.length
-                ? FlagUtils.parseWithBackend(window.appBackend, rawDefaultFlags, defaultRenderer, defaultResampler).entries
-                : [];
+        const defaultFlagEntries = FlagUtils.decodeEntries(window.appBackend.defaultFlagEntries);
         utterances.append({
             utteranceId: "utterance-" + nextUtteranceId++,
             content: "",
@@ -2569,11 +2547,10 @@ ApplicationWindow {
             imagePath: voice ? voice.image_path || "" : "",
             modelId: window.metadataInitialized ? window.defaultModelIdForLanguage(language) : "",
             aliasPolicy: window.appBackend.defaultAliasPolicy,
-            renderer: defaultRenderer,
-            resampler: defaultResampler,
-            wavtool: defaultWavtool,
-            flagsJson: FlagUtils.encodeEntries(defaultFlagEntries),
-            flags: FlagUtils.formatEntries(defaultFlagEntries),
+            renderer: String(window.appBackend.defaultRenderer || ""),
+            resampler: String(window.appBackend.defaultResampler || ""),
+            wavtool: String(window.appBackend.defaultWavtool || ""),
+            flagEntriesJson: FlagUtils.encodeEntries(defaultFlagEntries),
             tone: window.appBackend.defaultTone,
             color: "",
             moraDuration: window.appBackend.defaultMoraDuration,

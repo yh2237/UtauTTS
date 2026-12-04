@@ -10,7 +10,7 @@ ColumnLayout {
 
     property var translator: null
     property var backend: null
-    property string rendererId: "world"
+    property string rendererId: ""
     property string resamplerId: ""
     property var descriptors: []
     property var entries: []
@@ -18,10 +18,14 @@ ColumnLayout {
     property string allowedScope: ""
     property bool showSliders: true
     property bool mobileLayout: false
+    // targetは編集している発話やユニットを表す。解析の返事や確定は、依頼したときのtargetへ渡す。
+    property string target: ""
     property string pendingParseRequestId: ""
+    property string pendingParseTarget: ""
+    property string editTarget: ""
     property int parseSerial: 0
 
-    signal entriesEdited(var entries)
+    signal entriesEdited(var entries, string target)
 
     spacing: Theme.spacingSmall
 
@@ -35,32 +39,55 @@ ColumnLayout {
         return (text === key && fallback !== undefined) ? fallback : text;
     }
 
+    // 内蔵WORLDのフラグだけを訳す。リサンプラーの同じ名前のフラグは別の意味のことがある。
     function localizedFlagName(desc) {
         if (!desc)
             return "";
         const key = String(desc.flag || "");
-        const translated = root.tr("flag." + key + ".name", "");
-        if (translated.length)
-            return translated;
+        if (String(desc.source || "") === "builtin") {
+            const translated = root.tr("flag." + key + ".name", "");
+            if (translated.length)
+                return translated;
+        }
         return String(desc.name || key);
     }
 
-    function commitRawText(rawText) {
+    function emitEntries(entries, target) {
+        const scoped = root.allowedScope === "frame"
+                ? FlagUtils.withoutPhraseFlags(entries, root.descriptors) : entries;
+        root.entriesEdited(FlagUtils.normalizeEntries(scoped), target);
+    }
+
+    function commitRawText(rawText, target) {
         const cleaned = FlagUtils.sanitizeFlags(rawText);
+        if (cleaned === root.formattedText && target === root.target)
+            return;
         if (!cleaned.length) {
-            root.entriesEdited([]);
+            root.emitEntries([], target);
             return;
         }
         const parsed = FlagUtils.parseWithBackend(root.backend, cleaned, root.rendererId, root.resamplerId);
         if (parsed.async && root.backend && typeof root.backend.parseFlagsAsync === "function") {
             root.parseSerial += 1;
-            const reqId = "flag-parse-" + root.parseSerial;
+            const reqId = "flag-parse-" + root.objectName + "-" + root.parseSerial + "-" + Date.now();
             root.pendingParseRequestId = reqId;
+            root.pendingParseTarget = target;
             root.backend.parseFlagsAsync(reqId, cleaned, root.rendererId, root.resamplerId);
             return;
         }
         if (!parsed.error)
-            root.entriesEdited(parsed.entries);
+            root.emitEntries(parsed.entries, target);
+    }
+
+    function finishEditing(text) {
+        const target = root.editTarget.length ? root.editTarget : root.target;
+        root.editTarget = "";
+        root.commitRawText(text, target);
+    }
+
+    function toggleInherited(descriptor) {
+        return FlagUtils.findEntry(root.fallbackEntries, descriptor) !== null
+                && FlagUtils.findEntry(root.entries, descriptor) === null;
     }
 
     Connections {
@@ -71,7 +98,7 @@ ColumnLayout {
                 return;
             root.pendingParseRequestId = "";
             if (result && !result._error)
-                root.entriesEdited(FlagUtils.normalizeEntries(result.entries || []));
+                root.emitEntries(result.entries || [], root.pendingParseTarget);
         }
     }
 
@@ -86,21 +113,20 @@ ColumnLayout {
             placeholderText: root.tr("main.param.flagsPlaceholder", "e.g. g-5B60Mt+15")
             font.pixelSize: root.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
             onTextEdited: {
+                if (!root.editTarget.length)
+                    root.editTarget = root.target;
                 const cleaned = FlagUtils.sanitizeFlags(text);
                 if (cleaned !== text) {
                     const pos = cursorPosition;
                     text = cleaned;
                     cursorPosition = Math.min(pos, cleaned.length);
                 }
-                if (!cleaned.endsWith("+") && !cleaned.endsWith("-"))
-                    root.commitRawText(cleaned);
+                if (!cleaned.endsWith("+") && !cleaned.endsWith("-") && root.editTarget === root.target)
+                    root.commitRawText(cleaned, root.target);
             }
             onEditingFinished: {
-                root.commitRawText(text);
-                text = root.formattedText;
-            }
-            onAccepted: {
-                root.commitRawText(text);
+                if (root.editTarget.length)
+                    root.finishEditing(text);
                 text = root.formattedText;
             }
         }
@@ -114,7 +140,7 @@ ColumnLayout {
         SettingsResetButton {
             translator: root.translator
             enabled: root.entries.length > 0
-            onResetRequested: root.entriesEdited([])
+            onResetRequested: root.emitEntries([], root.target)
         }
     }
 
@@ -167,10 +193,10 @@ ColumnLayout {
                     from: flagRow.flagMin
                     to: flagRow.flagMax
                     stepSize: (flagRow.flagMax - flagRow.flagMin) >= 1000 ? 10 : 1
-                    onMoved: root.entriesEdited(
-                            FlagUtils.setNumerical(root.entries, flagRow.modelData, value, root.fallbackEntries))
-                    onResetRequested: root.entriesEdited(
-                            FlagUtils.removeFlag(root.entries, flagRow.modelData))
+                    onMoved: root.emitEntries(
+                            FlagUtils.setNumerical(root.entries, flagRow.modelData, value, root.fallbackEntries), root.target)
+                    onResetRequested: root.emitEntries(
+                            FlagUtils.removeFlag(root.entries, flagRow.modelData), root.target)
                 }
                 Binding {
                     target: flagSlider
@@ -180,14 +206,16 @@ ColumnLayout {
                     restoreMode: Binding.RestoreNone
                 }
 
+                // 値のないフラグは「付けない」と書けないので、発話で付けたものはユニットで外せない。
                 CheckBox {
                     visible: flagRow.flagType === "toggle"
+                    enabled: !root.toggleInherited(flagRow.modelData)
                     Layout.fillWidth: true
                     text: flagRow.flagLabel + " (" + flagRow.flagKey + ")"
                     font.pixelSize: Theme.fontSmall
                     checked: !!flagRow.currentValue
-                    onToggled: root.entriesEdited(
-                            FlagUtils.setToggle(root.entries, flagRow.modelData, checked, root.fallbackEntries))
+                    onToggled: root.emitEntries(
+                            FlagUtils.setToggle(root.entries, flagRow.modelData, checked, root.fallbackEntries), root.target)
                 }
 
                 RowLayout {
@@ -204,8 +232,8 @@ ColumnLayout {
                         Layout.preferredWidth: 108
                         model: flagRow.modelData.options || []
                         currentIndex: Number(flagRow.currentValue)
-                        onActivated: root.entriesEdited(
-                                FlagUtils.setOption(root.entries, flagRow.modelData, currentIndex, root.fallbackEntries))
+                        onActivated: root.emitEntries(
+                                FlagUtils.setOption(root.entries, flagRow.modelData, currentIndex, root.fallbackEntries), root.target)
                     }
                 }
             }

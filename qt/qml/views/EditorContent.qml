@@ -44,11 +44,14 @@ import UtauTTS.Platform 1.0
         property alias rendererCombo: rendererCombo
         property alias resamplerCombo: resamplerCombo
         property alias wavtoolCombo: wavtoolCombo
+        readonly property string currentUtteranceId: window.utterancesModel.count
+                ? String(window.current().utteranceId || "") : ""
         readonly property string currentRendererId: {
             void window.flagRevision;
-            return window.utterancesModel.count
-                    ? window.normalizeRenderer(window.current().renderer) : "world";
+            return window.normalizeRenderer(window.utterancesModel.count ? window.current().renderer : "");
         }
+        readonly property bool currentRendererUsesTools: window.rendererUsesTools(currentRendererId)
+                && window.rendererAvailable(currentRendererId)
         readonly property string currentResamplerId: {
             void window.flagRevision;
             return window.utterancesModel.count
@@ -63,9 +66,9 @@ import UtauTTS.Platform 1.0
 
         function syncRendererControls() {
             const item = window.utterancesModel.count ? window.current() : null;
-            window.selectCombo(rendererCombo, item ? window.normalizeRenderer(item.renderer) : "world");
-            window.selectCombo(resamplerCombo, item ? window.preserveResampler(item.resampler) : "");
-            window.selectCombo(wavtoolCombo, item ? window.normalizeWavtool(item.wavtool) : "convergence");
+            window.selectCombo(rendererCombo, window.normalizeRenderer(item ? item.renderer : ""));
+            window.selectCombo(resamplerCombo, window.normalizeResampler(item ? item.resampler : ""));
+            window.selectCombo(wavtoolCombo, window.normalizeWavtool(item ? item.wavtool : ""));
         }
 
         Keys.onPressed: event => {
@@ -810,8 +813,7 @@ import UtauTTS.Platform 1.0
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spacingSmall
-                            visible: !editorSplitView.referenceMatching
-                                     && window.availableRendererOptions().length > 1
+                            visible: !editorSplitView.referenceMatching && rendererCombo.count > 1
                             Label {
                                 text: window.translator.tr("main.param.renderer")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
@@ -823,30 +825,17 @@ import UtauTTS.Platform 1.0
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
-                                model: window.availableRendererOptions()
+                                model: window.rendererOptionsFor(editorSplitView.currentRendererId)
                                 textRole: "display_name"
                                 valueRole: "id"
-                                onActivated: {
-                                    window.updateUtteranceField("renderer", currentValue);
-                                    if (currentValue === "classic" && window.utterancesModel.count
-                                            && !String(window.current().resampler || "").length) {
-                                        const res = window.normalizeResampler("");
-                                        if (res.length) {
-                                            window.updateUtteranceField("resampler", res);
-                                            Qt.callLater(() => window.selectCombo(resamplerCombo, res));
-                                        }
-                                    }
-                                    window.flagRevision += 1;
-                                }
+                                onActivated: window.updateUtteranceField("renderer", currentValue)
                             }
                         }
 
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spacingSmall
-                            visible: !editorSplitView.referenceMatching
-                                     && window.availableRendererOptions().length > 1
-                                     && editorSplitView.currentRendererId === "classic"
+                            visible: !editorSplitView.referenceMatching && editorSplitView.currentRendererUsesTools
                             Label {
                                 text: window.translator.tr("main.param.resampler")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
@@ -865,19 +854,14 @@ import UtauTTS.Platform 1.0
                                        : [{ id: "", display_name: window.translator.tr("main.param.noResamplers") }]
                                 textRole: "display_name"
                                 valueRole: "id"
-                                onActivated: {
-                                    window.updateUtteranceField("resampler", currentValue);
-                                    window.flagRevision += 1;
-                                }
+                                onActivated: window.updateUtteranceField("resampler", currentValue)
                             }
                         }
 
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spacingSmall
-                            visible: !editorSplitView.referenceMatching
-                                     && window.availableRendererOptions().length > 1
-                                     && editorSplitView.currentRendererId === "classic"
+                            visible: !editorSplitView.referenceMatching && editorSplitView.currentRendererUsesTools
                             Label {
                                 text: window.translator.tr("main.param.wavtool")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
@@ -892,10 +876,7 @@ import UtauTTS.Platform 1.0
                                 model: window.wavtoolOptions()
                                 textRole: "display_name"
                                 valueRole: "id"
-                                onActivated: {
-                                    window.updateUtteranceField("wavtool", currentValue);
-                                    window.flagRevision += 1;
-                                }
+                                onActivated: window.updateUtteranceField("wavtool", currentValue)
                             }
                         }
 
@@ -919,11 +900,12 @@ import UtauTTS.Platform 1.0
                                 rendererId: editorSplitView.currentRendererId
                                 resamplerId: editorSplitView.currentResamplerId
                                 descriptors: editorSplitView.activeFlagList
+                                target: editorSplitView.currentUtteranceId
                                 entries: editorSplitView.currentFlagEntries
                                 fallbackEntries: []
                                 showSliders: true
                                 mobileLayout: editorSplitView.mobileLayout
-                                onEntriesEdited: entries => window.updateUtteranceFlags(entries)
+                                onEntriesEdited: (entries, target) => window.updateUtteranceFlags(entries, target)
                             }
                         }
 
@@ -1134,8 +1116,9 @@ import UtauTTS.Platform 1.0
                             backend: window.appBackend
                             rendererId: editorSplitView.currentRendererId
                             resamplerId: editorSplitView.currentResamplerId
-                            flagDescriptors: window.activeFlagDescriptors(
-                                    editorSplitView.currentRendererId, editorSplitView.currentResamplerId)
+                            flagDescriptors: editorSplitView.activeFlagList
+                            flagsEnabled: !editorSplitView.referenceMatching
+                            targetKey: editorSplitView.currentUtteranceId
                             baseFlagEntries: editorSplitView.currentFlagEntries
                             showTimelineFrame: false
                             timingEditor: pitchEditor
@@ -1162,8 +1145,8 @@ import UtauTTS.Platform 1.0
                             framePaintMode: penTool.checked && pitchModeTabs.currentIndex === 1
                             onUnitValueEdited: (unitIndex, key, value) =>
                                     window.updateUnitOverride(unitIndex, key, value)
-                            onUnitFlagsEdited: (unitIndices, entries) =>
-                                    window.updateUnitFlags(unitIndices, entries)
+                            onUnitFlagsEdited: (unitIndices, before, after) =>
+                                    window.updateUnitFlags(unitIndices, before, after)
                             onMoraStartEdited: (position, startMs) =>
                                     window.updateMoraStart(position, startMs)
                             onMoraDurationEdited: (position, durationMs) =>

@@ -298,7 +298,7 @@
     "settings.defaultResampler": "リサンプラー",
     "settings.defaultWavtool": "Wavtool",
     "settings.defaultFlags": "フラグ",
-    "main.param.resamplerMissing": "未検出",
+    "main.param.missing": "未検出",
     "flag.scope.card": "この発話",
     "flag.scope.project": "プロジェクト全体",
     "flag.hint.project": "プロジェクト全体の基本設定",

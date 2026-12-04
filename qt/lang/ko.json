@@ -298,7 +298,7 @@
     "settings.defaultResampler": "리샘플러",
     "settings.defaultWavtool": "Wavtool",
     "settings.defaultFlags": "플래그",
-    "main.param.resamplerMissing": "찾을 수 없음",
+    "main.param.missing": "찾을 수 없음",
     "flag.scope.card": "이 발화",
     "flag.scope.project": "프로젝트 전체",
     "flag.hint.project": "프로젝트 전체 기본 음색 설정",
