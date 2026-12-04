@@ -75,11 +75,25 @@ type resamplerJob struct {
 // runResamplerJobsは同一パラメータのジョブを重複排除しつつ永続ディスクキャッシュを参照し、
 // 未キャッシュ分だけを並列ワーカーで外部リサンプラー実行する。
 // 戻り値のスライスはjobsと同じ長さで、各ジョブが出力したWAVパスを持つ。
-func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resamplerJob) ([]string, error) {
+// releaseを呼ぶまで、それらのWAVはキャッシュの掃除で消えない。
+func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resamplerJob) (outputs []string, release func(), err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	cacheDir := resamplerCacheDir()
+	keys := newCacheKeys()
+	var unpins []func()
+	releaseAll := func() {
+		for _, unpin := range unpins {
+			unpin()
+		}
+	}
+	release = releaseAll
+	defer func() {
+		if err != nil {
+			releaseAll()
+		}
+	}()
 	type pendingJob struct {
 		index   int
 		diskKey string
@@ -87,15 +101,18 @@ func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resample
 	uniqueJobs := make([]pendingJob, 0, len(jobs))
 	keyToFirstIdx := make(map[string]int, len(jobs))
 	sameAsIdx := make([]int, len(jobs))
-	outputs := make([]string, len(jobs))
+	outputs = make([]string, len(jobs))
 	for i, job := range jobs {
 		sameAsIdx[i] = -1
-		diskKey := resamplerDiskCacheKey(resamplerPath, job.args)
+		diskKey := keys.key(resamplerPath, job.args)
 		if firstIdx, ok := keyToFirstIdx[diskKey]; ok {
 			sameAsIdx[i] = firstIdx
 			continue
 		}
 		keyToFirstIdx[diskKey] = i
+		if cacheDir != "" {
+			unpins = append(unpins, pinCachedFile(filepath.Join(cacheDir, diskKey+".wav")))
+		}
 		if cachedPath, hit := lookupResamplerCache(cacheDir, diskKey); hit {
 			outputs[i] = cachedPath
 			continue
@@ -109,7 +126,7 @@ func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resample
 				outputs[i] = outputs[src]
 			}
 		}
-		return outputs, nil
+		return outputs, release, nil
 	}
 
 	workers := runtime.NumCPU()
@@ -161,17 +178,17 @@ func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resample
 	}
 	wg.Wait()
 	if firstErr != nil {
-		return nil, firstErr
+		return nil, nil, firstErr
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i, src := range sameAsIdx {
 		if src >= 0 {
 			outputs[i] = outputs[src]
 		}
 	}
-	return outputs, nil
+	return outputs, release, nil
 }
 
 func invokeResampler(ctx context.Context, executable string, args resamplerArgs) error {

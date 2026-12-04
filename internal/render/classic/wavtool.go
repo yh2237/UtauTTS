@@ -24,7 +24,6 @@ type externalWavtoolItem struct {
 	tempo              float64
 	envelope           []base.EnvelopePoint
 	overlapMS          float64
-	noteStartMS        float64
 }
 
 func runExternalWavtoolSequence(ctx context.Context, wavtoolPath, outputWAV string, items []externalWavtoolItem) (*wav.PCM, error) {
@@ -38,21 +37,13 @@ func runExternalWavtoolSequence(ctx context.Context, wavtoolPath, outputWAV stri
 	if err := writeWavtoolBatch(outputWAV, items); err != nil {
 		return nil, err
 	}
-	// 先頭ユニットの開始位置に無音余白（leadingMSや先頭ポーズ）がある場合、TargetF0と時刻を揃えるためRを先頭に挿入する。
-	if len(items) > 0 && items[0].positionMS > 1.0 {
-		if err := invokeExternalWavtoolRest(ctx, wavtoolPath, outputWAV, items[0].positionMS, items[0].tempo); err != nil {
-			return nil, fmt.Errorf("wavtool leading rest before %q: %w", items[0].alias, err)
-		}
-	}
-	cursorMS := 0.0
+	headMS, rests := wavtoolRests(items)
 	for i, item := range items {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		// 前のユニット終端と次ユニット開始の間に休止（無音）があればRを挟む。
-		gapMS := item.noteStartMS - cursorMS
-		if i > 0 && gapMS > 1.0 {
-			if err := invokeExternalWavtoolRest(ctx, wavtoolPath, outputWAV, gapMS, item.tempo); err != nil {
+		if rests[i] > 0 {
+			if err := invokeExternalWavtoolRest(ctx, wavtoolPath, outputWAV, rests[i], item.tempo); err != nil {
 				return nil, fmt.Errorf("wavtool rest before %q: %w", item.alias, err)
 			}
 		}
@@ -65,7 +56,6 @@ func runExternalWavtoolSequence(ctx context.Context, wavtoolPath, outputWAV stri
 		if err := invokeExternalWavtool(ctx, wavtoolPath, outputWAV, item.inputWAV, item.skipMS, duration, item.envelope, item.overlapMS); err != nil {
 			return nil, fmt.Errorf("wavtool unit %q: %w", item.alias, err)
 		}
-		cursorMS = item.noteStartMS + item.durationMS
 	}
 	if err := finalizeExternalWavtoolOutput(outputWAV); err != nil {
 		return nil, err
@@ -74,7 +64,33 @@ func runExternalWavtoolSequence(ctx context.Context, wavtoolPath, outputWAV stri
 	if err != nil {
 		return nil, fmt.Errorf("read external wavtool output: %w", err)
 	}
-	return base.ToMono(pcm), nil
+	mono := base.ToMono(pcm)
+	if skip := min(base.MsToFrames(headMS, mono.SampleRate), len(mono.Data)); skip > 0 {
+		mono.Data = mono.Data[skip:]
+	}
+	return mono, nil
+}
+
+// wavtoolRestsは、各ノートの前に挟む休符の長さを返す。
+// Wavtoolはノートを「出力の末尾−先行発声の重なり」に置き、長さは「ノート長＋補正」だけ伸ばす。
+// それをなぞって、ノートの頭（positionMS）が時刻どおりに来るように休符を決める。
+// 先頭のノートの頭が0より前なら、その分（headMS）だけ後ろへずらして書き、読み込んだ後で切る。
+func wavtoolRests(items []externalWavtoolItem) (headMS float64, rests []float64) {
+	rests = make([]float64, len(items))
+	if len(items) == 0 {
+		return 0, rests
+	}
+	headMS = max(0, -items[0].positionMS)
+	endMS := 0.0
+	for i, item := range items {
+		startMS := item.positionMS + headMS
+		if gap := startMS - (endMS - item.overlapMS); gap > 1.0 {
+			rests[i] = gap
+			endMS += gap
+		}
+		endMS += item.durationMS + item.durationCorrection - item.overlapMS
+	}
+	return headMS, rests
 }
 
 // stageWavtoolInputsは、ノートごとに別の名前で入力をコピーする。

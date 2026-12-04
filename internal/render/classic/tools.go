@@ -123,16 +123,16 @@ func ResolveWavtoolWithCatalog(name, explicitPath string, directories []string, 
 func matchTool(tools []Tool, query, kind string) (Tool, error) {
 	normalized := filepath.ToSlash(strings.TrimSpace(query))
 	for _, tool := range tools {
-		if strings.EqualFold(tool.ID, normalized) {
+		if tool.ID == normalized {
 			return tool, nil
 		}
 	}
-	// サブフォルダを省略したファイル名／拡張子なし名でも一意なら解決する。
+	// サブフォルダを省略したファイル名や拡張子なしの名前でも、1つに決まれば使う。
 	var matches []Tool
 	for _, tool := range tools {
 		baseName := filepath.Base(tool.ID)
 		stem := strings.TrimSuffix(baseName, filepath.Ext(baseName))
-		if strings.EqualFold(baseName, normalized) || strings.EqualFold(stem, normalized) {
+		if strings.EqualFold(tool.ID, normalized) || strings.EqualFold(baseName, normalized) || strings.EqualFold(stem, normalized) {
 			matches = append(matches, tool)
 		}
 	}

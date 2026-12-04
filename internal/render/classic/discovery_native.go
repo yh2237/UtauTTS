@@ -92,7 +92,7 @@ func scanToolFolder(roots []string, folderName string, reserved map[string]bool)
 			if err != nil {
 				return nil
 			}
-			absKey := strings.ToLower(absPath)
+			absKey := pathKey(absPath)
 			if seenPaths[absKey] {
 				return nil
 			}
@@ -101,8 +101,8 @@ func scanToolFolder(roots []string, folderName string, reserved map[string]bool)
 				return nil
 			}
 			id := filepath.ToSlash(rel)
-			idKey := strings.ToLower(id)
-			if reserved[idKey] || seenIDs[idKey] {
+			idKey := pathKey(id)
+			if reserved[strings.ToLower(id)] || seenIDs[idKey] {
 				return nil
 			}
 			seenIDs[idKey] = true
@@ -137,6 +137,14 @@ func assignDisplayNames(tools []Tool) {
 	}
 }
 
+// Windowsはファイル名の大文字小文字を区別しない。ほかでは別のファイルとして扱う。
+func pathKey(path string) string {
+	if runtime.GOOS == "windows" {
+		return strings.ToLower(path)
+	}
+	return path
+}
+
 func isToolExecutable(path string, entry fs.DirEntry) bool {
 	ext := strings.ToLower(filepath.Ext(path))
 	if runtime.GOOS == "windows" {
@@ -167,7 +175,7 @@ func uniqueDirectories(directories []string) []string {
 		if err != nil {
 			continue
 		}
-		key := strings.ToLower(abs)
+		key := pathKey(abs)
 		if seen[key] {
 			continue
 		}

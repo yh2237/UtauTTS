@@ -383,11 +383,11 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 		}
 		var classicOpts render.ClassicOptions
 		if info, statErr := os.Stat(resamplerID); statErr == nil && !info.IsDir() {
-			classicOpts.ResamplerPath = resamplerID
+			classicOpts.ResamplerPath, _ = filepath.Abs(resamplerID)
 			request.Resampler = ""
 		}
 		if info, statErr := os.Stat(wavtoolID); statErr == nil && !info.IsDir() {
-			classicOpts.WavtoolPath = wavtoolID
+			classicOpts.WavtoolPath, _ = filepath.Abs(wavtoolID)
 			request.Wavtool = ""
 		}
 		// 配置、詳細編集、評価用入力は通常の発話要求に含めない。

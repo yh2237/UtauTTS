@@ -184,7 +184,6 @@ func renderClassic(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) 
 		durationMS         float64
 		durationCorrection float64
 		overlapMS          float64
-		noteStartMS        float64
 		envelope           []base.EnvelopePoint
 		targetF0Hz         float64
 	}
@@ -282,7 +281,6 @@ func renderClassic(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) 
 			durationMS:         unit.DurationMS,
 			durationCorrection: durationCorrection,
 			overlapMS:          phoneTiming.Overlap,
-			noteStartMS:        unit.NoteStartMS,
 			envelope:           envelopePoints,
 			targetF0Hz:         targetF0,
 		})
@@ -291,10 +289,11 @@ func renderClassic(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) 
 		return nil, errors.New("classic renderer has no voiced units to render")
 	}
 
-	outputPaths, err := runResamplerJobs(cfg.Context, resamplerPath, jobs)
+	outputPaths, release, err := runResamplerJobs(cfg.Context, resamplerPath, jobs)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 
 	if wavtoolKind == "external" {
 		extItems := make([]externalWavtoolItem, len(prepared))
@@ -309,7 +308,6 @@ func renderClassic(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) 
 				tempo:              tempo,
 				envelope:           item.envelope,
 				overlapMS:          item.overlapMS,
-				noteStartMS:        item.noteStartMS,
 			}
 		}
 		return runExternalWavtoolSequence(cfg.Context, wavtoolPath, filepath.Join(tempDir, "phrase.wav"), extItems)
