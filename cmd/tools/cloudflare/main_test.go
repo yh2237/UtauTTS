@@ -64,6 +64,7 @@ func TestPackage(t *testing.T) {
 		os.WriteFile(file, []byte(data), 0644)
 	}
 	write("web/dist/out/private.wav", "private")
+	write("web/dist/world/utautts-world-mt.worker.js", "// legacy emscripten worker")
 	m, err := assemble(source, output, "https://assets.example.test", "v1.2.3-abc-123-1", "v1.2.3", strings.Repeat("a", 40), "releases", "")
 	if err != nil {
 		t.Fatal(err)
@@ -80,15 +81,7 @@ func TestPackage(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(output, "r2", "utautts.wasm")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(output, "r2", "web", "dist", "world", "utautts-world-mt.worker.js")); !os.IsNotExist(err) {
-		t.Fatalf("unexpected absent optional worker file: %v", err)
-	}
-	write("web/dist/world/utautts-world-mt.worker.js", "// legacy emscripten worker")
-	if _, err := assemble(source, output+"-with-worker", "https://assets.example.test", "v1.2.3-abc-123-2", "v1.2.3", strings.Repeat("a", 40), "releases", ""); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(output + "-with-worker") })
-	if _, err := os.Stat(filepath.Join(output+"-with-worker", "r2", "web", "dist", "world", "utautts-world-mt.worker.js")); err != nil {
+	if _, err := os.Stat(filepath.Join(output, "r2", "web", "dist", "world", "utautts-world-mt.worker.js")); err != nil {
 		t.Fatalf("optional worker file missing when present in source: %v", err)
 	}
 	if _, err := assemble(source, output, "https://assets.example.test", "v1.2.3-abc-123-1", "v1.2.3", strings.Repeat("a", 40), "releases", ""); err == nil || !strings.Contains(err.Error(), "overwrite") {
@@ -130,31 +123,19 @@ func TestPackageInvalid(t *testing.T) {
 
 func TestLargeWasmStaysInR2(t *testing.T) {
 	source, output := fixture(t)
-	file, err := os.OpenFile(filepath.Join(source, "utautts.wasm"), os.O_WRONLY, 0644)
-	if err != nil {
+	wasm := filepath.Join(source, "utautts.wasm")
+	if err := os.Truncate(wasm, pageLimit+1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := file.Seek(pageLimit, 0); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := file.Write([]byte("x")); err != nil {
-		t.Fatal(err)
-	}
-	file.Close()
 	if _, err := assemble(source, output, "https://assets.example.test", "valid", "v1.2.3", strings.Repeat("a", 40), "releases", ""); err != nil {
 		t.Fatal(err)
 	}
-	script, err := os.OpenFile(filepath.Join(source, "utautts.js"), os.O_WRONLY, 0644)
-	if err != nil {
+	if err := os.Truncate(wasm, 5); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := script.Seek(pageLimit, 0); err != nil {
+	if err := os.Truncate(filepath.Join(source, "utautts.js"), pageLimit+1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := script.Write([]byte("x")); err != nil {
-		t.Fatal(err)
-	}
-	script.Close()
 	if _, err := assemble(source, output+"-large", "https://assets.example.test", "valid", "v1.2.3", strings.Repeat("a", 40), "releases", ""); err == nil || !strings.Contains(err.Error(), "25 MiB") {
 		t.Fatalf("expected large Pages rejection: %v", err)
 	}

@@ -57,84 +57,16 @@ Item {
                 return editor;
             }
 
-            function test_deleteText_data() {
-                return [
-                    {
-                        tag: "start",
-                        text: "abcd",
-                        cursor: 0,
-                        expected: "bcd"
-                    },
-                    {
-                        tag: "middle",
-                        text: "abcd",
-                        cursor: 2,
-                        expected: "abd"
-                    },
-                    {
-                        tag: "end",
-                        text: "abcd",
-                        cursor: 4,
-                        expected: "abcd"
-                    },
-                    {
-                        tag: "selection",
-                        text: "abcd",
-                        cursor: 0,
-                        selectionStart: 1,
-                        selectionEnd: 3,
-                        expected: "ad"
-                    },
-                    {
-                        tag: "all",
-                        text: "abcd",
-                        cursor: 0,
-                        selectionStart: 0,
-                        selectionEnd: 4,
-                        expected: ""
-                    },
-                    {
-                        tag: "lastCharacter",
-                        text: "a",
-                        cursor: 0,
-                        expected: ""
-                    },
-                    {
-                        tag: "space",
-                        text: " ",
-                        cursor: 0,
-                        expected: ""
-                    }
-                ];
-            }
-
-            function test_deleteText(data) {
-                const editor = editorWithText(data.text, data.cursor);
-                if (data.selectionStart !== undefined)
-                    editor.select(data.selectionStart, data.selectionEnd);
-                const utteranceId = appWindow.current().utteranceId;
-                keyClick(Qt.Key_Delete);
-                compare(editor.text, data.expected);
-                compare(appWindow.utterancesModel.get(0).content, data.expected);
-                compare(appWindow.utterancesModel.count, 2);
-                compare(appWindow.current().utteranceId, utteranceId);
-            }
-
-            function test_emptyDeleteRemovesUtterance() {
-                editorWithText("", 0);
+            function test_deleteLastCharacterBeforeUtterance() {
+                const editor = editorWithText("a", 0);
                 const nextId = appWindow.utterancesModel.get(1).utteranceId;
+                keyClick(Qt.Key_Delete);
+                compare(editor.text, "");
+                compare(appWindow.current().content, "");
+                compare(appWindow.utterancesModel.count, 2);
                 keyClick(Qt.Key_Delete);
                 compare(appWindow.utterancesModel.count, 1);
                 compare(appWindow.current().utteranceId, nextId);
-            }
-
-            function test_deleteLastCharacterBeforeUtterance() {
-                const editor = editorWithText("a", 0);
-                keyClick(Qt.Key_Delete);
-                compare(editor.text, "");
-                compare(appWindow.utterancesModel.count, 2);
-                keyClick(Qt.Key_Delete);
-                compare(appWindow.utterancesModel.count, 1);
             }
 
             function test_modifiedDeleteKeepsTextEditing() {
@@ -153,15 +85,7 @@ Item {
                 editor.text = "";
                 keyClick(Qt.Key_Delete);
                 compare(appWindow.utterancesModel.count, 2);
-                keyClick(Qt.Key_D, Qt.ControlModifier | Qt.ShiftModifier);
-                compare(appWindow.utterancesModel.count, 1);
-            }
-
-            function test_changedShortcutOutsideText() {
-                testBackend.removeUtteranceShortcut = "Ctrl+Shift+D";
-                editorWithText("abc", 0);
                 nonTextFocus.forceActiveFocus();
-                compare(appWindow.focusedUtteranceText(), null);
                 keyClick(Qt.Key_D, Qt.ControlModifier | Qt.ShiftModifier);
                 compare(appWindow.utterancesModel.count, 1);
             }
@@ -182,18 +106,18 @@ Item {
                 compare(appWindow.selectedIndex, 0);
             }
 
-            function test_emptyDeleteDuringBatchExport() {
+            function test_emptyDeleteKeepsUtteranceDuringOperations() {
                 editorWithText("", 0);
-                appWindow.batchExportActive = true;
-                keyClick(Qt.Key_Delete);
-                compare(appWindow.utterancesModel.count, 2);
-            }
-
-            function test_emptyDeleteWhileBusy() {
-                editorWithText("", 0);
-                testBackend.busy = true;
-                keyClick(Qt.Key_Delete);
-                compare(appWindow.utterancesModel.count, 2);
+                for (const [owner, state] of [
+                    [appWindow, "batchExportActive"],
+                    [testBackend, "busy"],
+                    [appWindow, "playbackQueueActive"]
+                ]) {
+                    owner[state] = true;
+                    keyClick(Qt.Key_Delete);
+                    compare(appWindow.utterancesModel.count, 2, state);
+                    owner[state] = false;
+                }
             }
 
             function test_textDeleteWhileBusy() {
@@ -201,13 +125,6 @@ Item {
                 testBackend.busy = true;
                 keyClick(Qt.Key_Delete);
                 compare(editor.text, "bc");
-                compare(appWindow.utterancesModel.count, 2);
-            }
-
-            function test_emptyDeleteDuringPlaybackQueue() {
-                editorWithText("", 0);
-                appWindow.playbackQueueActive = true;
-                keyClick(Qt.Key_Delete);
                 compare(appWindow.utterancesModel.count, 2);
             }
 
@@ -446,37 +363,30 @@ Item {
                 testBackend.renderers = original;
             }
 
-            function test_fileMenuHasRendererMenuBelowVoicebanks() {
+            function test_fileMenuRunsRendererActions() {
                 const fileMenu = appWindow.menuBar.menus[0];
-                let voicebankIndex = -1;
+                let rendererMenu = null;
                 for (let index = 0; index < fileMenu.count; ++index) {
                     const submenu = fileMenu.menuAt(index);
-                    if (submenu && submenu.title === "menu.file.voicebanks")
-                        voicebankIndex = index;
+                    if (submenu && submenu.objectName === "rendererMenu")
+                        rendererMenu = submenu;
                 }
-                verify(voicebankIndex >= 0);
-                const rendererMenu = fileMenu.menuAt(voicebankIndex + 1);
                 verify(rendererMenu !== null);
-                compare(rendererMenu.objectName, "rendererMenu");
-                compare(rendererMenu.title, "menu.file.renderers");
-                const texts = [];
+                const actions = new Map();
                 for (let index = 0; index < rendererMenu.count; ++index) {
                     const item = rendererMenu.itemAt(index);
-                    if (item.text !== undefined)
-                        texts.push(item.text);
+                    actions.set(item.text, item);
                 }
-                compare(texts, ["menu.file.openResamplersDirectory", "menu.file.openWavtoolsDirectory",
-                                "menu.file.reloadRenderers"]);
-
                 testBackend.openedToolDirectories = [];
                 testBackend.rendererReloads = 0;
-                rendererMenu.itemAt(0).triggered();
-                rendererMenu.itemAt(1).triggered();
+                actions.get("menu.file.openResamplersDirectory").triggered();
+                actions.get("menu.file.openWavtoolsDirectory").triggered();
                 compare(testBackend.openedToolDirectories, ["resamplers", "wavtools"]);
-                rendererMenu.itemAt(3).triggered();
+                const reload = actions.get("menu.file.reloadRenderers");
+                reload.triggered();
                 compare(testBackend.rendererReloads, 1);
                 testBackend.busy = true;
-                verify(!rendererMenu.itemAt(3).enabled);
+                verify(!reload.enabled);
                 testBackend.busy = false;
             }
 

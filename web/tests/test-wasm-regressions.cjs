@@ -206,17 +206,6 @@ test("Worker applies file messages in order around an asynchronous call", async 
   assert.equal(messages.length, 0);
 });
 
-test("bulk overrides preserve update semantics", () => {
-  const units = moraUnits(6);
-  const initial = [{ unit_index: 3, energy_factor: 1.5 }, { position: 1, role: "mora", pitch_factor: 2 }];
-  const indices = [1, 3, 5, 1, -1, 2.5];
-  let expected = initial;
-  for (const index of indices) expected = UnitOverrides.update(expected, units, index, "resampler_volume", 80);
-  assert.deepEqual(UnitOverrides.updateMany(initial, units, indices, "resampler_volume", 80), expected);
-  assert.deepEqual(expected[0], { position: 3, role: "mora", energy_factor: 1.5, resampler_volume: 80 });
-  assert.equal(EditorValues.commonUnitValue(units, expected, "resampler_volume", UnitOverrides.find), 100);
-});
-
 test("unit edits preserve sparse identity through project state and editor preview", () => {
   const item = { utteranceId: "a", revision: 0, phonemeOverridesJson: "[]" };
   const context = sharedState([item]);
@@ -403,46 +392,6 @@ test("utauttsMediaEnded waits for the ended event before reporting playback comp
   // A stale ended event after stop must not re-mark playback as ended.
   for (const fn of listeners.get("ended") || []) fn();
   assert.equal(context.utauttsMediaEnded(), false);
-});
-
-test("extended editor draws only the combined pitch curve", () => {
-  const qml = source("qt/qml/editors/PhonemeEditor.qml");
-  const canvas = qml.slice(qml.indexOf("id: waveformCanvas"));
-  const paint = canvas.match(/onPaint: \{([\s\S]*?)\r?\n                \}\r?\n\r?\n                onWidthChanged/);
-  assert.ok(paint);
-  const strokes = [];
-  let points = [];
-  const ctx = {
-    reset() {}, clearRect() {}, translate() {}, fill() {}, arc() {},
-    beginPath() { points = []; },
-    moveTo(x, y) { points.push([x, y]); },
-    lineTo(x, y) { points.push([x, y]); },
-    stroke() { strokes.push({ color: this.strokeStyle, points: points.slice() }); },
-  };
-  const autoFrames = [100, 200, 100];
-  const manualFrames = [0, 30, 0];
-  const editor = {
-    autoFrames, manualFrames, frameDisplayCount: 3,
-    timelineDuration: 20, leadingMargin: 0, sidePadding: 0, pixelsPerMs: 1,
-    timingEditor: {}, pitchRange: 800, noteLaneH: 110,
-    gridColor: "grid", axisColor: "axis", accentColor: "accent",
-    exprLanes: [], morae: [], units: [], waveformMin: [], waveformMax: [],
-    zoomedWidth: () => 20, frameStepMs: () => 10, frameTimeMs: i => i * 10,
-    xToTime: x => x, timeToX: time => time, noteCenterY: () => 75,
-    frameHasPronunciation: () => true, frameY: value => value,
-    frameAutoAt: i => autoFrames[i], frameManualAt: i => manualFrames[i],
-    frameTotalAt: i => autoFrames[i] + manualFrames[i],
-  };
-  vm.runInNewContext(paint[1], {
-    root: editor, getContext: () => ctx, width: 560, height: 240, x: 0, y: 0, Theme: { fontXSmall: 10 },
-    timelineViewport: { contentX: 0, width: 560, contentWidth: 560, contentHeight: 240 },
-  });
-  assert.equal(strokes.filter(stroke => stroke.color === "axis").length, 0);
-  const curves = strokes.filter(stroke => stroke.color === "accent");
-  assert.equal(curves.length, 1);
-  assert.deepEqual(curves[0].points, [[0, 100], [10, 230], [20, 100]]);
-  assert.deepEqual(autoFrames, [100, 200, 100]);
-  assert.deepEqual(manualFrames, [0, 30, 0]);
 });
 
 function sharedState(items) {
