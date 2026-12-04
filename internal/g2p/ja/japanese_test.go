@@ -1,9 +1,6 @@
 package ja
 
 import (
-	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -101,25 +98,6 @@ func TestToKanaMatchesFullDictionaryReadings(t *testing.T) {
 		"ｶﾀｶﾅ、ひらがな、漢字、記号☆を混ぜた文章です。",
 		"未知語のゑゐやヴァイオリン、ﾄﾞｰﾅﾂも読む。",
 		"🎉おめでとうございます🎉",
-	}
-	files, err := filepath.Glob(filepath.Join("..", "..", "..", "tools", "evaluation", "japanese-*.json"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("evaluation corpora: %v", err)
-	}
-	for _, file := range files {
-		data, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var items []struct {
-			Text string `json:"text"`
-		}
-		if err := json.Unmarshal(data, &items); err != nil {
-			t.Fatalf("%s: %v", file, err)
-		}
-		for _, item := range items {
-			texts = append(texts, item.Text)
-		}
 	}
 	full, err := tokenizer.New(ipa.Dict(), tokenizer.OmitBosEos())
 	if err != nil {

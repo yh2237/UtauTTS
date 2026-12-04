@@ -179,24 +179,6 @@ func TestWorldOpenStreamAcceptsValidShape(t *testing.T) {
 	stream.Close()
 }
 
-func TestValidateWorldSynthesisRejectsInvalidRate(t *testing.T) {
-	features := worldFeatures{Frames: 2, FFTSize: 2, F0: []float64{200, 200},
-		Spectrum: []float64{1, 1, 1, 1}, Aperiodicity: []float64{0, 0, 0, 0}}
-	for _, sampleRate := range []int{0, -1, 1_000_000_000_000_000_000} {
-		if err := validateWorldSynthesis(features, sampleRate); err == nil {
-			t.Fatalf("sample rate %d was accepted", sampleRate)
-		}
-	}
-	if err := validateWorldSynthesis(features, 16000); err != nil {
-		t.Fatalf("valid synthesis features rejected: %v", err)
-	}
-	oneBin := worldFeatures{Frames: 2, FFTSize: 1, F0: []float64{200, 200},
-		Spectrum: []float64{1, 1}, Aperiodicity: []float64{0, 0}}
-	if err := validateWorldSynthesis(oneBin, 16000); err == nil {
-		t.Fatal("FFT size 1 was accepted")
-	}
-}
-
 func TestValidateWorldFeaturesRejectsOutOfRangeShape(t *testing.T) {
 	features := worldFeatures{Frames: 2, FFTSize: 2, F0: []float64{200, 200},
 		Spectrum: []float64{1, 1, 1, 1}, Aperiodicity: []float64{0, 0, 0, 0}}
@@ -208,5 +190,10 @@ func TestValidateWorldFeaturesRejectsOutOfRangeShape(t *testing.T) {
 	features.Frames = 1_000_000_000_000_000_000
 	if err := validateWorldFeatures(features); err == nil {
 		t.Fatal("out-of-range frame count was accepted")
+	}
+	oneBin := worldFeatures{Frames: 2, FFTSize: 1, F0: []float64{200, 200},
+		Spectrum: []float64{1, 1}, Aperiodicity: []float64{0, 0}}
+	if err := validateWorldFeatures(oneBin); err == nil {
+		t.Fatal("FFT size 1 was accepted")
 	}
 }

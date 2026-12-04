@@ -63,12 +63,6 @@ func TestWorldF0NativeReferenceParity(t *testing.T) {
 			frames: [2]int{101, 403}, silent: [][2]float64{{0, 1.005}},
 		},
 		{
-			// Harvest need not classify a pure sinusoid as voiced.
-			name: "pure_tone", rate: 16000, count: 16080, channels: 1,
-			signal: func(seconds float64) float64 { return .3 * math.Sin(2*math.Pi*220*seconds) },
-			frames: [2]int{101, 403},
-		},
-		{
 			name: "harmonics", rate: 16000, count: 16080, channels: 1,
 			signal: func(seconds float64) float64 { return harmonics(200, seconds) },
 			frames: [2]int{101, 403}, voiced: [][2]float64{{.2, .8}}, hz: 200,

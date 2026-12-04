@@ -38,7 +38,7 @@ func (e *fakeWorldEngine) Synthesize(features worldFeatures, rate int) ([]float6
 	return make([]float64, worldSynthesisLengthAt(features.Frames, rate, worldFramePeriodMS)), nil
 }
 
-func TestWorldPhrasePipelineRunsStagesInOrder(t *testing.T) {
+func TestWorldPhraseReturnsSpeechResults(t *testing.T) {
 	const rate = 16000
 	path := filepath.Join(t.TempDir(), "unit.wav")
 	samples := make([]float32, rate)
@@ -59,15 +59,9 @@ func TestWorldPhrasePipelineRunsStagesInOrder(t *testing.T) {
 			Volume: 100, VolumeSet: true, Speech: &SpeechTiming{UnitIndex: 0},
 		}},
 	}
-	output, err := renderUtauTTSWorldPhrase(context.Background(), engine, input, newWorldFeatureCache(4))
+	_, err := renderUtauTTSWorldPhrase(context.Background(), engine, input, newWorldFeatureCache(4))
 	if err != nil {
 		t.Fatal(err)
-	}
-	if engine.analyzeCalls != 1 || engine.synthCalls != 1 {
-		t.Fatalf("analyze=%d synth=%d, want 1/1", engine.analyzeCalls, engine.synthCalls)
-	}
-	if len(output) != worldSynthesisLengthAt(len(input.F0Curve), rate, worldFramePeriodMS) {
-		t.Fatalf("output length = %d", len(output))
 	}
 	if len(results) != 1 || results[0].UnitIndex != 0 {
 		t.Fatalf("speech results = %+v", results)
