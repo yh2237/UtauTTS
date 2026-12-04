@@ -268,7 +268,11 @@ func hasVoicedMora(utterance UtauTTSUtterance) bool {
 }
 
 func utteranceToVoicePart(utterance UtauTTSUtterance, descriptors []flags.Descriptor, expressions map[string]USTXExpr, trackIndex int, msToTicks func(float64) int, curve *FrameCurve) (USTXVoicePart, error) {
-	tone, err := ToneToMIDI(utterance.Tone)
+	toneName := utterance.Tone
+	if strings.TrimSpace(toneName) == "" {
+		toneName = "C4"
+	}
+	tone, err := ToneToMIDI(toneName)
 	if err != nil {
 		return USTXVoicePart{}, err
 	}
@@ -560,6 +564,61 @@ type USTXExpr struct {
 	Options      []string `yaml:"options,omitempty"`
 	// SkipOutputIfDefaultは既定値のノートでフラグを書かない（OpenUtauのskipOutputIfDefault）。
 	SkipOutputIfDefault bool `yaml:"skip_output_if_default,omitempty"`
+}
+
+// MarshalYAMLはOptions型の表情定義で空配列を省略せず options: [] を出力する。
+// OpenUtauはoptionsが欠落するとnullのまま読み込み、ピアノロール起動時にNullReferenceExceptionになる。
+func (e USTXExpr) MarshalYAML() (any, error) {
+	if e.Type == "Options" || e.Options != nil {
+		opts := e.Options
+		if opts == nil {
+			opts = []string{}
+		}
+		return struct {
+			Name                string   `yaml:"name"`
+			Abbr                string   `yaml:"abbr"`
+			Type                string   `yaml:"type"`
+			Min                 float64  `yaml:"min"`
+			Max                 float64  `yaml:"max"`
+			DefaultValue        float64  `yaml:"default_value"`
+			IsFlag              bool     `yaml:"is_flag"`
+			Flag                string   `yaml:"flag,omitempty"`
+			Options             []string `yaml:"options"`
+			SkipOutputIfDefault bool     `yaml:"skip_output_if_default,omitempty"`
+		}{
+			Name:                e.Name,
+			Abbr:                e.Abbr,
+			Type:                e.Type,
+			Min:                 e.Min,
+			Max:                 e.Max,
+			DefaultValue:        e.DefaultValue,
+			IsFlag:              e.IsFlag,
+			Flag:                e.Flag,
+			Options:             opts,
+			SkipOutputIfDefault: e.SkipOutputIfDefault,
+		}, nil
+	}
+	return struct {
+		Name                string  `yaml:"name"`
+		Abbr                string  `yaml:"abbr"`
+		Type                string  `yaml:"type"`
+		Min                 float64 `yaml:"min"`
+		Max                 float64 `yaml:"max"`
+		DefaultValue        float64 `yaml:"default_value"`
+		IsFlag              bool    `yaml:"is_flag"`
+		Flag                string  `yaml:"flag,omitempty"`
+		SkipOutputIfDefault bool    `yaml:"skip_output_if_default,omitempty"`
+	}{
+		Name:                e.Name,
+		Abbr:                e.Abbr,
+		Type:                e.Type,
+		Min:                 e.Min,
+		Max:                 e.Max,
+		DefaultValue:        e.DefaultValue,
+		IsFlag:              e.IsFlag,
+		Flag:                e.Flag,
+		SkipOutputIfDefault: e.SkipOutputIfDefault,
+	}, nil
 }
 
 type USTXTrack struct {

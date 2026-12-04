@@ -637,3 +637,47 @@ func TestExportUSTXWritesOptionsDescriptorsAsOneExpression(t *testing.T) {
 		t.Fatalf("str expression = %+v", expr)
 	}
 }
+
+func TestExportUSTXOptionsExpressionsEmitOptionsArray(t *testing.T) {
+	project := &UtauTTSProject{
+		Format:        utauTTSProjectFormat,
+		FormatVersion: 5,
+		Utterances: []UtauTTSUtterance{{
+			Text: "あ", VoicebankID: "vb", Tone: "C4",
+			MoraDurationMS: 140, PauseDurationMS: 180,
+			AnalysisCache: UtauTTSAnalysisCache{
+				Reading: "ア",
+				Morae:   []UtauTTSMora{{Position: 0, Mora: "あ", Vowel: "a"}},
+			},
+		}},
+	}
+	data, err := ExportUSTX(project, ExportOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal(data, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	expressions, ok := parsed["expressions"].(map[string]any)
+	if !ok {
+		t.Fatalf("expressions missing or unexpected type: %T", parsed["expressions"])
+	}
+	for abbr, rawExpr := range expressions {
+		expr, ok := rawExpr.(map[string]any)
+		if !ok {
+			t.Fatalf("expression %q unexpected type: %T", abbr, rawExpr)
+		}
+		options, hasOptions := expr["options"]
+		if expr["type"] == "Options" {
+			if !hasOptions {
+				t.Fatalf("Options expression %q missing options key in YAML", abbr)
+			}
+			if _, ok := options.([]any); !ok {
+				t.Fatalf("Options expression %q options = %#v (%T), want slice", abbr, options, options)
+			}
+		} else if hasOptions {
+			t.Fatalf("non-Options expression %q unexpectedly has options key: %#v", abbr, options)
+		}
+	}
+}
