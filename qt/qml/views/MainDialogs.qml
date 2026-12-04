@@ -39,7 +39,6 @@ Item {
     property alias projectOpenDialog : projectOpenDialog
     property alias diagnosticSaveDialog : diagnosticSaveDialog
     property alias diagnosticResultDialog : diagnosticResultDialog
-    property alias ustxExportMessageDialog : ustxExportMessageDialog
     property alias closeWarningDialog : closeWarningDialog
     property alias shortcutConflictDialog : shortcutConflictDialog
     property alias projectLoadErrorDialog : projectLoadErrorDialog
@@ -202,12 +201,6 @@ Item {
 
     MessageDialog {
         id: diagnosticResultDialog
-        buttons: MessageDialog.Ok
-    }
-
-    MessageDialog {
-        id: ustxExportMessageDialog
-        title: host.translator.tr("main.ustxExportTitle")
         buttons: MessageDialog.Ok
     }
 

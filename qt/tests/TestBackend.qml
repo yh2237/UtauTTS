@@ -98,7 +98,12 @@ QtObject {
     function languageCodes() { return ["ja"]; }
     function languageDisplayName(code) { return code; }
     function resolvedLanguage() { return "ja"; }
-    function loadLanguageFile(code) { return "{}"; }
+    function loadLanguageFile(code) {
+        return JSON.stringify({
+            "main.ustxExportSuccess": "USTX exported.\n{0}",
+            "main.ustxExportFailed": "Failed to export USTX.\n{0}"
+        });
+    }
     function clearError() { error = ""; }
     function cancelReferenceIndex(jobId) {}
     function analyzeSpeech() {}

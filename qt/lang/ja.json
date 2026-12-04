@@ -282,7 +282,6 @@
     "menu.file.openResamplersDirectory": "resamplersフォルダを開く",
     "menu.file.openWavtoolsDirectory": "wavtoolsフォルダを開く",
     "menu.file.reloadRenderers": "レンダラーを再読込",
-    "main.ustxExportTitle": "USTX書き出し",
     "main.ustxExportSuccess": "USTXを書き出しました。\n{0}",
     "main.ustxExportFailed": "USTXを書き出せませんでした。\n{0}",
     "main.ustxFilter": "OpenUtauプロジェクト (*.ustx)",

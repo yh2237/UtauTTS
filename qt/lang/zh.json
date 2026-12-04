@@ -282,7 +282,6 @@
     "menu.file.openResamplersDirectory": "打开 resamplers 目录",
     "menu.file.openWavtoolsDirectory": "打开 wavtools 目录",
     "menu.file.reloadRenderers": "重新加载渲染器",
-    "main.ustxExportTitle": "导出 USTX",
     "main.ustxExportSuccess": "已导出 USTX。\n{0}",
     "main.ustxExportFailed": "无法导出 USTX。\n{0}",
     "main.ustxFilter": "OpenUtau 工程文件 (*.ustx)",

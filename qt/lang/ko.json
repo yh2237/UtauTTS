@@ -282,7 +282,6 @@
     "menu.file.openResamplersDirectory": "resamplers 폴더 열기",
     "menu.file.openWavtoolsDirectory": "wavtools 폴더 열기",
     "menu.file.reloadRenderers": "렌더러 다시 불러오기",
-    "main.ustxExportTitle": "USTX 내보내기",
     "main.ustxExportSuccess": "USTX를 내보냈습니다.\n{0}",
     "main.ustxExportFailed": "USTX를 내보낼 수 없습니다.\n{0}",
     "main.ustxFilter": "OpenUtau 프로젝트 (*.ustx)",

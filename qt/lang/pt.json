@@ -282,7 +282,6 @@
     "menu.file.openResamplersDirectory": "Abrir a pasta resamplers",
     "menu.file.openWavtoolsDirectory": "Abrir a pasta wavtools",
     "menu.file.reloadRenderers": "Recarregar renderizadores",
-    "main.ustxExportTitle": "Exportar USTX",
     "main.ustxExportSuccess": "O USTX foi exportado.\n{0}",
     "main.ustxExportFailed": "Não foi possível exportar o USTX.\n{0}",
     "main.ustxFilter": "Projeto do OpenUtau (*.ustx)",

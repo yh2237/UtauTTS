@@ -593,9 +593,9 @@ ApplicationWindow {
         }
 
         function onUstxExportFinished(success, detail) {
-            dialogs.ustxExportMessageDialog.text = window.translator.tr(
-                    success ? "main.ustxExportSuccess" : "main.ustxExportFailed", detail);
-            dialogs.ustxExportMessageDialog.open();
+            window.showStatusNotice(window.translator.tr(
+                    success ? "main.ustxExportSuccess" : "main.ustxExportFailed",
+                    success ? window.projectFileName(detail) : detail));
         }
 
         function onUpdateDownloadProgress(bytesReceived, bytesTotal) {
