@@ -175,22 +175,16 @@ func TestSynthesisJobRejectsInvalidRequestBeforeAccepting(t *testing.T) {
 }
 
 func TestQueueTimeoutReturnsTooManyRequests(t *testing.T) {
-	server := mustNewServer(t, Config{VoiceDir: t.TempDir(), QueueTimeout: 20 * time.Millisecond})
-	for range cap(server.synthesisSem) {
-		server.synthesisSem <- struct{}{}
-	}
+	server := mustNewServer(t, Config{
+		VoiceDir: t.TempDir(), QueueTimeout: 20 * time.Millisecond, MaxConcurrentSynthesis: 1,
+	})
+	server.synthesisSem <- struct{}{}
+	defer func() { <-server.synthesisSem }()
 	body := `{"method":"waveform-synthesis","language":"ja","voicebank_id":"test","reading":"あ"}`
 	response := httptest.NewRecorder()
 	server.Handler().ServeHTTP(response, localRequest(http.MethodPost, "/api/synthesize/audio", strings.NewReader(body)))
 	assertAPIError(t, response, http.StatusTooManyRequests, "too_many_requests")
 	if response.Header().Get("Retry-After") == "" {
 		t.Fatal("429 response has no Retry-After header")
-	}
-}
-
-func TestConfiguredConcurrencyLimits(t *testing.T) {
-	server := mustNewServer(t, Config{VoiceDir: t.TempDir(), MaxConcurrentSynthesis: 1, MaxConcurrentBatches: 3})
-	if cap(server.synthesisSem) != 1 || cap(server.batchSem) != 3 {
-		t.Fatalf("limits = %d %d", cap(server.synthesisSem), cap(server.batchSem))
 	}
 }

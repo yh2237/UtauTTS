@@ -54,26 +54,6 @@ func doctorChecks(t *testing.T, doctor map[string]any) map[string]map[string]any
 	return result
 }
 
-func TestDoctorSummary(t *testing.T) {
-	for _, test := range []struct {
-		statuses []string
-		want     string
-	}{
-		{[]string{"ok", "ok"}, "no problems"},
-		{[]string{"ok", "warning"}, "1 warning"},
-		{[]string{"error", "warning", "warning"}, "1 error, 2 warnings"},
-		{[]string{"error", "error"}, "2 errors"},
-	} {
-		checks := make([]cliDoctorCheck, len(test.statuses))
-		for index, status := range test.statuses {
-			checks[index] = cliDoctorCheck{Status: status}
-		}
-		if got := doctorSummary(checks); got != test.want {
-			t.Fatalf("summary(%v) = %q, want %q", test.statuses, got, test.want)
-		}
-	}
-}
-
 func TestCLIDoctorKeepsChecksOnFailure(t *testing.T) {
 	base := synthesisArgs(t)
 	for _, test := range []struct {

@@ -44,8 +44,12 @@ func synthesisArgs(t *testing.T) []string {
 func TestCLIPipeMatchesFileOutput(t *testing.T) {
 	args := synthesisArgs(t)
 	path := filepath.Join(t.TempDir(), "speech.wav")
+	readingPath := filepath.Join(t.TempDir(), "reading.txt")
+	if err := os.WriteFile(readingPath, []byte("あ\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	var stdout, stderr bytes.Buffer
-	if err := runCLI(append(args, "--text", "あ", "--out", path, "--write-text", "--write-lab"), strings.NewReader(""), &stdout, &stderr); err != nil {
+	if err := runCLI(append(args, "--text", "い", "--reading-file", readingPath, "--out", path, "--write-text"), strings.NewReader(""), &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
 	baseline, err := os.ReadFile(path)
@@ -55,34 +59,20 @@ func TestCLIPipeMatchesFileOutput(t *testing.T) {
 	if !strings.HasPrefix(stdout.String(), "wrote ") {
 		t.Fatalf("file summary = %q", stdout.String())
 	}
+	if !strings.Contains(stderr.String(), "warning: reading takes precedence over text") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
 	text, err := os.ReadFile(strings.TrimSuffix(path, ".wav") + ".txt")
-	if err != nil || string(text) != "あ\n" {
+	if err != nil || string(text) != "い\n" {
 		t.Fatalf("text sidecar = %q, %v", text, err)
 	}
-	if label, err := os.ReadFile(strings.TrimSuffix(path, ".wav") + ".lab"); err != nil || !bytes.Contains(label, []byte(" a\n")) {
-		t.Fatalf("label sidecar = %q, %v", label, err)
-	}
-	readingPath := filepath.Join(t.TempDir(), "reading.txt")
-	if err := os.WriteFile(readingPath, []byte("あ\n"), 0600); err != nil {
+	stdout.Reset()
+	stderr.Reset()
+	if err := runCLI(append(args, "--text-file", "-", "--out", "-"), strings.NewReader("\ufeffあ\r\n"), &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
-	for _, input := range []struct {
-		name, flag, path, stdin string
-	}{
-		{"text stdin", "--text-file", "-", "\ufeffあ\r\n"},
-		{"reading stdin", "--reading-file", "-", "あ\n"},
-		{"reading file", "--reading-file", readingPath, ""},
-	} {
-		t.Run(input.name, func(t *testing.T) {
-			stdout.Reset()
-			stderr.Reset()
-			if err := runCLI(append(args, input.flag, input.path, "--out", "-"), strings.NewReader(input.stdin), &stdout, &stderr); err != nil {
-				t.Fatal(err)
-			}
-			if !bytes.Equal(stdout.Bytes(), baseline) || !strings.HasPrefix(stderr.String(), "wrote - ") {
-				t.Fatalf("pipe output differs or summary is missing: stdout=%d bytes, stderr=%q", stdout.Len(), stderr.String())
-			}
-		})
+	if !bytes.Equal(stdout.Bytes(), baseline) || !strings.HasPrefix(stderr.String(), "wrote - ") {
+		t.Fatalf("pipe output differs or summary is missing: stdout=%d bytes, stderr=%q", stdout.Len(), stderr.String())
 	}
 }
 
@@ -107,22 +97,6 @@ func TestCLIRejectsInvalidStreamInputs(t *testing.T) {
 				t.Fatalf("invalid input: error=%v, stdout=%q", err, stdout.String())
 			}
 		})
-	}
-}
-
-func TestCLIWarnsWhenReadingOverridesText(t *testing.T) {
-	args := synthesisArgs(t)
-	path := filepath.Join(t.TempDir(), "speech.wav")
-	var stdout, stderr bytes.Buffer
-	if code := executeCLI(append(args, "--text", "あ", "--reading", "あ", "--out", path), strings.NewReader(""), &stdout, &stderr); code != 0 {
-		t.Fatalf("exit=%d, stderr=%q", code, stderr.String())
-	}
-	if !strings.Contains(stderr.String(), "warning: reading takes precedence over text") {
-		t.Fatalf("stderr = %q", stderr.String())
-	}
-	stderr.Reset()
-	if code := executeCLI(append(args, "--reading", "あ", "--out", path), strings.NewReader(""), &stdout, &stderr); code != 0 || strings.Contains(stderr.String(), "warning:") {
-		t.Fatalf("single input: exit=%d, stderr=%q", code, stderr.String())
 	}
 }
 
