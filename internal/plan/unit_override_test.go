@@ -61,3 +61,28 @@ func TestApplyUnitOverridesDoesNotPartiallyApplyInvalidBatch(t *testing.T) {
 func float64Pointer(value float64) *float64 { return &value }
 
 func intPointer(value int) *int { return &value }
+
+func TestApplyUnitOverridesByPositionAndRole(t *testing.T) {
+	units := []Unit{
+		{Position: 0, Role: "mora"},
+		{Position: 2, Role: "transition"},
+		{Position: 2, Role: "mora"},
+		{Position: 2, Role: "ending"},
+		{Position: 2, Role: "ending"},
+	}
+	position := func(v int) *int { return &v }
+	err := ApplyUnitOverrides(units, []UnitOverride{
+		{Position: position(2), Flags: stringPointer("g-5")},
+		{Position: position(2), Role: "transition", Flags: stringPointer("B60")},
+		{Position: position(2), Role: "ending", Ordinal: 1, Flags: stringPointer("H10")},
+		{Position: position(1), Flags: stringPointer("t5")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if units[2].Flags != "g-5" || units[1].Flags != "B60" || units[4].Flags != "H10" || units[3].Flags != "" || units[0].Flags != "" {
+		t.Fatalf("flags = %q %q %q %q %q", units[0].Flags, units[1].Flags, units[2].Flags, units[3].Flags, units[4].Flags)
+	}
+}
+
+func stringPointer(v string) *string { return &v }

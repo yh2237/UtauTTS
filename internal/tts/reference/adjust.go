@@ -22,10 +22,19 @@ func referenceUnitAdjustments(cfg tts.Config, morae []linguistics.Mora) (map[int
 	}
 	cents, gain := map[int]float64{}, map[int]float64{}
 	for _, override := range cfg.UnitOverrides {
-		if override.Index < 0 || override.Index >= len(units) {
-			return nil, nil, fmt.Errorf("unit override index %d is outside 0..%d", override.Index, len(units)-1)
+		var mora int
+		if override.Position != nil {
+			// 参照照合の原音はモーラ1つにつき1つ。
+			if override.TargetRole() != "mora" || *override.Position < 0 || *override.Position >= len(morae) || morae[*override.Position].Pause {
+				continue
+			}
+			mora = *override.Position
+		} else {
+			if override.Index < 0 || override.Index >= len(units) {
+				return nil, nil, fmt.Errorf("unit override index %d is outside 0..%d", override.Index, len(units)-1)
+			}
+			mora = units[override.Index]
 		}
-		mora := units[override.Index]
 		if override.PitchFactor != nil {
 			if *override.PitchFactor <= 0 || math.IsNaN(*override.PitchFactor) {
 				return nil, nil, fmt.Errorf("unit %d pitch_factor must be positive", override.Index)

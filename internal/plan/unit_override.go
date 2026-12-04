@@ -8,8 +8,13 @@ import (
 )
 
 // 発話内の原音1つだけに適用する。otoや録音は変更しない。
+// Positionがあれば、モーラの番号と役割（Role）で原音を指す。なければIndexを合成計画の原音の番号として読む（旧形式）。
 type UnitOverride struct {
-	Index           int      `json:"unit_index"`
+	Index    int    `json:"unit_index"`
+	Position *int   `json:"position,omitempty"`
+	Role     string `json:"role,omitempty"`
+	// Ordinalは同じモーラ・役割の原音の何番目か。語末の原音（ending）が複数あるときに使う。
+	Ordinal         int      `json:"ordinal,omitempty"`
 	OffsetMS        *float64 `json:"offset_ms,omitempty"`
 	CutoffMS        *float64 `json:"cutoff_ms,omitempty"`
 	ConsonantMS     *float64 `json:"consonant_ms,omitempty"`
@@ -21,23 +26,64 @@ type UnitOverride struct {
 	Flags           *string  `json:"flags,omitempty"`
 }
 
+func (o UnitOverride) TargetRole() string {
+	if o.Role == "" {
+		return "mora"
+	}
+	return o.Role
+}
+
+// CVVCの遷移などは原音の選び方で増減するので、指した原音がなければfalseを返して上書きを使わない。
+func (o UnitOverride) unitIndex(units []Unit) (int, bool, error) {
+	if o.Position == nil {
+		if o.Index < 0 || o.Index >= len(units) {
+			return 0, false, fmt.Errorf("unit override index %d is out of range", o.Index)
+		}
+		return o.Index, true, nil
+	}
+	if *o.Position < 0 || o.Ordinal < 0 {
+		return 0, false, fmt.Errorf("unit override position %d/%d is out of range", *o.Position, o.Ordinal)
+	}
+	role, ordinal := o.TargetRole(), 0
+	for index, unit := range units {
+		if unit.Position != *o.Position || unit.Role != role {
+			continue
+		}
+		if ordinal == o.Ordinal {
+			return index, true, nil
+		}
+		ordinal++
+	}
+	return 0, false, nil
+}
+
 func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
+	targets := make([]int, len(overrides))
 	seen := make(map[int]struct{}, len(overrides))
-	for _, override := range overrides {
-		if override.Index < 0 || override.Index >= len(units) {
-			return fmt.Errorf("unit override index %d is out of range", override.Index)
+	for i, override := range overrides {
+		index, ok, err := override.unitIndex(units)
+		if err != nil {
+			return err
 		}
-		if _, exists := seen[override.Index]; exists {
-			return fmt.Errorf("duplicate unit override index %d", override.Index)
+		targets[i] = -1
+		if !ok {
+			continue
 		}
-		seen[override.Index] = struct{}{}
+		if _, exists := seen[index]; exists {
+			return fmt.Errorf("duplicate unit override for unit %d", index)
+		}
+		seen[index] = struct{}{}
 		if err := validateUnitOverride(override); err != nil {
-			return fmt.Errorf("unit override %d: %w", override.Index, err)
+			return fmt.Errorf("unit override %d: %w", index, err)
 		}
+		targets[i] = index
 	}
 
-	for _, override := range overrides {
-		unit := &units[override.Index]
+	for i, override := range overrides {
+		if targets[i] < 0 {
+			continue
+		}
+		unit := &units[targets[i]]
 		if override.OffsetMS != nil {
 			unit.OffsetMS = *override.OffsetMS
 		}

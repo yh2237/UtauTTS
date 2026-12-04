@@ -507,9 +507,12 @@ components:
     UnitOverride:
       type: object
       additionalProperties: false
-      description: 原音単位の編集。unit_indexの範囲・重複は合成時に検証する。
+      description: 原音単位の編集。positionがあればモーラの番号とroleで原音を指し、合う原音がなければ使わない。なければunit_indexを合成計画の原音の番号として読み、範囲・重複を合成時に検証する。
       properties:
         unit_index: {type: integer, nullable: true, minimum: 0, default: 0}
+        position: {type: integer, nullable: true, minimum: 0, description: モーラの番号（休止を含めて0から）。}
+        role: {type: string, nullable: true, default: mora, description: 'mora・transition（CVVCの遷移）・ending（語末）。'}
+        ordinal: {type: integer, nullable: true, minimum: 0, default: 0, description: 同じモーラ・役割の原音の何番目か。}
         offset_ms: {type: number, nullable: true}
         cutoff_ms: {type: number, nullable: true}
         consonant_ms: {type: number, nullable: true, minimum: 0}
