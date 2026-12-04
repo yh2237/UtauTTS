@@ -44,7 +44,6 @@ function initialize(ctx) {
     host.intonationLabInitialized = true;
     host.projectFile = defaultFile(ctx);
     ctx.utterances.clear();
-    host.nextUtteranceId = 1;
 
     try {
         const examples = JSON.parse(host.injectedIntonationLabExamples);

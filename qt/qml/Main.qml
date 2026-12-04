@@ -1638,7 +1638,6 @@ ApplicationWindow {
         window.clearPlayback();
         window.clearSynthesisView();
         utterances.clear();
-        window.nextUtteranceId = 1;
         window.projectFile = "";
         window.addUtterance(false);
         window.resetHistory(false);
@@ -1709,7 +1708,6 @@ ApplicationWindow {
         window.clearPlayback();
         window.clearSynthesisView();
         utterances.clear();
-        window.nextUtteranceId = 1;
         const projectFormatVersion = Number(project.format_version) || 1;
         const analysisContext = ProjectIO.analysisInputContext(window, Qt.application.version);
         for (let index = 0; index < loadedUtterances.length; ++index) {

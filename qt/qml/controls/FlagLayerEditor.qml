@@ -18,10 +18,8 @@ ColumnLayout {
     property string allowedScope: ""
     property bool showSliders: true
     property bool mobileLayout: false
-    // targetは編集している発話やユニットを表す。解析の返事や確定は、依頼したときのtargetへ渡す。
     property string target: ""
-    property string pendingParseRequestId: ""
-    property string pendingParseTarget: ""
+    readonly property var pendingParses: new Map()
     property string editTarget: ""
     property int parseSerial: 0
 
@@ -53,12 +51,14 @@ ColumnLayout {
     }
 
     function emitEntries(entries, target) {
+        root.pendingParses.delete(target);
         const scoped = root.allowedScope === "frame"
                 ? FlagUtils.withoutPhraseFlags(entries, root.descriptors) : entries;
         root.entriesEdited(FlagUtils.normalizeEntries(scoped), target);
     }
 
     function commitRawText(rawText, target) {
+        root.pendingParses.delete(target);
         const cleaned = FlagUtils.sanitizeFlags(rawText);
         if (cleaned === root.formattedText && target === root.target)
             return;
@@ -70,8 +70,7 @@ ColumnLayout {
         if (parsed.async && root.backend && typeof root.backend.parseFlagsAsync === "function") {
             root.parseSerial += 1;
             const reqId = "flag-parse-" + root.objectName + "-" + root.parseSerial + "-" + Date.now();
-            root.pendingParseRequestId = reqId;
-            root.pendingParseTarget = target;
+            root.pendingParses.set(target, reqId);
             root.backend.parseFlagsAsync(reqId, cleaned, root.rendererId, root.resamplerId);
             return;
         }
@@ -94,11 +93,14 @@ ColumnLayout {
         target: root.backend || null
         ignoreUnknownSignals: true
         function onFlagsParsed(requestId, result) {
-            if (requestId !== root.pendingParseRequestId)
-                return;
-            root.pendingParseRequestId = "";
-            if (result && !result._error)
-                root.emitEntries(result.entries || [], root.pendingParseTarget);
+            for (const [target, pendingId] of root.pendingParses) {
+                if (requestId !== pendingId)
+                    continue;
+                root.pendingParses.delete(target);
+                if (result && !result._error)
+                    root.emitEntries(result.entries || [], target);
+                break;
+            }
         }
     }
 
@@ -115,6 +117,7 @@ ColumnLayout {
             onTextEdited: {
                 if (!root.editTarget.length)
                     root.editTarget = root.target;
+                root.pendingParses.delete(root.editTarget);
                 const cleaned = FlagUtils.sanitizeFlags(text);
                 if (cleaned !== text) {
                     const pos = cursorPosition;

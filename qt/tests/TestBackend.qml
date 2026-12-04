@@ -98,6 +98,7 @@ QtObject {
     function languageCodes() { return ["ja"]; }
     function languageDisplayName(code) { return code; }
     function resolvedLanguage() { return "ja"; }
+    function dictionaryFingerprint() { return ""; }
     function loadLanguageFile(code) {
         return JSON.stringify({
             "main.ustxExportSuccess": "USTX exported.\n{0}",

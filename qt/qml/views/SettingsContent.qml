@@ -303,7 +303,6 @@ Item {
     function resetDefaultRenderer() { SettingsIO.reset(draftObject, "defaultRenderer"); }
     function resetDefaultResampler() { SettingsIO.reset(draftObject, "defaultResampler"); }
     function resetDefaultWavtool() { SettingsIO.reset(draftObject, "defaultWavtool"); }
-    function resetDefaultFlags() { SettingsIO.reset(draftObject, "defaultFlagEntries"); }
     function resetPreviewCacheFileCount() { SettingsIO.reset(draftObject, "previewCacheFileCount"); }
     function resetExportTextEncoding() { SettingsIO.reset(draftObject, "exportTextEncoding"); }
     function resetExportDirectory() { SettingsIO.reset(draftObject, "exportDirectory", root.backend); }
@@ -1052,10 +1051,11 @@ Item {
                                                 }
                                                 SettingsResetButton {
                                                     translator: root.translator
-                                                    onResetRequested: root.resetDefaultFlags()
+                                                    onResetRequested: defaultFlagEditor.emitEntries([], defaultFlagEditor.target)
                                                 }
                                             }
                                             FlagLayerEditor {
+                                                id: defaultFlagEditor
                                                 Layout.fillWidth: true
                                                 translator: root.translator
                                                 backend: root.backend

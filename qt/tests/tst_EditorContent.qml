@@ -29,6 +29,8 @@ Item {
 
             function init() {
                 testBackend.busy = false;
+                testBackend.asyncParse = false;
+                testBackend.parseRequests = [];
                 testBackend.removeUtteranceShortcut = "Delete";
                 appWindow.batchExportActive = false;
                 appWindow.playbackQueueActive = false;
@@ -306,16 +308,58 @@ Item {
                 appWindow.selectUtterance(0);
                 const firstId = model.get(0).utteranceId;
                 testBackend.asyncParse = true;
-                testBackend.parseRequests = [];
                 flagEditor.commitRawText("g3", flagEditor.target);
                 compare(testBackend.parseRequests.length, 1);
                 appWindow.selectUtterance(1);
+                flagEditor.commitRawText("g5", flagEditor.target);
+                compare(testBackend.parseRequests.length, 2);
+                testBackend.flagsParsed(testBackend.parseRequests[1].id,
+                                        { entries: [{ key: "g", value: 5, raw_value: "5", has_value: true }] });
                 testBackend.flagsParsed(testBackend.parseRequests[0].id,
                                         { entries: [{ key: "g", value: 3, raw_value: "3", has_value: true }] });
                 testBackend.asyncParse = false;
                 compare(flagsOf(0), "g3");
-                compare(flagsOf(1), "");
+                compare(flagsOf(1), "g5");
                 appWindow.updateUtteranceFlags([], firstId);
+            }
+
+            function test_asyncFlagParseKeepsLatestEdit_data() {
+                return [
+                    { tag: "clear empty field", initial: "", next: "", expected: "" },
+                    { tag: "clear existing flags", initial: "g2", next: "", expected: "" },
+                    { tag: "reset with button", initial: "g2", next: null, expected: "" }
+                ];
+            }
+
+            function test_asyncFlagParseKeepsLatestEdit(data) {
+                const flagEditor = findChild(appWindow.contentItem, "flagLayerEditor");
+                appWindow.selectUtterance(0);
+                flagEditor.commitRawText(data.initial, flagEditor.target);
+                compare(flagsOf(0), data.initial);
+                testBackend.asyncParse = true;
+                flagEditor.commitRawText("g3", flagEditor.target);
+                compare(testBackend.parseRequests.length, 1);
+                if (data.next === null)
+                    flagEditor.emitEntries([], flagEditor.target);
+                else
+                    flagEditor.commitRawText(data.next, flagEditor.target);
+                testBackend.flagsParsed(testBackend.parseRequests[0].id,
+                                        { entries: [{ key: "g", value: 3, raw_value: "3", has_value: true }] });
+                compare(flagsOf(0), data.expected);
+            }
+
+            function test_asyncFlagParseDoesNotCrossProjects() {
+                const project = { format_version: 10, utterances: [{ text: "" }] };
+                appWindow.applyLoadedProject(project, "");
+                const flagEditor = findChild(appWindow.contentItem, "flagLayerEditor");
+                testBackend.asyncParse = true;
+                flagEditor.commitRawText("g3", flagEditor.target);
+                compare(testBackend.parseRequests.length, 1);
+
+                appWindow.applyLoadedProject(project, "");
+                testBackend.flagsParsed(testBackend.parseRequests[0].id,
+                                        { entries: [{ key: "g", value: 3, raw_value: "3", has_value: true }] });
+                compare(flagsOf(0), "");
             }
 
             function test_unitFlagEditsChangeOnlyEditedKeys() {
