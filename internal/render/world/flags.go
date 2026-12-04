@@ -19,7 +19,7 @@ func buildWorldFrameFlags(synthesisPlan *plan.Plan, utteranceFlags string, leadi
 	if synthesisPlan == nil || frameCount <= 0 {
 		return nil
 	}
-	descriptors := flags.WorldDescriptors()
+	descriptors := worldDescriptorsCache
 	spans := make([]unitFlagSpan, 0, len(synthesisPlan.Units))
 	allNeutral := true
 	allSame := true
@@ -30,9 +30,9 @@ func buildWorldFrameFlags(synthesisPlan *plan.Plan, utteranceFlags string, leadi
 		}
 		effective := unit.EffectiveFlags
 		if effective == "" && (utteranceFlags != "" || unit.Flags != "") {
-			effective = flags.MergeWithDescriptors(descriptors, utteranceFlags, unit.Flags)
+			effective = flags.MergeUnit(descriptors, utteranceFlags, unit.Flags)
 		}
-		ff := flags.ParseWorldFrames(flags.ParseWithDescriptors(effective, descriptors))
+		ff := parseFrames(flags.ParseWithDescriptors(effective, descriptors))
 		if !ff.IsNeutral() {
 			allNeutral = false
 		}

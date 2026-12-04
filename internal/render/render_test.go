@@ -13,7 +13,7 @@ import (
 )
 
 func TestOnlyClassicRendererIsDeprecated(t *testing.T) {
-	infos := RendererInfos()
+	infos := DefaultRegistry().Infos()
 	if len(infos) < 2 {
 		t.Fatalf("renderers = %+v, want world and classic", infos)
 	}

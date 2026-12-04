@@ -62,22 +62,15 @@ func renderMutable(synthesisPlan *plan.Plan, cfg Config) (*wav.PCM, error) {
 		applyEffectiveUnitFlags(synthesisPlan, cfg.Flags, nil)
 		return base.TestRenderer(synthesisPlan, cfg)
 	}
-	renderer, err := LookupRenderer(cfg.Renderer)
+	renderer, err := registryOf(cfg).Lookup(cfg.Renderer)
 	if err != nil {
 		return nil, err
 	}
-	var descriptors []flags.Descriptor
-	if provider, ok := renderer.(base.FlagDescriptorProvider); ok {
-		descriptors = provider.FlagDescriptors(cfg)
-	} else {
-		descriptors = renderer.Info().Flags
-	}
-	applyEffectiveUnitFlags(synthesisPlan, cfg.Flags, descriptors)
+	applyEffectiveUnitFlags(synthesisPlan, cfg.Flags, renderer.FlagDescriptors(cfg))
 	return renderer.Render(synthesisPlan, cfg)
 }
 
-// applyEffectiveUnitFlagsは発話全体フラグとユニット上書きフラグを一度だけ合成し、
-// unit.Flags（上書き値）を壊さず unit.EffectiveFlags へ格納する。
+// applyEffectiveUnitFlagsは発話のフラグにユニットの上書きを重ね、unit.Flagsは変えずにunit.EffectiveFlagsへ入れる。
 func applyEffectiveUnitFlags(synthesisPlan *plan.Plan, utteranceFlags string, descriptors []flags.Descriptor) {
 	if synthesisPlan == nil {
 		return
@@ -88,6 +81,6 @@ func applyEffectiveUnitFlags(synthesisPlan *plan.Plan, utteranceFlags string, de
 			unit.EffectiveFlags = ""
 			continue
 		}
-		unit.EffectiveFlags = flags.MergeWithDescriptors(descriptors, utteranceFlags, unit.Flags)
+		unit.EffectiveFlags = flags.MergeUnit(descriptors, utteranceFlags, unit.Flags)
 	}
 }

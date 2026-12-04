@@ -36,11 +36,11 @@ func discoverResamplerFlags(executablePath string) ([]flags.Descriptor, string) 
 	if loaded, ok := loadOpenUtauManifest(executablePath); ok {
 		result = loaded
 		source = "manifest"
-	} else if profile, ok := flags.BuiltinResamplerProfile(executablePath); ok {
+	} else if profile, ok := builtinProfile(executablePath); ok {
 		result = profile
 		source = "profile"
 	} else {
-		result = flags.FallbackResamplerDescriptors()
+		result = fallbackDescriptors()
 		source = "fallback"
 	}
 
@@ -108,6 +108,13 @@ func loadOpenUtauManifest(executablePath string) ([]flags.Descriptor, bool) {
 		flagKey := strings.TrimSpace(exp.Flag)
 		if !exp.IsFlag && flagKey == "" {
 			continue
+		}
+		// OpenUtauは選択肢の式で選んだ文字列そのものをフラグにする。名前は選択肢から取る。
+		for _, option := range exp.Options {
+			if flagKey != "" {
+				break
+			}
+			flagKey = flags.OptionKey(option)
 		}
 		if flagKey == "" {
 			flagKey = strings.TrimSpace(exp.Abbr)

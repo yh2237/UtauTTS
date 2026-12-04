@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 
 	"github.com/yh2237/UtauIDX/encoder"
 	"github.com/yh2237/UtauTTS/internal/lifecycle"
@@ -116,11 +115,8 @@ type Request struct {
 	ModelID          string `json:"model_id"`
 	ModelPath        string `json:"model_path"`
 	// Methodは合成の方法。省略できない。tts.MethodWaveformSynthesisかtts.MethodReferenceMatching。
-	Method      string                `json:"method"`
-	Renderer    string                `json:"renderer,omitempty"`
-	Resampler   string                `json:"resampler,omitempty"`
-	Wavtool     string                `json:"wavtool,omitempty"`
-	Flags       string                `json:"flags,omitempty"`
+	Method string `json:"method"`
+	render.RenderSettings
 	Classic     render.ClassicOptions `json:"-"`
 	AliasPolicy voicebank.AliasPolicy `json:"alias_policy"`
 	Dictionary  []DictionaryEntry     `json:"dictionary"`
@@ -200,9 +196,7 @@ type Service struct {
 	catalog             *plugin.Catalog
 	openJTalkPath       string
 	openJTalkDictionary string
-	toolDirectories     []string
-	toolCatalogMu       sync.RWMutex
-	toolCatalog         *render.ClassicToolCatalog
+	renderers           *render.Registry
 	voicebanks          VoicebankResolver
 	scope               *lifecycle.Scope
 }
@@ -210,40 +204,24 @@ type Service struct {
 type RendererInfo = render.RendererInfo
 
 type RendererCatalog struct {
-	Renderers    []string             `json:"renderers"`
-	RendererInfo []RendererInfo       `json:"renderer_info,omitempty"`
-	Resamplers   []render.ClassicTool `json:"resamplers"`
-	Wavtools     []render.ClassicTool `json:"wavtools"`
+	Renderers    []string       `json:"renderers"`
+	RendererInfo []RendererInfo `json:"renderer_info,omitempty"`
+	Resamplers   []render.Tool  `json:"resamplers"`
+	Wavtools     []render.Tool  `json:"wavtools"`
 }
 
-func (s *Service) classicToolCatalog() *render.ClassicToolCatalog {
-	s.toolCatalogMu.RLock()
-	cached := s.toolCatalog
-	s.toolCatalogMu.RUnlock()
-	if cached != nil {
-		return cached
-	}
-	discovered := render.DiscoverClassicTools(s.toolDirectories)
-	s.toolCatalogMu.Lock()
-	s.toolCatalog = &discovered
-	s.toolCatalogMu.Unlock()
-	return &discovered
-}
-
-// RefreshToolsは探索済みのresamplers/・wavtools/キャッシュを破棄し、次回参照時に再走査する。
+// RefreshToolsはresamplers/・wavtools/を次に使うときに探し直させる。
 func (s *Service) RefreshTools() {
-	s.toolCatalogMu.Lock()
-	s.toolCatalog = nil
-	s.toolCatalogMu.Unlock()
+	s.renderers.RefreshTools()
 }
 
 func (s *Service) Renderers() RendererCatalog {
-	infos := render.RendererInfos()
+	infos := s.renderers.Infos()
 	ids := make([]string, 0, len(infos))
 	for _, info := range infos {
 		ids = append(ids, info.ID)
 	}
-	tools := s.classicToolCatalog()
+	tools := s.renderers.Tools()
 	return RendererCatalog{
 		Renderers:    ids,
 		RendererInfo: infos,
@@ -252,14 +230,22 @@ func (s *Service) Renderers() RendererCatalog {
 	}
 }
 
-func (s *Service) ParseFlags(raw, rendererID, resamplerID string) (render.FlagSet, error) {
-	return render.ParseFlags(raw, rendererID, resamplerID, s.classicToolCatalog())
+func (s *Service) ParseFlags(raw string, settings render.RenderSettings) (render.FlagSet, error) {
+	return render.ParseFlags(raw, settings, s.renderers)
+}
+
+func (s *Service) FlagDescriptors(renderer, resampler string) []render.FlagDescriptor {
+	return render.FlagDescriptors(render.Config{
+		RenderSettings: render.RenderSettings{Renderer: renderer, Resampler: resampler},
+		Renderers:      s.renderers,
+	})
 }
 
 func NewService(catalog *plugin.Catalog, openJTalkPath, openJTalkDictionary string, voicebanks VoicebankResolver) *Service {
 	return &Service{
 		catalog:       catalog,
 		openJTalkPath: openJTalkPath, openJTalkDictionary: openJTalkDictionary,
+		renderers:  render.DefaultRegistry(),
 		voicebanks: voicebanks,
 	}
 }
@@ -435,8 +421,8 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		Tone:                    request.Tone,
 		Color:                   request.Color,
 		AliasPolicy:             request.AliasPolicy,
-		Renderer:                request.Renderer,
-		Flags:                   request.Flags,
+		RenderSettings:          request.RenderSettings,
+		Renderers:               s.renderers,
 		Classic:                 request.Classic,
 		MoraDurationsMS:         request.MoraDurationsMS,
 		PhoneWeights:            request.PhoneWeights,
@@ -459,21 +445,7 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		CVVCTransitionGain:      request.CVVCTransitionGain,
 		CVVCPreBoundaryFade:     request.CVVCPreBoundaryFade,
 	}
-	if request.Resampler != "" {
-		cfg.Classic.Resampler = request.Resampler
-	}
-	if request.Wavtool != "" {
-		cfg.Classic.Wavtool = request.Wavtool
-	}
 	diagnostics := resolveSettings(request, &cfg)
-	if len(cfg.Classic.ToolDirectories) == 0 {
-		if len(s.toolDirectories) > 0 {
-			cfg.Classic.ToolDirectories = append([]string(nil), s.toolDirectories...)
-		}
-		if cfg.Classic.Catalog == nil {
-			cfg.Classic.Catalog = s.classicToolCatalog()
-		}
-	}
 	voicebankPath := request.VoicebankPath
 	if voicebankPath == "" && s.voicebanks != nil && (requireVoicebank || request.VoicebankID != "") {
 		if path, ok := s.voicebanks.Resolve(request.VoicebankID); ok {

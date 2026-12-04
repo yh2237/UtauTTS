@@ -5,6 +5,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/lifecycle"
 	"github.com/yh2237/UtauTTS/internal/plugin"
+	"github.com/yh2237/UtauTTS/internal/render"
 )
 
 type RuntimeConfig struct {
@@ -24,7 +25,7 @@ func NewRuntime(config RuntimeConfig, voicebanks VoicebankResolver) (*Runtime, e
 	catalog := plugin.DiscoverWithDefaults(config.ModelDirectories)
 	scope := lifecycle.New()
 	service := NewService(catalog, config.OpenJTalkPath, config.OpenJTalkDictionary, voicebanks)
-	service.toolDirectories = append([]string(nil), config.ToolDirectories...)
+	service.renderers = render.NewRegistry(config.ToolDirectories)
 	service.scope = scope
 	return &Runtime{Catalog: catalog, Service: service, scope: scope}, nil
 }

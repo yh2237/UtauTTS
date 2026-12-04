@@ -409,7 +409,7 @@ components:
         language: {type: string, description: 'ja・en・zh・es・pt。省略できない。'}
         method: {type: string, enum: [waveform-synthesis, reference-matching], description: 合成の方式。省略できない。}
         renderer: {type: string, nullable: true, default: '', description: 'レンダラーID（worldまたはclassic）。空ならworld。'}
-        resampler: {type: string, nullable: true, default: '', description: 'classicレンダラーで使うresamplers配下のリサンプラーID。'}
+        resampler: {type: string, nullable: true, default: '', description: 'classicレンダラーで使うresamplers配下のリサンプラーID。空なら最初に見つかったもの。'}
         wavtool: {type: string, nullable: true, default: '', description: 'classicレンダラーで使うWavtool（convergence・simpleまたはwavtools配下のID）。空ならconvergence。'}
         flags: {type: string, nullable: true, default: '', description: 'UTAU互換のフラグ文字列（例: g-5B20Mt+15）。英字・数字・+・-・.だけを使え、空白は詰める。波形合成（waveform-synthesis）でだけ効く。'}
         phonemizer: {type: string, nullable: true, default: '', description: 'ja-kana・en-arpasing・en-delta・en-vccv・en-cv・zh-cvvc。空なら自動選択。'}
@@ -521,7 +521,7 @@ components:
         pitch_factor: {type: number, nullable: true, minimum: 0, exclusiveMinimum: true}
         energy_factor: {type: number, nullable: true, minimum: 0, exclusiveMinimum: true}
         resampler_volume: {type: integer, nullable: true, minimum: 0, maximum: 200}
-        flags: {type: string, nullable: true, description: ユニット単位のUTAUフラグ上書き。}
+        flags: {type: string, nullable: true, description: 原音単位のUTAUフラグの上書き。発話全体にだけ効くフラグ（Pなど）は使わない。}
     BatchRequest:
       type: object
       additionalProperties: false

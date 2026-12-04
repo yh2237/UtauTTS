@@ -10,9 +10,18 @@ const (
 	WavtoolSimple      = "simple"
 )
 
+// RenderSettingsは発話を描くレンダラーとツール、フラグ。空はそれぞれ既定。
+type RenderSettings struct {
+	Renderer  string `json:"renderer,omitempty"`
+	Resampler string `json:"resampler,omitempty"`
+	Wavtool   string `json:"wavtool,omitempty"`
+	Flags     string `json:"flags,omitempty"`
+}
+
 type Config struct {
-	Renderer              string
-	Flags                 string
+	RenderSettings
+	// Renderersがnilなら既定のレジストリを使う。
+	Renderers             *Registry
 	Classic               ClassicOptions
 	TargetF0              *F0Track
 	Context               context.Context
@@ -34,13 +43,9 @@ type Config struct {
 }
 
 type ClassicOptions struct {
-	Resampler       string
-	Wavtool         string
-	ResamplerPath   string
-	WavtoolPath     string
-	ToolDirectories []string
-	// Catalogは探索済みのclassic.ToolCatalog（*classic.ToolCatalog）を受け取る任意キャッシュ。
-	Catalog       any
+	// ResamplerPathとWavtoolPathはCLIで直接指定したツール。HTTP APIからは渡さない。
+	ResamplerPath string
+	WavtoolPath   string
 	Velocity      int
 	VelocitySet   bool
 	Modulation    int

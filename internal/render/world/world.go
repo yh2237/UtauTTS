@@ -44,9 +44,11 @@ func (Renderer) Info() base.RendererInfo {
 		ID:          base.RendererWorld,
 		DisplayName: "UtauTTS WORLD",
 		Available:   true,
-		Flags:       flags.WorldDescriptors(),
+		Flags:       Descriptors(),
 	}
 }
+
+func (Renderer) FlagDescriptors(base.Config) []flags.Descriptor { return Descriptors() }
 
 func (Renderer) Render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
 	return renderWorldEngine(synthesisPlan, cfg)

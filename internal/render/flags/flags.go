@@ -2,8 +2,8 @@
 package flags
 
 import (
+	"errors"
 	"fmt"
-	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -117,14 +117,21 @@ func ParseWithDescriptors(raw string, descriptors []Descriptor) FlagSet {
 		entry := Entry{Key: key}
 		if i > digitStart {
 			entry.RawValue = s[valStart:i]
-			if parsed, err := strconv.Atoi(entry.RawValue); err == nil {
-				entry.Value = parsed
-				entry.HasValue = true
-			}
+			entry.Value = parseValue(entry.RawValue)
+			entry.HasValue = true
 		}
 		entries = append(entries, entry)
 	}
 	return FlagSet{Entries: entries}
+}
+
+// parseValueは数字の並びを整数にする。桁あふれはint32の端に寄せる（値なしのフラグにはしない）。
+func parseValue(raw string) int {
+	parsed, err := strconv.ParseInt(raw, 10, 32)
+	if err != nil && !errors.Is(err, strconv.ErrRange) {
+		return 0
+	}
+	return int(parsed)
 }
 
 // Parseは既定の接頭辞表を使ってUTAUフラグ文字列をトークン列に分解する。
@@ -140,10 +147,9 @@ func MergeSets(descriptors []Descriptor, sets ...FlagSet) FlagSet {
 		if d.Flag == "" {
 			continue
 		}
-		groupOf[d.Flag] = d.Flag
-		for _, alias := range d.Aliases {
-			if alias != "" {
-				groupOf[alias] = d.Flag
+		for _, key := range d.Keys() {
+			if key != "" {
+				groupOf[key] = d.Flag
 			}
 		}
 	}
@@ -191,6 +197,29 @@ func MergeWithDescriptors(descriptors []Descriptor, layers ...string) string {
 	return MergeSets(descriptors, sets...).String()
 }
 
+// MergeUnitは発話のフラグにユニットのフラグを重ねる。発話全体にだけ効くフラグは、ユニットからは変えない。
+func MergeUnit(descriptors []Descriptor, utterance, unit string) string {
+	unit = strings.TrimSpace(unit)
+	if unit == "" {
+		return MergeWithDescriptors(descriptors, utterance)
+	}
+	phrase := make(map[string]bool)
+	for _, d := range descriptors {
+		if d.Scope == ScopePhrase {
+			for _, key := range d.Keys() {
+				phrase[key] = true
+			}
+		}
+	}
+	var unitSet FlagSet
+	for _, entry := range ParseWithDescriptors(unit, descriptors).Entries {
+		if !phrase[entry.Key] {
+			unitSet.Entries = append(unitSet.Entries, entry)
+		}
+	}
+	return MergeSets(descriptors, ParseWithDescriptors(utterance, descriptors), unitSet).String()
+}
+
 func Merge(base, override string) string {
 	base = strings.TrimSpace(base)
 	override = strings.TrimSpace(override)
@@ -220,9 +249,8 @@ func collectDescriptorKeys(descriptors []Descriptor) []string {
 		keys = append(keys, k)
 	}
 	for _, d := range descriptors {
-		add(d.Flag)
-		for _, alias := range d.Aliases {
-			add(alias)
+		for _, key := range d.Keys() {
+			add(key)
 		}
 	}
 	sort.Slice(keys, func(i, j int) bool {
@@ -251,8 +279,4 @@ func matchKeyWithDescriptors(s string, pos int, descKeys []string) (string, int)
 
 func isDigit(b byte) bool {
 	return b >= '0' && b <= '9'
-}
-
-func clamp(v, lo, hi float64) float64 {
-	return math.Max(lo, math.Min(hi, v))
 }

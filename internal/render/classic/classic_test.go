@@ -60,13 +60,18 @@ func TestDiscoverToolsFindsResamplersAndWavtools(t *testing.T) {
 		t.Fatalf("first wavtool should be built-in convergence, got %+v", catalog.Wavtools[0])
 	}
 
-	resolved, err := ResolveResampler("moresampler", "", []string{root})
-	if err != nil || resolved != resPath {
-		t.Fatalf("ResolveResampler = %q, %v; want %q", resolved, err, resPath)
+	renderer := New([]string{root})
+	resolved, err := renderer.resampler(base.Config{RenderSettings: base.RenderSettings{Resampler: "moresampler"}})
+	if err != nil || resolved.Path != resPath {
+		t.Fatalf("resampler = %q, %v; want %q", resolved.Path, err, resPath)
 	}
-	kind, resolvedWT, err := ResolveWavtool("wavtool4vcv", "", []string{root})
+	kind, resolvedWT, err := renderer.wavtool(base.Config{RenderSettings: base.RenderSettings{Wavtool: "wavtool4vcv"}})
 	if err != nil || kind != "external" || resolvedWT != wtPath {
-		t.Fatalf("ResolveWavtool = %q, %q, %v", kind, resolvedWT, err)
+		t.Fatalf("wavtool = %q, %q, %v", kind, resolvedWT, err)
+	}
+	first, err := renderer.resampler(base.Config{})
+	if err != nil || first.ID != catalog.Resamplers[0].ID {
+		t.Fatalf("empty resampler = %+v, %v; want the first one", first, err)
 	}
 }
 
@@ -178,13 +183,13 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 		},
 	}
 
-	pcm, err := (Renderer{}).Render(plan.Clone(p), base.Config{
-		Renderer: base.RendererClassic,
-		Flags:    "g-5",
-		Classic: base.ClassicOptions{
-			Resampler:       "fake.bat",
-			Wavtool:         base.WavtoolConvergence,
-			ToolDirectories: []string{dir},
+	renderer := New([]string{dir})
+	pcm, err := renderer.Render(plan.Clone(p), base.Config{
+		RenderSettings: base.RenderSettings{
+			Renderer:  base.RendererClassic,
+			Resampler: "fake.bat",
+			Wavtool:   base.WavtoolConvergence,
+			Flags:     "g-5",
 		},
 	})
 	if err != nil {
@@ -194,13 +199,12 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 		t.Fatal("empty PCM from classic convergence render")
 	}
 
-	pcmExt, err := (Renderer{}).Render(plan.Clone(p), base.Config{
-		Renderer: base.RendererClassic,
-		Flags:    "g-5",
-		Classic: base.ClassicOptions{
-			Resampler:       "fake.bat",
-			Wavtool:         "fakewt.bat",
-			ToolDirectories: []string{dir},
+	pcmExt, err := renderer.Render(plan.Clone(p), base.Config{
+		RenderSettings: base.RenderSettings{
+			Renderer:  base.RendererClassic,
+			Resampler: "fake.bat",
+			Wavtool:   "fakewt.bat",
+			Flags:     "g-5",
 		},
 	})
 	if err != nil {
@@ -264,20 +268,19 @@ func TestClassicResamplerDiskCacheAndLeadingRest(t *testing.T) {
 		},
 	}
 
-	catalog := DiscoverTools([]string{dir})
+	renderer := New([]string{dir})
 	cfg := base.Config{
-		Renderer: base.RendererClassic,
-		Flags:    "g-5",
-		Classic: base.ClassicOptions{
+		RenderSettings: base.RenderSettings{
+			Renderer:  base.RendererClassic,
 			Resampler: "fake.bat",
 			Wavtool:   "fakewt.bat",
-			Catalog:   &catalog,
+			Flags:     "g-5",
 		},
 	}
 
 	// 先頭位置 40ms > 1ms のため外部WavtoolにRが入る。
 	p1 := plan.Clone(p)
-	if _, err := (Renderer{}).Render(p1, cfg); err != nil {
+	if _, err := renderer.Render(p1, cfg); err != nil {
 		t.Fatalf("first render failed: %v", err)
 	}
 	if p1.Units[0].Flags != "" || p1.Units[1].Flags != "Mt+20" {
@@ -311,7 +314,7 @@ func TestClassicResamplerDiskCacheAndLeadingRest(t *testing.T) {
 		t.Fatalf("expected leading R rest in wavtool calls, got %v", wtCalls)
 	}
 
-	if _, err := (Renderer{}).Render(plan.Clone(p), cfg); err != nil {
+	if _, err := renderer.Render(plan.Clone(p), cfg); err != nil {
 		t.Fatalf("second render failed: %v", err)
 	}
 	if calls := countCalls(); calls != 2 {
@@ -320,7 +323,7 @@ func TestClassicResamplerDiskCacheAndLeadingRest(t *testing.T) {
 
 	p3 := plan.Clone(p)
 	p3.Units[1].Flags = "Mt+35"
-	if _, err := (Renderer{}).Render(p3, cfg); err != nil {
+	if _, err := renderer.Render(p3, cfg); err != nil {
 		t.Fatalf("third render failed: %v", err)
 	}
 	if calls := countCalls(); calls != 3 {

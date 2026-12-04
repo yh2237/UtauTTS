@@ -311,7 +311,7 @@ func (e *Engine) parseFlags(data []byte) (any, error) {
 			return nil, fmt.Errorf("decode parseFlags request: %w", err)
 		}
 	}
-	parsed, err := e.synth.ParseFlags(request.Raw, request.Renderer, request.Resampler)
+	parsed, err := e.synth.ParseFlags(request.Raw, render.RenderSettings{Renderer: request.Renderer, Resampler: request.Resampler})
 	if err != nil {
 		return nil, err
 	}

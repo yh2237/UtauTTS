@@ -3,22 +3,38 @@ package synth
 import (
 	"context"
 	"math"
+	"path/filepath"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/openutau"
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/render"
+	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"github.com/yh2237/UtauTTS/internal/tts"
 )
 
 // USTXFromSynthesisは、合成した1発話からUSTXを作る。
 func USTXFromSynthesis(resolved ResolvedRequest, result *Result, voicebankID string) ([]byte, error) {
-	project := projectFromPlan(resolved.Config, result.Plan, voicebankID)
-	return openutau.ExportUSTX(project, openutau.ExportOptions{Curves: synthesisCurves(resolved.Config)})
+	cfg := resolved.Config
+	project := projectFromPlan(cfg, result.Plan, voicebankID)
+	return openutau.ExportUSTX(project, openutau.ExportOptions{
+		Curves: synthesisCurves(cfg),
+		FlagDescriptors: func(renderer, resampler string) []render.FlagDescriptor {
+			return render.FlagDescriptors(render.Config{
+				RenderSettings: render.RenderSettings{Renderer: renderer, Resampler: resampler},
+				Renderers:      cfg.Renderers,
+				Classic:        cfg.Classic,
+			})
+		},
+	})
 }
 
 // ExportUSTXは、GUIのプロジェクトからUSTXを作る。読みと抑揚の曲線がない発話は予測して補う。
 func (s *Service) ExportUSTX(ctx context.Context, project *openutau.UtauTTSProject) ([]byte, error) {
-	return openutau.ExportUSTX(project, openutau.ExportOptions{Curves: s.completeProject(ctx, project)})
+	return openutau.ExportUSTX(project, openutau.ExportOptions{
+		Curves:          s.completeProject(ctx, project),
+		FlagDescriptors: s.FlagDescriptors,
+	})
 }
 
 // completeProjectは、読みのない発話に解析結果を入れ、抑揚の曲線を返す。
@@ -89,13 +105,14 @@ func synthesisCurves(cfg tts.Config) []openutau.FrameCurve {
 }
 
 func projectFromPlan(cfg tts.Config, p *plan.Plan, voicebankID string) *openutau.UtauTTSProject {
+	descriptors := render.FlagDescriptors(render.Config{RenderSettings: cfg.RenderSettings, Renderers: cfg.Renderers, Classic: cfg.Classic})
 	utterance := openutau.UtauTTSUtterance{
 		Text:            cfg.Text,
 		VoicebankID:     voicebankID,
-		RendererID:      cfg.Renderer,
-		Resampler:       cfg.Classic.Resampler,
-		Wavtool:         cfg.Classic.Wavtool,
-		Flags:           cfg.Flags,
+		Renderer:        cfg.Renderer,
+		Resampler:       toolName(cfg.Resampler, cfg.Classic.ResamplerPath),
+		Wavtool:         toolName(cfg.Wavtool, cfg.Classic.WavtoolPath),
+		FlagEntries:     flags.ParseWithDescriptors(cfg.Flags, descriptors).Entries,
 		Tone:            p.Tone,
 		MoraDurationMS:  cfg.MoraDurationMS,
 		PauseDurationMS: cfg.PauseDurationMS,
@@ -125,9 +142,11 @@ func projectFromPlan(cfg tts.Config, p *plan.Plan, voicebankID string) *openutau
 			durationsMS[unit.Position] = unit.DurationMS
 		}
 		if unit.Flags != "" {
+			position := unit.Position
 			utterance.PhonemeOverrides = append(utterance.PhonemeOverrides, openutau.UtauTTSPhonemeOverride{
-				UnitIndex: unit.Position,
-				Flags:     unit.Flags,
+				Position:    &position,
+				Role:        unit.Role,
+				FlagEntries: flags.ParseWithDescriptors(unit.Flags, descriptors).Entries,
 			})
 		}
 	}
@@ -172,4 +191,11 @@ func projectMorae(morae []linguistics.Mora) []openutau.UtauTTSMora {
 		}
 	}
 	return result
+}
+
+func toolName(id, path string) string {
+	if id != "" || path == "" {
+		return id
+	}
+	return filepath.Base(path)
 }

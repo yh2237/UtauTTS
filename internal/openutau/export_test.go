@@ -1,7 +1,9 @@
 package openutau
 
 import (
+	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"math"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -457,73 +459,181 @@ func TestExportUSTXUsesAutomaticMoraTiming(t *testing.T) {
 	}
 }
 
+func flagEntries(raw string) []flags.Entry {
+	return flags.Parse(raw)
+}
+
+func intPtr(v int) *int { return &v }
+
+func noteExpressions(t *testing.T, data []byte) (map[string]any, []map[string]float64, []any) {
+	t.Helper()
+	var parsed map[string]any
+	if err := yaml.Unmarshal(data, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	var notes []map[string]float64
+	for _, part := range parsed["voice_parts"].([]any) {
+		for _, note := range part.(map[string]any)["notes"].([]any) {
+			values := map[string]float64{}
+			list, _ := note.(map[string]any)["phoneme_expressions"].([]any)
+			for _, item := range list {
+				obj := item.(map[string]any)
+				switch v := obj["value"].(type) {
+				case int:
+					values[obj["abbr"].(string)] = float64(v)
+				case float64:
+					values[obj["abbr"].(string)] = v
+				}
+			}
+			notes = append(notes, values)
+		}
+	}
+	return parsed["expressions"].(map[string]any), notes, parsed["tracks"].([]any)
+}
+
+func flagTestUtterance(voicebank, resampler, utteranceFlags string, overrides ...UtauTTSPhonemeOverride) UtauTTSUtterance {
+	return UtauTTSUtterance{
+		Text: "あい", VoicebankID: voicebank, Tone: "C4",
+		Renderer: "classic", Resampler: resampler, Wavtool: "convergence",
+		FlagEntries:      flagEntries(utteranceFlags),
+		PhonemeOverrides: overrides,
+		MoraDurationMS:   120, PauseDurationMS: 180,
+		AnalysisCache: UtauTTSAnalysisCache{
+			Morae: []UtauTTSMora{
+				{Position: 0, Mora: "あ", Vowel: "a"},
+				{Position: 1, Mora: "い", Vowel: "i"},
+			},
+		},
+	}
+}
+
 func TestExportUSTXIncludesLayeredFlagExpressions(t *testing.T) {
 	project := &UtauTTSProject{
-		Format:        utauTTSProjectFormat,
-		FormatVersion: 10,
-		ProjectSettings: &UtauTTSProjectSettings{
-			RendererID: "classic",
-			Resampler:  "moresampler.exe",
-			Wavtool:    "convergence",
-			Flags:      "g-5B60",
-		},
+		Format: utauTTSProjectFormat, FormatVersion: 10,
+		Utterances: []UtauTTSUtterance{flagTestUtterance("足立レイ", "moresampler/moresampler.exe", "g-5B60Mt+20",
+			UtauTTSPhonemeOverride{Position: intPtr(1), Role: "mora", FlagEntries: flagEntries("B80H15")},
+			UtauTTSPhonemeOverride{Position: intPtr(1), Role: "transition", FlagEntries: flagEntries("g+50")},
+		)},
+	}
+	data, err := ExportUSTX(project, ExportOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exprs, notes, tracks := noteExpressions(t, data)
+	mtExpr, ok := exprs["mt"].(map[string]any)
+	if !ok || mtExpr["flag"] != "Mt" || mtExpr["skip_output_if_default"] != true {
+		t.Fatalf("expected custom mt flag expression in USTX, got %v", exprs["mt"])
+	}
+	rs := tracks[0].(map[string]any)["renderer_settings"].(map[string]any)
+	if rs["renderer"] != "CLASSIC" || rs["resampler"] != filepath.FromSlash("moresampler/moresampler.exe") {
+		t.Fatalf("unexpected renderer_settings: %+v", rs)
+	}
+	if notes[0]["gen"] != -5 || notes[0]["bre"] != 60 || notes[0]["mt"] != 20 {
+		t.Fatalf("note 0 phoneme_expressions = %+v", notes[0])
+	}
+	if notes[1]["gen"] != -5 || notes[1]["bre"] != 80 || notes[1]["mt"] != 20 || notes[1]["lpf"] != 15 {
+		t.Fatalf("note 1 phoneme_expressions = %+v", notes[1])
+	}
+}
+
+func TestExportUSTXWritesToggleFlagsAsOptions(t *testing.T) {
+	project := &UtauTTSProject{
+		Format: utauTTSProjectFormat, FormatVersion: 10,
+		Utterances: []UtauTTSUtterance{flagTestUtterance("足立レイ", "moresampler.exe", "",
+			UtauTTSPhonemeOverride{Position: intPtr(1), Role: "mora", FlagEntries: flagEntries("eg10g20")},
+		)},
+	}
+	data, err := ExportUSTX(project, ExportOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exprs, notes, _ := noteExpressions(t, data)
+	toggle, ok := exprs["e"].(map[string]any)
+	if !ok || toggle["type"] != "Options" || toggle["is_flag"] != true {
+		t.Fatalf("toggle expression = %v", exprs["e"])
+	}
+	options, _ := toggle["options"].([]any)
+	if len(options) != 2 || options[0] != "" || options[1] != "e" {
+		t.Fatalf("toggle options = %v", options)
+	}
+	if len(notes[0]) != 0 {
+		t.Fatalf("note 0 should have no flags, got %+v", notes[0])
+	}
+	if notes[1]["e"] != 1 || notes[1]["gen"] != 20 {
+		t.Fatalf("note 1 phoneme_expressions = %+v", notes[1])
+	}
+}
+
+func TestExportUSTXSeparatesTracksByTools(t *testing.T) {
+	project := &UtauTTSProject{
+		Format: utauTTSProjectFormat, FormatVersion: 10,
 		Utterances: []UtauTTSUtterance{
-			{
-				Text: "あい", VoicebankID: "足立レイ", Tone: "C4",
-				Flags: "Mt+20",
-				PhonemeOverrides: []UtauTTSPhonemeOverride{
-					{UnitIndex: 1, Flags: "B80H15"},
-				},
-				MoraDurationMS: 120, PauseDurationMS: 180,
-				AnalysisCache: UtauTTSAnalysisCache{
-					Morae: []UtauTTSMora{
-						{Position: 0, Mora: "あ", Vowel: "a"},
-						{Position: 1, Mora: "い", Vowel: "i"},
-					},
-				},
-			},
+			flagTestUtterance("足立レイ", "moresampler.exe", ""),
+			flagTestUtterance("足立レイ", "fresamp.exe", ""),
+			flagTestUtterance("足立レイ", "moresampler.exe", ""),
 		},
 	}
 	data, err := ExportUSTX(project, ExportOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var parsed map[string]any
+	var parsed USTXProject
 	if err := yaml.Unmarshal(data, &parsed); err != nil {
 		t.Fatal(err)
 	}
-	exprs := parsed["expressions"].(map[string]any)
-	mtExpr, ok := exprs["mt"].(map[string]any)
-	if !ok || mtExpr["flag"] != "Mt" {
-		t.Fatalf("expected custom mt flag expression in USTX, got %v", exprs["mt"])
+	if len(parsed.Tracks) != 2 || parsed.VoiceParts[0].TrackNo != 0 || parsed.VoiceParts[1].TrackNo != 1 || parsed.VoiceParts[2].TrackNo != 0 {
+		t.Fatalf("tracks = %+v, parts = %d/%d/%d", parsed.Tracks, parsed.VoiceParts[0].TrackNo, parsed.VoiceParts[1].TrackNo, parsed.VoiceParts[2].TrackNo)
 	}
-	tracks := parsed["tracks"].([]any)
-	rs := tracks[0].(map[string]any)["renderer_settings"].(map[string]any)
-	if rs["renderer"] != "CLASSIC" || rs["resampler"] != "moresampler.exe" {
-		t.Fatalf("unexpected renderer_settings: %+v", rs)
+}
+
+func TestExportUSTXUsesDescriptorsToSplitFlags(t *testing.T) {
+	descriptors := []flags.Descriptor{
+		flags.Numerical("M1", "Custom 1", "m1", "custom", 0, 10, 0, "manifest"),
+		flags.Numerical("M2", "Custom 2", "m2", "custom", 0, 10, 0, "manifest"),
 	}
-	notes := parsed["voice_parts"].([]any)[0].(map[string]any)["notes"].([]any)
-	note0Exps := notes[0].(map[string]any)["phoneme_expressions"].([]any)
-	note1Exps := notes[1].(map[string]any)["phoneme_expressions"].([]any)
-	toMap := func(list []any) map[string]float64 {
-		m := map[string]float64{}
-		for _, item := range list {
-			obj := item.(map[string]any)
-			abbr := obj["abbr"].(string)
-			switch v := obj["value"].(type) {
-			case int:
-				m[abbr] = float64(v)
-			case float64:
-				m[abbr] = v
-			}
+	project := &UtauTTSProject{
+		Format: utauTTSProjectFormat, FormatVersion: 10,
+		Utterances: []UtauTTSUtterance{flagTestUtterance("足立レイ", "custom.exe", "M15M27")},
+	}
+	data, err := ExportUSTX(project, ExportOptions{FlagDescriptors: func(renderer, resampler string) []flags.Descriptor {
+		if renderer != "classic" || resampler != "custom.exe" {
+			t.Fatalf("FlagDescriptors(%q, %q)", renderer, resampler)
 		}
-		return m
+		return descriptors
+	}})
+	if err != nil {
+		t.Fatal(err)
 	}
-	m0, m1 := toMap(note0Exps), toMap(note1Exps)
-	if m0["gen"] != -5 || m0["bre"] != 60 || m0["mt"] != 20 {
-		t.Fatalf("note 0 phoneme_expressions = %+v", m0)
+	exprs, notes, _ := noteExpressions(t, data)
+	if notes[0]["m1"] != 5 || notes[0]["m2"] != 7 {
+		t.Fatalf("note 0 phoneme_expressions = %+v", notes[0])
 	}
-	if m1["gen"] != -5 || m1["bre"] != 80 || m1["mt"] != 20 || m1["lpf"] != 15 {
-		t.Fatalf("note 1 phoneme_expressions = %+v", m1)
+	if m1 := exprs["m1"].(map[string]any); m1["name"] != "Custom 1" || m1["max"] != 10 {
+		t.Fatalf("m1 expression = %+v", m1)
+	}
+}
+
+func TestExportUSTXWritesOptionsDescriptorsAsOneExpression(t *testing.T) {
+	descriptors := []flags.Descriptor{
+		{Flag: "e", Name: "Stretch", Abbr: "str", Type: "options", Options: []string{"", "e", "E"}, Source: "manifest"},
+	}
+	project := &UtauTTSProject{
+		Format: utauTTSProjectFormat, FormatVersion: 10,
+		Utterances: []UtauTTSUtterance{flagTestUtterance("足立レイ", "custom.exe", "E")},
+	}
+	data, err := ExportUSTX(project, ExportOptions{FlagDescriptors: func(string, string) []flags.Descriptor {
+		return descriptors
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	exprs, notes, _ := noteExpressions(t, data)
+	if notes[0]["str"] != 2 {
+		t.Fatalf("note 0 phoneme_expressions = %+v", notes[0])
+	}
+	expr := exprs["str"].(map[string]any)
+	options, _ := expr["options"].([]any)
+	if expr["type"] != "Options" || len(options) != 3 || options[2] != "E" {
+		t.Fatalf("str expression = %+v", expr)
 	}
 }

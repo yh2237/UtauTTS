@@ -62,8 +62,8 @@ func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*
 	}
 	traceMark(&start, "pitch")
 	rendered, err := render.RenderWithReport(synthesisPlan, render.Config{
-		Renderer:              cfg.Renderer,
-		Flags:                 cfg.Flags,
+		RenderSettings:        cfg.RenderSettings,
+		Renderers:             cfg.Renderers,
 		Classic:               cfg.Classic,
 		Context:               cfg.Context,
 		WorldEnginePath:       cfg.WorldEnginePath,

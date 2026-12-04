@@ -1,27 +1,103 @@
 package classic
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/render/flags"
 )
 
-type Tool struct {
-	ID          string             `json:"id"`
-	DisplayName string             `json:"display_name"`
-	Path        string             `json:"path,omitempty"`
-	BuiltIn     bool               `json:"built_in,omitempty"`
-	Flags       []flags.Descriptor `json:"flags,omitempty"`
-	FlagsSource string             `json:"flags_source,omitempty"`
+type (
+	Tool        = base.Tool
+	ToolCatalog = base.ToolCatalog
+)
+
+// Rendererはresamplers/・wavtools/のツールで描画する。ツールは初めて使うときに探し、RefreshToolsまで覚えておく。
+type Renderer struct {
+	directories []string
+	mu          sync.Mutex
+	catalog     *ToolCatalog
 }
 
-type ToolCatalog struct {
-	Resamplers []Tool `json:"resamplers"`
-	Wavtools   []Tool `json:"wavtools"`
+// Newはdirectories配下のresamplers/・wavtools/を探すレンダラーを作る。空なら既定の場所を探す。
+func New(directories []string) *Renderer {
+	return &Renderer{directories: append([]string(nil), directories...)}
+}
+
+func (r *Renderer) ID() string { return base.RendererClassic }
+
+func (r *Renderer) Tools() ToolCatalog {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.catalog == nil {
+		discovered := DiscoverTools(r.directories)
+		r.catalog = &discovered
+	}
+	return *r.catalog
+}
+
+func (r *Renderer) RefreshTools() {
+	r.mu.Lock()
+	r.catalog = nil
+	r.mu.Unlock()
+}
+
+func (r *Renderer) FlagDescriptors(cfg base.Config) []flags.Descriptor {
+	tool, err := r.resampler(cfg)
+	if err != nil {
+		return nil
+	}
+	return tool.Flags
+}
+
+// resamplerは空のIDに最初のリサンプラーを使う。
+func (r *Renderer) resampler(cfg base.Config) (Tool, error) {
+	if explicit := strings.TrimSpace(cfg.Classic.ResamplerPath); explicit != "" {
+		path, err := explicitToolPath(explicit)
+		if err != nil {
+			return Tool{}, fmt.Errorf("external resampler %q: %w", explicit, err)
+		}
+		descriptors, source := resamplerFlags(path)
+		name := filepath.Base(path)
+		return Tool{ID: name, DisplayName: name, Path: path, Flags: descriptors, FlagsSource: source}, nil
+	}
+	resamplers := r.Tools().Resamplers
+	query := strings.TrimSpace(cfg.Resampler)
+	if query == "" {
+		if len(resamplers) == 0 {
+			return Tool{}, errors.New("no resampler found in resamplers/")
+		}
+		return resamplers[0], nil
+	}
+	return matchTool(resamplers, query, "resampler")
+}
+
+// wavtoolはkindにconvergence・simple・externalのどれかを返す。空のIDはconvergence。
+func (r *Renderer) wavtool(cfg base.Config) (kind string, path string, err error) {
+	if explicit := strings.TrimSpace(cfg.Classic.WavtoolPath); explicit != "" {
+		path, err := explicitToolPath(explicit)
+		if err != nil {
+			return "", "", fmt.Errorf("external wavtool %q: %w", explicit, err)
+		}
+		return "external", path, nil
+	}
+	query := strings.TrimSpace(cfg.Wavtool)
+	if query == "" {
+		return base.WavtoolConvergence, "", nil
+	}
+	tool, err := matchTool(r.Tools().Wavtools, query, "wavtool")
+	if err != nil {
+		return "", "", err
+	}
+	if tool.BuiltIn {
+		return tool.ID, "", nil
+	}
+	return "external", tool.Path, nil
 }
 
 func builtInWavtools() []Tool {
@@ -29,95 +105,6 @@ func builtInWavtools() []Tool {
 		{ID: base.WavtoolConvergence, DisplayName: base.WavtoolConvergence, BuiltIn: true},
 		{ID: base.WavtoolSimple, DisplayName: base.WavtoolSimple, BuiltIn: true},
 	}
-}
-
-func catalogFromOptions(opts base.ClassicOptions) *ToolCatalog {
-	if opts.Catalog == nil {
-		return nil
-	}
-	if cat, ok := opts.Catalog.(*ToolCatalog); ok && cat != nil {
-		return cat
-	}
-	if cat, ok := opts.Catalog.(ToolCatalog); ok {
-		return &cat
-	}
-	return nil
-}
-
-// ResolveResamplerToolはID・ベース名または明示パスからリサンプラーTool（パスとフラグ定義）を解決する。
-func ResolveResamplerTool(name, explicitPath string, directories []string, cached *ToolCatalog) (Tool, error) {
-	if explicit := strings.TrimSpace(explicitPath); explicit != "" {
-		if err := ensureExecutableFile(explicit); err != nil {
-			return Tool{}, fmt.Errorf("external resampler %q: %w", explicit, err)
-		}
-		if cached != nil {
-			for _, t := range cached.Resamplers {
-				if strings.EqualFold(t.Path, explicit) {
-					return t, nil
-				}
-			}
-		}
-		return Tool{ID: filepath.Base(explicit), DisplayName: filepath.Base(explicit), Path: explicit}, nil
-	}
-	query := strings.TrimSpace(name)
-	if query == "" {
-		return Tool{}, fmt.Errorf("classic renderer requires a resampler")
-	}
-	catalog := cached
-	if catalog == nil {
-		discovered := DiscoverTools(directories)
-		catalog = &discovered
-	}
-	return matchTool(catalog.Resamplers, query, "resampler")
-}
-
-// ResolveResamplerはID・ベース名または明示パスからリサンプラー実行ファイルを解決する。
-func ResolveResampler(name, explicitPath string, directories []string) (string, error) {
-	return ResolveResamplerWithCatalog(name, explicitPath, directories, nil)
-}
-
-// ResolveResamplerWithCatalogは探索済みカタログがあれば再走査せずリサンプラーを解決する。
-func ResolveResamplerWithCatalog(name, explicitPath string, directories []string, cached *ToolCatalog) (string, error) {
-	tool, err := ResolveResamplerTool(name, explicitPath, directories, cached)
-	if err != nil {
-		return "", err
-	}
-	return tool.Path, nil
-}
-
-// ResolveWavtoolはID・ベース名または明示パスからWavtool種別（convergence / simple / external）とパスを解決する。
-func ResolveWavtool(name, explicitPath string, directories []string) (kind string, path string, err error) {
-	return ResolveWavtoolWithCatalog(name, explicitPath, directories, nil)
-}
-
-// ResolveWavtoolWithCatalogは探索済みカタログがあれば再走査せずWavtoolを解決する。
-func ResolveWavtoolWithCatalog(name, explicitPath string, directories []string, cached *ToolCatalog) (kind string, path string, err error) {
-	if explicit := strings.TrimSpace(explicitPath); explicit != "" {
-		if statErr := ensureExecutableFile(explicit); statErr != nil {
-			return "", "", fmt.Errorf("external wavtool %q: %w", explicit, statErr)
-		}
-		return "external", explicit, nil
-	}
-	query := strings.TrimSpace(name)
-	if query == "" || strings.EqualFold(query, base.WavtoolConvergence) {
-		return base.WavtoolConvergence, "", nil
-	}
-	if strings.EqualFold(query, base.WavtoolSimple) {
-		return base.WavtoolSimple, "", nil
-	}
-	catalog := cached
-	if catalog == nil {
-		discovered := DiscoverTools(directories)
-		catalog = &discovered
-	}
-	tool, matchErr := matchTool(catalog.Wavtools, query, "wavtool")
-	if matchErr != nil {
-		return "", "", matchErr
-	}
-	if tool.BuiltIn {
-		return tool.ID, "", nil
-	}
-	return "external", tool.Path, nil
 }
 
 func matchTool(tools []Tool, query, kind string) (Tool, error) {
@@ -145,13 +132,18 @@ func matchTool(tools []Tool, query, kind string) (Tool, error) {
 	return Tool{}, fmt.Errorf("unknown %s %q", kind, query)
 }
 
-func ensureExecutableFile(path string) error {
-	info, err := os.Stat(path)
+// CLIの相対パスは、ツールを起動するフォルダではなく今のフォルダから読む。
+func explicitToolPath(path string) (string, error) {
+	abs, err := filepath.Abs(path)
 	if err != nil {
-		return err
+		return "", err
+	}
+	info, err := os.Stat(abs)
+	if err != nil {
+		return "", err
 	}
 	if info.IsDir() {
-		return fmt.Errorf("path is a directory")
+		return "", fmt.Errorf("path is a directory")
 	}
-	return nil
+	return abs, nil
 }

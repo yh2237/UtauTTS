@@ -17,33 +17,27 @@ import (
 	"github.com/yh2237/audiodsp/wav"
 )
 
-type Renderer struct{}
-
-func (Renderer) ID() string { return base.RendererClassic }
-
-func (Renderer) Info() base.RendererInfo {
-	return base.RendererInfo{
+func (r *Renderer) Info() base.RendererInfo {
+	info := base.RendererInfo{
 		ID:          base.RendererClassic,
 		DisplayName: "Classic",
 		Available:   true,
 		Deprecated:  true,
+		UsesTools:   true,
 	}
+	if len(r.Tools().Resamplers) == 0 {
+		info.Available = false
+		info.Reason = "no resampler found in resamplers/"
+	}
+	return info
 }
 
-func (Renderer) FlagDescriptors(cfg base.Config) []flags.Descriptor {
-	tool, err := ResolveResamplerTool(cfg.Classic.Resampler, cfg.Classic.ResamplerPath, cfg.Classic.ToolDirectories, catalogFromOptions(cfg.Classic))
-	if err != nil {
-		return nil
-	}
-	if len(tool.Flags) > 0 {
-		return tool.Flags
-	}
-	descs, _ := discoverResamplerFlags(tool.Path)
-	return descs
+func (r *Renderer) Render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
+	return r.render(synthesisPlan, cfg)
 }
 
-func (Renderer) Render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
-	return renderClassic(synthesisPlan, cfg)
+func resamplerFlags(path string) ([]flags.Descriptor, string) {
+	return discoverResamplerFlags(path)
 }
 
 func isMoresamplerPlaceholder(path string) bool {
@@ -57,7 +51,7 @@ func isMoresamplerPlaceholder(path string) bool {
 	return bytes.HasPrefix(head[:n], []byte("This is a dummy file"))
 }
 
-func renderClassic(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
+func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
 	if synthesisPlan == nil || len(synthesisPlan.Units) == 0 {
 		return nil, errors.New("empty synthesis plan")
 	}
@@ -80,17 +74,13 @@ func renderClassic(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) 
 	synthesisPlan.CVVCTransitionGain = cfg.CVVCTransitionGain
 	synthesisPlan.CVVCPreBoundaryFade = cfg.CVVCPreBoundaryFade
 
-	cachedCatalog := catalogFromOptions(cfg.Classic)
-	resamplerTool, err := ResolveResamplerTool(cfg.Classic.Resampler, cfg.Classic.ResamplerPath, cfg.Classic.ToolDirectories, cachedCatalog)
+	resamplerTool, err := r.resampler(cfg)
 	if err != nil {
 		return nil, err
 	}
 	resamplerPath := resamplerTool.Path
 	resamplerDescs := resamplerTool.Flags
-	if len(resamplerDescs) == 0 {
-		resamplerDescs, _ = discoverResamplerFlags(resamplerPath)
-	}
-	wavtoolKind, wavtoolPath, err := ResolveWavtoolWithCatalog(cfg.Classic.Wavtool, cfg.Classic.WavtoolPath, cfg.Classic.ToolDirectories, cachedCatalog)
+	wavtoolKind, wavtoolPath, err := r.wavtool(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -202,7 +192,7 @@ func renderClassic(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) 
 		effTiming := timings[i]
 		effectiveFlags := unit.EffectiveFlags
 		if effectiveFlags == "" && (cfg.Flags != "" || unit.Flags != "") {
-			effectiveFlags = flags.MergeWithDescriptors(resamplerDescs, cfg.Flags, unit.Flags)
+			effectiveFlags = flags.MergeUnit(resamplerDescs, cfg.Flags, unit.Flags)
 		}
 
 		envelopePoints := base.OpenUtauEnvelopeFromTiming(*unit, phoneTiming)

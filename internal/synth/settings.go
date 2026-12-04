@@ -95,12 +95,6 @@ func settleDefaults(language string, cfg *tts.Config) {
 	if !microprosody.AppliesToLanguage(linguistics.NormalizeLanguage(language)) {
 		cfg.World.Microprosody = false
 	}
-	if cfg.Renderer == "" {
-		cfg.Renderer = render.RendererWorld
-	}
-	if cfg.Classic.Wavtool == "" {
-		cfg.Classic.Wavtool = render.WavtoolConvergence
-	}
 }
 
 // 未知のID、型の合わない値、範囲外の値は使わず、診断を返す。
