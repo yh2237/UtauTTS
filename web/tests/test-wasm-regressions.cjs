@@ -383,8 +383,8 @@ test("extended editor draws only the combined pitch curve", () => {
     frameTotalAt: i => autoFrames[i] + manualFrames[i],
   };
   vm.runInNewContext(paint[1], {
-    root: editor, getContext: () => ctx, width: 560, height: 240, x: 0, Theme: { fontXSmall: 10 },
-    timelineViewport: { contentX: 0, width: 560, contentWidth: 560 },
+    root: editor, getContext: () => ctx, width: 560, height: 240, x: 0, y: 0, Theme: { fontXSmall: 10 },
+    timelineViewport: { contentX: 0, width: 560, contentWidth: 560, contentHeight: 240 },
   });
   assert.equal(strokes.filter(stroke => stroke.color === "axis").length, 0);
   const curves = strokes.filter(stroke => stroke.color === "accent");
@@ -479,6 +479,8 @@ test("synthesis requests preserve both pitch layers and the frame sample interva
     decodeSequence: QmlCore.decodeSequence, hasManualPitch: () => true,
     hasManualMoraDurations: () => false, resolvedPhonemizer: () => "auto",
     normalizeMethod: value => value, normalizeAliasPolicy: value => value,
+    normalizeRenderer: value => value, normalizeResampler: value => value,
+    normalizeWavtool: value => value,
     addSynthesisSettings() {}, appBackend: { dictionaryEntries: [] },
   };
   const item = {

@@ -3,7 +3,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../FlagUtils.js" as FlagUtils
 import UtauTTS.Media
+import UtauTTS.Platform 1.0
     SplitView {
         id: editorSplitView
         required property var window
@@ -39,6 +41,32 @@ import UtauTTS.Media
         property alias volumeSlider: volumeSlider
         property alias leadingPreutteranceInput: leadingPreutteranceInput
         property alias leadingPreutteranceSlider: leadingPreutteranceSlider
+        property alias rendererCombo: rendererCombo
+        property alias resamplerCombo: resamplerCombo
+        property alias wavtoolCombo: wavtoolCombo
+        readonly property string currentRendererId: {
+            void window.flagRevision;
+            return window.utterancesModel.count
+                    ? window.normalizeRenderer(window.current().renderer) : "world";
+        }
+        readonly property string currentResamplerId: {
+            void window.flagRevision;
+            return window.utterancesModel.count
+                    ? window.preserveResampler(window.current().resampler) : "";
+        }
+        readonly property var currentFlagEntries: {
+            void window.flagRevision;
+            return window.utterancesModel.count ? window.utteranceFlagEntries(window.current()) : [];
+        }
+        readonly property var activeFlagList: window.activeFlagDescriptors(
+                currentRendererId, currentResamplerId)
+
+        function syncRendererControls() {
+            const item = window.utterancesModel.count ? window.current() : null;
+            window.selectCombo(rendererCombo, item ? window.normalizeRenderer(item.renderer) : "world");
+            window.selectCombo(resamplerCombo, item ? window.preserveResampler(item.resampler) : "");
+            window.selectCombo(wavtoolCombo, item ? window.normalizeWavtool(item.wavtool) : "convergence");
+        }
 
         Keys.onPressed: event => {
             if (event.key === Qt.Key_Shift && !event.isAutoRepeat) {
@@ -65,8 +93,7 @@ import UtauTTS.Media
 
             Pane {
                 SplitView.fillWidth: true
-                SplitView.minimumWidth: window.intonationLab || editorSplitView.mobileLayout
-                        ? 0 : Math.min(560, Math.max(0, editorSplitView.width - 280))
+                SplitView.minimumWidth: 0
                 padding: 0
                 background: Rectangle {
                     color: window.palette.window
@@ -113,6 +140,7 @@ import UtauTTS.Media
 
                             Rectangle {
                                 id: imageHandle
+                                objectName: "cardImage" + card.index
                                 visible: !window.intonationLab
                                 Layout.preferredWidth: editorSplitView.cardControlHeight
                                 Layout.preferredHeight: editorSplitView.cardControlHeight
@@ -142,10 +170,18 @@ import UtauTTS.Media
                                             window.draggedUtteranceIndex = -1;
                                     }
                                 }
-                                ToolTip.visible: imageHover.hovered && !imageDrag.active
+                                ToolTip.visible: imageHover.hovered && !imageDrag.active && !cardMenu.opened
                                 ToolTip.text: window.voicebankName(card.voicebankId) + "\n" + window.translator.tr("main.card.dragReorder")
                                 HoverHandler {
                                     id: imageHover
+                                }
+                                TapHandler {
+                                    acceptedButtons: Qt.RightButton
+                                    enabled: !window.intonationLab && !window.batchExportActive
+                                    onTapped: {
+                                        window.selectUtterance(card.index);
+                                        cardMenu.popup();
+                                    }
                                 }
                             }
 
@@ -201,38 +237,41 @@ import UtauTTS.Media
                                     if (editorSplitView.mobileLayout) {
                                         utteranceSettingsDialog.open();
                                     } else {
-                                        cardMenu.open();
+                                        cardMenu.popup(cardMenuButton, 0, cardMenuButton.height);
                                     }
                                 }
+                            }
+                        }
 
-                                Menu {
-                                    id: cardMenu
-                                    y: parent.height
-                                    MenuItem {
-                                        text: window.translator.tr("main.card.moveUp")
-                                        enabled: card.index > 0
-                                        onTriggered: {
-                                            window.selectUtterance(card.index);
-                                            window.moveUtterance(-1);
-                                        }
-                                    }
-                                    MenuItem {
-                                        text: window.translator.tr("main.card.moveDown")
-                                        enabled: card.index < window.utterancesModel.count - 1
-                                        onTriggered: {
-                                            window.selectUtterance(card.index);
-                                            window.moveUtterance(1);
-                                        }
-                                    }
-                                    MenuSeparator {}
-                                    MenuItem {
-                                        text: window.translator.tr("main.card.delete")
-                                        enabled: true
-                                        onTriggered: {
-                                            window.selectUtterance(card.index);
-                                            window.removeUtterance();
-                                        }
-                                    }
+                        Menu {
+                            id: cardMenu
+                            objectName: "cardMenu"
+                            MenuItem {
+                                text: window.translator.tr("main.card.moveUp")
+                                enabled: card.index > 0
+                                onTriggered: {
+                                    window.selectUtterance(card.index);
+                                    window.moveUtterance(-1);
+                                }
+                            }
+                            MenuItem {
+                                text: window.translator.tr("main.card.moveDown")
+                                enabled: card.index < window.utterancesModel.count - 1
+                                onTriggered: {
+                                    window.selectUtterance(card.index);
+                                    window.moveUtterance(1);
+                                }
+                            }
+                            MenuSeparator {}
+                            MenuItem {
+                                text: window.translator.tr("main.card.duplicate")
+                                onTriggered: window.duplicateUtterance(card.index)
+                            }
+                            MenuItem {
+                                text: window.translator.tr("main.card.delete")
+                                onTriggered: {
+                                    window.selectUtterance(card.index);
+                                    window.removeUtterance();
                                 }
                             }
                         }
@@ -307,7 +346,7 @@ import UtauTTS.Media
                 visible: !window.intonationLab && (!editorSplitView.mobileLayout || utteranceSettingsDialog.opened)
                 SplitView.preferredWidth: visible ? 268 : 0
                 SplitView.minimumWidth: visible ? 238 : 0
-                SplitView.maximumWidth: visible ? 340 : 0
+                SplitView.maximumWidth: visible ? Infinity : 0
                 padding: 0
                 background: Rectangle {
                     color: window.palette.window
@@ -768,6 +807,126 @@ import UtauTTS.Media
                             }
                         }
 
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingSmall
+                            visible: !editorSplitView.referenceMatching
+                                     && window.availableRendererOptions().length > 1
+                            Label {
+                                text: window.translator.tr("main.param.renderer")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                Layout.fillWidth: true
+                            }
+                            ComboBox {
+                                id: rendererCombo
+                                objectName: "rendererCombo"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
+                                model: window.availableRendererOptions()
+                                textRole: "display_name"
+                                valueRole: "id"
+                                onActivated: {
+                                    window.updateUtteranceField("renderer", currentValue);
+                                    if (currentValue === "classic" && window.utterancesModel.count
+                                            && !String(window.current().resampler || "").length) {
+                                        const res = window.normalizeResampler("");
+                                        if (res.length) {
+                                            window.updateUtteranceField("resampler", res);
+                                            Qt.callLater(() => window.selectCombo(resamplerCombo, res));
+                                        }
+                                    }
+                                    window.flagRevision += 1;
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingSmall
+                            visible: !editorSplitView.referenceMatching
+                                     && window.availableRendererOptions().length > 1
+                                     && editorSplitView.currentRendererId === "classic"
+                            Label {
+                                text: window.translator.tr("main.param.resampler")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                Layout.fillWidth: true
+                            }
+                            ComboBox {
+                                id: resamplerCombo
+                                objectName: "resamplerCombo"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
+                                readonly property var optionsList: window.resamplerOptionsFor(editorSplitView.currentResamplerId)
+                                enabled: optionsList.length > 0
+                                model: optionsList.length > 0
+                                       ? optionsList
+                                       : [{ id: "", display_name: window.translator.tr("main.param.noResamplers") }]
+                                textRole: "display_name"
+                                valueRole: "id"
+                                onActivated: {
+                                    window.updateUtteranceField("resampler", currentValue);
+                                    window.flagRevision += 1;
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingSmall
+                            visible: !editorSplitView.referenceMatching
+                                     && window.availableRendererOptions().length > 1
+                                     && editorSplitView.currentRendererId === "classic"
+                            Label {
+                                text: window.translator.tr("main.param.wavtool")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                Layout.fillWidth: true
+                            }
+                            ComboBox {
+                                id: wavtoolCombo
+                                objectName: "wavtoolCombo"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
+                                model: window.wavtoolOptions()
+                                textRole: "display_name"
+                                valueRole: "id"
+                                onActivated: {
+                                    window.updateUtteranceField("wavtool", currentValue);
+                                    window.flagRevision += 1;
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingSmall
+                            visible: !editorSplitView.referenceMatching
+
+                            Label {
+                                text: window.translator.tr("main.param.flags")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                Layout.fillWidth: true
+                            }
+
+                            FlagLayerEditor {
+                                id: flagLayerEditor
+                                objectName: "flagLayerEditor"
+                                Layout.fillWidth: true
+                                translator: window.translator
+                                backend: window.appBackend
+                                rendererId: editorSplitView.currentRendererId
+                                resamplerId: editorSplitView.currentResamplerId
+                                descriptors: editorSplitView.activeFlagList
+                                entries: editorSplitView.currentFlagEntries
+                                fallbackEntries: []
+                                showSliders: true
+                                mobileLayout: editorSplitView.mobileLayout
+                                onEntriesEdited: entries => window.updateUtteranceFlags(entries)
+                            }
+                        }
+
                         RowLayout {
                             Layout.fillWidth: true
                             visible: !editorSplitView.referenceMatching
@@ -972,6 +1131,12 @@ import UtauTTS.Media
                             Layout.fillHeight: true
                             compact: editorSplitView.mobileLayout
                             translator: window.translator
+                            backend: window.appBackend
+                            rendererId: editorSplitView.currentRendererId
+                            resamplerId: editorSplitView.currentResamplerId
+                            flagDescriptors: window.activeFlagDescriptors(
+                                    editorSplitView.currentRendererId, editorSplitView.currentResamplerId)
+                            baseFlagEntries: editorSplitView.currentFlagEntries
                             showTimelineFrame: false
                             timingEditor: pitchEditor
                             units: window.extendedEditorUnits(pitchEditor.morae,
@@ -997,6 +1162,8 @@ import UtauTTS.Media
                             framePaintMode: penTool.checked && pitchModeTabs.currentIndex === 1
                             onUnitValueEdited: (unitIndex, key, value) =>
                                     window.updateUnitOverride(unitIndex, key, value)
+                            onUnitFlagsEdited: (unitIndices, entries) =>
+                                    window.updateUnitFlags(unitIndices, entries)
                             onMoraStartEdited: (position, startMs) =>
                                     window.updateMoraStart(position, startMs)
                             onMoraDurationEdited: (position, durationMs) =>
@@ -1090,6 +1257,17 @@ import UtauTTS.Media
                         text: window.translator.tr("main.card.moveDown")
                         enabled: window.selectedIndex >= 0 && window.selectedIndex < window.utterancesModel.count - 1
                         onClicked: window.moveUtterance(1)
+                    }
+                    Button {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: Theme.mobileControlHeight
+                        font.pixelSize: Theme.fontMobileBody
+                        text: window.translator.tr("main.card.duplicate")
+                        enabled: window.selectedIndex >= 0 && window.selectedIndex < window.utterancesModel.count
+                        onClicked: {
+                            window.duplicateUtterance(window.selectedIndex);
+                            utteranceSettingsDialog.close();
+                        }
                     }
                     Button {
                         Layout.fillWidth: true

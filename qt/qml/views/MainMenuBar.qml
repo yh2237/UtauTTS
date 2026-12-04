@@ -7,6 +7,15 @@ MenuBar {
     required property var host
     visible: !root.host.mobileLayout
     height: visible ? implicitHeight : 0
+
+    function menuIndexAfter(menu, submenu) {
+        for (let index = 0; index < menu.count; ++index) {
+            if (menu.menuAt(index) === submenu)
+                return index + 1;
+        }
+        return menu.count;
+    }
+
     Menu {
         id: fileMenu
         title: root.host.translator.tr("menu.file")
@@ -151,6 +160,32 @@ MenuBar {
                 onObjectAdded: (index, object) => voicebankMenu.insertItem(1, object)
                 onObjectRemoved: (index, object) => voicebankMenu.removeItem(object)
             }
+        }
+        // resamplers/・wavtools/はWebにないので、レンダラーのメニューもWeb以外。
+        Instantiator {
+            model: Platform.isWeb ? 0 : 1
+            delegate: Menu {
+                objectName: "rendererMenu"
+                title: root.host.translator.tr("menu.file.renderers")
+                MenuItem {
+                    text: root.host.translator.tr("menu.file.openResamplersDirectory")
+                    enabled: !root.host.appBackend.busy && !root.host.batchExportActive
+                    onTriggered: root.host.appBackend.openToolDirectory("resamplers")
+                }
+                MenuItem {
+                    text: root.host.translator.tr("menu.file.openWavtoolsDirectory")
+                    enabled: !root.host.appBackend.busy && !root.host.batchExportActive
+                    onTriggered: root.host.appBackend.openToolDirectory("wavtools")
+                }
+                MenuSeparator {}
+                MenuItem {
+                    text: root.host.translator.tr("menu.file.reloadRenderers")
+                    enabled: !root.host.appBackend.busy && !root.host.batchExportActive
+                    onTriggered: root.host.reloadRenderers()
+                }
+            }
+            onObjectAdded: (index, object) => fileMenu.insertMenu(root.menuIndexAfter(fileMenu, voicebankMenu), object)
+            onObjectRemoved: (index, object) => fileMenu.removeMenu(object)
         }
         MenuSeparator {
             visible: Platform.isDesktop

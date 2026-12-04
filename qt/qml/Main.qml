@@ -13,6 +13,7 @@ import "UtteranceCore.js" as UtteranceCore
 import "HistoryCore.js" as HistoryCore
 import "IntonationLab.js" as IntonationLab
 import "SelfTest.js" as SelfTest
+import "FlagUtils.js" as FlagUtils
 import QtQuick.Controls
 import QtQuick.Layouts
 import UtauTTS.Platform 1.0
@@ -108,6 +109,7 @@ ApplicationWindow {
     property bool updateSuppressVersion: false
     property bool metadataReloadActive: false
     property string metadataReloadStage: "voicebanks"
+    property int flagRevision: 0
     // 索引の作成中ダイアログは、作成が始まったときだけ開く。閉じたあとは開き直さない。
     property bool referenceIndexDialogShown: false
     property string referenceIndexPreviewUtteranceId: ""
@@ -929,6 +931,10 @@ ApplicationWindow {
             voicebank_id: item.voicebankId || "",
             model_id: window.normalizeModelId(item.modelId, item.language || "ja"),
             alias_policy: window.normalizeAliasPolicy(item.aliasPolicy),
+            renderer: window.normalizeRenderer(item.renderer),
+            resampler: window.normalizeResampler(item.resampler),
+            wavtool: window.normalizeWavtool(item.wavtool),
+            flags: String(item.flags || ""),
             tone: item.tone || "",
             color: item.color || "",
             mora_duration_ms: item.moraDuration,
@@ -1220,6 +1226,13 @@ ApplicationWindow {
         window.appBackend.reloadVoicebanks();
     }
 
+    function reloadRenderers() {
+        if (window.appBackend.busy || window.batchExportActive)
+            return;
+        window.clearPlayback();
+        window.appBackend.reloadRenderers();
+    }
+
     function voicebankTypeOptions(id, selectedColor) { return core.voicebankTypeOptions(id, selectedColor); }
 
     function voicebankTypeOptionAt(id, index, selectedColor) { return core.voicebankTypeOptionAt(id, index, selectedColor); }
@@ -1238,6 +1251,79 @@ ApplicationWindow {
     function modelsForLanguage(language) { return core.modelsForLanguage(language); }
 
     function normalizeAliasPolicy(value) { return core.normalizeAliasPolicy(value); }
+    function rendererOptions() { return core.rendererOptions(); }
+    function availableRendererOptions() { return core.availableRendererOptions(); }
+    function rendererAvailable(value) { return core.rendererAvailable(value); }
+    function normalizeRenderer(value) { return core.normalizeRenderer(value); }
+    function resamplerOptions() { return core.resamplerOptions(); }
+    function resamplerOptionsFor(selectedId) { return core.resamplerOptionsFor(selectedId); }
+    function resamplerExists(value) { return core.resamplerExists(value); }
+    function preserveResampler(value) { return core.preserveResampler(value); }
+    function normalizeResampler(value) { return core.normalizeResampler(value); }
+    function wavtoolOptions() { return core.wavtoolOptions(); }
+    function normalizeWavtool(value) { return core.normalizeWavtool(value); }
+    function activeFlagDescriptors(rendererId, resamplerId) {
+        return core.activeFlagDescriptors(rendererId, resamplerId);
+    }
+
+    function utteranceFlagEntries(item) {
+        if (!item)
+            return [];
+        const decoded = FlagUtils.decodeEntries(item.flagsJson);
+        if (decoded.length || !String(item.flags || "").trim().length)
+            return decoded;
+        return FlagUtils.parseWithBackend(
+                window.appBackend, item.flags,
+                window.normalizeRenderer(item.renderer),
+                window.normalizeResampler(item.resampler)).entries;
+    }
+
+    function updateUtteranceFlags(entries) {
+        if (!utterances.count || selectedIndex < 0 || selectedIndex >= utterances.count)
+            return;
+        const normalized = FlagUtils.normalizeEntries(entries);
+        const encoded = FlagUtils.encodeEntries(normalized);
+        const formatted = FlagUtils.formatEntries(normalized);
+        const item = utterances.get(selectedIndex);
+        if (String(item.flagsJson || "[]") === encoded && String(item.flags || "") === formatted)
+            return;
+        utterances.setProperty(selectedIndex, "flagsJson", encoded);
+        utterances.setProperty(selectedIndex, "flags", formatted);
+        window.flagRevision += 1;
+        markUtteranceDirty(selectedIndex, true);
+    }
+
+    function updateUnitFlags(unitIndices, entries) {
+        if (!utterances.count || selectedIndex < 0 || selectedIndex >= utterances.count)
+            return;
+        const indices = Array.isArray(unitIndices) ? unitIndices : [unitIndices];
+        if (!indices.length)
+            return;
+        const normalized = FlagUtils.normalizeEntries(entries);
+        const formatted = FlagUtils.formatEntries(normalized);
+        const item = utterances.get(selectedIndex);
+        let overrides = UnitOverrides.normalize(window.decodeSequence(item.phonemeOverridesJson));
+        for (let i = 0; i < indices.length; ++i) {
+            const idx = Number(indices[i]);
+            if (!Number.isInteger(idx) || idx < 0)
+                continue;
+            if (formatted.length) {
+                overrides = UnitOverrides.update(overrides, idx, "flags", formatted);
+            } else {
+                overrides = UnitOverrides.normalize(overrides.map(ov => {
+                    if (ov.unit_index !== idx)
+                        return ov;
+                    const copy = Object.assign({}, ov);
+                    delete copy.flags;
+                    return copy;
+                }));
+            }
+        }
+        window.beginHistoryChange("unit-flags:" + item.utteranceId, true);
+        utterances.setProperty(selectedIndex, "phonemeOverridesJson", JSON.stringify(overrides));
+        window.flagRevision += 1;
+        markUtteranceDirty(selectedIndex, true);
+    }
 
     function utteranceIndex(id) {
         return QmlCore.utteranceIndex(utterances, id);
@@ -1640,9 +1726,11 @@ ApplicationWindow {
                 voicebank: window.voicebankById(voicebankId),
                 id: window.nextUtteranceId++,
                 formatVersion: projectFormatVersion,
-                analysisContext: analysisContext
+                analysisContext: analysisContext,
+                legacyProjectSettings: project.project_settings || null
             }));
         }
+        window.flagRevision += 1;
         if (missingVoicebanks.length)
             Qt.callLater(function() { window.showMissingVoicebanks(missingVoicebanks); });
 
@@ -1794,6 +1882,13 @@ ApplicationWindow {
         }
         if (["voicebankId", "modelId", "aliasPolicy", "phonemizer"].indexOf(name) >= 0)
             utterances.setProperty(selectedIndex, "phonemeOverridesJson", "[]");
+        if (["renderer", "resampler", "wavtool"].indexOf(name) >= 0) {
+            utterances.setProperty(selectedIndex, "flagsJson", "[]");
+            utterances.setProperty(selectedIndex, "flags", "");
+            utterances.setProperty(selectedIndex, "phonemeOverridesJson", JSON.stringify(
+                    UnitOverrides.removeKey(window.decodeSequence(item.phonemeOverridesJson), "flags")));
+            window.flagRevision += 1;
+        }
         if (["voicebankId", "aliasPolicy", "modelId", "tone", "color", "moraDuration",
              "pauseDuration", "intonation", "applyPitch"].indexOf(name) >= 0) {
             window.requestMissingProsodyPreview(selectedIndex);
@@ -2180,6 +2275,10 @@ ApplicationWindow {
                 utterances.setProperty(index, "aliasPolicy", "auto");
                 changed = true;
             }
+            if (!window.rendererAvailable(item.renderer)) {
+                utterances.setProperty(index, "renderer", window.normalizeRenderer(item.renderer));
+                changed = true;
+            }
             if (changed)
                 markUtteranceDirty(index, suppressDirty !== true);
         }
@@ -2231,6 +2330,7 @@ ApplicationWindow {
         });
         selectCombo(editorContent.aliasPolicyCombo, window.normalizeAliasPolicy(item.aliasPolicy));
         selectCombo(editorContent.modelCombo, item.modelId);
+        editorContent.syncRendererControls();
         window.requestMissingProsodyPreview(index);
     }
 
@@ -2436,6 +2536,13 @@ ApplicationWindow {
         const language = voice && voice.suggested_language
                 ? String(voice.suggested_language) : "ja";
         const phonemizer = "auto";
+        const defaultRenderer = window.normalizeRenderer(window.appBackend.defaultRenderer);
+        const defaultResampler = window.normalizeResampler(window.appBackend.defaultResampler);
+        const defaultWavtool = window.normalizeWavtool(window.appBackend.defaultWavtool);
+        const rawDefaultFlags = String(window.appBackend.defaultFlags || "").trim();
+        const defaultFlagEntries = rawDefaultFlags.length
+                ? FlagUtils.parseWithBackend(window.appBackend, rawDefaultFlags, defaultRenderer, defaultResampler).entries
+                : [];
         utterances.append({
             utteranceId: "utterance-" + nextUtteranceId++,
             content: "",
@@ -2462,6 +2569,11 @@ ApplicationWindow {
             imagePath: voice ? voice.image_path || "" : "",
             modelId: window.metadataInitialized ? window.defaultModelIdForLanguage(language) : "",
             aliasPolicy: window.appBackend.defaultAliasPolicy,
+            renderer: defaultRenderer,
+            resampler: defaultResampler,
+            wavtool: defaultWavtool,
+            flagsJson: FlagUtils.encodeEntries(defaultFlagEntries),
+            flags: FlagUtils.formatEntries(defaultFlagEntries),
             tone: window.appBackend.defaultTone,
             color: "",
             moraDuration: window.appBackend.defaultMoraDuration,
@@ -2516,6 +2628,20 @@ ApplicationWindow {
         selectedIndex = Math.min(selectedIndex, utterances.count - 1);
         selectUtterance(selectedIndex);
         window.endHistoryGesture();
+    }
+
+    function duplicateUtterance(index) {
+        if (index < 0 || index >= utterances.count)
+            return;
+        const source = utterances.get(index);
+        window.beginHistoryChange("duplicate:" + source.utteranceId, false);
+        const copy = HistoryCore.savedUtteranceItem(HistoryCore.historyUtterance(source));
+        copy.utteranceId = "utterance-" + nextUtteranceId++;
+        utterances.insert(index + 1, copy);
+        window.projectDirty = true;
+        window.endHistoryGesture();
+        selectUtterance(index + 1);
+        editorContent.utteranceList.positionViewAtIndex(index + 1, ListView.Contain);
     }
 
     function moveUtterance(delta) {

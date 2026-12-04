@@ -241,6 +241,133 @@ Item {
                 fuzzyCompare(editor0.width, editor1.width, 0.5);
             }
 
+            function test_rendererAndFlagsControlsSyncWithUtterance() {
+                const flagEditor = findChild(appWindow.contentItem, "flagLayerEditor");
+                const flagsInput = findChild(appWindow.contentItem, "flagsInput");
+                const rendererCombo = findChild(appWindow.contentItem, "rendererCombo");
+                verify(flagEditor !== null);
+                verify(flagsInput !== null);
+                verify(rendererCombo !== null);
+
+                appWindow.selectUtterance(0);
+                flagEditor.commitRawText("g-5Mt+20");
+                compare(appWindow.utterancesModel.get(0).flags, "g-5Mt+20");
+                compare(flagsInput.text, "g-5Mt+20");
+
+                appWindow.selectUtterance(1);
+                compare(flagsInput.text, "");
+                appWindow.selectUtterance(0);
+                compare(flagsInput.text, "g-5Mt+20");
+            }
+
+            function test_typedFlagsApplyToUtterance() {
+                appWindow.selectUtterance(0);
+                const input = findChild(appWindow.contentItem, "flagsInput");
+                verify(input !== null);
+                input.forceActiveFocus();
+                tryCompare(input, "activeFocus", true);
+                keyClick(Qt.Key_G);
+                keyClick(Qt.Key_Minus);
+                keyClick(Qt.Key_5);
+                keyClick(Qt.Key_Return);
+                compare(appWindow.utterancesModel.get(0).flags, "g-5");
+                compare(JSON.parse(appWindow.utterancesModel.get(0).flagsJson)[0].value, -5);
+                nonTextFocus.forceActiveFocus();
+                compare(input.text, "g-5");
+                appWindow.updateUtteranceFlags([]);
+            }
+
+            function test_duplicateUtteranceInsertsSameCard() {
+                const model = appWindow.utterancesModel;
+                appWindow.selectUtterance(0);
+                model.setProperty(0, "content", "copy me");
+                model.setProperty(0, "tone", "3");
+                model.setProperty(0, "renderer", "classic");
+                model.setProperty(0, "resampler", "moresampler/moresampler.exe");
+                model.setProperty(0, "phonemeOverridesJson", JSON.stringify([{ unit_index: 0, flags: "g-3" }]));
+                appWindow.updateUtteranceFlags([{ key: "g", value: -5, raw_value: "-5", has_value: true }]);
+                const secondId = model.get(1).utteranceId;
+
+                appWindow.duplicateUtterance(0);
+                compare(model.count, 3);
+                compare(appWindow.selectedIndex, 1);
+                compare(model.get(2).utteranceId, secondId);
+                const source = model.get(0);
+                const copy = model.get(1);
+                verify(copy.utteranceId !== source.utteranceId);
+                for (const key of ["content", "tone", "renderer", "resampler", "wavtool", "flags", "flagsJson",
+                                   "phonemeOverridesJson", "voicebankId", "language", "method",
+                                   "moraDuration", "pauseDuration", "intonation", "applyPitch"])
+                    compare(copy[key], source[key], key);
+
+                appWindow.undo();
+                compare(model.count, 2);
+                compare(model.get(0).flags, "g-5");
+                compare(model.get(1).utteranceId, secondId);
+            }
+
+            function test_imageRightClickOpensCardMenu() {
+                appWindow.selectUtterance(1);
+                const image = findChild(appWindow.contentItem, "cardImage0");
+                verify(image !== null);
+                mouseClick(image, image.width / 2, image.height / 2, Qt.RightButton);
+                compare(appWindow.selectedIndex, 0);
+                const card = image.parent.parent;
+                const menu = card.data.find(object => object && object.objectName === "cardMenu");
+                verify(menu !== undefined);
+                tryCompare(menu, "opened", true);
+                menu.close();
+                tryCompare(menu, "opened", false);
+            }
+
+            function test_deprecatedRendererLabel() {
+                const original = testBackend.renderers;
+                testBackend.renderers = original.concat([
+                    { id: "classic", display_name: "Classic", available: true, deprecated: true, flags: [] }
+                ]);
+                const options = appWindow.availableRendererOptions();
+                compare(options[0].display_name, "UtauTTS WORLD");
+                compare(options[1].display_name,
+                        appWindow.translator.tr("main.param.deprecatedRenderer", "Classic"));
+                verify(options[1].display_name !== "Classic");
+                compare(testBackend.renderers[1].display_name, "Classic");
+                testBackend.renderers = original;
+            }
+
+            function test_fileMenuHasRendererMenuBelowVoicebanks() {
+                const fileMenu = appWindow.menuBar.menus[0];
+                let voicebankIndex = -1;
+                for (let index = 0; index < fileMenu.count; ++index) {
+                    const submenu = fileMenu.menuAt(index);
+                    if (submenu && submenu.title === "menu.file.voicebanks")
+                        voicebankIndex = index;
+                }
+                verify(voicebankIndex >= 0);
+                const rendererMenu = fileMenu.menuAt(voicebankIndex + 1);
+                verify(rendererMenu !== null);
+                compare(rendererMenu.objectName, "rendererMenu");
+                compare(rendererMenu.title, "menu.file.renderers");
+                const texts = [];
+                for (let index = 0; index < rendererMenu.count; ++index) {
+                    const item = rendererMenu.itemAt(index);
+                    if (item.text !== undefined)
+                        texts.push(item.text);
+                }
+                compare(texts, ["menu.file.openResamplersDirectory", "menu.file.openWavtoolsDirectory",
+                                "menu.file.reloadRenderers"]);
+
+                testBackend.openedToolDirectories = [];
+                testBackend.rendererReloads = 0;
+                rendererMenu.itemAt(0).triggered();
+                rendererMenu.itemAt(1).triggered();
+                compare(testBackend.openedToolDirectories, ["resamplers", "wavtools"]);
+                rendererMenu.itemAt(3).triggered();
+                compare(testBackend.rendererReloads, 1);
+                testBackend.busy = true;
+                verify(!rendererMenu.itemAt(3).enabled);
+                testBackend.busy = false;
+            }
+
             function test_errorsUseStatusNotice() {
                 appWindow.statusNotice = "";
                 testBackend.error = "render failed";
@@ -250,6 +377,32 @@ Item {
                 compare(appWindow.statusNotice, "playback failed");
                 appWindow.playbackError = "";
                 appWindow.statusNotice = "";
+            }
+
+            function test_changingToolsClearsFlags() {
+                const flagsInput = findChild(appWindow.contentItem, "flagsInput");
+                verify(flagsInput !== null);
+                appWindow.selectUtterance(0);
+                const model = appWindow.utterancesModel;
+                const original = { renderer: model.get(0).renderer, resampler: model.get(0).resampler,
+                    wavtool: model.get(0).wavtool, phonemeOverridesJson: model.get(0).phonemeOverridesJson };
+                model.setProperty(0, "phonemeOverridesJson", JSON.stringify([
+                    { unit_index: 0, flags: "g-3", duration_ms: 90 },
+                    { unit_index: 1, flags: "Mt+5" }
+                ]));
+                for (const field of ["renderer", "resampler", "wavtool"]) {
+                    const flagEditor = findChild(appWindow.contentItem, "flagLayerEditor");
+                    flagEditor.commitRawText("g-5");
+                    compare(model.get(0).flags, "g-5");
+                    appWindow.updateUtteranceField(field, field === "wavtool" ? "simple" : "changed-" + field);
+                    compare(model.get(0).flags, "", field);
+                    compare(model.get(0).flagsJson, "[]", field);
+                    compare(flagsInput.text, "", field);
+                }
+                compare(JSON.parse(model.get(0).phonemeOverridesJson),
+                        [{ unit_index: 0, duration_ms: 90 }]);
+                for (const key in original)
+                    model.setProperty(0, key, original[key]);
             }
 
             function cleanupTestCase() {

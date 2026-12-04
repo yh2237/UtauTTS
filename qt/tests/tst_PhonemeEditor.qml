@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import "../qml/editors"
 
@@ -72,6 +73,40 @@ TestCase {
         compare(editor.frameManualAt(1), 25);
         compare(editor.frameManualAt(10), 0);
         compare(editor.frameManualAt(25), 0);
+    }
+
+    function test_allFrameFlagsGetLanesBelowVolume() {
+        const numerical = key => ({ flag: key, type: "numerical", scope: "frame", min: -100, max: 100 });
+        editor.flagDescriptors = [numerical("g"), numerical("Mt"),
+                                  { flag: "P", type: "numerical", scope: "phrase", min: 0, max: 100 },
+                                  { flag: "e", type: "toggle", scope: "frame" }];
+        compare(editor.exprLanes.map(lane => lane.code), ["PIT", "VOL", "g", "Mt"]);
+        compare(editor.exprLaneY(2) - editor.exprLaneY(1), editor.exprLaneH + editor.flagLaneGap);
+        compare(editor.exprLaneY(3) - editor.exprLaneY(2), editor.exprLaneH);
+
+        const scrollBar = findChild(editor, "phonemeVerticalScrollBar");
+        verify(scrollBar !== null);
+        compare(scrollBar.policy, ScrollBar.AlwaysOff);
+        const many = [];
+        for (let index = 0; index < 17; ++index)
+            many.push(numerical("F" + index));
+        editor.flagDescriptors = many;
+        compare(editor.exprLanes.length, 19);
+        verify(editor.timelineContentHeight > editor.height);
+        compare(scrollBar.policy, ScrollBar.AlwaysOn);
+        const topRight = scrollBar.mapToItem(editor, scrollBar.width, 0);
+        compare(topRight.x, editor.width);
+        compare(topRight.y, 0);
+        const horizontalBar = findChild(editor, "extendedPitchScrollBar");
+        compare(scrollBar.mapToItem(editor, 0, scrollBar.height).y, horizontalBar.mapToItem(editor, 0, 0).y);
+        const scrolled = () => scrollBar.position * editor.timelineContentHeight;
+        mouseWheel(editor, editor.width / 2, editor.height / 2, 0, -120, Qt.NoButton, Qt.ShiftModifier);
+        tryVerify(() => Math.abs(scrolled() - editor.exprLaneH * 2) < 0.5);
+        const onBar = scrollBar.mapToItem(editor, scrollBar.width / 2, scrollBar.height / 2);
+        mouseWheel(editor, onBar.x, onBar.y, 0, -120);
+        tryVerify(() => Math.abs(scrolled() - editor.exprLaneH * 4) < 0.5);
+        editor.flagDescriptors = [];
+        tryCompare(scrollBar, "position", 0);
     }
 
     function test_horizontalScrollBarMetricsSyncWithZoomAndOffset() {

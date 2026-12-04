@@ -12,6 +12,12 @@ QtObject {
     property string error: ""
     property var voicebanks: []
     property var models: []
+    property var renderers: [{ id: "world", display_name: "UtauTTS WORLD", available: true, flags: [] }]
+    property var resamplers: []
+    property var wavtools: [
+        { id: "convergence", display_name: "convergence", built_in: true },
+        { id: "simple", display_name: "simple", built_in: true }
+    ]
     property var retiredModels: ({})
     property var settingDefinitions: []
     property var synthesisSettings: ({})
@@ -24,6 +30,10 @@ QtObject {
     property string defaultModelId: "none"
     property string defaultAliasPolicy: "auto"
     property string defaultTone: ""
+    property string defaultRenderer: "world"
+    property string defaultResampler: ""
+    property string defaultWavtool: "convergence"
+    property string defaultFlags: ""
     property int defaultMoraDuration: 120
     property int defaultPauseDuration: 180
     property int defaultLeadingPreutterance: 0
@@ -50,6 +60,31 @@ QtObject {
     signal previewReady()
     signal synthesisCanceled()
     signal audioOutputSettingsChanged()
+    signal flagsParsed(string requestId, var result)
+
+    function parseFlags(raw, renderer, resampler) {
+        const s = String(raw || "").trim();
+        if (!s.length)
+            return { entries: [], canonical: "" };
+        const entries = [];
+        const re = /(Mt|Mb|Mo|ME|Mr|VO|eb|MG|MC|Mp|Ht|Ho|Hb|Hv|Hg|gw|[A-Za-z])([+-]?\d+)?/g;
+        let m;
+        while ((m = re.exec(s)) !== null) {
+            const hasVal = m[2] !== undefined && m[2].length > 0;
+            entries.push({
+                key: m[1],
+                value: hasVal ? parseInt(m[2], 10) : 0,
+                raw_value: hasVal ? m[2] : "",
+                has_value: hasVal
+            });
+        }
+        return { entries: entries, canonical: s };
+    }
+
+    property var openedToolDirectories: []
+    property int rendererReloads: 0
+    function openToolDirectory(name) { openedToolDirectories = openedToolDirectories.concat([name]); return true; }
+    function reloadRenderers() { ++rendererReloads; metadataChanged(); }
 
     function languageCodes() { return ["ja"]; }
     function languageDisplayName(code) { return code; }

@@ -1,4 +1,5 @@
 .pragma library
+.import "FlagUtils.js" as FlagUtils
 
 // hashStringは、入力の一致判定に使う指紋を作る。暗号用途ではない。
 function hashString(value) {
@@ -59,11 +60,17 @@ function projectData(ctx) {
     const savedUtterances = [];
     for (let index = 0; index < utterances.count; ++index) {
         const item = utterances.get(index);
+        const flagEntries = FlagUtils.decodeEntries(item.flagsJson);
         const saved = {
             text: item.content || "",
             language: item.language || "ja",
             phonemizer: item.phonemizer || host.defaultPhonemizer(item.language || "ja"),
             method: host.normalizeMethod(item.method, item.language || "ja"),
+            renderer_id: host.normalizeRenderer(item.renderer),
+            resampler: host.preserveResampler(item.resampler),
+            wavtool: host.normalizeWavtool(item.wavtool),
+            flag_entries: flagEntries,
+            flags: FlagUtils.formatEntries(flagEntries),
             voicebank_id: item.voicebankId || "",
             model_id: host.normalizeModelId(item.modelId, item.language || "ja"),
             alias_policy: host.normalizeAliasPolicy(item.aliasPolicy),
@@ -117,12 +124,41 @@ function projectData(ctx) {
 }
 
 // utteranceFromSavedは、保存された発話から、模型へ入れる項目を作る。
-// ctxはhost（Main.qmlのwindow）、voicebank、id（発話ID）、formatVersion、analysisContextを持つ。
+// ctxはhost（Main.qmlのwindow）、voicebank、id（発話ID）、formatVersion、analysisContext、legacyProjectSettingsを持つ。
 function utteranceFromSaved(saved, ctx) {
     const host = ctx.host;
     const bank = ctx.voicebank;
+    const ps = ctx.legacyProjectSettings || null;
     const language = String(saved.language || "ja");
     const voicebankId = String(saved.voicebank_id || "");
+    const rawRenderer = saved.renderer_id !== undefined && String(saved.renderer_id).length
+            ? saved.renderer_id : (ps && ps.renderer_id ? ps.renderer_id : host.appBackend.defaultRenderer);
+    const cardRenderer = host.normalizeRenderer(rawRenderer);
+    const rawResampler = saved.resampler !== undefined && String(saved.resampler).length
+            ? saved.resampler : (ps && ps.resampler ? ps.resampler : host.appBackend.defaultResampler);
+    const cardResampler = host.preserveResampler(rawResampler);
+    const rawWavtool = saved.wavtool !== undefined && String(saved.wavtool).length
+            ? saved.wavtool : (ps && ps.wavtool ? ps.wavtool : host.appBackend.defaultWavtool);
+    const cardWavtool = host.normalizeWavtool(rawWavtool);
+    const descriptors = host.activeFlagDescriptors(cardRenderer, cardResampler);
+    let baseEntries = [];
+    if (ps) {
+        if (Array.isArray(ps.flag_entries))
+            baseEntries = FlagUtils.normalizeEntries(ps.flag_entries);
+        else if (typeof ps.flags === "string" && ps.flags.trim().length)
+            baseEntries = FlagUtils.parseWithBackend(host.appBackend, ps.flags, cardRenderer, cardResampler).entries;
+    }
+    let cardEntries = [];
+    if (Array.isArray(saved.flag_entries)) {
+        cardEntries = FlagUtils.normalizeEntries(saved.flag_entries);
+    } else if (typeof saved.flags === "string" && saved.flags.trim().length) {
+        cardEntries = FlagUtils.parseWithBackend(host.appBackend, saved.flags, cardRenderer, cardResampler).entries;
+    } else if (saved.flags === undefined && !ps && String(host.appBackend.defaultFlags || "").trim().length) {
+        cardEntries = FlagUtils.parseWithBackend(
+                host.appBackend, host.appBackend.defaultFlags, cardRenderer, cardResampler).entries;
+    }
+    const cardFlagEntries = baseEntries.length
+            ? FlagUtils.mergeLayers(descriptors, [baseEntries, cardEntries]) : cardEntries;
     const points = host.copySequence(saved.pitch_points);
     const pitchFrames = host.copySequence(saved.pitch_frames);
     const manualDurations = host.copySequence(saved.mora_durations_ms);
@@ -165,6 +201,11 @@ function utteranceFromSaved(saved, ctx) {
         modelId: host.normalizeModelId(saved.model_id, language),
         aliasPolicy: saved.alias_policy === undefined
                 ? host.appBackend.defaultAliasPolicy : host.normalizeAliasPolicy(saved.alias_policy),
+        renderer: cardRenderer,
+        resampler: cardResampler,
+        wavtool: cardWavtool,
+        flagsJson: FlagUtils.encodeEntries(cardFlagEntries),
+        flags: FlagUtils.formatEntries(cardFlagEntries),
         // 形式8までは指定なしもC4で保存していた。
         tone: ctx.formatVersion < 9 && String(saved.tone) === "C4"
                 ? "" : String(saved.tone === undefined ? host.appBackend.defaultTone : saved.tone),

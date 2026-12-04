@@ -112,6 +112,132 @@ QtObject {
         return ["auto", "cvvc-enhanced", "vcv-prefer", "cvvc-prefer", "cv-only"].indexOf(policy) >= 0 ? policy : "auto";
     }
 
+    function rendererOptions() {
+        const list = core.backend.renderers || [];
+        if (!list.length)
+            return [{ id: "world", display_name: "UtauTTS WORLD", available: true, flags: [] }];
+        return list.map(info => info && info.deprecated
+                ? Object.assign({}, info, {
+                    display_name: core.translator.tr("main.param.deprecatedRenderer", info.display_name)
+                })
+                : info);
+    }
+
+    function availableRendererOptions() {
+        return core.rendererOptions().filter(r => r && r.available !== false);
+    }
+
+    function rendererInfoById(value) {
+        const id = String(value || "").toLowerCase();
+        const options = core.rendererOptions();
+        for (let i = 0; i < options.length; ++i) {
+            if (String(options[i].id || "").toLowerCase() === id)
+                return options[i];
+        }
+        return null;
+    }
+
+    function rendererAvailable(value) {
+        const info = core.rendererInfoById(value);
+        return info ? info.available !== false : false;
+    }
+
+    function normalizeRenderer(value) {
+        const id = String(value || "").toLowerCase();
+        const available = core.availableRendererOptions();
+        if (id.length) {
+            for (let i = 0; i < available.length; ++i) {
+                if (String(available[i].id || "").toLowerCase() === id)
+                    return String(available[i].id);
+            }
+        }
+        return available.length ? String(available[0].id) : "world";
+    }
+
+    function resamplerOptions() {
+        return core.backend.resamplers || [];
+    }
+
+    function resamplerExists(value) {
+        const id = String(value || "");
+        if (!id.length)
+            return false;
+        const list = core.resamplerOptions();
+        for (let i = 0; i < list.length; ++i) {
+            if (String(list[i].id || "") === id)
+                return true;
+        }
+        return false;
+    }
+
+    // preserveResamplerは保存済みの未検出リサンプラーIDを黙って別IDへ上書きしない。
+    function preserveResampler(value) {
+        return String(value || "").trim();
+    }
+
+    function normalizeResampler(value) {
+        const id = core.preserveResampler(value);
+        if (id.length)
+            return id;
+        const list = core.resamplerOptions();
+        return list.length ? String(list[0].id || "") : "";
+    }
+
+    function resamplerOptionsFor(selectedId) {
+        const list = core.resamplerOptions().slice();
+        const id = core.preserveResampler(selectedId);
+        if (id.length && !core.resamplerExists(id)) {
+            const missingSuffix = core.translator && typeof core.translator.tr === "function"
+                    ? core.translator.tr("main.param.resamplerMissing") : "missing";
+            list.unshift({
+                id: id,
+                display_name: id + " (" + missingSuffix + ")",
+                missing: true,
+                flags: []
+            });
+        }
+        return list;
+    }
+
+    function wavtoolOptions() {
+        const list = core.backend.wavtools || [];
+        if (list.length)
+            return list;
+        return [
+            { id: "convergence", display_name: "convergence", built_in: true },
+            { id: "simple", display_name: "simple", built_in: true }
+        ];
+    }
+
+    function normalizeWavtool(value) {
+        const id = String(value || "convergence");
+        const list = core.wavtoolOptions();
+        for (let i = 0; i < list.length; ++i) {
+            if (String(list[i].id || "") === id)
+                return id;
+        }
+        return id.length ? id : "convergence";
+    }
+
+    function activeFlagDescriptors(rendererId, resamplerId) {
+        const normRenderer = core.normalizeRenderer(rendererId);
+        if (normRenderer === "classic") {
+            const target = core.normalizeResampler(resamplerId);
+            const list = core.resamplerOptions();
+            for (let i = 0; i < list.length; ++i) {
+                if (String(list[i].id || "") === target)
+                    return list[i].flags || [];
+            }
+            return [];
+        }
+        const renderers = core.rendererOptions();
+        for (let i = 0; i < renderers.length; ++i) {
+            if (String(renderers[i].id || "") === normRenderer)
+                return renderers[i].flags || [];
+        }
+        return [];
+    }
+
     function fileNamePart(value, fallback) {
         let result = String(value === undefined || value === null ? "" : value)
                 .replace(/[<>:"\/\\|?*\x00-\x1F]/g, " ")

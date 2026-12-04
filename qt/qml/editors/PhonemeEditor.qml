@@ -6,12 +6,19 @@ import QtQuick.Layouts
 import UtauTTS.Platform 1.0
 import "../controls"
 import "../EditorValues.js" as EditorValues
+import "../FlagUtils.js" as FlagUtils
 
 Item {
     id: root
     activeFocusOnTab: true
 
     property var translator: ({})
+    property var backend: null
+    property string rendererId: "world"
+    property string resamplerId: ""
+    property var flagDescriptors: []
+    property var baseFlagEntries: []
+    property var selectedUnitIndices: []
     property var units: []
     property var waveformMin: []
     property var waveformMax: []
@@ -73,11 +80,24 @@ Item {
             root.leadingMargin + (root.timingEditor ? root.timingEditor.totalDuration() : 0) + 200)
     readonly property real pixelsPerMs: root.timingEditor && root.timingEditor.durationScale > 0
             ? root.timingEditor.durationScale : 0.5
-    readonly property var exprLanes: [
-        {key: "pitch_factor", code: "PIT"},
-        {key: "resampler_volume", code: "VOL"}
-    ]
-    readonly property real exprLaneH: 22
+    readonly property var numericalFrameDescriptors: FlagUtils.filterDescriptorsByScope(
+            root.flagDescriptors, "frame").filter(d => d && String(d.type || "numerical") === "numerical")
+    readonly property var exprLanes: {
+        const lanes = [
+            {key: "pitch_factor", code: "PIT"},
+            {key: "resampler_volume", code: "VOL"}
+        ];
+        for (const descriptor of root.numericalFrameDescriptors) {
+            const key = String(descriptor.flag || "");
+            if (key.length)
+                lanes.push({key: "flag:" + key, code: key});
+        }
+        return lanes;
+    }
+    readonly property real exprLaneH: 20
+    readonly property int fixedExprLaneCount: 2
+    readonly property real flagLaneGap: 8
+    readonly property real timelineContentHeight: root.exprLaneY(root.exprLanes.length) + 6
     property var hoveredExpr: ({u: -1, l: -1})
 
     function noteCenterY() {
@@ -324,10 +344,12 @@ Item {
     }
 
     function exprLaneY(lane) {
-        return root.exprTop + 6 + lane * root.exprLaneH;
+        return root.exprTop + 6 + lane * root.exprLaneH
+                + (lane >= root.fixedExprLaneCount ? root.flagLaneGap : 0);
     }
 
     signal unitValueEdited(int unitIndex, string key, var value)
+    signal unitFlagsEdited(var unitIndices, var entries)
     signal framesEdited(var frames)
     signal moraStartEdited(int position, real startMs)
     signal moraDurationEdited(int position, real durationMs)
@@ -355,11 +377,115 @@ Item {
         return EditorValues.overrideAt(root.overrides, index);
     }
 
+    function isFlagLaneKey(key) {
+        return String(key || "").indexOf("flag:") === 0;
+    }
+
+    function flagKeyFromLane(key) {
+        return String(key || "").slice(5);
+    }
+
+    function unitFlagEntries(unitIndex) {
+        const ov = root.overrideAt(unitIndex);
+        if (!ov || !String(ov.flags || "").trim().length)
+            return [];
+        return FlagUtils.parseWithBackend(
+                root.backend, ov.flags, root.rendererId, root.resamplerId).entries;
+    }
+
+    function unitFlagValue(unitIndex, descriptor) {
+        if (!descriptor)
+            return 0;
+        return FlagUtils.valueFor(root.unitFlagEntries(unitIndex), descriptor, root.baseFlagEntries);
+    }
+
+    function unitFlagIsModified(unitIndex, descriptor) {
+        if (!descriptor)
+            return false;
+        return FlagUtils.isModified(root.unitFlagEntries(unitIndex), descriptor, root.baseFlagEntries);
+    }
+
+    // CVVCの遷移ユニット（role==="transition"）は対応するモーラとセットでフラグを適用する。
+    function targetUnitIndicesForFlagEdit(primaryIndex) {
+        const base = [];
+        const sel = root.selectedUnitIndices || [];
+        if (sel.length > 0 && sel.indexOf(primaryIndex) >= 0) {
+            for (let i = 0; i < sel.length; ++i)
+                base.push(sel[i]);
+        } else if (primaryIndex >= 0) {
+            base.push(primaryIndex);
+        }
+        const selectedPositions = {};
+        const seen = {};
+        const result = [];
+        for (let i = 0; i < base.length; ++i) {
+            const idx = Number(base[i]);
+            if (!Number.isInteger(idx) || idx < 0 || idx >= root.units.length || seen[idx])
+                continue;
+            seen[idx] = true;
+            result.push(idx);
+            const u = root.units[idx];
+            if (u && String(u.role || "") === "mora")
+                selectedPositions[Number(u.position)] = true;
+        }
+        for (let i = 0; i < root.units.length; ++i) {
+            if (seen[i])
+                continue;
+            const u = root.units[i];
+            if (!u || u.silent || String(u.role || "") !== "transition")
+                continue;
+            if (selectedPositions[Number(u.position)] || selectedPositions[Number(u.parent_position)]) {
+                seen[i] = true;
+                result.push(i);
+            }
+        }
+        return result;
+    }
+
+    function selectUnitWithModifiers(unitIndex, modifiers) {
+        if (unitIndex < 0 || unitIndex >= root.units.length)
+            return;
+        const shift = (modifiers & Qt.ShiftModifier) !== 0;
+        if (shift && root.selectedUnitIndex >= 0 && root.selectedUnitIndex < root.units.length) {
+            const lo = Math.min(root.selectedUnitIndex, unitIndex);
+            const hi = Math.max(root.selectedUnitIndex, unitIndex);
+            const range = [];
+            for (let i = lo; i <= hi; ++i) {
+                if (root.units[i] && !root.units[i].silent)
+                    range.push(i);
+            }
+            root.selectedUnitIndices = range;
+        } else {
+            root.selectedUnitIndices = [unitIndex];
+        }
+        root.selectedUnitIndex = unitIndex;
+        waveformCanvas.requestPaint();
+    }
+
     function unitValue(index, key) {
+        if (root.isFlagLaneKey(key)) {
+            if (root.previewUnit && Number(root.previewUnit.index) === Number(index)
+                    && String(root.previewUnit.key) === String(key))
+                return root.previewUnit.value;
+            const desc = FlagUtils.descriptorByKey(root.flagKeyFromLane(key), root.flagDescriptors);
+            return root.unitFlagValue(index, desc);
+        }
         return EditorValues.unitValue(root.units, root.overrides, root.previewUnit, index, key);
     }
 
     function paramRange(key) {
+        if (root.isFlagLaneKey(key)) {
+            const desc = FlagUtils.descriptorByKey(root.flagKeyFromLane(key), root.flagDescriptors);
+            if (desc) {
+                const defVal = FlagUtils.defaultValueFor(desc, root.baseFlagEntries);
+                return {
+                    min: desc.min !== undefined ? Number(desc.min) : -100,
+                    max: desc.max !== undefined ? Number(desc.max) : 100,
+                    def: Number(defVal),
+                    isFloat: false
+                };
+            }
+        }
         return EditorValues.paramRange(key);
     }
 
@@ -368,6 +494,15 @@ Item {
     }
 
     function paramLabel(key) {
+        if (root.isFlagLaneKey(key)) {
+            const fk = root.flagKeyFromLane(key);
+            const translated = root.translator && typeof root.translator.tr === "function"
+                    ? root.translator.tr("flag." + fk + ".name") : "";
+            if (translated.length && translated !== "flag." + fk + ".name")
+                return translated + " (" + fk + ")";
+            const desc = FlagUtils.descriptorByKey(fk, root.flagDescriptors);
+            return (desc ? String(desc.name || fk) : fk) + " (" + fk + ")";
+        }
         const names = {
             offset_ms: "offset", cutoff_ms: "cutoff", consonant_ms: "consonant",
             preutterance_ms: "preutterance", overlap_ms: "overlap",
@@ -431,10 +566,20 @@ Item {
         root.previewUnit = null;
         if (commit && vg && pv && Number(pv.index) === Number(vg.index)
                 && String(pv.key) === String(vg.key)) {
-            const range = root.paramRange(vg.key);
-            const current = root.unitNumber(vg.index, vg.key, range.def);
-            if (Math.abs(current - Number(pv.value)) > 1e-9)
-                root.unitValueEdited(vg.index, vg.key, pv.value);
+            if (root.isFlagLaneKey(vg.key)) {
+                const desc = FlagUtils.descriptorByKey(root.flagKeyFromLane(vg.key), root.flagDescriptors);
+                if (desc) {
+                    const targets = root.targetUnitIndicesForFlagEdit(vg.index);
+                    const nextEntries = FlagUtils.setNumerical(
+                            root.unitFlagEntries(vg.index), desc, pv.value, root.baseFlagEntries);
+                    root.unitFlagsEdited(targets, nextEntries);
+                }
+            } else {
+                const range = root.paramRange(vg.key);
+                const current = root.unitNumber(vg.index, vg.key, range.def);
+                if (Math.abs(current - Number(pv.value)) > 1e-9)
+                    root.unitValueEdited(vg.index, vg.key, pv.value);
+            }
         }
         root.hudText = "";
         waveformCanvas.requestPaint();
@@ -990,6 +1135,34 @@ Item {
         return true;
     }
 
+    function scrollTimelineVertically(delta) {
+        const step = delta / 120 * root.exprLaneH * 2;
+        const maximumY = Math.max(0, timelineViewport.contentHeight - timelineViewport.height);
+        timelineVerticalScrollAnimation.stop();
+        timelineVerticalScrollAnimation.from = timelineViewport.contentY;
+        timelineVerticalScrollAnimation.to = Math.max(0, Math.min(maximumY, timelineViewport.contentY - step));
+        timelineVerticalScrollAnimation.restart();
+    }
+
+    ScrollBar {
+        id: timelineVerticalScrollBar
+        objectName: "phonemeVerticalScrollBar"
+        orientation: Qt.Vertical
+        x: root.width - width
+        y: 0
+        z: 1
+        height: waveformFrame.y + waveformFrame.height
+        stepSize: root.exprLaneH / Math.max(1, timelineViewport.contentHeight)
+        policy: timelineViewport.contentHeight > timelineViewport.height
+                ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
+
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: event => root.scrollTimelineVertically(
+                    event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x)
+        }
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -1000,7 +1173,7 @@ Item {
             Layout.fillHeight: true
             Layout.minimumHeight: 150
             Layout.leftMargin: root.contentMargin
-            Layout.rightMargin: root.contentMargin
+            Layout.rightMargin: timelineVerticalScrollBar.visible ? timelineVerticalScrollBar.width : root.contentMargin
             Layout.topMargin: root.contentMargin
             Layout.bottomMargin: extendedPitchScrollBar.visible ? 0 : root.contentMargin
             color: "transparent"
@@ -1014,12 +1187,18 @@ Item {
                 anchors.margins: 1
                 clip: true
                 contentWidth: Math.max(width, root.sidePadding * 2 + root.zoomedWidth())
-                contentHeight: height
+                contentHeight: Math.max(height, root.timelineContentHeight)
                 boundsBehavior: Flickable.StopAtBounds
                 interactive: false
+                ScrollBar.vertical: timelineVerticalScrollBar
                 onContentXChanged: {
                     root.currentScrollX = contentX;
                     waveformCanvas.requestPaint();
+                }
+                onContentYChanged: waveformCanvas.requestPaint()
+                onContentHeightChanged: {
+                    if (contentY > contentHeight - height)
+                        contentY = Math.max(0, contentHeight - height);
                 }
                 onContentWidthChanged: {
                     if (contentX > root.horizontalMaximum)
@@ -1033,6 +1212,7 @@ Item {
             Canvas {
                 id: waveformCanvas
                 x: timelineViewport.contentX
+                y: timelineViewport.contentY
                 width: timelineViewport.width
                 height: timelineViewport.height
 
@@ -1040,7 +1220,7 @@ Item {
                     const ctx = getContext("2d");
                     ctx.reset();
                     ctx.clearRect(0, 0, width, height);
-                    ctx.translate(-x, 0);
+                    ctx.translate(-x, -y);
                     const center = 55;
                     const viewLeft = timelineViewport.contentX - 60;
                     const viewRight = timelineViewport.contentX + timelineViewport.width + 60;
@@ -1058,6 +1238,9 @@ Item {
                         const laneTop = root.exprLaneY(li);
                         const laneH = root.exprLaneH - 2;
                         const barY = laneTop + (laneH - 10) / 2;
+                        const isFlagLane = root.isFlagLaneKey(laneKey);
+                        const flagDesc = isFlagLane
+                                ? FlagUtils.descriptorByKey(root.flagKeyFromLane(laneKey), root.flagDescriptors) : null;
                         for (let ei = 0; ei < root.units.length; ++ei) {
                             const eunit = root.units[ei];
                             if (!eunit || eunit.silent)
@@ -1070,17 +1253,28 @@ Item {
                             const norm = Math.max(0, Math.min(1,
                                     (Number(raw) - range.min) / Math.max(1e-9, range.max - range.min)));
                             const bl = Math.max(2, Math.min(span, norm * span));
-                            const eHot = ei === root.selectedUnitIndex
+                            const inSelection = (root.selectedUnitIndices || []).indexOf(ei) >= 0;
+                            const eHot = ei === root.selectedUnitIndex || inSelection
                                     || (root.hoveredExpr.u === ei && root.hoveredExpr.l === li);
-                            ctx.fillStyle = Qt.rgba(root.accentColor.r, root.accentColor.g,
-                                                    root.accentColor.b, eHot ? 0.6 : 0.3);
-                            ctx.fillRect(cx, barY, bl, 10);
+                            const isPreviewing = root.previewUnit && Number(root.previewUnit.index) === ei
+                                    && String(root.previewUnit.key) === String(laneKey);
+                            const flagModified = isFlagLane && flagDesc
+                                    && (isPreviewing || root.unitFlagIsModified(ei, flagDesc));
+                            if (isFlagLane && !flagModified) {
+                                ctx.fillStyle = Qt.rgba(root.mutedText.r, root.mutedText.g,
+                                                        root.mutedText.b, eHot ? 0.55 : 0.3);
+                                ctx.fillRect(cx, barY + 4, bl, 2);
+                            } else {
+                                ctx.fillStyle = Qt.rgba(root.accentColor.r, root.accentColor.g,
+                                                        root.accentColor.b, eHot ? 0.65 : 0.35);
+                                ctx.fillRect(cx, barY, bl, 10);
+                            }
                             if (eHot) {
                                 ctx.fillStyle = root.accentColor;
                                 ctx.fillRect(cx + bl - 2, laneTop + (laneH - 14) / 2, 4, 14);
                             }
                         }
-                        ctx.fillStyle = root.mutedText;
+                        ctx.fillStyle = root.labelColor;
                         ctx.font = Theme.fontXSmall + "px sans-serif";
                         ctx.fillText(code, timelineViewport.contentX + 4, laneTop + 12);
                     }
@@ -1165,7 +1359,7 @@ Item {
                         ctx.lineWidth = hot ? 2 : 1;
                         ctx.beginPath();
                         ctx.moveTo(bx, 0);
-                        ctx.lineTo(bx, height);
+                        ctx.lineTo(bx, timelineViewport.contentHeight);
                         ctx.stroke();
                     }
                     ctx.lineWidth = 1;
@@ -1198,7 +1392,7 @@ Item {
                 x: 0
                 y: 0
                 width: timelineViewport.contentWidth
-                height: timelineViewport.height
+                height: timelineViewport.contentHeight
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 property real pressCX: 0
                 property real pressCY: 0
@@ -1265,7 +1459,7 @@ Item {
                         pendingKind = "boundary";
                         pendingPos = b;
                     } else if (n) {
-                        root.selectedUnitIndex = n.unit;
+                        root.selectUnitWithModifiers(n.unit, mouse.modifiers);
                         root.selectedBoundary = n.pos;
                         pendingKind = "note";
                         pendingPos = n.pos;
@@ -1277,7 +1471,7 @@ Item {
                     } else {
                         const e = root.exprHit(p.x, p.y);
                         if (e) {
-                            root.selectedUnitIndex = e.u;
+                            root.selectUnitWithModifiers(e.u, mouse.modifiers);
                             pendingKind = "expr";
                             pendingEU = e.u;
                             pendingEL = e.l;
@@ -1451,7 +1645,15 @@ Item {
                     }
                     const e = root.exprHit(p.x, p.y);
                     if (e) {
-                        root.unitValueEdited(e.u, e.key, root.paramRange(e.key).def);
+                        if (root.isFlagLaneKey(e.key)) {
+                            const desc = FlagUtils.descriptorByKey(root.flagKeyFromLane(e.key), root.flagDescriptors);
+                            if (desc) {
+                                const targets = root.targetUnitIndicesForFlagEdit(e.u);
+                                root.unitFlagsEdited(targets, FlagUtils.removeFlag(root.unitFlagEntries(e.u), desc));
+                            }
+                        } else {
+                            root.unitValueEdited(e.u, e.key, root.paramRange(e.key).def);
+                        }
                         return;
                     }
                 }
@@ -1561,7 +1763,9 @@ Item {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 onWheel: event => {
                     const delta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
-                    if ((event.modifiers & Qt.ControlModifier) !== 0) {
+                    if ((event.modifiers & Qt.ShiftModifier) !== 0) {
+                        root.scrollTimelineVertically(delta);
+                    } else if ((event.modifiers & Qt.ControlModifier) !== 0) {
                         const anchor = waveformFrame.mapToItem(timelineViewport, event.x, event.y).x;
                         if (delta !== 0)
                             root.zoomAt(Math.pow(root.msPerZoomStep, delta / 120),
@@ -1581,6 +1785,14 @@ Item {
                 id: timelineScrollAnimation
                 target: timelineViewport
                 property: "contentX"
+                duration: 130
+                easing.type: Easing.OutCubic
+            }
+
+            NumberAnimation {
+                id: timelineVerticalScrollAnimation
+                target: timelineViewport
+                property: "contentY"
                 duration: 130
                 easing.type: Easing.OutCubic
             }
@@ -1807,6 +2019,47 @@ Item {
                     font.pixelSize: Theme.fontXSmall
                 }
             }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                visible: root.selectedUnitIndex >= 0 && !!root.selectedUnit && root.flagDescriptors.length > 0
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Theme.spacingSmall
+                    Label {
+                        text: root.translator.tr("main.param.flags")
+                              + ((root.selectedUnitIndices || []).length > 1
+                                 ? (" (" + root.selectedUnitIndices.length + ")") : "")
+                        font.pixelSize: Theme.fontSmall
+                        font.bold: true
+                        Layout.fillWidth: true
+                    }
+                }
+
+                FlagLayerEditor {
+                    id: unitFlagEditor
+                    objectName: "unitFlagEditor"
+                    Layout.fillWidth: true
+                    allowedScope: "frame"
+                    showSliders: true
+                    translator: root.translator
+                    backend: root.backend
+                    rendererId: root.rendererId
+                    resamplerId: root.resamplerId
+                    descriptors: root.flagDescriptors
+                    entries: root.selectedUnitIndex >= 0 ? root.unitFlagEntries(root.selectedUnitIndex) : []
+                    fallbackEntries: root.baseFlagEntries
+                    onEntriesEdited: entries => {
+                        if (root.selectedUnitIndex < 0)
+                            return;
+                        root.unitFlagsEdited(
+                                root.targetUnitIndicesForFlagEdit(root.selectedUnitIndex),
+                                entries);
+                    }
+                }
+            }
         }
         }
     }
@@ -1878,6 +2131,8 @@ Item {
     }
     onManualFramesChanged: waveformCanvas.requestPaint()
     onFrameMsChanged: waveformCanvas.requestPaint()
+    onBaseFlagEntriesChanged: waveformCanvas.requestPaint()
+    onFlagDescriptorsChanged: waveformCanvas.requestPaint()
     Connections {
         target: Theme
         function onDarkChanged() { waveformCanvas.requestPaint(); }

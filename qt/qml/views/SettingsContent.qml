@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "../FlagUtils.js" as FlagUtils
 import "../SettingsIO.js" as SettingsIO
 import UtauTTS.Platform 1.0
 import UtauTTSStyle
@@ -26,6 +27,10 @@ Item {
     property alias pendingDefaultModelId: draftObject.defaultModelId
     property alias pendingDefaultAliasPolicy: draftObject.defaultAliasPolicy
     property alias pendingDefaultTone: draftObject.defaultTone
+    property alias pendingDefaultRenderer: draftObject.defaultRenderer
+    property alias pendingDefaultResampler: draftObject.defaultResampler
+    property alias pendingDefaultWavtool: draftObject.defaultWavtool
+    property alias pendingDefaultFlags: draftObject.defaultFlags
     property alias pendingExportTextEncoding: draftObject.exportTextEncoding
     property alias pendingExportDirectory: draftObject.exportDirectory
     property alias pendingExportOverwrite: draftObject.exportOverwrite
@@ -295,6 +300,10 @@ Item {
     function resetDefaultAliasPolicy() { SettingsIO.reset(draftObject, "defaultAliasPolicy"); }
     function resetDefaultModel() { SettingsIO.reset(draftObject, "defaultModelId", root.backend); }
     function resetDefaultTone() { SettingsIO.reset(draftObject, "defaultTone"); }
+    function resetDefaultRenderer() { SettingsIO.reset(draftObject, "defaultRenderer"); }
+    function resetDefaultResampler() { SettingsIO.reset(draftObject, "defaultResampler"); }
+    function resetDefaultWavtool() { SettingsIO.reset(draftObject, "defaultWavtool"); }
+    function resetDefaultFlags() { SettingsIO.reset(draftObject, "defaultFlags"); }
     function resetPreviewCacheFileCount() { SettingsIO.reset(draftObject, "previewCacheFileCount"); }
     function resetExportTextEncoding() { SettingsIO.reset(draftObject, "exportTextEncoding"); }
     function resetExportDirectory() { SettingsIO.reset(draftObject, "exportDirectory", root.backend); }
@@ -963,6 +972,110 @@ Item {
                                             SettingsResetButton {
                                                 translator: root.translator
                                                 onResetRequested: root.resetDefaultModel()
+                                            }
+                                        }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            readonly property var availableRenderers: root.hostWindow && typeof root.hostWindow.availableRendererOptions === "function"
+                                                                                      ? root.hostWindow.availableRendererOptions() : []
+                                            visible: availableRenderers.length > 1
+                                            Label {
+                                                text: root.translator.tr("settings.defaultRenderer")
+                                                Layout.fillWidth: true
+                                            }
+                                            ComboBox {
+                                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                                model: parent.availableRenderers.length
+                                                       ? parent.availableRenderers
+                                                       : [{ id: "world", display_name: "UtauTTS WORLD", available: true }]
+                                                textRole: "display_name"
+                                                valueRole: "id"
+                                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.pendingDefaultRenderer)) : -1
+                                                onActivated: root.pendingDefaultRenderer = currentValue
+                                            }
+                                            SettingsResetButton {
+                                                translator: root.translator
+                                                onResetRequested: root.resetDefaultRenderer()
+                                            }
+                                        }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            visible: root.pendingDefaultRenderer === "classic"
+                                                     && (root.backend.renderers || []).some(r => r && r.id === "classic" && r.available !== false)
+                                            Label {
+                                                text: root.translator.tr("settings.defaultResampler")
+                                                Layout.fillWidth: true
+                                            }
+                                            ComboBox {
+                                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                                enabled: root.backend.resamplers && root.backend.resamplers.length > 0
+                                                model: (root.backend.resamplers && root.backend.resamplers.length > 0)
+                                                       ? root.backend.resamplers
+                                                       : [{ id: "", display_name: root.translator.tr("main.param.noResamplers") }]
+                                                textRole: "display_name"
+                                                valueRole: "id"
+                                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.pendingDefaultResampler)) : -1
+                                                onActivated: root.pendingDefaultResampler = currentValue
+                                            }
+                                            SettingsResetButton {
+                                                translator: root.translator
+                                                onResetRequested: root.resetDefaultResampler()
+                                            }
+                                        }
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            visible: root.pendingDefaultRenderer === "classic"
+                                                     && (root.backend.renderers || []).some(r => r && r.id === "classic" && r.available !== false)
+                                            Label {
+                                                text: root.translator.tr("settings.defaultWavtool")
+                                                Layout.fillWidth: true
+                                            }
+                                            ComboBox {
+                                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                                model: (root.backend.wavtools && root.backend.wavtools.length > 0)
+                                                       ? root.backend.wavtools
+                                                       : [{ id: "convergence", display_name: "convergence" }, { id: "simple", display_name: "simple" }]
+                                                textRole: "display_name"
+                                                valueRole: "id"
+                                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.pendingDefaultWavtool)) : -1
+                                                onActivated: root.pendingDefaultWavtool = currentValue
+                                            }
+                                            SettingsResetButton {
+                                                translator: root.translator
+                                                onResetRequested: root.resetDefaultWavtool()
+                                            }
+                                        }
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: Theme.spacingSmall
+                                            RowLayout {
+                                                Layout.fillWidth: true
+                                                Label {
+                                                    text: root.translator.tr("settings.defaultFlags")
+                                                    Layout.fillWidth: true
+                                                }
+                                                SettingsResetButton {
+                                                    translator: root.translator
+                                                    onResetRequested: root.resetDefaultFlags()
+                                                }
+                                            }
+                                            FlagLayerEditor {
+                                                Layout.fillWidth: true
+                                                translator: root.translator
+                                                backend: root.backend
+                                                rendererId: root.pendingDefaultRenderer
+                                                resamplerId: root.pendingDefaultResampler
+                                                descriptors: root.hostWindow && typeof root.hostWindow.activeFlagDescriptors === "function"
+                                                             ? root.hostWindow.activeFlagDescriptors(root.pendingDefaultRenderer, root.pendingDefaultResampler)
+                                                             : []
+                                                entries: FlagUtils.parseWithBackend(
+                                                             root.backend, root.pendingDefaultFlags,
+                                                             root.pendingDefaultRenderer, root.pendingDefaultResampler).entries
+                                                fallbackEntries: []
+                                                showSliders: true
+                                                onEntriesEdited: entries => {
+                                                    root.pendingDefaultFlags = FlagUtils.formatEntries(entries);
+                                                }
                                             }
                                         }
                                     }
