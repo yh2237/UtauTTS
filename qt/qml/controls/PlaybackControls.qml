@@ -16,7 +16,6 @@ RowLayout {
     property bool cancellable: false
     property real position: 0
     property real duration: 0
-    property string errorText: ""
     signal primaryClicked()
     signal cancelRequested()
     signal seekRequested(real position)
@@ -45,7 +44,6 @@ RowLayout {
         }
         ToolTip.visible: hovered
         ToolTip.text: root.waiting && root.cancellable ? root.translator.tr("main.playback.cancel")
-                      : root.errorText.length ? root.errorText
                       : root.playing ? root.translator.tr("main.playback.paused")
                       : root.translator.tr("main.playback.generateAndPlay")
 

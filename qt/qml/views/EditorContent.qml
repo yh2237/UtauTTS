@@ -441,15 +441,6 @@ import UtauTTS.Media
                             }
                         }
 
-                        Label {
-                            Layout.fillWidth: true
-                            visible: window.appBackend.error.length > 0 || window.playbackError.length > 0
-                            text: window.appBackend.error.length > 0 ? window.appBackend.error : window.playbackError
-                            color: Theme.negative
-                            wrapMode: Text.Wrap
-                            font.pixelSize: Theme.fontSmall
-                        }
-
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spacingSmall
@@ -1042,7 +1033,6 @@ import UtauTTS.Media
                                         && window.pendingRevision === window.current().revision)
                     position: window.playerMedia.position
                     duration: window.playerMedia.duration
-                    errorText: window.appBackend.error.length ? window.appBackend.error : window.playbackError
                     cancellable: window.appBackend.busy && !window.batchExportActive
                                  && window.pendingUtteranceId.length > 0
                     onCancelRequested: window.cancelSynthesis()

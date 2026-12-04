@@ -241,6 +241,17 @@ Item {
                 fuzzyCompare(editor0.width, editor1.width, 0.5);
             }
 
+            function test_errorsUseStatusNotice() {
+                appWindow.statusNotice = "";
+                testBackend.error = "render failed";
+                compare(appWindow.statusNotice, "render failed");
+                testBackend.error = "";
+                appWindow.playbackError = "playback failed";
+                compare(appWindow.statusNotice, "playback failed");
+                appWindow.playbackError = "";
+                appWindow.statusNotice = "";
+            }
+
             function cleanupTestCase() {
                 testBackend.busy = false;
                 appWindow.playbackQueueActive = false;

@@ -234,8 +234,12 @@ ApplicationWindow {
     property bool batchExportWithSidecars: false
     property bool playbackRequested: false
     property string playbackError: ""
-    // 窓の中央に文字だけで出す短い通知。書き出しの結果などに使う。
+    // 窓の中央に文字だけで出す短い通知。書き出しの結果とエラーに使う。
     property string statusNotice: ""
+    onPlaybackErrorChanged: {
+        if (playbackError.length)
+            showStatusNotice(playbackError);
+    }
     property bool batchExportActive: false
     property string batchAnalysisUtteranceId: ""
     property int batchExportIndex: -1
@@ -693,6 +697,7 @@ ApplicationWindow {
 
         function onErrorChanged() {
             if (window.appBackend.error.length) {
+                window.showStatusNotice(window.appBackend.error);
                 window.pendingProsodyInFlight = false;
                 window.pendingProsodyUtteranceId = "";
                 referenceIndexPreviewTimer.stop();
@@ -702,8 +707,6 @@ ApplicationWindow {
                     window.referenceIndexDialogShown = false;
                     dialogs.metadataReloadDialog.close();
                 }
-                if (window.mobileLayout)
-                    window.showLogWindow(true);
             }
             if (window.metadataReloadActive && window.appBackend.error.length) {
                 window.metadataReloadActive = false;
@@ -889,7 +892,9 @@ ApplicationWindow {
         anchors.centerIn: parent
         width: Math.min(implicitWidth, parent.width - Theme.spacingXLarge * 2)
         horizontalAlignment: Text.AlignHCenter
-        elide: Text.ElideMiddle
+        wrapMode: Text.Wrap
+        maximumLineCount: 4
+        elide: Text.ElideRight
         text: window.statusNotice
         opacity: 0
         visible: opacity > 0
@@ -898,7 +903,8 @@ ApplicationWindow {
     SequentialAnimation {
         id: statusNoticeAnimation
         PropertyAction { target: statusNoticeLabel; property: "opacity"; value: 1 }
-        PauseAnimation { duration: 2000 }
+        // 長いエラーも読み切れるよう、文字数に応じて最長6秒まで残す。
+        PauseAnimation { duration: Math.min(6000, Math.max(2000, window.statusNotice.length * 60)) }
         NumberAnimation { target: statusNoticeLabel; property: "opacity"; to: 0; duration: 400 }
         ScriptAction { script: window.statusNotice = "" }
     }
@@ -1276,7 +1282,7 @@ ApplicationWindow {
         window.startBatchExport(window.appBackend.localFileUrl(directory), true, "export");
     }
 
-    // WAVの保存は、できたときだけファイル名を知らせる。失敗の理由は編集画面とログに出る。
+    // WAVの保存は、できたときだけファイル名を知らせる。失敗の理由はエラーの通知とログに出る。
     function saveAudioTo(destination, withSidecars) {
         if (!destination || !destination.toString().length)
             return false;
@@ -2873,9 +2879,12 @@ ApplicationWindow {
         window.batchExportQueue = [];
         window.pendingUtteranceId = "";
         window.pendingRevision = -1;
+        const failureDetail = success || cancelled ? ""
+                : window.appBackend.error.length ? window.appBackend.error : window.playbackError;
         window.showStatusNotice(window.translator.tr(success ? "main.batchExport.done"
                                                      : cancelled ? "main.batchExport.cancelled"
-                                                                 : "main.batchExport.failed"));
+                                                                 : "main.batchExport.failed")
+                                + (failureDetail.length ? "\n" + failureDetail : ""));
         if (utterances.count)
             window.selectUtterance(Math.min(window.batchExportOriginalIndex, utterances.count - 1));
         if (success && (window.appBackend.closeLogOnSuccess || wasDragExport))
