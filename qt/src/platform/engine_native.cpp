@@ -70,6 +70,7 @@ QVariantMap initializeNative(const QByteArray &encoded,
         }
         const QVariantMap settings = callNative(handle, "settings");
         const QVariantMap providers = callNative(handle, "referenceProviders");
+        const QVariantMap renderers = callNative(handle, "renderers");
         startupTrace("native settings and providers");
         return {
             {"_handle", QVariant::fromValue<qulonglong>(static_cast<qulonglong>(handle))},
@@ -78,6 +79,7 @@ QVariantMap initializeNative(const QByteArray &encoded,
             {"settings", settings.value("settings")},
             {"problems", settings.value("problems")},
             {"reference_providers", providers.value("reference_providers")},
+            {"renderers", renderers},
         };
     } catch (const std::exception &exception) {
         UtauTTSDestroy(handle);

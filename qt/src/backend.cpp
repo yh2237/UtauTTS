@@ -286,6 +286,7 @@ QByteArray nativeConfigJSON() {
     const QDir root = resourceRoot();
     QJsonObject config{{"voice_dir", root.filePath("voice")}};
     config.insert("model_directories", QJsonArray{root.filePath("models")});
+    config.insert("tool_directories", QJsonArray{root.absolutePath()});
     const QString runtime = root.filePath("runtime");
 #if defined(Q_OS_WIN)
     const QString openJTalkName = QStringLiteral("utautts-openjtalk-engine.dll");
@@ -470,6 +471,10 @@ Backend::Backend(QObject *parent)
       m_defaultTone(portableSettingValue("synthesis/defaultBaseTone", QString()).toString().trimmed()),
       m_defaultAliasPolicy(normalizeAliasPolicySetting(
           portableSettingValue("synthesis/defaultAliasPolicy", QStringLiteral("auto")).toString())),
+      m_defaultRenderer(portableSettingValue("synthesis/defaultRenderer", QStringLiteral("world")).toString().trimmed()),
+      m_defaultResampler(portableSettingValue("synthesis/defaultResampler", QString()).toString().trimmed()),
+      m_defaultWavtool(portableSettingValue("synthesis/defaultWavtool", QStringLiteral("convergence")).toString().trimmed()),
+      m_defaultFlags(portableSettingValue("synthesis/defaultFlags", QString()).toString().trimmed()),
       m_exportTextWithWav(portableSettingValue("export/writeTextWithWav", false).toBool()),
       m_exportLabWithWav(portableSettingValue("export/writeLabWithWav", false).toBool()),
       m_exportTextEncoding(portableSettingValue("export/textEncoding", QStringLiteral("utf-8")).toString().trimmed().toLower()),
@@ -1071,6 +1076,86 @@ void Backend::setSynthesisDefaults(const QString &modelId, const QString &tone,
     emit synthesisDefaultsChanged();
 }
 
+void Backend::setRendererDefaults(const QString &renderer, const QString &resampler,
+                                  const QString &wavtool, const QString &flags) {
+    QString normalizedRenderer = renderer.trimmed().toLower();
+    if (!m_renderers.isEmpty()) {
+        QString fallbackAvailable;
+        bool matchedAvailable = false;
+        for (const QVariant &entry : m_renderers) {
+            const QVariantMap info = entry.toMap();
+            const QString id = info.value(QStringLiteral("id")).toString().trimmed().toLower();
+            const bool available = info.value(QStringLiteral("available"), true).toBool();
+            if (available && fallbackAvailable.isEmpty())
+                fallbackAvailable = id;
+            if (id == normalizedRenderer && available) {
+                matchedAvailable = true;
+                break;
+            }
+        }
+        if (!matchedAvailable && !fallbackAvailable.isEmpty())
+            normalizedRenderer = fallbackAvailable;
+    }
+    if (normalizedRenderer.isEmpty())
+        normalizedRenderer = QStringLiteral("world");
+    const QString normalizedResampler = resampler.trimmed();
+    QString normalizedWavtool = wavtool.trimmed();
+    if (normalizedWavtool.isEmpty()) {
+        normalizedWavtool = QStringLiteral("convergence");
+    }
+    const QString normalizedFlags = flags.trimmed();
+    if (m_defaultRenderer == normalizedRenderer
+            && m_defaultResampler == normalizedResampler
+            && m_defaultWavtool == normalizedWavtool
+            && m_defaultFlags == normalizedFlags) {
+        return;
+    }
+    m_defaultRenderer = normalizedRenderer;
+    m_defaultResampler = normalizedResampler;
+    m_defaultWavtool = normalizedWavtool;
+    m_defaultFlags = normalizedFlags;
+    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    settings.setValue("synthesis/defaultRenderer", m_defaultRenderer);
+    settings.setValue("synthesis/defaultResampler", m_defaultResampler);
+    settings.setValue("synthesis/defaultWavtool", m_defaultWavtool);
+    settings.setValue("synthesis/defaultFlags", m_defaultFlags);
+    settings.sync();
+    reportSettingsStatus(settings);
+    emit synthesisDefaultsChanged();
+}
+
+QVariantMap Backend::parseFlags(const QString &raw, const QString &renderer,
+                                const QString &resampler) {
+    const QVariantMap req{
+        {QStringLiteral("raw"), raw},
+        {QStringLiteral("renderer"), renderer},
+        {QStringLiteral("resampler"), resampler},
+    };
+#ifdef UTAUTTS_WASM
+    if (m_wasmAsync) {
+        return QVariantMap{{QStringLiteral("_async"), true}};
+    }
+#endif
+    if (m_handle == 0)
+        return QVariantMap{{QStringLiteral("entries"), QVariantList{}}, {QStringLiteral("canonical"), QString()}};
+    const QVariantMap res = call("parseFlags", req);
+    if (res.contains(QStringLiteral("_error")))
+        return res;
+    return res;
+}
+
+void Backend::parseFlagsAsync(const QString &requestId, const QString &raw,
+                              const QString &renderer, const QString &resampler) {
+    const QVariantMap req{
+        {QStringLiteral("raw"), raw},
+        {QStringLiteral("renderer"), renderer},
+        {QStringLiteral("resampler"), resampler},
+    };
+    callAsync("parseFlags", req, [this, requestId](const QVariantMap &result) {
+        emit flagsParsed(requestId, result);
+    });
+}
+
 int Backend::defaultMoraDuration() const {
     return qBound(20, settingOrDefault(QStringLiteral("mora_duration_ms"), fallbackMoraDurationMS).toInt(), 1000);
 }
@@ -1446,6 +1531,7 @@ void Backend::initialize() {
                 {QStringLiteral("settings"), result.value(QStringLiteral("settings"))},
                 {QStringLiteral("problems"), result.value(QStringLiteral("problems"))},
                 {QStringLiteral("reference_providers"), result.value(QStringLiteral("reference_providers"))},
+                {QStringLiteral("renderers"), result.value(QStringLiteral("renderers"))},
             });
         if (!m_startupMigrationError.isEmpty())
             setError(m_startupMigrationError);
@@ -1471,18 +1557,21 @@ void Backend::initializeAsync() {
             callAsync("models", {}, [this, voices](const QVariantMap &models) {
                 callAsync("settings", {}, [this, voices, models](const QVariantMap &settings) {
                     callAsync("referenceProviders", {}, [this, voices, models, settings](const QVariantMap &providers) {
-                        setBusy(false);
-                        if (voices.contains("_error") || models.contains("_error") || settings.contains("_error")) {
-                            setEngineError(voices.contains("_error") ? voices
-                                    : models.contains("_error") ? models : settings);
-                        } else {
-                            QVariantMap merged = settings;
-                            merged.insert(QStringLiteral("reference_providers"),
-                                          providers.value(QStringLiteral("reference_providers")));
-                            applyMetadata(voices, models, merged);
-                            setError({});
-                        }
-                        emit metadataChanged();
+                        callAsync("renderers", {}, [this, voices, models, settings, providers](const QVariantMap &renderers) {
+                            setBusy(false);
+                            if (voices.contains("_error") || models.contains("_error") || settings.contains("_error")) {
+                                setEngineError(voices.contains("_error") ? voices
+                                        : models.contains("_error") ? models : settings);
+                            } else {
+                                QVariantMap merged = settings;
+                                merged.insert(QStringLiteral("reference_providers"),
+                                              providers.value(QStringLiteral("reference_providers")));
+                                merged.insert(QStringLiteral("renderers"), renderers);
+                                applyMetadata(voices, models, merged);
+                                setError({});
+                            }
+                            emit metadataChanged();
+                        });
                     });
                 });
             });
@@ -1528,6 +1617,7 @@ void Backend::initializeAsync() {
                     {QStringLiteral("settings"), result.value(QStringLiteral("settings"))},
                     {QStringLiteral("problems"), result.value(QStringLiteral("problems"))},
                     {QStringLiteral("reference_providers"), result.value(QStringLiteral("reference_providers"))},
+                    {QStringLiteral("renderers"), result.value(QStringLiteral("renderers"))},
                 });
             if (!m_startupMigrationError.isEmpty()) {
                 setError(m_startupMigrationError);
@@ -1681,6 +1771,7 @@ void Backend::applyMetadata(const QVariantMap &voices, const QVariantMap &models
     for (const QVariant &problem : settings.value("problems").toList())
         appendLog(problem.toString());
     m_referenceProviders = settings.value("reference_providers").toList();
+    applyRendererCatalog(settings.value(QStringLiteral("renderers")).toMap());
     const auto containsId = [](const QVariantList &items, const QString &id) {
         return std::any_of(items.cbegin(), items.cend(), [&id](const QVariant &item) {
             return item.toMap().value(QStringLiteral("id")).toString() == id;
@@ -1697,6 +1788,7 @@ void Backend::refreshMetadata() {
     QVariantMap settings = call("settings");
     settings.insert(QStringLiteral("reference_providers"),
                     call("referenceProviders").value(QStringLiteral("reference_providers")));
+    settings.insert(QStringLiteral("renderers"), call("renderers"));
     applyMetadata(call("voicebanks"), call("models"), settings);
 }
 
@@ -1706,8 +1798,12 @@ void Backend::refreshMetadataFromWasm() {
         callAsync("voicebanks", {}, [this](const QVariantMap &voices) {
             callAsync("models", {}, [this, voices](const QVariantMap &models) {
                 callAsync("settings", {}, [this, voices, models](const QVariantMap &settings) {
-                    applyMetadata(voices, models, settings);
-                    emit metadataChanged();
+                    callAsync("renderers", {}, [this, voices, models, settings](const QVariantMap &renderers) {
+                        QVariantMap merged = settings;
+                        merged.insert(QStringLiteral("renderers"), renderers);
+                        applyMetadata(voices, models, merged);
+                        emit metadataChanged();
+                    });
                 });
             });
         });
@@ -1748,6 +1844,27 @@ QString Backend::localFilePath(const QUrl &url) const {
     return QDir::toNativeSeparators(QDir::cleanPath(path));
 }
 
+void Backend::applyRendererCatalog(const QVariantMap &catalog) {
+    if (catalog.isEmpty())
+        return;
+    m_renderers = catalog.value(QStringLiteral("renderer_info")).toList();
+    m_resamplers = catalog.value(QStringLiteral("resamplers")).toList();
+    m_wavtools = catalog.value(QStringLiteral("wavtools")).toList();
+    QString fallbackAvailable;
+    bool defaultAvailable = false;
+    for (const QVariant &entry : m_renderers) {
+        const QVariantMap info = entry.toMap();
+        const QString id = info.value(QStringLiteral("id")).toString().trimmed().toLower();
+        const bool available = info.value(QStringLiteral("available"), true).toBool();
+        if (available && fallbackAvailable.isEmpty())
+            fallbackAvailable = id;
+        if (id == m_defaultRenderer.toLower() && available)
+            defaultAvailable = true;
+    }
+    if (!defaultAvailable && !fallbackAvailable.isEmpty())
+        m_defaultRenderer = fallbackAvailable;
+}
+
 void Backend::reloadVoicebanks() {
     if (m_busy) {
         return;
@@ -1763,9 +1880,28 @@ void Backend::reloadVoicebanks() {
         } else {
             clearPreviewCache();
             m_voicebanks = result.value("voicebanks").toList();
+            applyRendererCatalog(result.value(QStringLiteral("renderers")).toMap());
             emit metadataChanged();
             startReferenceIndexTracking();
         }
+    });
+}
+
+void Backend::reloadRenderers() {
+    if (m_busy) {
+        return;
+    }
+    setBusy(true);
+    setError({});
+    callAsync("reloadRenderers", {}, [this](const QVariantMap &result) {
+        setBusy(false);
+        if (result.contains("_error")) {
+            setEngineError(result);
+            return;
+        }
+        clearPreviewCache();
+        applyRendererCatalog(result);
+        emit metadataChanged();
     });
 }
 
@@ -2017,14 +2153,32 @@ bool Backend::openVoiceDirectory() {
     }
     return true;
 #else
-    const QDir voiceDirectory(resourceRoot().filePath(QStringLiteral("voice")));
-    if (!voiceDirectory.exists() && !QDir().mkpath(voiceDirectory.absolutePath())) {
-        setError(tr("音源フォルダを作成できませんでした"));
+    return openResourceDirectory(QStringLiteral("voice"), tr("音源フォルダを作成できませんでした"),
+                                 tr("音源フォルダを開けませんでした"));
+#endif
+}
+
+bool Backend::openToolDirectory(const QString &name) {
+    if (name != QStringLiteral("resamplers") && name != QStringLiteral("wavtools"))
+        return false;
+    return openResourceDirectory(name, tr("%1フォルダを作成できませんでした").arg(name),
+                                 tr("%1フォルダを開けませんでした").arg(name));
+}
+
+bool Backend::openResourceDirectory(const QString &name, const QString &createError, const QString &openError) {
+#ifdef UTAUTTS_WASM
+    Q_UNUSED(name);
+    Q_UNUSED(createError);
+    Q_UNUSED(openError);
+    return false;
+#else
+    const QDir directory(resourceRoot().filePath(name));
+    if (!directory.exists() && !QDir().mkpath(directory.absolutePath())) {
+        setError(createError);
         return false;
     }
-    const bool opened = QDesktopServices::openUrl(QUrl::fromLocalFile(voiceDirectory.absolutePath()));
-    if (!opened) {
-        setError(tr("音源フォルダを開けませんでした"));
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(directory.absolutePath()))) {
+        setError(openError);
         return false;
     }
     setError({});

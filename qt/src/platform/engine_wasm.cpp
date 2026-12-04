@@ -56,6 +56,7 @@ QVariantMap initializeNative(const QByteArray &, const std::function<void(int)> 
     }
     const QVariantMap settings = callNative(0, "settings");
     const QVariantMap providers = callNative(0, "referenceProviders");
+    const QVariantMap renderers = callNative(0, "renderers");
     return {
         {"_handle", QVariant::fromValue<qulonglong>(1)},
         {"voicebanks", voices.value("voicebanks")},
@@ -63,6 +64,7 @@ QVariantMap initializeNative(const QByteArray &, const std::function<void(int)> 
         {"settings", settings.value("settings")},
         {"problems", settings.value("problems")},
         {"reference_providers", providers.value("reference_providers")},
+        {"renderers", renderers},
     };
 }
 

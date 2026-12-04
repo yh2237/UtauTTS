@@ -42,6 +42,9 @@ class Backend final : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QVariantList voicebanks READ voicebanks NOTIFY metadataChanged)
     Q_PROPERTY(QVariantList models READ models NOTIFY metadataChanged)
+    Q_PROPERTY(QVariantList renderers READ renderers NOTIFY metadataChanged)
+    Q_PROPERTY(QVariantList resamplers READ resamplers NOTIFY metadataChanged)
+    Q_PROPERTY(QVariantList wavtools READ wavtools NOTIFY metadataChanged)
     Q_PROPERTY(QVariantMap retiredModels READ retiredModels NOTIFY metadataChanged)
     Q_PROPERTY(QVariantList referenceProviders READ referenceProviders NOTIFY metadataChanged)
     Q_PROPERTY(QVariantList settingDefinitions READ settingDefinitions NOTIFY metadataChanged)
@@ -73,6 +76,10 @@ class Backend final : public QObject {
     Q_PROPERTY(QVariantMap synthesisSettings READ synthesisSettings NOTIFY synthesisSettingsChanged)
     Q_PROPERTY(QString defaultTone READ defaultTone NOTIFY synthesisDefaultsChanged)
     Q_PROPERTY(QString defaultAliasPolicy READ defaultAliasPolicy NOTIFY synthesisDefaultsChanged)
+    Q_PROPERTY(QString defaultRenderer READ defaultRenderer NOTIFY synthesisDefaultsChanged)
+    Q_PROPERTY(QString defaultResampler READ defaultResampler NOTIFY synthesisDefaultsChanged)
+    Q_PROPERTY(QString defaultWavtool READ defaultWavtool NOTIFY synthesisDefaultsChanged)
+    Q_PROPERTY(QString defaultFlags READ defaultFlags NOTIFY synthesisDefaultsChanged)
     Q_PROPERTY(bool exportTextWithWav READ exportTextWithWav NOTIFY exportSettingsChanged)
     Q_PROPERTY(bool exportLabWithWav READ exportLabWithWav NOTIFY exportSettingsChanged)
     Q_PROPERTY(QString exportTextEncoding READ exportTextEncoding NOTIFY exportSettingsChanged)
@@ -99,6 +106,9 @@ public:
     QString error() const { return m_error; }
     QVariantList voicebanks() const { return m_voicebanks; }
     QVariantList models() const { return m_models; }
+    QVariantList renderers() const { return m_renderers; }
+    QVariantList resamplers() const { return m_resamplers; }
+    QVariantList wavtools() const { return m_wavtools; }
     QVariantMap retiredModels() const { return m_retiredModels; }
     QVariantList referenceProviders() const { return m_referenceProviders; }
     QVariantList settingDefinitions() const { return m_settingDefinitions; }
@@ -136,6 +146,10 @@ public:
     QVariantMap synthesisSettings() const { return m_synthesisSettings; }
     QString defaultTone() const { return m_defaultTone; }
     QString defaultAliasPolicy() const { return m_defaultAliasPolicy; }
+    QString defaultRenderer() const { return m_defaultRenderer; }
+    QString defaultResampler() const { return m_defaultResampler; }
+    QString defaultWavtool() const { return m_defaultWavtool; }
+    QString defaultFlags() const { return m_defaultFlags; }
     bool exportTextWithWav() const { return m_exportTextWithWav; }
     bool exportLabWithWav() const { return m_exportLabWithWav; }
     QString exportTextEncoding() const { return m_exportTextEncoding; }
@@ -158,12 +172,14 @@ public:
     Q_INVOKABLE void initialize();
     void initializeAsync();
     Q_INVOKABLE void reloadVoicebanks();
+    Q_INVOKABLE void reloadRenderers();
     Q_INVOKABLE void refreshReferenceIndexes();
     Q_INVOKABLE void deleteReferenceIndex(const QString &name);
     Q_INVOKABLE void buildReferenceIndex(const QString &voicebankId, const QString &color);
     Q_INVOKABLE void cancelReferenceIndex(const QString &jobId);
     void refreshMetadataFromWasm();
     Q_INVOKABLE bool openVoiceDirectory();
+    Q_INVOKABLE bool openToolDirectory(const QString &name);
     Q_INVOKABLE void beginAddVoicebanks();
     Q_INVOKABLE void installVoicebankArchives(const QVariantList &archives);
     void handlePickedVoicebankArchives();
@@ -225,6 +241,12 @@ public:
     Q_INVOKABLE QString audioOutputDeviceKey(const QVariant &id) const;
     Q_INVOKABLE void setSynthesisDefaults(const QString &modelId, const QString &tone,
                                           const QString &aliasPolicy);
+    Q_INVOKABLE void setRendererDefaults(const QString &renderer, const QString &resampler,
+                                         const QString &wavtool, const QString &flags);
+    Q_INVOKABLE QVariantMap parseFlags(const QString &raw, const QString &renderer = {},
+                                       const QString &resampler = {});
+    Q_INVOKABLE void parseFlagsAsync(const QString &requestId, const QString &raw,
+                                     const QString &renderer = {}, const QString &resampler = {});
     Q_INVOKABLE QVariant synthesisSetting(const QString &settingId, const QVariant &fallback = {}) const;
     Q_INVOKABLE void setSynthesisSetting(const QString &settingId, const QVariant &value);
     Q_INVOKABLE void setDefaultVoicebank(const QString &value);
@@ -255,6 +277,7 @@ signals:
     void logOperationChanged();
     void referenceIndexesChanged();
     void metadataChanged();
+    void flagsParsed(const QString &requestId, const QVariantMap &result);
     void analysisChanged();
     void prosodyChanged();
     void synthesisChanged();
@@ -314,6 +337,8 @@ private:
     void storePreviewCache(const QByteArray &key, const PreviewCacheEntry &entry);
     void trimPreviewCache();
     void clearPreviewCache();
+    void applyRendererCatalog(const QVariantMap &catalog);
+    bool openResourceDirectory(const QString &name, const QString &createError, const QString &openError);
     void checkReferenceIndexes();
     void startReferenceIndexTracking();
     void applyReferenceIndexSnapshot(const QVariantMap &result);
@@ -360,6 +385,7 @@ private:
 #endif
     int m_activeCallCount = 0;
     QVariantList m_voicebanks, m_models, m_settingDefinitions, m_dictionaryEntries;
+    QVariantList m_renderers, m_resamplers, m_wavtools;
     QVariantMap m_retiredModels;
     QVariantList m_referenceProviders;
     QString m_defaultModelId;
@@ -386,6 +412,10 @@ private:
     QVariantMap m_synthesisSettings;
     QString m_defaultTone;
     QString m_defaultAliasPolicy = QStringLiteral("auto");
+    QString m_defaultRenderer = QStringLiteral("world");
+    QString m_defaultResampler;
+    QString m_defaultWavtool = QStringLiteral("convergence");
+    QString m_defaultFlags;
     bool m_exportTextWithWav = false;
     bool m_exportLabWithWav = false;
     QString m_exportTextEncoding = QStringLiteral("utf-8");
