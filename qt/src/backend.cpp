@@ -62,7 +62,7 @@ namespace {
 constexpr int maxRecentProjects = 10;
 // 読み書きできるプロジェクト形式の版。ProjectIO.jsが書き出す値と合わせる。
 // これより新しい版は、増えた項目を落として保存し直さないよう読み込みを拒否する。
-constexpr int projectFormatVersion = 9;
+constexpr int projectFormatVersion = 10;
 constexpr int fallbackMoraDurationMS = 120;
 constexpr int fallbackPauseDurationMS = 180;
 constexpr int fallbackLeadingPreutteranceMS = 0;

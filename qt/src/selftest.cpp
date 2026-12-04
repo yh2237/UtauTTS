@@ -562,7 +562,8 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
         return 1;
 
     const QUrl projectURL = QUrl::fromLocalFile(temporary.filePath(QStringLiteral("smoke.utautts")));
-    const QVariantMap project = sampleProject(voicebankID, modelID);
+    QVariantMap project = sampleProject(voicebankID, modelID);
+    project.insert("format_version", 10);
     if (!require(backend.saveProject(projectURL, project), backend.error()))
         return 1;
     const QVariantMap loadedProject = backend.loadProject(projectURL);
@@ -574,6 +575,7 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
     backend.clearRecentProjects();
     for (int timingSetting : {-1, 0, 1}) {
         QVariantMap compatibilityProject = project;
+        compatibilityProject.insert("format_version", timingSetting < 0 ? 9 : 5);
         QVariantMap utterance = project.value("utterances").toList().first().toMap();
         if (timingSetting >= 0)
             utterance.insert("speech_timing", timingSetting == 1);
@@ -590,8 +592,11 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
         if (!require(rootObject->property("projectFile").toUrl() == projectURL,
                      QStringLiteral("QML project load did not preserve the source URL")))
             return 1;
-        if (!require(rows.size() == 1 && !rows.first().toMap().contains("speech_timing"),
-                     QStringLiteral("legacy speech timing setting was not dropped")))
+        if (!require(savedState.toMap().value("format_version").toInt() == 10
+                     && rows.size() == 1 && !rows.first().toMap().contains("speech_timing")
+                     && rows.first().toMap().value("tone").toString()
+                        == (timingSetting < 0 ? QStringLiteral("C4") : QString()),
+                     QStringLiteral("legacy project migration failed")))
             return 1;
     }
     backend.rememberRecentProject(projectURL);

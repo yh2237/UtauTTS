@@ -106,7 +106,7 @@ function projectData(ctx) {
     }
     const project = {
         format: "utautts-project",
-        format_version: 9,
+        format_version: 10,
         app_version: ctx.appVersion,
         utterances: savedUtterances,
         selected_index: utterances.count ? ctx.selectedIndex : 0

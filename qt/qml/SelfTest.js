@@ -187,7 +187,7 @@ function run(ctx) {
     if (error.length)
         return error;
     const project = host.projectData();
-    error = check(project.format === "utautts-project" && project.format_version === 9
+    error = check(project.format === "utautts-project" && project.format_version === 10
                   && project.utterances.length === 1, "project data generation failed");
 
     ctx.analyzeTimer.stop();
