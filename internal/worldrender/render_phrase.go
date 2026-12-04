@@ -24,7 +24,7 @@ func (renderer *Renderer) RenderPhrase(ctx context.Context, req Request) ([]floa
 func renderPhraseFloat64(ctx context.Context, req Request, state *rendererState) ([]float64, error) {
 	input := phraseInput{
 		WorldEnginePath: req.WorldEnginePath, SampleRate: req.Phrase.SampleRate,
-		F0Curve: req.Phrase.F0Curve, Units: req.Phrase.Units,
+		F0Curve: req.Phrase.F0Curve, Units: req.Phrase.Units, Flags: req.Phrase.Flags,
 		timingWarp: timingWarpFromJob(req.Phrase.TimingWarp),
 	}
 	samples, _, err := renderManifest(ctx, input, state)

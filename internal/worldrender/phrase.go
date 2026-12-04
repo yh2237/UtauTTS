@@ -18,6 +18,60 @@ type Phrase struct {
 	Units      []Unit
 	// TimingWarpは日本語の時間伸縮の入力。nilは無効。
 	TimingWarp *TimingWarp
+	// Flagsはフレーム単位のWORLD声質フラグ。空なら無加工。
+	Flags []FrameFlags
+}
+
+type FlagID int
+
+const (
+	FlagGender FlagID = iota
+	FlagMouth
+	FlagTension
+	FlagFormantEmphasis
+	FlagResonance
+	FlagLowpass
+	FlagSoftness
+	FlagBreathiness
+	FlagConsonantGain
+	FlagVoicingReduction
+	FlagEndBreathiness
+	FlagPitchShiftCents
+	FlagPitchJitter
+	FlagGrowl
+	FlagCoarseness
+	FlagRobot
+	FlagPitchAmplitude
+	FlagPeakCompressor
+	NumFlags
+)
+
+// FrameFlagsは1フレームに適用するWORLD声質フラグの配列。全要素0なら中立（無加工）。
+type FrameFlags [NumFlags]float64
+
+func (f FrameFlags) IsNeutral() bool {
+	return f == (FrameFlags{})
+}
+
+func (f FrameFlags) isNeutral() bool {
+	return f.IsNeutral()
+}
+
+func LerpFrameFlags(a, b FrameFlags, t float64) FrameFlags {
+	var out FrameFlags
+	for i := FlagID(0); i < NumFlags; i++ {
+		out[i] = a[i]*(1-t) + b[i]*t
+	}
+	return out
+}
+
+// BlendFrameFlagsは前後フレームとの3点窓（0.25, 0.5, 0.25）で平滑化する。
+func BlendFrameFlags(prev, curr, next FrameFlags) FrameFlags {
+	var out FrameFlags
+	for i := FlagID(0); i < NumFlags; i++ {
+		out[i] = 0.25*prev[i] + 0.5*curr[i] + 0.25*next[i]
+	}
+	return out
 }
 
 // SpeechAnchorは切り出し原音の時刻を出力内の時刻へ対応付ける。

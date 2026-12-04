@@ -21,6 +21,10 @@ func mixProtectedStopBursts(input phraseInput, prepared []preparedWorldUnit, wav
 		if item.Speech == nil || !item.Speech.ProtectStop || index >= len(prepared) {
 			continue
 		}
+		// ささやき化（VO < 50）中は有声破裂音の生波形を混ぜ戻さない。
+		if isWhisperAtMS(input.Flags, item.PositionMS) {
+			continue
+		}
 		source, found := sources[item.Source]
 		if !found {
 			actualRate, samples, err := readPCM16(item.Source)

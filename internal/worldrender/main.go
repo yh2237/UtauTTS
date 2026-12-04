@@ -13,6 +13,7 @@ type phraseInput struct {
 	SampleRate      int             `json:"sample_rate"`
 	F0Curve         []float64       `json:"f0_curve"`
 	Units           []Unit          `json:"units"`
+	Flags           []FrameFlags    `json:"flags,omitempty"`
 	timingWarp      *timingWarp
 }
 
@@ -64,7 +65,8 @@ func NewRenderer() *Renderer {
 func (renderer *Renderer) Render(ctx context.Context, phrase Phrase, enginePath string) (*wav.PCM, []SpeechResult, error) {
 	input := phraseInput{
 		WorldEnginePath: enginePath, SampleRate: phrase.SampleRate,
-		F0Curve: phrase.F0Curve, Units: phrase.Units, timingWarp: timingWarpFromJob(phrase.TimingWarp),
+		F0Curve: phrase.F0Curve, Units: phrase.Units, Flags: phrase.Flags,
+		timingWarp: timingWarpFromJob(phrase.TimingWarp),
 	}
 	samples, results, err := renderManifest(ctx, input, renderer.state)
 	if err != nil {

@@ -69,6 +69,7 @@ func renderUtauTTSWorldPhrase(ctx context.Context, engine worldEngine, input phr
 		{"mix", (*worldPhrasePipeline).mix},
 		{"joins", (*worldPhrasePipeline).join},
 		{"warp", (*worldPhrasePipeline).warp},
+		{"flags", (*worldPhrasePipeline).flags},
 		{"synthesis", (*worldPhrasePipeline).synthesize},
 		{"bursts", (*worldPhrasePipeline).bursts},
 	}
@@ -140,6 +141,11 @@ func (p *worldPhrasePipeline) warp() error {
 	return applyTimingWarp(p.input.timingWarp, p.input.SampleRate, &p.features)
 }
 
+func (p *worldPhrasePipeline) flags() error {
+	applyWorldFlags(p.input.Flags, p.input.SampleRate, &p.features)
+	return nil
+}
+
 func (p *worldPhrasePipeline) synthesize() error {
 	if err := validateWorldSynthesis(p.features, p.input.SampleRate); err != nil {
 		return err
@@ -154,6 +160,7 @@ func (p *worldPhrasePipeline) synthesize() error {
 
 func (p *worldPhrasePipeline) bursts() error {
 	p.stopBursts = mixProtectedStopBursts(p.input, p.prepared, p.wave, p.input.SampleRate)
+	applyWorldPostWaveFlags(p.input.Flags, p.features.F0, p.input.SampleRate, p.wave)
 	return nil
 }
 
