@@ -635,15 +635,19 @@ func applyVoicingReductionFlag(sp, ap []float64, width int, binHz, reduction flo
 	}
 }
 
-func isWhisperAtMS(flags []FrameFlags, ms float64) bool {
+// isWhisperDuringは、startMSからdurationMSの間のどこかでささやき化（VO < 50）が掛かるかを返す。
+func isWhisperDuring(flags []FrameFlags, startMS, durationMS float64) bool {
 	if len(flags) == 0 {
 		return false
 	}
-	frame := int(math.Round(ms / FramePeriodMS))
-	if frame < 0 {
-		frame = 0
+	first := max(0, int(math.Floor(startMS/FramePeriodMS)))
+	last := min(len(flags)-1, int(math.Ceil((startMS+math.Max(0, durationMS))/FramePeriodMS)))
+	for frame := min(first, len(flags)-1); frame <= last; frame++ {
+		if flags[frame][FlagVoicingReduction] >= 50 {
+			return true
+		}
 	}
-	return flags[min(frame, len(flags)-1)][FlagVoicingReduction] >= 50
+	return false
 }
 
 func clampFlag(v, lo, hi float64) float64 {

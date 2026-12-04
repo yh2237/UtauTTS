@@ -123,3 +123,24 @@ func TestMixProtectedStopBurstsAlignsTimingVariants(t *testing.T) {
 		})
 	}
 }
+
+func TestIsWhisperDuringChecksTheWholeSpan(t *testing.T) {
+	frames := make([]FrameFlags, 10)
+	frames[6][FlagVoicingReduction] = 60
+	if isWhisperDuring(frames, 0, 20) {
+		t.Fatal("frames 0-4 have no whisper")
+	}
+	if !isWhisperDuring(frames, 50, 15) {
+		t.Fatal("span over frame 6 should be whisper")
+	}
+	if isWhisperDuring(frames, 200, 10) {
+		t.Fatal("span past the end uses the last frame, which has no whisper")
+	}
+	frames[9][FlagVoicingReduction] = 60
+	if !isWhisperDuring(frames, 200, 10) {
+		t.Fatal("span past the end should use the last frame")
+	}
+	if isWhisperDuring(nil, 0, 100) {
+		t.Fatal("no flags means no whisper")
+	}
+}
