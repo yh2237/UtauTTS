@@ -2,7 +2,18 @@ package base
 
 import "context"
 
+const (
+	RendererWorld   = "world"
+	RendererClassic = "classic"
+
+	WavtoolConvergence = "convergence"
+	WavtoolSimple      = "simple"
+)
+
 type Config struct {
+	Renderer              string
+	Flags                 string
+	Classic               ClassicOptions
 	TargetF0              *F0Track
 	Context               context.Context
 	WorldEnginePath       string
@@ -20,6 +31,21 @@ type Config struct {
 	StretchAdapt bool
 	// StretchAdaptStrengthは伸縮補正の強度。0は既定1.0、負値は恒等。
 	StretchAdaptStrength float64
+}
+
+type ClassicOptions struct {
+	Resampler       string
+	Wavtool         string
+	ResamplerPath   string
+	WavtoolPath     string
+	ToolDirectories []string
+	// Catalogは探索済みのclassic.ToolCatalog（*classic.ToolCatalog）を受け取る任意キャッシュ。
+	Catalog       any
+	Velocity      int
+	VelocitySet   bool
+	Modulation    int
+	ModulationSet bool
+	Tempo         float64
 }
 
 // WorldOptionsはWORLDで描画するときの切り替え。

@@ -171,6 +171,11 @@ func msToFrames(ms float64, sampleRate int) int {
 
 func MsToFrames(ms float64, sampleRate int) int { return msToFrames(ms, sampleRate) }
 
+func ToMono(pcm *wav.PCM) *wav.PCM                 { return toMono(pcm) }
+func ResampleRate(pcm *wav.PCM, rate int) *wav.PCM { return resampleRate(pcm, rate) }
+func PCMFloats(data []int16) []float64             { return pcmFloats(data) }
+func FloatPCM(data []float64) []int16              { return floatPCM(data) }
+
 func ContextError(ctx context.Context) error {
 	if ctx == nil {
 		return nil

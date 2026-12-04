@@ -57,6 +57,7 @@ type UnitRenderReport struct {
 	TargetF0Hz              float64
 	IntonationFactor        float64
 	ResamplerVolume         int
+	EffectiveFlags          string
 }
 
 // RenderWithReportはPlanのコピーを描画する。
@@ -117,6 +118,7 @@ func reportFromPlan(synthesisPlan *plan.Plan) RenderReport {
 			TargetF0Hz:              unit.TargetF0Hz,
 			IntonationFactor:        unit.IntonationFactor,
 			ResamplerVolume:         unit.ResamplerVolume,
+			EffectiveFlags:          unit.EffectiveFlags,
 		}
 	}
 	return report
@@ -164,5 +166,6 @@ func (report RenderReport) ApplyTo(synthesisPlan *plan.Plan) {
 		unit.TargetF0Hz = unitReport.TargetF0Hz
 		unit.IntonationFactor = unitReport.IntonationFactor
 		unit.ResamplerVolume = unitReport.ResamplerVolume
+		unit.EffectiveFlags = unitReport.EffectiveFlags
 	}
 }

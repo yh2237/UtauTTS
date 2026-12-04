@@ -13,6 +13,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
+	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"github.com/yh2237/UtauTTS/internal/speechtimeline"
 	"github.com/yh2237/UtauTTS/internal/speechtiming"
 	"github.com/yh2237/UtauTTS/internal/wavfile"
@@ -33,6 +34,23 @@ func traceMark(start *time.Time, label string) {
 }
 
 const worldFrameMS = worldrender.FramePeriodMS
+
+type Renderer struct{}
+
+func (Renderer) ID() string { return base.RendererWorld }
+
+func (Renderer) Info() base.RendererInfo {
+	return base.RendererInfo{
+		ID:          base.RendererWorld,
+		DisplayName: "UtauTTS WORLD",
+		Available:   true,
+		Flags:       flags.WorldDescriptors(),
+	}
+}
+
+func (Renderer) Render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
+	return renderWorldEngine(synthesisPlan, cfg)
+}
 
 func Render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
 	return renderWorldEngine(synthesisPlan, cfg)
@@ -73,6 +91,7 @@ func renderWorldEngine(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, err
 		SampleRate: pitch.sampleRate,
 		F0Curve:    pitch.f0Curve,
 		TimingWarp: timingWarpJob(synthesisPlan, cfg, len(pitch.f0Curve)),
+		Flags:      buildWorldFrameFlags(synthesisPlan, cfg.Flags, timing.leadingMS, len(pitch.f0Curve)),
 	}
 	units := worldUnitBuilder{
 		plan: synthesisPlan, cfg: cfg, cache: &cache, timing: timing, pitch: pitch,

@@ -3,13 +3,19 @@ package render
 import "github.com/yh2237/UtauTTS/internal/render/base"
 
 type (
-	Config       = base.Config
-	WorldOptions = base.WorldOptions
-	PitchCurve   = base.PitchCurve
-	F0Track      = base.F0Track
+	Renderer       = base.Renderer
+	Config         = base.Config
+	ClassicOptions = base.ClassicOptions
+	WorldOptions   = base.WorldOptions
+	PitchCurve     = base.PitchCurve
+	F0Track        = base.F0Track
 )
 
 const (
+	RendererWorld         = base.RendererWorld
+	RendererClassic       = base.RendererClassic
+	WavtoolConvergence    = base.WavtoolConvergence
+	WavtoolSimple         = base.WavtoolSimple
 	CVVCTimingSequential  = base.CVVCTimingSequential
 	MaxIntonationStrength = base.MaxIntonationStrength
 	DefaultReleaseMS      = base.DefaultReleaseMS

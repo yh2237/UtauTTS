@@ -158,6 +158,9 @@ type Unit struct {
 	EnergyFactor            float64                        `json:"energy_factor"`
 	ResamplerVolume         int                            `json:"resampler_volume,omitempty"`
 	ResamplerVolumeOverride bool                           `json:"-"`
+	Flags                   string                         `json:"flags,omitempty"`
+	EffectiveFlags          string                         `json:"effective_flags,omitempty"`
+	FlagsOverride           bool                           `json:"-"`
 	TimingScale             float64                        `json:"timing_scale"`
 	EffectivePreutteranceMS float64                        `json:"effective_preutterance_ms"`
 	EffectiveConsonantMS    float64                        `json:"effective_consonant_ms"`

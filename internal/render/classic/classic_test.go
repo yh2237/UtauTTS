@@ -1,0 +1,396 @@
+//go:build !js
+
+package classic
+
+import (
+	"math"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+
+	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/render/base"
+	"github.com/yh2237/UtauTTS/internal/wavfile"
+	"github.com/yh2237/audiodsp/wav"
+)
+
+func TestEncodeUtauPitchAndFormatNumber(t *testing.T) {
+	if got := formatUtauNumber(250.0); got != "250" {
+		t.Fatalf("formatUtauNumber(250.0) = %q, want 250", got)
+	}
+	if got := formatUtauNumber(12.5); got != "12.5" {
+		t.Fatalf("formatUtauNumber(12.5) = %q, want 12.5", got)
+	}
+	if got := encodeUtauPitch([]int{0, 0, 0, 100}); got != "AA#2#Bk" {
+		t.Fatalf("encodeUtauPitch = %q, want AA#2#Bk", got)
+	}
+	if got := midiToneName(69); got != "A4" {
+		t.Fatalf("midiToneName(69) = %q, want A4", got)
+	}
+}
+
+func TestDiscoverToolsFindsResamplersAndWavtools(t *testing.T) {
+	root := t.TempDir()
+	ext := ".sh"
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	resPath := filepath.Join(root, "resamplers", "moresampler", "moresampler"+ext)
+	wtPath := filepath.Join(root, "wavtools", "wavtool4vcv"+ext)
+	ignored := filepath.Join(root, "resamplers", "moresampler", "readme.txt")
+	for _, p := range []string{resPath, wtPath, ignored} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("stub"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	catalog := DiscoverTools([]string{root})
+	if len(catalog.Resamplers) != 1 || catalog.Resamplers[0].ID != "moresampler/moresampler"+ext {
+		t.Fatalf("unexpected resamplers: %+v", catalog.Resamplers)
+	}
+	if len(catalog.Wavtools) != 3 {
+		t.Fatalf("expected 2 built-in + 1 external wavtool, got %+v", catalog.Wavtools)
+	}
+	if catalog.Wavtools[0].ID != base.WavtoolConvergence || !catalog.Wavtools[0].BuiltIn {
+		t.Fatalf("first wavtool should be built-in convergence, got %+v", catalog.Wavtools[0])
+	}
+
+	resolved, err := ResolveResampler("moresampler", "", []string{root})
+	if err != nil || resolved != resPath {
+		t.Fatalf("ResolveResampler = %q, %v; want %q", resolved, err, resPath)
+	}
+	kind, resolvedWT, err := ResolveWavtool("wavtool4vcv", "", []string{root})
+	if err != nil || kind != "external" || resolvedWT != wtPath {
+		t.Fatalf("ResolveWavtool = %q, %q, %v", kind, resolvedWT, err)
+	}
+}
+
+func TestSanitizeClassicEnvelopeHandlesShortMora(t *testing.T) {
+	// 短いモーラでp4 < p2になり得る極端なエンベロープ。
+	raw := []base.EnvelopePoint{
+		{XMS: -30, Y: 0},
+		{XMS: 20, Y: 1},
+		{XMS: 20, Y: 1},
+		{XMS: 20, Y: 1},
+		{XMS: 10, Y: 0},
+	}
+	fixed := sanitizeClassicEnvelope(raw)
+	for i := 1; i < len(fixed); i++ {
+		if fixed[i].XMS < fixed[i-1].XMS {
+			t.Fatalf("envelope not monotonic: %+v", fixed)
+		}
+	}
+}
+
+func TestConvergencePreventsOppositePhaseCancellation(t *testing.T) {
+	const (
+		sr   = 44100
+		f0   = 220.0
+		durS = 0.14
+	)
+	n := int(sr * durS)
+	waveA := make([]float64, n)
+	waveB := make([]float64, n)
+	posBSamples := base.MsToFrames(80, sr)
+	for i := 0; i < n; i++ {
+		waveA[i] = 0.5 * math.Sin(2*math.Pi*f0*float64(i)/sr)
+		// 重なり時刻でwaveAと厳密に逆位相（180度ズレ）になるよう生成する。
+		waveB[i] = 0.5 * math.Sin(2*math.Pi*f0*float64(i+posBSamples)/sr+math.Pi)
+	}
+	envA := []base.EnvelopePoint{{XMS: 0, Y: 0}, {XMS: 5, Y: 1}, {XMS: 5, Y: 1}, {XMS: 80, Y: 1}, {XMS: 110, Y: 0}}
+	envB := []base.EnvelopePoint{{XMS: -30, Y: 0}, {XMS: 0, Y: 1}, {XMS: 0, Y: 1}, {XMS: 80, Y: 1}, {XMS: 110, Y: 0}}
+	segments := []mixSegment{
+		{positionMS: 0, skipMS: 0, wave: waveA, envelope: envA, f0Hz: f0},
+		{positionMS: 80, skipMS: 0, wave: waveB, envelope: envB, f0Hz: f0},
+	}
+
+	simple := mixSegments(segments, sr, base.MsToFrames(200, sr), false)
+	conv := mixSegments(segments, sr, base.MsToFrames(200, sr), true)
+
+	rms := func(buf []float64, startMS, endMS float64) float64 {
+		s, e := base.MsToFrames(startMS, sr), base.MsToFrames(endMS, sr)
+		sum := 0.0
+		for i := s; i < e && i < len(buf); i++ {
+			sum += buf[i] * buf[i]
+		}
+		return math.Sqrt(sum / float64(max(1, e-s)))
+	}
+	simpleRMS := rms(simple, 90, 100)
+	convRMS := rms(conv, 90, 100)
+	bodyRMS := rms(conv, 30, 50)
+	if !(convRMS > simpleRMS*2.0) {
+		t.Fatalf("convergence did not fix opposite-phase dip: simpleRMS=%.4f convRMS=%.4f bodyRMS=%.4f", simpleRMS, convRMS, bodyRMS)
+	}
+	if convRMS < bodyRMS*0.8 {
+		t.Fatalf("convergence overlap RMS too low: convRMS=%.4f vs bodyRMS=%.4f", convRMS, bodyRMS)
+	}
+}
+
+func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("uses Windows .bat fake tools; Go unit tests cover cross-platform logic")
+	}
+	dir := t.TempDir()
+	srcWAV := filepath.Join(dir, "src.wav")
+	data := make([]int16, 44100/4)
+	for i := range data {
+		data[i] = int16(12000 * math.Sin(2*math.Pi*220*float64(i)/44100))
+	}
+	if err := wavfile.Write(srcWAV, &wav.PCM{SampleRate: 44100, Channels: 1, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 引数検証ログを残しつつ入力WAVをそのまま出力へコピーするフェイクリサンプラー。
+	argsLog := filepath.Join(dir, "resampler-args.txt")
+	fakeResampler := filepath.Join(dir, "resamplers", "fake.bat")
+	if err := os.MkdirAll(filepath.Dir(fakeResampler), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bat := "@echo off\r\n" +
+		"echo %5>>\"" + argsLog + "\"\r\n" +
+		"copy /Y %1 %2 >nul\r\n"
+	if err := os.WriteFile(fakeResampler, []byte(bat), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// .whd + .dat を生成するフェイク外部Wavtool。
+	fakeWavtool := filepath.Join(dir, "wavtools", "fakewt.bat")
+	if err := os.MkdirAll(filepath.Dir(fakeWavtool), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wtBat := "@echo off\r\n" +
+		"copy /Y %2 \"%~1.whd\" >nul\r\n" +
+		"type nul > \"%~1.dat\"\r\n"
+	if err := os.WriteFile(fakeWavtool, []byte(wtBat), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	p := &plan.Plan{
+		DurationMS: 200,
+		Units: []plan.Unit{
+			{Position: 0, Role: "mora", Alias: "a", Source: srcWAV, NoteStartMS: 0, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1},
+			{Position: 1, Role: "mora", Alias: "i", Source: srcWAV, NoteStartMS: 100, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, Flags: "Mt+20", FlagsOverride: true},
+		},
+	}
+
+	pcm, err := (Renderer{}).Render(plan.Clone(p), base.Config{
+		Renderer: base.RendererClassic,
+		Flags:    "g-5",
+		Classic: base.ClassicOptions{
+			Resampler:       "fake.bat",
+			Wavtool:         base.WavtoolConvergence,
+			ToolDirectories: []string{dir},
+		},
+	})
+	if err != nil {
+		t.Fatalf("classic render (convergence) failed: %v", err)
+	}
+	if pcm == nil || len(pcm.Data) == 0 {
+		t.Fatal("empty PCM from classic convergence render")
+	}
+
+	pcmExt, err := (Renderer{}).Render(plan.Clone(p), base.Config{
+		Renderer: base.RendererClassic,
+		Flags:    "g-5",
+		Classic: base.ClassicOptions{
+			Resampler:       "fake.bat",
+			Wavtool:         "fakewt.bat",
+			ToolDirectories: []string{dir},
+		},
+	})
+	if err != nil {
+		t.Fatalf("classic render (external wavtool) failed: %v", err)
+	}
+	if pcmExt == nil || len(pcmExt.Data) == 0 {
+		t.Fatal("empty PCM from classic external wavtool render")
+	}
+}
+
+func TestClassicResamplerDiskCacheAndLeadingRest(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("uses Windows .bat fake tools")
+	}
+	dir := t.TempDir()
+	prevCache := resamplerCacheDirOverride
+	resamplerCacheDirOverride = filepath.Join(dir, "cache")
+	defer func() { resamplerCacheDirOverride = prevCache }()
+
+	srcWAV := filepath.Join(dir, "src.wav")
+	data := make([]int16, 44100/4)
+	for i := range data {
+		data[i] = int16(10000 * math.Sin(2*math.Pi*220*float64(i)/44100))
+	}
+	if err := wavfile.Write(srcWAV, &wav.PCM{SampleRate: 44100, Channels: 1, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+
+	callDir := filepath.Join(dir, "calls")
+	if err := os.MkdirAll(callDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	fakeResampler := filepath.Join(dir, "resamplers", "fake.bat")
+	if err := os.MkdirAll(filepath.Dir(fakeResampler), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	bat := "@echo off\r\n" +
+		"echo %5>\"" + callDir + "\\%~n2-%5.txt\"\r\n" +
+		"copy /Y %1 %2 >nul\r\n"
+	if err := os.WriteFile(fakeResampler, []byte(bat), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	wtLog := filepath.Join(dir, "wt.txt")
+	fakeWavtool := filepath.Join(dir, "wavtools", "fakewt.bat")
+	if err := os.MkdirAll(filepath.Dir(fakeWavtool), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wtBat := "@echo off\r\n" +
+		"echo %2>>\"" + wtLog + "\"\r\n" +
+		"if not \"%2\"==\"R\" copy /Y %2 %1 >nul\r\n"
+	if err := os.WriteFile(fakeWavtool, []byte(wtBat), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	p := &plan.Plan{
+		DurationMS: 260,
+		Units: []plan.Unit{
+			{Position: 0, Role: "mora", Alias: "a", Source: srcWAV, NoteStartMS: 60, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1},
+			{Position: 1, Role: "mora", Alias: "i", Source: srcWAV, NoteStartMS: 160, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, Flags: "Mt+20", FlagsOverride: true},
+		},
+	}
+
+	catalog := DiscoverTools([]string{dir})
+	cfg := base.Config{
+		Renderer: base.RendererClassic,
+		Flags:    "g-5",
+		Classic: base.ClassicOptions{
+			Resampler: "fake.bat",
+			Wavtool:   "fakewt.bat",
+			Catalog:   &catalog,
+		},
+	}
+
+	// 先頭位置 40ms > 1ms のため外部WavtoolにRが入る。
+	p1 := plan.Clone(p)
+	if _, err := (Renderer{}).Render(p1, cfg); err != nil {
+		t.Fatalf("first render failed: %v", err)
+	}
+	if p1.Units[0].Flags != "" || p1.Units[1].Flags != "Mt+20" {
+		t.Fatalf("unit.Flags mutated: %q, %q", p1.Units[0].Flags, p1.Units[1].Flags)
+	}
+	countCalls := func() int {
+		entries, err := os.ReadDir(callDir)
+		if err != nil {
+			return 0
+		}
+		return len(entries)
+	}
+	countLines := func(path string) []string {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil
+		}
+		var out []string
+		for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+			if s := strings.TrimSpace(line); s != "" {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	if calls := countCalls(); calls != 2 {
+		t.Fatalf("first render resampler calls = %d, want 2", calls)
+	}
+	wtCalls := countLines(wtLog)
+	if len(wtCalls) < 3 || wtCalls[0] != "R" {
+		t.Fatalf("expected leading R rest in wavtool calls, got %v", wtCalls)
+	}
+
+	if _, err := (Renderer{}).Render(plan.Clone(p), cfg); err != nil {
+		t.Fatalf("second render failed: %v", err)
+	}
+	if calls := countCalls(); calls != 2 {
+		t.Fatalf("second render should hit cache; calls = %d, want 2", calls)
+	}
+
+	p3 := plan.Clone(p)
+	p3.Units[1].Flags = "Mt+35"
+	if _, err := (Renderer{}).Render(p3, cfg); err != nil {
+		t.Fatalf("third render failed: %v", err)
+	}
+	if calls := countCalls(); calls != 3 {
+		t.Fatalf("third render should only re-run 1 changed unit; calls = %d, want 3", calls)
+	}
+}
+
+func TestResamplerCacheKeepsSidecarFiles(t *testing.T) {
+	dir := t.TempDir()
+	cacheDir := filepath.Join(dir, "cache")
+	output := filepath.Join(dir, "unit-0000.wav")
+	if err := os.WriteFile(output, []byte("placeholder"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(output+".llsm.tmp", []byte("llsm"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "unit-0001.wav.llsm.tmp"), []byte("other"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cached := storeResamplerCache(cacheDir, "key", output)
+	if cached != filepath.Join(cacheDir, "key.wav") {
+		t.Fatalf("cached path = %q", cached)
+	}
+	if got, err := os.ReadFile(cached + ".llsm.tmp"); err != nil || string(got) != "llsm" {
+		t.Fatalf("sidecar = %q, %v", got, err)
+	}
+	if suffixes := sidecarSuffixes(cached); len(suffixes) != 1 || suffixes[0] != ".llsm.tmp" {
+		t.Fatalf("sidecars = %v", suffixes)
+	}
+}
+
+func TestWavtoolInputsAreStagedPerNote(t *testing.T) {
+	dir := t.TempDir()
+	cached := filepath.Join(dir, "cache.wav")
+	if err := os.WriteFile(cached, []byte("wav"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cached+".llsm.tmp", []byte("llsm"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	work := filepath.Join(dir, "work")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	items := []externalWavtoolItem{{alias: "a", inputWAV: cached}, {alias: "a", inputWAV: cached}}
+	staged, err := stageWavtoolInputs(work, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if staged[0].inputWAV == staged[1].inputWAV || items[0].inputWAV != cached {
+		t.Fatalf("staged = %q, %q; original = %q", staged[0].inputWAV, staged[1].inputWAV, items[0].inputWAV)
+	}
+	for _, item := range staged {
+		if got, err := os.ReadFile(item.inputWAV + ".llsm.tmp"); err != nil || string(got) != "llsm" {
+			t.Fatalf("sidecar of %q = %q, %v", item.inputWAV, got, err)
+		}
+	}
+	output := filepath.Join(work, "phrase.wav")
+	if err := writeWavtoolBatch(output, staged); err != nil {
+		t.Fatal(err)
+	}
+	batch, err := os.ReadFile(filepath.Join(work, "temp.bat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "@set output=\"" + output + "\"\r\n" +
+		"@set temp=\"" + staged[0].inputWAV + "\"\r\n" +
+		"@set temp=\"" + staged[1].inputWAV + "\"\r\n"
+	if string(batch) != want {
+		t.Fatalf("temp.bat = %q, want %q", batch, want)
+	}
+}

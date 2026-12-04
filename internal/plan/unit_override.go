@@ -3,6 +3,8 @@ package plan
 import (
 	"fmt"
 	"math"
+	"strings"
+	"unicode"
 )
 
 // 発話内の原音1つだけに適用する。otoや録音は変更しない。
@@ -16,6 +18,7 @@ type UnitOverride struct {
 	PitchFactor     *float64 `json:"pitch_factor,omitempty"`
 	EnergyFactor    *float64 `json:"energy_factor,omitempty"`
 	ResamplerVolume *int     `json:"resampler_volume,omitempty"`
+	Flags           *string  `json:"flags,omitempty"`
 }
 
 func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
@@ -60,6 +63,10 @@ func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
 			unit.ResamplerVolume = *override.ResamplerVolume
 			unit.ResamplerVolumeOverride = true
 		}
+		if override.Flags != nil {
+			unit.Flags = strings.TrimSpace(*override.Flags)
+			unit.FlagsOverride = true
+		}
 	}
 	return nil
 }
@@ -90,6 +97,12 @@ func validateUnitOverride(override UnitOverride) error {
 	}
 	if override.ResamplerVolume != nil && (*override.ResamplerVolume < 0 || *override.ResamplerVolume > 200) {
 		return fmt.Errorf("resampler_volume must be between 0 and 200")
+	}
+	if override.Flags != nil {
+		trimmed := strings.TrimSpace(*override.Flags)
+		if strings.IndexFunc(trimmed, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+			return fmt.Errorf("flags must not contain whitespace or control characters")
+		}
 	}
 	return nil
 }

@@ -7,7 +7,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
-	"github.com/yh2237/UtauTTS/internal/render/world"
+	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"github.com/yh2237/audiodsp/wav"
 )
 
@@ -36,6 +36,11 @@ func renderMutable(synthesisPlan *plan.Plan, cfg Config) (*wav.PCM, error) {
 	if cfg.IntonationStrength < 0 || cfg.IntonationStrength > MaxIntonationStrength {
 		return nil, fmt.Errorf("intonation_strength must be between 0 and %.0f, got %v", MaxIntonationStrength, cfg.IntonationStrength)
 	}
+	normalizedFlags, err := flags.Normalize(cfg.Flags)
+	if err != nil {
+		return nil, err
+	}
+	cfg.Flags = normalizedFlags
 	if !cfg.ApplyPitch {
 		cfg.IntonationStrength = 0
 		cfg.PitchCurve = nil
@@ -54,7 +59,35 @@ func renderMutable(synthesisPlan *plan.Plan, cfg Config) (*wav.PCM, error) {
 		}
 	}
 	if base.TestRenderer != nil {
+		applyEffectiveUnitFlags(synthesisPlan, cfg.Flags, nil)
 		return base.TestRenderer(synthesisPlan, cfg)
 	}
-	return world.Render(synthesisPlan, cfg)
+	renderer, err := LookupRenderer(cfg.Renderer)
+	if err != nil {
+		return nil, err
+	}
+	var descriptors []flags.Descriptor
+	if provider, ok := renderer.(base.FlagDescriptorProvider); ok {
+		descriptors = provider.FlagDescriptors(cfg)
+	} else {
+		descriptors = renderer.Info().Flags
+	}
+	applyEffectiveUnitFlags(synthesisPlan, cfg.Flags, descriptors)
+	return renderer.Render(synthesisPlan, cfg)
+}
+
+// applyEffectiveUnitFlagsは発話全体フラグとユニット上書きフラグを一度だけ合成し、
+// unit.Flags（上書き値）を壊さず unit.EffectiveFlags へ格納する。
+func applyEffectiveUnitFlags(synthesisPlan *plan.Plan, utteranceFlags string, descriptors []flags.Descriptor) {
+	if synthesisPlan == nil {
+		return
+	}
+	for i := range synthesisPlan.Units {
+		unit := &synthesisPlan.Units[i]
+		if unit.Silent {
+			unit.EffectiveFlags = ""
+			continue
+		}
+		unit.EffectiveFlags = flags.MergeWithDescriptors(descriptors, utteranceFlags, unit.Flags)
+	}
 }

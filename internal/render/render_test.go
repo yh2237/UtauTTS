@@ -12,6 +12,18 @@ import (
 	"github.com/yh2237/audiodsp/wav"
 )
 
+func TestOnlyClassicRendererIsDeprecated(t *testing.T) {
+	infos := RendererInfos()
+	if len(infos) < 2 {
+		t.Fatalf("renderers = %+v, want world and classic", infos)
+	}
+	for _, info := range infos {
+		if want := info.ID == "classic"; info.Deprecated != want {
+			t.Errorf("%s deprecated = %v, want %v", info.ID, info.Deprecated, want)
+		}
+	}
+}
+
 func TestRenderHonorsCanceledContext(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
