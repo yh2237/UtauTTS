@@ -469,7 +469,8 @@ Backend::Backend(QObject *parent)
       m_autoPreviewEnabled(portableSettingValue("editor/autoPreview", true).toBool()),
       m_extendedDetailsVisible(portableSettingValue("editor/extendedDetails", false).toBool()),
       m_tachieVisible(portableSettingValue("editor/tachieVisible", true).toBool()),
-      m_tachieWidth(portableSettingValue("editor/tachieWidth", 0).toInt()),
+      m_tachieWidth(qBound(0, portableSettingValue("editor/tachieWidth", 0).toInt(), 720)),
+      m_parameterWidth(qMax(0, portableSettingValue("editor/parameterWidth", 268).toInt())),
       m_ffmpegPath(normalizeFfmpegPath(
           portableSettingValue("media/ffmpegPath", QString()).toString())),
       m_audioOutputDeviceId(portableSettingValue(
@@ -939,13 +940,24 @@ void Backend::setTachieVisible(bool value) {
 }
 
 void Backend::setTachieWidth(int value) {
-    // 0は「未指定」を表し、QML側の既定幅を使う。
-    const int normalized = value > 0 ? qBound(160, value, 720) : 0;
+    const int normalized = qBound(0, value, 720);
     if (m_tachieWidth == normalized)
         return;
     m_tachieWidth = normalized;
     QSettings settings(portableSettingsPath(), QSettings::IniFormat);
-    settings.setValue(QStringLiteral("editor/tachieWidth"), value);
+    settings.setValue(QStringLiteral("editor/tachieWidth"), normalized);
+    settings.sync();
+    reportSettingsStatus(settings);
+    emit editorSettingsChanged();
+}
+
+void Backend::setParameterWidth(int value) {
+    const int normalized = qMax(0, value);
+    if (m_parameterWidth == normalized)
+        return;
+    m_parameterWidth = normalized;
+    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("editor/parameterWidth"), normalized);
     settings.sync();
     reportSettingsStatus(settings);
     emit editorSettingsChanged();

@@ -6,21 +6,17 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 )
 
 type Summary struct {
-	Name      string `json:"name"`
-	Path      string `json:"path"`
-	Kind      string `json:"kind,omitempty"`
-	ImagePath string `json:"image_path,omitempty"`
-	// PortraitPathは立ち絵。character.yamlのportraitを優先し、無ければimageへ退避する。
-	PortraitPath string `json:"portrait_path,omitempty"`
-	// PortraitHeightは立ち絵の表示高さ（px）。0は音源側で指定が無いことを表す。
-	PortraitHeight int    `json:"portrait_height,omitempty"`
-	CharacterPath  string `json:"character_path,omitempty"`
-	ReadmePath     string `json:"readme_path,omitempty"`
+	Name          string `json:"name"`
+	Path          string `json:"path"`
+	Kind          string `json:"kind,omitempty"`
+	ImagePath     string `json:"image_path,omitempty"`
+	PortraitPath  string `json:"portrait_path,omitempty"`
+	CharacterPath string `json:"character_path,omitempty"`
+	ReadmePath    string `json:"readme_path,omitempty"`
 }
 
 type Presentation struct {
@@ -227,34 +223,23 @@ func Inspect(root string) (Summary, error) {
 		return Summary{}, ErrNoOto
 	}
 	characterPath := findRootFile(absRoot, "character.txt", rootEntries)
-	name, artwork := presentationIdentityWithEntries(absRoot, characterPath, rootEntries)
+	name, imagePath := presentationIdentityWithEntries(absRoot, characterPath, rootEntries)
 	readmePath := findRootFile(absRoot, "readme.txt", rootEntries)
 	if readmePath == "" {
 		readmePath = findRootFile(absRoot, "readme.md", rootEntries)
 	}
-	return Summary{
-		Name: name, Path: absRoot, Kind: "utau",
-		ImagePath: artwork.imagePath, PortraitPath: artwork.portraitPath, PortraitHeight: artwork.portraitHeight,
-		CharacterPath: characterPath, ReadmePath: readmePath,
-	}, nil
+	portraitPath := characterYAMLPortrait(absRoot, rootEntries)
+	return Summary{Name: name, Path: absRoot, Kind: "utau", ImagePath: imagePath, PortraitPath: portraitPath, CharacterPath: characterPath, ReadmePath: readmePath}, nil
 }
 
-// presentationArtworkは音源フォルダから拾う表示用画像。立ち絵はcharacter.yamlのportrait、
-// 無ければcharacter.txt等のimageを使う（OpenUtauの解決順に合わせる）。
-type presentationArtwork struct {
-	imagePath      string
-	portraitPath   string
-	portraitHeight int
-}
-
-func presentationIdentity(root, characterPath string) (string, presentationArtwork) {
+func presentationIdentity(root, characterPath string) (string, string) {
 	entries, _ := os.ReadDir(root)
 	return presentationIdentityWithEntries(root, characterPath, entries)
 }
 
-func presentationIdentityWithEntries(root, characterPath string, rootEntries []os.DirEntry) (string, presentationArtwork) {
+func presentationIdentityWithEntries(root, characterPath string, rootEntries []os.DirEntry) (string, string) {
 	name := filepath.Base(root)
-	artwork := presentationArtwork{}
+	imagePath := ""
 	if characterPath != "" {
 		if text, err := readMetadata(characterPath); err == nil {
 			for line := range strings.SplitSeq(text, "\n") {
@@ -266,20 +251,19 @@ func presentationIdentityWithEntries(root, characterPath string, rootEntries []o
 				switch {
 				case strings.EqualFold(key, "name") && value != "":
 					name = value
-				case strings.EqualFold(key, "image") && artwork.imagePath == "":
-					artwork.imagePath = safePresentationFile(root, value)
+				case strings.EqualFold(key, "image") && imagePath == "":
+					imagePath = safePresentationFile(root, value)
 				}
 			}
 		}
 	}
-	if artwork.imagePath == "" {
-		artwork.imagePath = characterYAMLImage(root, rootEntries)
+	if imagePath == "" {
+		imagePath = characterYAMLImage(root, rootEntries)
 	}
-	if artwork.imagePath == "" {
-		artwork.imagePath = findRootImageIn(root, rootEntries)
+	if imagePath == "" {
+		imagePath = findRootImageIn(root, rootEntries)
 	}
-	artwork.portraitPath, artwork.portraitHeight = characterYAMLPortrait(root, rootEntries)
-	return name, artwork
+	return name, imagePath
 }
 
 func characterYAMLImage(root string, rootEntries []os.DirEntry) string {
@@ -305,41 +289,27 @@ func characterYAMLImage(root string, rootEntries []os.DirEntry) string {
 	return ""
 }
 
-// characterYAMLPortraitはcharacter.yamlの立ち絵指定を読む。
-// portraitは音源フォルダ内の相対パスだけを受け付け、フォルダ外や欠落ファイルは無視する。
-func characterYAMLPortrait(root string, rootEntries []os.DirEntry) (string, int) {
+func characterYAMLPortrait(root string, rootEntries []os.DirEntry) string {
 	path := findRootFile(root, "character.yaml", rootEntries)
 	if path == "" {
 		path = findRootFile(root, "character.yml", rootEntries)
 	}
 	if path == "" {
-		return "", 0
+		return ""
 	}
 	text, err := readMetadata(path)
 	if err != nil {
-		return "", 0
+		return ""
 	}
-	portrait := ""
-	height := 0
 	for line := range strings.SplitSeq(text, "\n") {
-		key, value, ok := strings.Cut(strings.TrimSpace(line), ":")
-		if !ok {
+		if !strings.HasPrefix(line, "portrait:") {
 			continue
 		}
-		switch strings.ToLower(strings.TrimSpace(key)) {
-		case "portrait":
-			if portrait != "" {
-				continue
-			}
-			portrait = safePresentationFile(root, unquoteMetadataValue(strings.TrimSpace(value)))
-		case "portrait_height":
-			// 極端な値はレイアウト破壊になるので採用しない。
-			if parsed, convErr := strconv.Atoi(unquoteMetadataValue(strings.TrimSpace(value))); convErr == nil && parsed > 0 && parsed <= 8192 {
-				height = parsed
-			}
+		if value := unquoteMetadataValue(strings.TrimSpace(strings.TrimPrefix(line, "portrait:"))); value != "" {
+			return safePresentationFile(root, value)
 		}
 	}
-	return portrait, height
+	return ""
 }
 
 func unquoteMetadataValue(value string) string {

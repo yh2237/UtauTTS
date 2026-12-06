@@ -100,18 +100,17 @@ import UtauTTS.Platform 1.0
                 window: editorSplitView.window
                 visible: !editorSplitView.mobileLayout && !window.intonationLab
                          && window.appBackend.tachieVisible
-                SplitView.minimumWidth: 160
-                SplitView.preferredWidth: window.appBackend.tachieWidth > 0
-                                         ? window.appBackend.tachieWidth : Theme.sidebarWidth + 80
+                SplitView.minimumWidth: 0
+                SplitView.preferredWidth: window.appBackend.tachieWidth
                 SplitView.maximumWidth: 720
-                // ドラッグで決めた幅は次回起動に引き継ぐ。
                 SplitHandle.onPressedChanged: {
-                    if (!pressed && tachiePanel.width > 0)
+                    if (!pressed)
                         window.appBackend.setTachieWidth(Math.round(tachiePanel.width));
                 }
             }
 
             Pane {
+                id: utterancePane
                 SplitView.fillWidth: true
                 SplitView.minimumWidth: 0
                 padding: 0
@@ -128,7 +127,9 @@ import UtauTTS.Platform 1.0
                     clip: true
                     spacing: editorSplitView.mobileLayout ? Theme.spacingMedium : Theme.spacingSmall
                     boundsBehavior: Flickable.StopAtBounds
-                    leftMargin: editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge
+                    leftMargin: (editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge)
+                                - (tachiePanel.visible ? utterancePane.x - tachiePanel.width : 0)
+                    onLeftMarginChanged: contentX = -leftMargin
                     rightMargin: (editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge) + scrollBarWidth
                     topMargin: editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge
                     bottomMargin: window.intonationLab ? Theme.spacingLarge : addButton.height + Theme.spacingLarge * 2
@@ -364,9 +365,16 @@ import UtauTTS.Platform 1.0
                 parent: editorSplitView.mobileLayout ? utteranceSettingsDialog.contentItem : utteranceSplitView
                 anchors.fill: editorSplitView.mobileLayout ? parent : undefined
                 visible: !window.intonationLab && (!editorSplitView.mobileLayout || utteranceSettingsDialog.opened)
-                SplitView.preferredWidth: visible ? 268 : 0
-                SplitView.minimumWidth: visible ? 238 : 0
+                readonly property int contentMinimumWidth: editorSplitView.paramSpinWidth + parameterScroll.contentPadding * 2
+                                                  + parameterScroll.ScrollBar.vertical.width
+                SplitView.preferredWidth: visible ? window.appBackend.parameterWidth : 0
+                SplitView.minimumWidth: 0
                 SplitView.maximumWidth: visible ? Infinity : 0
+                SplitHandle.onPressedChanged: {
+                    if (!pressed && !editorSplitView.mobileLayout)
+                        window.appBackend.setParameterWidth(Math.round(parameterPane.width));
+                }
+                clip: true
                 padding: 0
                 background: Rectangle {
                     color: window.palette.window
@@ -381,7 +389,8 @@ import UtauTTS.Platform 1.0
                 ScrollView {
                     id: parameterScroll
                     readonly property int contentPadding: editorSplitView.mobileLayout ? 0 : Theme.spacingLarge
-                    anchors.fill: parent
+                    width: editorSplitView.mobileLayout ? parent.width : Math.max(parent.width, parameterPane.contentMinimumWidth)
+                    height: parent.height
                     contentWidth: availableWidth
                     contentHeight: parameterColumn.implicitHeight + contentPadding * 2
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -414,6 +423,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.voicebank")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             ComboBox {
@@ -459,6 +469,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.method")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             ComboBox {
@@ -480,6 +491,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.language")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             ComboBox {
@@ -506,6 +518,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.voicebankType")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             ComboBox {
@@ -531,6 +544,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.intonation")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             SpinBox {
@@ -572,6 +586,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.tone")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             ToneSpinBox {
@@ -602,6 +617,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.moraDuration")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             SpinBox {
@@ -644,6 +660,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.pauseDuration")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             SpinBox {
@@ -687,6 +704,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.volume")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             SpinBox {
@@ -760,6 +778,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.phonemizer")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             ComboBox {
@@ -782,6 +801,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.aliasPolicy")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             ComboBox {
@@ -809,6 +829,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.intonationModel")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             ComboBox {
@@ -834,6 +855,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.renderer")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             ComboBox {
@@ -856,6 +878,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.resampler")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             ComboBox {
@@ -882,6 +905,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.wavtool")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             ComboBox {
@@ -905,6 +929,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.flags")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
 
@@ -933,6 +958,7 @@ import UtauTTS.Platform 1.0
                             Label {
                                 text: window.translator.tr("main.param.leadingPreutterance")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             SpinBox {

@@ -244,10 +244,7 @@ func TestInspectUsesCharacterYAMLPortrait(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "character.txt"), []byte("name=立ち絵音源\nimage=icon.bmp\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	yaml := "portrait: \"tachie image.png\"\n" +
-		"portrait_opacity: 0.67\n" +
-		"portrait_height: 640\n"
-	if err := os.WriteFile(filepath.Join(root, "character.yaml"), []byte(yaml), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "character.yaml"), []byte("portrait: \"tachie image.png\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "icon.bmp"), []byte("BM"), 0o644); err != nil {
@@ -266,9 +263,6 @@ func TestInspectUsesCharacterYAMLPortrait(t *testing.T) {
 	if want := filepath.Join(root, "icon.bmp"); summary.ImagePath != want {
 		t.Fatalf("image = %q, want %q", summary.ImagePath, want)
 	}
-	if summary.PortraitHeight != 640 {
-		t.Fatalf("portrait height = %d", summary.PortraitHeight)
-	}
 }
 
 func TestInspectPortraitStaysEmptyWithoutCharacterYAML(t *testing.T) {
@@ -286,15 +280,8 @@ func TestInspectPortraitStaysEmptyWithoutCharacterYAML(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := filepath.Join(root, "icon.bmp"); summary.ImagePath != want {
-		t.Fatalf("image = %q, want %q", summary.ImagePath, want)
-	}
-	// 立ち絵はcharacter.yamlの指定だけを使う。アイコン画像で代用しない。
 	if summary.PortraitPath != "" {
 		t.Fatalf("portrait = %q, want empty", summary.PortraitPath)
-	}
-	if summary.PortraitHeight != 0 {
-		t.Fatalf("portrait height = %d", summary.PortraitHeight)
 	}
 }
 

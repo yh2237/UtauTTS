@@ -10,6 +10,7 @@ QtObject {
     property bool extendedDetailsVisible: false
     property bool tachieVisible: false
     property int tachieWidth: 0
+    property int parameterWidth: 268
     property string audioOutputDeviceId: ""
     property string error: ""
     property var voicebanks: []
@@ -97,7 +98,6 @@ QtObject {
     function openToolDirectory(name) { openedToolDirectories = openedToolDirectories.concat([name]); return true; }
     function reloadRenderers() { ++rendererReloads; metadataChanged(); }
     function setTachieVisible(value) { tachieVisible = value; }
-    function setTachieWidth(value) { tachieWidth = value; }
 
     function languageCodes() { return ["ja"]; }
     function languageDisplayName(code) { return code; }

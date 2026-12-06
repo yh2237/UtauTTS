@@ -259,7 +259,6 @@
     "settings.autoPreview": "Automatically re-synthesize after edits",
     "settings.extendedDetails": "Show numeric settings in extended editing",
     "settings.tachieVisible": "Show character portrait",
-    "tachie.empty": "This voicebank has no character portrait",
     "update.button": "Update",
     "update.downloading": "Downloading the latest version…",
     "update.later": "Later",

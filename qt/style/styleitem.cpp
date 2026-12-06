@@ -705,12 +705,17 @@ void StyleItem::paint(QPainter *painter) {
             break;
         QColor grip = option.palette.color(QPalette::WindowText);
         grip.setAlphaF(0.4f);
-        const QPoint center = rect.center();
-        for (int offset = -6; offset < 12; offset += 3) {
+        constexpr int dot = 2;
+        constexpr int step = 3;
+        constexpr int count = 6;
+        constexpr int span = (count - 1) * step + dot;
+        for (int index = 0; index < count; ++index) {
             if (m_orientation == Qt::Horizontal)
-                painter->fillRect(center.x() + 1, center.y() + offset, 2, 2, grip);
+                painter->fillRect(rect.x() + (rect.width() - dot) / 2,
+                                  rect.y() + (rect.height() - span) / 2 + index * step, dot, dot, grip);
             else
-                painter->fillRect(center.x() + offset, center.y(), 2, 2, grip);
+                painter->fillRect(rect.x() + (rect.width() - span) / 2 + index * step,
+                                  rect.y() + (rect.height() - dot) / 2, dot, dot, grip);
         }
         break;
     }

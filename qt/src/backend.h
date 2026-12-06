@@ -69,6 +69,7 @@ class Backend final : public QObject {
     Q_PROPERTY(bool extendedDetailsVisible READ extendedDetailsVisible NOTIFY editorSettingsChanged)
     Q_PROPERTY(bool tachieVisible READ tachieVisible NOTIFY editorSettingsChanged)
     Q_PROPERTY(int tachieWidth READ tachieWidth NOTIFY editorSettingsChanged)
+    Q_PROPERTY(int parameterWidth READ parameterWidth NOTIFY editorSettingsChanged)
     Q_PROPERTY(QString ffmpegPath READ ffmpegPath NOTIFY ffmpegSettingsChanged)
     Q_PROPERTY(QString audioOutputDeviceId READ audioOutputDeviceId NOTIFY audioOutputSettingsChanged)
     Q_PROPERTY(int defaultMoraDuration READ defaultMoraDuration NOTIFY synthesisDefaultsChanged)
@@ -141,6 +142,7 @@ public:
     bool extendedDetailsVisible() const { return m_extendedDetailsVisible; }
     bool tachieVisible() const { return m_tachieVisible; }
     int tachieWidth() const { return m_tachieWidth; }
+    int parameterWidth() const { return m_parameterWidth; }
     QString ffmpegPath() const { return m_ffmpegPath; }
     QString audioOutputDeviceId() const { return m_audioOutputDeviceId; }
     int defaultMoraDuration() const;
@@ -242,6 +244,7 @@ public:
     Q_INVOKABLE void setExtendedDetailsVisible(bool value);
     Q_INVOKABLE void setTachieVisible(bool value);
     Q_INVOKABLE void setTachieWidth(int value);
+    Q_INVOKABLE void setParameterWidth(int value);
     Q_INVOKABLE void setFfmpegPath(const QString &value);
     Q_INVOKABLE void setAudioOutputDeviceId(const QString &value);
     Q_INVOKABLE QString audioOutputDeviceKey(const QVariant &id) const;
@@ -415,6 +418,7 @@ private:
     bool m_extendedDetailsVisible = false;
     bool m_tachieVisible = true;
     int m_tachieWidth = 0;
+    int m_parameterWidth = 268;
     QString m_ffmpegPath;
     QString m_audioOutputDeviceId;
     QVariantMap m_synthesisSettings;

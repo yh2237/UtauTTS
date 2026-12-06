@@ -273,19 +273,14 @@ func (e *Engine) voicebankEntry(libraryItem voicebank.LibraryItem) map[string]an
 	id, item := libraryItem.ID, libraryItem.Summary
 	presentation, _ := voicebank.LoadPresentation(item)
 	entry := map[string]any{
-		"id":          id,
-		"name":        item.Name,
-		"path":        item.Path,
-		"kind":        item.Kind,
-		"image_path":  item.ImagePath,
-		"readme_path": item.ReadmePath,
-		"readme_text": presentation.ReadmeText,
-	}
-	if item.PortraitPath != "" {
-		entry["portrait_path"] = item.PortraitPath
-	}
-	if item.PortraitHeight > 0 {
-		entry["portrait_height"] = item.PortraitHeight
+		"id":            id,
+		"name":          item.Name,
+		"path":          item.Path,
+		"kind":          item.Kind,
+		"image_path":    item.ImagePath,
+		"portrait_path": item.PortraitPath,
+		"readme_path":   item.ReadmePath,
+		"readme_text":   presentation.ReadmeText,
 	}
 	if bank, err := voicebank.Load(item.Path); err == nil {
 		capabilities := bank.AliasCapabilities()
