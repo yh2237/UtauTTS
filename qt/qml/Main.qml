@@ -1325,6 +1325,8 @@ ApplicationWindow {
 
     function voicebankName(id) { return core.voicebankName(id); }
 
+    function voicebankEntry(id) { return core.voicebankById(id); }
+
     function fileNamePart(value, fallback) { return core.fileNamePart(value, fallback); }
 
     function audioFileName(item) { return core.audioFileName(item); }

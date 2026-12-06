@@ -94,6 +94,23 @@ import UtauTTS.Platform 1.0
             SplitView.maximumHeight: window.intonationLab ? 66 : 16777215
             orientation: Qt.Horizontal
 
+            TachiePanel {
+                id: tachiePanel
+                objectName: "tachiePanel"
+                window: editorSplitView.window
+                visible: !editorSplitView.mobileLayout && !window.intonationLab
+                         && window.appBackend.tachieVisible
+                SplitView.minimumWidth: 160
+                SplitView.preferredWidth: window.appBackend.tachieWidth > 0
+                                         ? window.appBackend.tachieWidth : Theme.sidebarWidth + 80
+                SplitView.maximumWidth: 720
+                // ドラッグで決めた幅は次回起動に引き継ぐ。
+                SplitHandle.onPressedChanged: {
+                    if (!pressed && tachiePanel.width > 0)
+                        window.appBackend.setTachieWidth(Math.round(tachiePanel.width));
+                }
+            }
+
             Pane {
                 SplitView.fillWidth: true
                 SplitView.minimumWidth: 0

@@ -468,6 +468,8 @@ Backend::Backend(QObject *parent)
       m_previewCacheFileCount(portableSettingValue("performance/previewCacheFileCount", 32).toInt()),
       m_autoPreviewEnabled(portableSettingValue("editor/autoPreview", true).toBool()),
       m_extendedDetailsVisible(portableSettingValue("editor/extendedDetails", false).toBool()),
+      m_tachieVisible(portableSettingValue("editor/tachieVisible", true).toBool()),
+      m_tachieWidth(portableSettingValue("editor/tachieWidth", 0).toInt()),
       m_ffmpegPath(normalizeFfmpegPath(
           portableSettingValue("media/ffmpegPath", QString()).toString())),
       m_audioOutputDeviceId(portableSettingValue(
@@ -920,6 +922,30 @@ void Backend::setExtendedDetailsVisible(bool value) {
     m_extendedDetailsVisible = value;
     QSettings settings(portableSettingsPath(), QSettings::IniFormat);
     settings.setValue(QStringLiteral("editor/extendedDetails"), value);
+    settings.sync();
+    reportSettingsStatus(settings);
+    emit editorSettingsChanged();
+}
+
+void Backend::setTachieVisible(bool value) {
+    if (m_tachieVisible == value)
+        return;
+    m_tachieVisible = value;
+    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("editor/tachieVisible"), value);
+    settings.sync();
+    reportSettingsStatus(settings);
+    emit editorSettingsChanged();
+}
+
+void Backend::setTachieWidth(int value) {
+    // 0は「未指定」を表し、QML側の既定幅を使う。
+    const int normalized = value > 0 ? qBound(160, value, 720) : 0;
+    if (m_tachieWidth == normalized)
+        return;
+    m_tachieWidth = normalized;
+    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("editor/tachieWidth"), value);
     settings.sync();
     reportSettingsStatus(settings);
     emit editorSettingsChanged();

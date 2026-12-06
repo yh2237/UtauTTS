@@ -36,6 +36,7 @@ function applySettings(draft, backend) {
     backend.setPreviewCacheFileCount(draft.previewCacheFileCount);
     backend.setAutoPreviewEnabled(draft.autoPreviewEnabled);
     backend.setExtendedDetailsVisible(draft.extendedDetailsVisible);
+    backend.setTachieVisible(draft.tachieVisible);
     backend.setDefaultVoicebank(draft.defaultVoicebankId);
     backend.setExportTextEncoding(draft.exportTextEncoding);
     backend.setExportDirectory(draft.exportDirectory);
@@ -81,6 +82,7 @@ function loadCurrent(draft, backend, valid) {
     draft.previewCacheFileCount = backend.previewCacheFileCount;
     draft.autoPreviewEnabled = backend.autoPreviewEnabled;
     draft.extendedDetailsVisible = backend.extendedDetailsVisible;
+    draft.tachieVisible = backend.tachieVisible;
     draft.synthesizeShortcut = backend.synthesizeShortcut;
     draft.saveProjectShortcut = backend.saveProjectShortcut;
     draft.reloadVoicebanksShortcut = backend.reloadVoicebanksShortcut;
@@ -124,6 +126,7 @@ const defaults = {
     previewCacheFileCount: 32,
     autoPreviewEnabled: true,
     extendedDetailsVisible: false,
+    tachieVisible: true,
     synthesizeShortcut: "Ctrl+Enter",
     saveProjectShortcut: "Ctrl+S",
     reloadVoicebanksShortcut: "Ctrl+O",

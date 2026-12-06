@@ -141,6 +141,7 @@ qt_add_qml_module(utautts
         qml/shell/SynthesisLogWindow.qml
         qml/shell/DragSourceWindow.qml
         qml/views/EditorContent.qml
+        qml/views/TachiePanel.qml
         qml/views/SynthesisLogContent.qml
         qml/views/LicenseContent.qml
         qml/views/OnboardingContent.qml
