@@ -440,12 +440,16 @@ test("synthesis settings stay in the draft until Apply or OK", () => {
       writes.push([id, value]);
       saved[id] = value;
     },
+    // 立ち絵はQML側の下書きが既定値を持たないので、設定値の読み出しにも応答させる。
+    tachieVisible: true,
+    tachieWidth: 0,
   };
   for (const setter of [
     "setSynthesisDefaults", "setDarkMode", "setLanguage", "setFfmpegPath",
     "setAudioOutputDeviceId", "setCloseLogOnSuccess", "setUpdateCheckEnabled",
     "setPreReleaseUpdateCheckEnabled", "setPreviewCacheFileCount",
-    "setAutoPreviewEnabled", "setExtendedDetailsVisible", "setDefaultVoicebank",
+    "setAutoPreviewEnabled", "setExtendedDetailsVisible", "setTachieVisible",
+    "setDefaultVoicebank",
     "setExportTextEncoding", "setExportDirectory", "setExportOverwrite", "setShortcutSequences",
   ]) {
     backend[setter] = () => {};
