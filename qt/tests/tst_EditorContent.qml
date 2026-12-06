@@ -34,6 +34,8 @@ Item {
                 testBackend.removeUtteranceShortcut = "Delete";
                 appWindow.batchExportActive = false;
                 appWindow.playbackQueueActive = false;
+                testBackend.autoSplitSentences = false;
+                testBackend.followPlayback = false;
                 appWindow.clearPlayback();
                 appWindow.utterancesModel.clear();
                 appWindow.selectedIndex = 0;
@@ -96,6 +98,40 @@ Item {
                 compare(appWindow.focusedUtteranceText(), null);
                 keyClick(Qt.Key_Delete);
                 compare(appWindow.utterancesModel.count, 1);
+            }
+
+            function test_splitUtteranceIntoOneCardPerSentence() {
+                const editor = editorWithText("あ。い。う。", 0);
+                // 手動の「文ごとに分割」は設定に関係なく分ける。
+                compare(appWindow.splitUtterance(0), 2);
+                compare(appWindow.utterancesModel.count, 4);
+                compare(appWindow.utterancesModel.get(0).content, "あ。");
+                compare(appWindow.utterancesModel.get(1).content, "い。");
+                compare(appWindow.utterancesModel.get(2).content, "う。");
+                // 元の入力欄は1文目だけを表示する。
+                compare(editor.text, "あ。");
+                compare(appWindow.current().content, "あ。");
+            }
+
+            function test_autoSplitOnFocusLoss() {
+                testBackend.autoSplitSentences = true;
+                const editor = editorWithText("一文目。二文目。", 0);
+                // 入力欄から離れると自動で分かれる。
+                nonTextFocus.forceActiveFocus();
+                compare(appWindow.focusedUtteranceText(), null);
+                compare(appWindow.utterancesModel.count, 3);
+                compare(appWindow.utterancesModel.get(0).content, "一文目。");
+                compare(appWindow.utterancesModel.get(1).content, "二文目。");
+                compare(editor.text, "一文目。");
+            }
+
+            function test_normalizeKeepsOneSentencePerLine() {
+                const editor = editorWithText("一文目。二文目。", 0);
+                // 自動分割が無効なら、発話は増やさず改行だけを入れる。
+                nonTextFocus.forceActiveFocus();
+                compare(appWindow.utterancesModel.count, 2);
+                compare(editor.text, "一文目。\n二文目。");
+                compare(appWindow.current().content, "一文目。\n二文目。");
             }
 
             function test_lastEmptyUtteranceCanBeDeleted() {
