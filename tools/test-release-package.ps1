@@ -213,6 +213,10 @@ try {
         foreach ($userDirectory in @('resamplers', 'wavtools')) {
             $userDirectoryPath = Join-Path $packageRoot $userDirectory
             if (-not (Test-Path -LiteralPath $userDirectoryPath)) { continue }
+            $sourceToolReadme = [IO.File]::ReadAllText((Join-Path $projectRoot "$userDirectory/README.md"))
+            if ([IO.File]::ReadAllText((Join-Path $userDirectoryPath 'README.md')) -ne $sourceToolReadme) {
+                throw "Package contains a missing or stale ${userDirectory}/README.md: $packageRoot"
+            }
             $unexpected = @(Get-ChildItem -LiteralPath $userDirectoryPath -Recurse -Force -File |
                 Where-Object { $_.Name -ne 'README.md' } | ForEach-Object { $_.FullName })
             if ($unexpected.Count -ne 0) {

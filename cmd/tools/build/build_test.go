@@ -144,10 +144,40 @@ func TestExtractCP932Zip(t *testing.T) {
 	}
 }
 
+func TestStageToolFoldersCopiesReadme(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"resamplers", "wavtools"} {
+		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name, "README.md"), []byte(name), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pkg := filepath.Join(t.TempDir(), "pkg")
+	if err := stageToolFolders(root, pkg); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"resamplers", "wavtools"} {
+		got, err := os.ReadFile(filepath.Join(pkg, name, "README.md"))
+		if err != nil || string(got) != name {
+			t.Errorf("%s/README.md = %q, %v", name, got, err)
+		}
+	}
+	if err := os.Remove(filepath.Join(root, "wavtools", "README.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := stageToolFolders(root, filepath.Join(t.TempDir(), "pkg")); err == nil {
+		t.Error("stageToolFolders succeeded without wavtools/README.md")
+	}
+}
+
 func TestCreateZipGoKeepsEmptyToolFolders(t *testing.T) {
 	pkg := filepath.Join(t.TempDir(), "pkg")
-	if err := stageToolFolders(pkg); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"resamplers", "wavtools"} {
+		if err := os.MkdirAll(filepath.Join(pkg, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.WriteFile(filepath.Join(pkg, "utautts.exe"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)

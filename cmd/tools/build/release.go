@@ -138,10 +138,14 @@ func stageModels(root, profile, goCmd string, env []string, packageDirs ...strin
 	return nil
 }
 
-func stageToolFolders(packageDirs ...string) error {
-	for _, pkgDir := range packageDirs {
-		for _, name := range []string{"resamplers", "wavtools"} {
-			if err := os.MkdirAll(filepath.Join(pkgDir, name), 0o755); err != nil {
+func stageToolFolders(root string, packageDirs ...string) error {
+	for _, name := range []string{"resamplers", "wavtools"} {
+		readmePath := filepath.Join(root, name, "README.md")
+		if !fileExists(readmePath) {
+			return fmt.Errorf("%s/README.md is required in the release package", name)
+		}
+		for _, pkgDir := range packageDirs {
+			if err := copyFile(readmePath, filepath.Join(pkgDir, name, "README.md")); err != nil {
 				return err
 			}
 		}
@@ -387,7 +391,7 @@ func cmdWin(root string, args []string) error {
 	if err := stageModels(root, opts.Profile, "go", goEnv, guiDir, serverDir); err != nil {
 		return err
 	}
-	if err := stageToolFolders(guiDir, serverDir); err != nil {
+	if err := stageToolFolders(root, guiDir, serverDir); err != nil {
 		return err
 	}
 	if err := stageBundledVoicebank(root, guiDir, serverDir); err != nil {
@@ -633,7 +637,7 @@ func cmdLinux(root string, args []string) error {
 	if err := stageModels(root, opts.Profile, "go", env, guiDir, serverDir); err != nil {
 		return err
 	}
-	if err := stageToolFolders(guiDir, serverDir); err != nil {
+	if err := stageToolFolders(root, guiDir, serverDir); err != nil {
 		return err
 	}
 	if err := stageBundledVoicebank(root, guiDir, serverDir); err != nil {
@@ -936,7 +940,7 @@ func cmdMacOS(root string, args []string) error {
 	if err := stageModels(root, opts.Profile, "go", env, guiDir, serverDir); err != nil {
 		return err
 	}
-	if err := stageToolFolders(guiDir, serverDir); err != nil {
+	if err := stageToolFolders(root, guiDir, serverDir); err != nil {
 		return err
 	}
 	if err := stageBundledVoicebank(root, guiDir, serverDir); err != nil {

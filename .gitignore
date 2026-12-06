@@ -33,3 +33,7 @@ AGENTS.md
 !/models/reference/notices.json
 /models/xls-r/
 /models/wavlm/
+/resamplers/*
+!/resamplers/README.md
+/wavtools/*
+!/wavtools/README.md
