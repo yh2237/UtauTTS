@@ -44,6 +44,8 @@ Item {
     property alias pendingPreviewCacheFileCount: draftObject.previewCacheFileCount
     property alias pendingAutoPreviewEnabled: draftObject.autoPreviewEnabled
     property alias pendingExtendedDetailsVisible: draftObject.extendedDetailsVisible
+    property alias pendingAutoSplitSentences: draftObject.autoSplitSentences
+    property alias pendingFollowPlayback: draftObject.followPlayback
     property alias pendingSynthesizeShortcut: draftObject.synthesizeShortcut
     property alias pendingSaveProjectShortcut: draftObject.saveProjectShortcut
     property alias pendingReloadVoicebanksShortcut: draftObject.reloadVoicebanksShortcut
@@ -315,6 +317,8 @@ Item {
     function resetPreReleaseUpdateCheckEnabled() { SettingsIO.reset(draftObject, "preReleaseUpdateCheckEnabled"); }
     function resetAutoPreviewEnabled() { SettingsIO.reset(draftObject, "autoPreviewEnabled"); }
     function resetExtendedDetailsVisible() { SettingsIO.reset(draftObject, "extendedDetailsVisible"); }
+    function resetAutoSplitSentences() { SettingsIO.reset(draftObject, "autoSplitSentences"); }
+    function resetFollowPlayback() { SettingsIO.reset(draftObject, "followPlayback"); }
     function resetCloseLogOnSuccess() { SettingsIO.reset(draftObject, "closeLogOnSuccess"); }
     function resetSynthesizeShortcut() { SettingsIO.reset(draftObject, "synthesizeShortcut"); }
     function resetSaveProjectShortcut() { SettingsIO.reset(draftObject, "saveProjectShortcut"); }
@@ -698,6 +702,42 @@ Item {
                                 SettingsResetButton {
                                     translator: root.translator
                                     onResetRequested: root.resetExtendedDetailsVisible()
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: root.translator.tr("settings.autoSplitSentences")
+                                }
+                                Switch {
+                                    id: autoSplitSentencesSwitch
+                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                    checked: root.pendingAutoSplitSentences
+                                    onToggled: root.pendingAutoSplitSentences = checked
+                                }
+                                SettingsResetButton {
+                                    translator: root.translator
+                                    onResetRequested: root.resetAutoSplitSentences()
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: root.translator.tr("settings.followPlayback")
+                                }
+                                Switch {
+                                    id: followPlaybackSwitch
+                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                    checked: root.pendingFollowPlayback
+                                    onToggled: root.pendingFollowPlayback = checked
+                                }
+                                SettingsResetButton {
+                                    translator: root.translator
+                                    onResetRequested: root.resetFollowPlayback()
                                 }
                             }
 

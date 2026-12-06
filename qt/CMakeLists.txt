@@ -125,6 +125,7 @@ qt_add_qml_module(utautts
     qml/ProjectIO.js
     qml/SynthesisRequest.js
     qml/SettingsIO.js
+    qml/SentenceFlow.js
     qml/SettingsDraft.qml
         qml/EditorValues.js
         qml/HistoryCore.js

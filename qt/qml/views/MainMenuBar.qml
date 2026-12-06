@@ -215,6 +215,14 @@ MenuBar {
                      && !root.host.playbackQueueActive
             onTriggered: root.host.redo()
         }
+        MenuSeparator {}
+        MenuItem {
+            objectName: "splitSentencesMenuItem"
+            text: root.host.translator.tr("menu.edit.splitSentences")
+            enabled: utterances.count > 0 && !root.host.appBackend.busy && !root.host.batchExportActive
+                     && !root.host.playbackQueueActive
+            onTriggered: root.host.splitUtterance(root.host.selectedIndex)
+        }
     }
     Menu {
         title: root.host.translator.tr("menu.playback")

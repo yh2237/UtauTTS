@@ -14,6 +14,7 @@ import "HistoryCore.js" as HistoryCore
 import "IntonationLab.js" as IntonationLab
 import "SelfTest.js" as SelfTest
 import "FlagUtils.js" as FlagUtils
+import "SentenceFlow.js" as SentenceFlow
 import QtQuick.Controls
 import QtQuick.Layouts
 import UtauTTS.Platform 1.0
@@ -262,6 +263,8 @@ ApplicationWindow {
     property bool playbackQueueActive: false
     property var playbackQueue: []
     property int playbackQueueIndex: -1
+    // speakingIndexは、いま読み上げている発話の番号。読み上げ以外では -1。
+    property int speakingIndex: -1
     property bool projectDirty: false
     property url projectFile
     property var undoStack: []
@@ -2194,6 +2197,8 @@ ApplicationWindow {
         window.playbackQueueIndex = -1;
         window.pendingUtteranceId = "";
         window.pendingRevision = -1;
+        // 読み上げの追いかけ表示もここで解除する。
+        window.speakingIndex = -1;
     }
 
     function replayCachedAudio() {
@@ -2583,6 +2588,82 @@ ApplicationWindow {
         return null;
     }
 
+    // commitUtteranceTextは、入力欄から離れたときに文章を整える。
+    // 自動分割が有効なら文ごとに発話を分け、無効なら1文1行に改行するだけにする。
+    function commitUtteranceText(index) {
+        if (window.intonationLab || window.batchExportActive || window.playbackQueueActive)
+            return;
+        if (index < 0 || index >= utterances.count)
+            return;
+        const text = String(utterances.get(index).content || "");
+        if (!text.trim())
+            return;
+        if (window.appBackend.autoSplitSentences) {
+            window.splitUtterance(index, false);
+            return;
+        }
+        const normalized = SentenceFlow.normalize(text);
+        if (normalized !== text)
+            window.setUtteranceText(index, normalized);
+    }
+
+    // splitUtteranceは、1つの発話の文章を文ごとに分けて後ろへ並べる。
+    function splitUtterance(index) {
+        if (window.intonationLab || window.batchExportActive || window.playbackQueueActive)
+            return 0;
+        if (index < 0 || index >= utterances.count)
+            return 0;
+        const source = utterances.get(index);
+        const text = String(source.content || "");
+        if (!text.trim())
+            return 0;
+        const pieces = SentenceFlow.split(text);
+        if (pieces.length < 2) {
+            // 1文でも長すぎる文は折られるので、結果が元と違えば置き換える。
+            if (pieces.length === 1 && pieces[0] !== text)
+                window.setUtteranceText(index, pieces[0]);
+            return 0;
+        }
+
+        window.clearPlayback();
+        window.setUtteranceText(index, pieces[0]);
+        window.beginHistoryChange("split:" + source.utteranceId, false);
+        const template = HistoryCore.historyUtterance(utterances.get(index));
+        for (let offset = 1; offset < pieces.length; ++offset) {
+            const copy = HistoryCore.savedUtteranceItem(template);
+            copy.utteranceId = "utterance-" + nextUtteranceId++;
+            copy.content = pieces[offset];
+            copy.reading = "";
+            utterances.insert(index + offset, copy);
+        }
+        window.projectDirty = true;
+        window.endHistoryGesture();
+        window.selectUtterance(index);
+        window.revealUtterance(index + pieces.length - 1);
+        return pieces.length - 1;
+    }
+
+    // setUtteranceTextは、入力欄が持っている表示中の文字列も合わせて書き換える。
+    function setUtteranceText(index, text) {
+        if (index < 0 || index >= utterances.count)
+            return;
+        const card = editorContent.utteranceList.itemAtIndex(index);
+        const editor = card ? card.textEditor : null;
+        if (editor && editor.text !== text) {
+            // 入力欄のtextChangedからupdateUtteranceTextへ流す。
+            editor.text = text;
+            return;
+        }
+        window.updateUtteranceText(index, text);
+    }
+
+    // revealUtteranceは、指定した発話が一覧の中で見えるように動かす。
+    function revealUtterance(index) {
+        if (index < 0 || index >= utterances.count)
+            return;
+        editorContent.utteranceList.positionViewAtIndex(index, ListView.Contain);
+    }
+
     function removeUtterance() {
         if (!utterances.count)
             return;
@@ -2687,6 +2768,10 @@ ApplicationWindow {
 
         window.selectUtterance(index, true);
         window.clearPlayback(false);
+        // 読み上げ中の発話を一覧の中で追いかける。
+        window.speakingIndex = index;
+        if (window.appBackend.followPlayback)
+            window.revealUtterance(index);
         const item = utterances.get(index);
         window.pendingUtteranceId = item.utteranceId;
         window.pendingRevision = item.revision;

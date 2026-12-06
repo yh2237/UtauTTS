@@ -67,6 +67,10 @@ class Backend final : public QObject {
     Q_PROPERTY(int previewCacheFileCount READ previewCacheFileCount NOTIFY cacheSettingsChanged)
     Q_PROPERTY(bool autoPreviewEnabled READ autoPreviewEnabled NOTIFY editorSettingsChanged)
     Q_PROPERTY(bool extendedDetailsVisible READ extendedDetailsVisible NOTIFY editorSettingsChanged)
+    // autoSplitSentencesは、入力した文章を文ごとに別の発話へ分けるかどうか。
+    Q_PROPERTY(bool autoSplitSentences READ autoSplitSentences NOTIFY editorSettingsChanged)
+    // followPlaybackは、読み上げ中の発話が一覧で見えるように動かすかどうか。
+    Q_PROPERTY(bool followPlayback READ followPlayback NOTIFY editorSettingsChanged)
     Q_PROPERTY(QString ffmpegPath READ ffmpegPath NOTIFY ffmpegSettingsChanged)
     Q_PROPERTY(QString audioOutputDeviceId READ audioOutputDeviceId NOTIFY audioOutputSettingsChanged)
     Q_PROPERTY(int defaultMoraDuration READ defaultMoraDuration NOTIFY synthesisDefaultsChanged)
@@ -137,6 +141,8 @@ public:
     int previewCacheFileCount() const { return m_previewCacheFileCount; }
     bool autoPreviewEnabled() const { return m_autoPreviewEnabled; }
     bool extendedDetailsVisible() const { return m_extendedDetailsVisible; }
+    bool autoSplitSentences() const { return m_autoSplitSentences; }
+    bool followPlayback() const { return m_followPlayback; }
     QString ffmpegPath() const { return m_ffmpegPath; }
     QString audioOutputDeviceId() const { return m_audioOutputDeviceId; }
     int defaultMoraDuration() const;
@@ -236,6 +242,8 @@ public:
     Q_INVOKABLE void setPreviewCacheFileCount(int value);
     Q_INVOKABLE void setAutoPreviewEnabled(bool value);
     Q_INVOKABLE void setExtendedDetailsVisible(bool value);
+    Q_INVOKABLE void setAutoSplitSentences(bool value);
+    Q_INVOKABLE void setFollowPlayback(bool value);
     Q_INVOKABLE void setFfmpegPath(const QString &value);
     Q_INVOKABLE void setAudioOutputDeviceId(const QString &value);
     Q_INVOKABLE QString audioOutputDeviceKey(const QVariant &id) const;
@@ -407,6 +415,8 @@ private:
     int m_previewCacheFileCount = 32;
     bool m_autoPreviewEnabled = true;
     bool m_extendedDetailsVisible = false;
+    bool m_autoSplitSentences = true;
+    bool m_followPlayback = true;
     QString m_ffmpegPath;
     QString m_audioOutputDeviceId;
     QVariantMap m_synthesisSettings;

@@ -468,6 +468,8 @@ Backend::Backend(QObject *parent)
       m_previewCacheFileCount(portableSettingValue("performance/previewCacheFileCount", 32).toInt()),
       m_autoPreviewEnabled(portableSettingValue("editor/autoPreview", true).toBool()),
       m_extendedDetailsVisible(portableSettingValue("editor/extendedDetails", false).toBool()),
+      m_autoSplitSentences(portableSettingValue("editor/autoSplitSentences", true).toBool()),
+      m_followPlayback(portableSettingValue("editor/followPlayback", true).toBool()),
       m_ffmpegPath(normalizeFfmpegPath(
           portableSettingValue("media/ffmpegPath", QString()).toString())),
       m_audioOutputDeviceId(portableSettingValue(
@@ -920,6 +922,28 @@ void Backend::setExtendedDetailsVisible(bool value) {
     m_extendedDetailsVisible = value;
     QSettings settings(portableSettingsPath(), QSettings::IniFormat);
     settings.setValue(QStringLiteral("editor/extendedDetails"), value);
+    settings.sync();
+    reportSettingsStatus(settings);
+    emit editorSettingsChanged();
+}
+
+void Backend::setAutoSplitSentences(bool value) {
+    if (m_autoSplitSentences == value)
+        return;
+    m_autoSplitSentences = value;
+    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("editor/autoSplitSentences"), value);
+    settings.sync();
+    reportSettingsStatus(settings);
+    emit editorSettingsChanged();
+}
+
+void Backend::setFollowPlayback(bool value) {
+    if (m_followPlayback == value)
+        return;
+    m_followPlayback = value;
+    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("editor/followPlayback"), value);
     settings.sync();
     reportSettingsStatus(settings);
     emit editorSettingsChanged();

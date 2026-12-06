@@ -8,6 +8,9 @@ QtObject {
     property bool updateCheckEnabled: false
     property bool autoPreviewEnabled: false
     property bool extendedDetailsVisible: false
+    // 自動分割は既定で切っておき、テキストを打っただけで発話が増えないようにする。
+    property bool autoSplitSentences: false
+    property bool followPlayback: false
     property string audioOutputDeviceId: ""
     property string error: ""
     property var voicebanks: []

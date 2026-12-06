@@ -440,12 +440,16 @@ test("synthesis settings stay in the draft until Apply or OK", () => {
       writes.push([id, value]);
       saved[id] = value;
     },
+    // 入力の自動分割と読み上げの追いかけ表示は、下書きが値を持たないので既定値を返す。
+    autoSplitSentences: true,
+    followPlayback: true,
   };
   for (const setter of [
     "setSynthesisDefaults", "setDarkMode", "setLanguage", "setFfmpegPath",
     "setAudioOutputDeviceId", "setCloseLogOnSuccess", "setUpdateCheckEnabled",
     "setPreReleaseUpdateCheckEnabled", "setPreviewCacheFileCount",
-    "setAutoPreviewEnabled", "setExtendedDetailsVisible", "setDefaultVoicebank",
+    "setAutoPreviewEnabled", "setExtendedDetailsVisible", "setAutoSplitSentences",
+    "setFollowPlayback", "setDefaultVoicebank",
     "setExportTextEncoding", "setExportDirectory", "setExportOverwrite", "setShortcutSequences",
   ]) {
     backend[setter] = () => {};

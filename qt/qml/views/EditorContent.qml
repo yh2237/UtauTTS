@@ -136,6 +136,16 @@ import UtauTTS.Platform 1.0
                         width: Math.max(0, utteranceList.width - utteranceList.leftMargin - utteranceList.rightMargin)
                         height: visible ? cardRow.implicitHeight : 0
 
+                        // 読み上げ中のカードを薄く塗って、どこを読んでいるか分かるようにする。
+                        Rectangle {
+                            anchors.fill: cardRow
+                            anchors.margins: -Theme.spacingSmall
+                            visible: window.speakingIndex === card.index
+                            radius: Theme.radius
+                            color: Qt.rgba(Theme.selection.r, Theme.selection.g, Theme.selection.b, 0.12)
+                            border.color: Theme.selection
+                        }
+
                         RowLayout {
                             id: cardRow
                             anchors.fill: parent
@@ -188,21 +198,31 @@ import UtauTTS.Platform 1.0
                                 }
                             }
 
-                            TextField {
+                            // 文が長いときは折り返し、入力欄の高さも中身に合わせて伸ばす。
+                            TextArea {
                                 id: utteranceEditor
                                 objectName: "utteranceText" + card.index
                                 Accessible.name: window.translator.tr("main.textPlaceholder")
                                 readOnly: window.intonationLab || window.batchExportActive
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: editorSplitView.cardControlHeight
+                                Layout.preferredHeight: Math.max(editorSplitView.cardControlHeight,
+                                                                 contentHeight + topPadding + bottomPadding)
+                                wrapMode: TextArea.Wrap
                                 text: card.content
                                 font.pixelSize: Theme.fontLarge
                                 placeholderText: window.translator.tr("main.textPlaceholder")
                                 selectByMouse: true
+                                topPadding: Theme.spacingXSmall
+                                bottomPadding: Theme.spacingXSmall
+                                leftPadding: Theme.spacingSmall
+                                rightPadding: Theme.spacingSmall
 
                                 onActiveFocusChanged: {
                                     if (activeFocus)
                                         window.selectUtterance(card.index);
+                                    else
+                                        // 入力が終わったら文ごとに整える（分割・改行）。
+                                        window.commitUtteranceText(card.index);
                                 }
                                 Keys.priority: Keys.BeforeItem
                                 Keys.onPressed: event => {
