@@ -598,6 +598,12 @@ ApplicationWindow {
                     success ? window.projectFileName(detail) : detail));
         }
 
+        function onVvprojExportFinished(success, detail) {
+            window.showStatusNotice(window.translator.tr(
+                    success ? "main.vvprojExportSuccess" : "main.vvprojExportFailed",
+                    success ? window.projectFileName(detail) : detail));
+        }
+
         function onUpdateDownloadProgress(bytesReceived, bytesTotal) {
             window.updateDownloadReceived = bytesReceived;
             window.updateDownloadTotal = bytesTotal;
@@ -1540,6 +1546,51 @@ ApplicationWindow {
         if (!destination || !destination.toString().length)
             return;
         window.appBackend.exportUstx(destination, window.projectData());
+    }
+
+    // VOICEVOXのトーク(.vvproj)を読み込む。読み込んだ内容は未保存の新規プロジェクトとして扱う。
+    function openVvprojImportDialog() {
+        if (window.appBackend.busy || window.batchExportActive)
+            return;
+        dialogs.vvprojOpenFileDialog.open();
+    }
+
+    function importVvprojFrom(source) {
+        if (!source || !source.toString().length)
+            return;
+        // vvprojの話者はUtauTTSの音源と対応しないため、いま選んでいる音源を全件に使う。
+        const voicebankId = utterances.count ? window.current().voicebankId : "";
+        const result = window.appBackend.importVvproj(source, voicebankId);
+        if (!result || result._error !== undefined) {
+            dialogs.projectLoadErrorDialog.text = result && result._error !== undefined
+                    ? String(result._error) : window.translator.tr("main.vvprojImportFailed");
+            dialogs.projectLoadErrorDialog.open();
+            return;
+        }
+        window.applyLoadedProject(result.project, "");
+        // 元ファイルは .vvproj なので、保存先は未定のままUtauTTSのプロジェクトとして扱う。
+        window.projectDirty = true;
+        window.showStatusNotice(window.translator.tr("main.vvprojImportSuccess",
+                String(Number(result.imported) || 0)));
+    }
+
+    function openVvprojExportDialog() {
+        if (window.appBackend.busy || window.batchExportActive)
+            return;
+        const destination = window.appBackend.defaultSaveFile(
+                window.projectNameWithoutSuffix() + ".vvproj");
+        if (Platform.hasNativeFileDialog) {
+            dialogs.vvprojExportFileDialog.currentFile = destination;
+            dialogs.vvprojExportFileDialog.open();
+        } else {
+            window.exportVvprojTo(destination);
+        }
+    }
+
+    function exportVvprojTo(destination) {
+        if (!destination || !destination.toString().length)
+            return;
+        window.appBackend.exportVvproj(destination, window.projectData());
     }
 
     function exportDiagnosticsTo(destination) {

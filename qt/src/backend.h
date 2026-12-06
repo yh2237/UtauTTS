@@ -205,6 +205,8 @@ public:
     Q_INVOKABLE QString localFilePath(const QUrl &url) const;
     Q_INVOKABLE bool saveProject(const QUrl &destination, const QVariantMap &project);
     Q_INVOKABLE void exportUstx(const QUrl &destination, const QVariantMap &project);
+    Q_INVOKABLE QVariantMap importVvproj(const QUrl &source, const QString &voicebankId);
+    Q_INVOKABLE void exportVvproj(const QUrl &destination, const QVariantMap &project);
     Q_INVOKABLE QVariantMap loadProject(const QUrl &source);
     Q_INVOKABLE void beginOpenProject();
     void handlePickedProject();
@@ -297,6 +299,7 @@ signals:
     void exportSettingsChanged();
     void voicebankSettingsChanged();
     void ustxExportFinished(bool success, const QString &detail);
+    void vvprojExportFinished(bool success, const QString &detail);
     void shortcutSettingsChanged();
     void recentProjectsChanged();
     void projectPicked(const QVariantMap &project);

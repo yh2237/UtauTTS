@@ -2877,6 +2877,64 @@ bool Backend::validateProject(const QByteArray &data, QVariantMap *project) {
     return true;
 }
 
+QVariantMap Backend::importVvproj(const QUrl &source, const QString &voicebankId) {
+#ifdef UTAUTTS_WASM
+    Q_UNUSED(source);
+    Q_UNUSED(voicebankId);
+    // ブラウザ版はローカルの .vvproj を読めないため、デスクトップのみ対応する。
+    setError(tr("ブラウザ版ではVOICEVOXプロジェクトを読み込めません"));
+    return {{"_error", error()}};
+#else
+    if (!source.isLocalFile()) {
+        setError(tr("VOICEVOXプロジェクトの場所が無効です"));
+        return {{"_error", error()}};
+    }
+    const QVariantMap result = call("importVvproj", {
+        {"path", QDir::toNativeSeparators(source.toLocalFile())},
+        {"voicebank_id", voicebankId},
+        {"language", QStringLiteral("ja")},
+        {"base_mora_ms", defaultMoraDuration()},
+        {"base_pause_ms", defaultPauseDuration()},
+    });
+    if (result.contains("_error")) {
+        setEngineError(result);
+        return {{"_error", error()}};
+    }
+    setError({});
+    return result;
+#endif
+}
+
+void Backend::exportVvproj(const QUrl &destination, const QVariantMap &project) {
+    if (!destination.isLocalFile()) {
+        emit vvprojExportFinished(false, tr("VOICEVOXプロジェクトの保存先が無効です"));
+        return;
+    }
+    if (m_busy)
+        return;
+    setBusy(true);
+    setError({});
+    const QString outputPath = QDir::toNativeSeparators(destination.toLocalFile());
+    const QVariantMap request{
+        {"output_path", outputPath},
+        {"project", project},
+        {"base_mora_ms", defaultMoraDuration()},
+    };
+    callAsync("exportVvproj", request, [this, outputPath](const QVariantMap &result) {
+        setBusy(false);
+        if (result.contains("_error")) {
+            emit vvprojExportFinished(false, setEngineError(result));
+            return;
+        }
+#ifdef UTAUTTS_WASM
+        const QByteArray data = readGoFsBytes(outputPath);
+        if (!data.isEmpty())
+            wasmDownloadBytes(QFileInfo(outputPath).fileName(), data);
+#endif
+        emit vvprojExportFinished(true, outputPath);
+    });
+}
+
 QVariantMap Backend::loadProject(const QUrl &source) {
     if (!source.isLocalFile()) {
         setError(tr("プロジェクトファイルが無効です"));

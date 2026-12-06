@@ -168,6 +168,10 @@ func (e *Engine) Call(method string, requestJSON []byte) ([]byte, error) {
 		result, err = e.writeExo(requestJSON)
 	case "exportUstx":
 		result, err = e.exportUstx(requestJSON)
+	case "importVvproj":
+		result, err = e.importVvproj(requestJSON)
+	case "exportVvproj":
+		result, err = e.exportVvproj(requestJSON)
 	case "writeSidecars":
 		result, err = e.writeSidecars(requestJSON)
 	case "provideInference":

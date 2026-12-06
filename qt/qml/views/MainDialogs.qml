@@ -36,6 +36,8 @@ Item {
     property alias projectSaveDialog : projectSaveDialog
     property alias projectNameDialog : projectNameDialog
     property alias ustxExportFileDialog : ustxExportFileDialog
+    property alias vvprojOpenFileDialog : vvprojOpenFileDialog
+    property alias vvprojExportFileDialog : vvprojExportFileDialog
     property alias projectOpenDialog : projectOpenDialog
     property alias diagnosticSaveDialog : diagnosticSaveDialog
     property alias diagnosticResultDialog : diagnosticResultDialog
@@ -182,6 +184,21 @@ Item {
         nameFilters: [host.translator.tr("main.ustxFilter")]
         defaultSuffix: "ustx"
         onAccepted: host.exportUstxTo(selectedFile)
+    }
+
+    FileDialog {
+        id: vvprojOpenFileDialog
+        fileMode: FileDialog.OpenFile
+        nameFilters: [host.translator.tr("main.vvprojFilter")]
+        onAccepted: host.importVvprojFrom(selectedFile)
+    }
+
+    FileDialog {
+        id: vvprojExportFileDialog
+        fileMode: FileDialog.SaveFile
+        nameFilters: [host.translator.tr("main.vvprojFilter")]
+        defaultSuffix: "vvproj"
+        onAccepted: host.exportVvprojTo(selectedFile)
     }
 
     FileDialog {

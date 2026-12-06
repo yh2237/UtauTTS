@@ -114,6 +114,23 @@ MenuBar {
                 enabled: utterances.count > 0 && !root.host.appBackend.busy && !root.host.batchExportActive
                 onTriggered: root.host.openUstxExportDialog()
             }
+            // VOICEVOXのトークだけを読み書きする。ブラウザ版はローカルファイルを扱えないので出さない。
+            MenuItem {
+                objectName: "vvprojImportMenuItem"
+                text: root.host.translator.tr("menu.file.importVvproj")
+                visible: Platform.hasNativeFileDialog
+                height: visible ? implicitHeight : 0
+                enabled: !root.host.appBackend.busy && !root.host.batchExportActive
+                onTriggered: root.host.openVvprojImportDialog()
+            }
+            MenuItem {
+                objectName: "vvprojExportMenuItem"
+                text: root.host.translator.tr("menu.file.exportVvproj")
+                visible: Platform.hasNativeFileDialog
+                height: visible ? implicitHeight : 0
+                enabled: utterances.count > 0 && !root.host.appBackend.busy && !root.host.batchExportActive
+                onTriggered: root.host.openVvprojExportDialog()
+            }
             // exoの書き出しはネイティブのファイルダイアログがある環境だけ（末尾に足す）。
             MenuSeparator {
                 visible: Platform.hasNativeFileDialog
