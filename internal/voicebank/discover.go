@@ -11,10 +11,10 @@ import (
 )
 
 type Summary struct {
-	Name          string `json:"name"`
-	Path          string `json:"path"`
-	Kind          string `json:"kind,omitempty"`
-	ImagePath     string `json:"image_path,omitempty"`
+	Name      string `json:"name"`
+	Path      string `json:"path"`
+	Kind      string `json:"kind,omitempty"`
+	ImagePath string `json:"image_path,omitempty"`
 	// PortraitPathは立ち絵。character.yamlのportraitを優先し、無ければimageへ退避する。
 	PortraitPath string `json:"portrait_path,omitempty"`
 	// PortraitHeightは立ち絵の表示高さ（px）。0は音源側で指定が無いことを表す。
