@@ -24,6 +24,7 @@ QtObject {
     property int previewCacheFileCount: 32
     property bool autoPreviewEnabled: true
     property bool extendedDetailsVisible: false
+    property bool tachieVisible: true
     property string synthesizeShortcut: "Ctrl+Enter"
     property string saveProjectShortcut: "Ctrl+S"
     property string reloadVoicebanksShortcut: "Ctrl+O"

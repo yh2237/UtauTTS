@@ -44,6 +44,7 @@ Item {
     property alias pendingPreviewCacheFileCount: draftObject.previewCacheFileCount
     property alias pendingAutoPreviewEnabled: draftObject.autoPreviewEnabled
     property alias pendingExtendedDetailsVisible: draftObject.extendedDetailsVisible
+    property alias pendingTachieVisible: draftObject.tachieVisible
     property alias pendingSynthesizeShortcut: draftObject.synthesizeShortcut
     property alias pendingSaveProjectShortcut: draftObject.saveProjectShortcut
     property alias pendingReloadVoicebanksShortcut: draftObject.reloadVoicebanksShortcut
@@ -315,6 +316,7 @@ Item {
     function resetPreReleaseUpdateCheckEnabled() { SettingsIO.reset(draftObject, "preReleaseUpdateCheckEnabled"); }
     function resetAutoPreviewEnabled() { SettingsIO.reset(draftObject, "autoPreviewEnabled"); }
     function resetExtendedDetailsVisible() { SettingsIO.reset(draftObject, "extendedDetailsVisible"); }
+    function resetTachieVisible() { SettingsIO.reset(draftObject, "tachieVisible"); }
     function resetCloseLogOnSuccess() { SettingsIO.reset(draftObject, "closeLogOnSuccess"); }
     function resetSynthesizeShortcut() { SettingsIO.reset(draftObject, "synthesizeShortcut"); }
     function resetSaveProjectShortcut() { SettingsIO.reset(draftObject, "saveProjectShortcut"); }
@@ -698,6 +700,24 @@ Item {
                                 SettingsResetButton {
                                     translator: root.translator
                                     onResetRequested: root.resetExtendedDetailsVisible()
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    Layout.fillWidth: true
+                                    text: root.translator.tr("settings.tachieVisible")
+                                }
+                                Switch {
+                                    id: tachieSwitch
+                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                    checked: root.pendingTachieVisible
+                                    onToggled: root.pendingTachieVisible = checked
+                                }
+                                SettingsResetButton {
+                                    translator: root.translator
+                                    onResetRequested: root.resetTachieVisible()
                                 }
                             }
 

@@ -14,6 +14,7 @@ type Summary struct {
 	Path          string `json:"path"`
 	Kind          string `json:"kind,omitempty"`
 	ImagePath     string `json:"image_path,omitempty"`
+	PortraitPath  string `json:"portrait_path,omitempty"`
 	CharacterPath string `json:"character_path,omitempty"`
 	ReadmePath    string `json:"readme_path,omitempty"`
 }
@@ -227,7 +228,8 @@ func Inspect(root string) (Summary, error) {
 	if readmePath == "" {
 		readmePath = findRootFile(absRoot, "readme.md", rootEntries)
 	}
-	return Summary{Name: name, Path: absRoot, Kind: "utau", ImagePath: imagePath, CharacterPath: characterPath, ReadmePath: readmePath}, nil
+	portraitPath := characterYAMLPortrait(absRoot, rootEntries)
+	return Summary{Name: name, Path: absRoot, Kind: "utau", ImagePath: imagePath, PortraitPath: portraitPath, CharacterPath: characterPath, ReadmePath: readmePath}, nil
 }
 
 func presentationIdentity(root, characterPath string) (string, string) {
@@ -281,6 +283,29 @@ func characterYAMLImage(root string, rootEntries []os.DirEntry) string {
 			continue
 		}
 		if value := unquoteMetadataValue(strings.TrimSpace(strings.TrimPrefix(line, "image:"))); value != "" {
+			return safePresentationFile(root, value)
+		}
+	}
+	return ""
+}
+
+func characterYAMLPortrait(root string, rootEntries []os.DirEntry) string {
+	path := findRootFile(root, "character.yaml", rootEntries)
+	if path == "" {
+		path = findRootFile(root, "character.yml", rootEntries)
+	}
+	if path == "" {
+		return ""
+	}
+	text, err := readMetadata(path)
+	if err != nil {
+		return ""
+	}
+	for line := range strings.SplitSeq(text, "\n") {
+		if !strings.HasPrefix(line, "portrait:") {
+			continue
+		}
+		if value := unquoteMetadataValue(strings.TrimSpace(strings.TrimPrefix(line, "portrait:"))); value != "" {
 			return safePresentationFile(root, value)
 		}
 	}

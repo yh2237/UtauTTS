@@ -445,7 +445,8 @@ test("synthesis settings stay in the draft until Apply or OK", () => {
     "setSynthesisDefaults", "setDarkMode", "setLanguage", "setFfmpegPath",
     "setAudioOutputDeviceId", "setCloseLogOnSuccess", "setUpdateCheckEnabled",
     "setPreReleaseUpdateCheckEnabled", "setPreviewCacheFileCount",
-    "setAutoPreviewEnabled", "setExtendedDetailsVisible", "setDefaultVoicebank",
+    "setAutoPreviewEnabled", "setExtendedDetailsVisible", "setTachieVisible",
+    "setDefaultVoicebank",
     "setExportTextEncoding", "setExportDirectory", "setExportOverwrite", "setShortcutSequences",
   ]) {
     backend[setter] = () => {};

@@ -261,7 +261,8 @@ func (e *Engine) voicebankEntrySafe(libraryItem voicebank.LibraryItem) (entry ma
 			fmt.Fprintf(os.Stderr, "UtauTTS: 音源を読み込めませんでした (%s): %v\n", item.Path, recovered)
 			entry = map[string]any{
 				"id": libraryItem.ID, "name": item.Name, "path": item.Path, "kind": item.Kind,
-				"image_path": item.ImagePath, "readme_path": item.ReadmePath, "readme_text": "",
+				"image_path": item.ImagePath, "portrait_path": item.PortraitPath,
+				"readme_path": item.ReadmePath, "readme_text": "",
 			}
 		}
 	}()
@@ -272,13 +273,14 @@ func (e *Engine) voicebankEntry(libraryItem voicebank.LibraryItem) map[string]an
 	id, item := libraryItem.ID, libraryItem.Summary
 	presentation, _ := voicebank.LoadPresentation(item)
 	entry := map[string]any{
-		"id":          id,
-		"name":        item.Name,
-		"path":        item.Path,
-		"kind":        item.Kind,
-		"image_path":  item.ImagePath,
-		"readme_path": item.ReadmePath,
-		"readme_text": presentation.ReadmeText,
+		"id":            id,
+		"name":          item.Name,
+		"path":          item.Path,
+		"kind":          item.Kind,
+		"image_path":    item.ImagePath,
+		"portrait_path": item.PortraitPath,
+		"readme_path":   item.ReadmePath,
+		"readme_text":   presentation.ReadmeText,
 	}
 	if bank, err := voicebank.Load(item.Path); err == nil {
 		capabilities := bank.AliasCapabilities()

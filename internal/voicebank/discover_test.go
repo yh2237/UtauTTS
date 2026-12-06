@@ -235,3 +235,76 @@ func TestInspectFindsNestedOtoWithoutParsingIt(t *testing.T) {
 		t.Fatalf("Inspect() = %#v, %v", got, err)
 	}
 }
+
+func TestInspectUsesCharacterYAMLPortrait(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "character.txt"), []byte("name=立ち絵音源\nimage=icon.bmp\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "character.yaml"), []byte("portrait: \"tachie image.png\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "icon.bmp"), []byte("BM"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "tachie image.png"), []byte("PNG"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	summary, err := Inspect(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(root, "tachie image.png"); summary.PortraitPath != want {
+		t.Fatalf("portrait = %q, want %q", summary.PortraitPath, want)
+	}
+	if want := filepath.Join(root, "icon.bmp"); summary.ImagePath != want {
+		t.Fatalf("image = %q, want %q", summary.ImagePath, want)
+	}
+}
+
+func TestInspectPortraitStaysEmptyWithoutCharacterYAML(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "character.txt"), []byte("image=icon.bmp\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "icon.bmp"), []byte("BM"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	summary, err := Inspect(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.PortraitPath != "" {
+		t.Fatalf("portrait = %q, want empty", summary.PortraitPath)
+	}
+}
+
+func TestInspectRejectsPortraitOutsideVoicebank(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "bank")
+	if err := os.Mkdir(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(parent, "outside.png"), []byte("PNG"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "character.yaml"), []byte("portrait: ../outside.png\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	summary, err := Inspect(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.PortraitPath != "" {
+		t.Fatalf("unsafe portrait path accepted: %q", summary.PortraitPath)
+	}
+}

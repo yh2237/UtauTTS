@@ -245,6 +245,16 @@ MenuBar {
         }
     }
     Menu {
+        title: root.host.translator.tr("menu.view")
+        MenuItem {
+            objectName: "tachieMenuItem"
+            text: root.host.appBackend.tachieVisible
+                  ? root.host.translator.tr("menu.view.hideTachie")
+                  : root.host.translator.tr("menu.view.showTachie")
+            onTriggered: root.host.appBackend.setTachieVisible(!root.host.appBackend.tachieVisible)
+        }
+    }
+    Menu {
         title: root.host.translator.tr("menu.settings")
         MenuItem {
             text: root.host.translator.tr("menu.settings.settings")

@@ -468,6 +468,9 @@ Backend::Backend(QObject *parent)
       m_previewCacheFileCount(portableSettingValue("performance/previewCacheFileCount", 32).toInt()),
       m_autoPreviewEnabled(portableSettingValue("editor/autoPreview", true).toBool()),
       m_extendedDetailsVisible(portableSettingValue("editor/extendedDetails", false).toBool()),
+      m_tachieVisible(portableSettingValue("editor/tachieVisible", true).toBool()),
+      m_tachieWidth(qBound(0, portableSettingValue("editor/tachieWidth", 0).toInt(), 720)),
+      m_parameterWidth(qMax(0, portableSettingValue("editor/parameterWidth", 268).toInt())),
       m_ffmpegPath(normalizeFfmpegPath(
           portableSettingValue("media/ffmpegPath", QString()).toString())),
       m_audioOutputDeviceId(portableSettingValue(
@@ -920,6 +923,41 @@ void Backend::setExtendedDetailsVisible(bool value) {
     m_extendedDetailsVisible = value;
     QSettings settings(portableSettingsPath(), QSettings::IniFormat);
     settings.setValue(QStringLiteral("editor/extendedDetails"), value);
+    settings.sync();
+    reportSettingsStatus(settings);
+    emit editorSettingsChanged();
+}
+
+void Backend::setTachieVisible(bool value) {
+    if (m_tachieVisible == value)
+        return;
+    m_tachieVisible = value;
+    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("editor/tachieVisible"), value);
+    settings.sync();
+    reportSettingsStatus(settings);
+    emit editorSettingsChanged();
+}
+
+void Backend::setTachieWidth(int value) {
+    const int normalized = qBound(0, value, 720);
+    if (m_tachieWidth == normalized)
+        return;
+    m_tachieWidth = normalized;
+    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("editor/tachieWidth"), normalized);
+    settings.sync();
+    reportSettingsStatus(settings);
+    emit editorSettingsChanged();
+}
+
+void Backend::setParameterWidth(int value) {
+    const int normalized = qMax(0, value);
+    if (m_parameterWidth == normalized)
+        return;
+    m_parameterWidth = normalized;
+    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    settings.setValue(QStringLiteral("editor/parameterWidth"), normalized);
     settings.sync();
     reportSettingsStatus(settings);
     emit editorSettingsChanged();
