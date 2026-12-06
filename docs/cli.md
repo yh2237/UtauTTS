@@ -4,16 +4,7 @@
 
 ## 基本コマンド
 
-### 最小構成での合成
-```powershell
-.\tools\utautts-cli.exe `
-  --voicebank ".\voice\足立レイver3.5.0" `
-  --text "あらゆる現実をすべて自分のほうへねじ曲げたのだ。" `
-  --method waveform-synthesis `
-  --out ".\out.wav"
-```
-
-### 抑揚モデルを指定した合成
+### 基本の合成
 ```powershell
 .\tools\utautts-cli.exe `
   --voicebank ".\voice\足立レイver3.5.0" `
@@ -23,18 +14,12 @@
   --out ".\out.wav"
 ```
 
+抑揚モデルを使わないときは `--prosody` を省略できます。
+
 - `--out -` を指定すると、合成終了後にWAV全体を標準出力へ書き出します。完了メッセージは標準エラー出力に出ます。
 - テキストは `--text-file <path>`、読みは `--reading-file <path>` でファイルから読み込みます。どちらも `-` を指定すると標準入力から読み込みます。
 
 `--out -` は `--json`、`--write-text`、`--write-lab` と併用できません。Windows PowerShell 5.1など、外部コマンドの出力を文字列に変換する環境ではWAVをリダイレクトせず、`--out out.wav` で直接保存してください。リダイレクトにはバイナリ出力を保つPowerShell 7.4以降などを使います。
-
-### ヘルプ
-
-`--help` は用途別にまとめたフラグ一覧と代表例を標準出力へ出します。
-
-```powershell
-.\tools\utautts-cli.exe --help
-```
 
 ---
 
@@ -83,7 +68,7 @@
 | `--timing-warp` | `true` | 日本語WORLD合成の時間を、学習した発話の動きに合わせてモーラ内で伸縮 |
 | `--alias-policy` | `auto` | 原音選択ポリシー（`auto`, `cvvc-enhanced`, `vcv-prefer` など） |
 
-範囲のある値は設定画面と同じ基準（`internal/settings`）で検証され、範囲外は引数エラーになります。
+範囲のある値は設定画面と同じ基準で検証され、範囲外は引数エラーになります。
 
 ### 追加出力
 | オプション | 説明 |
