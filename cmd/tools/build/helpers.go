@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	defaultMaterialSymbolsUnicodes = "U+E925,U+E3C9,U+E5D4,U+E5CD,U+E145,U+E037,U+E034,U+E047,U+E5D5,U+E166,U+E15A,U+E5D2"
+	defaultMaterialSymbolsUnicodes = "U+E925,U+E3C9,U+E6D0,U+E5D4,U+E5CD,U+E145,U+E037,U+E034,U+E047,U+E5D5,U+E166,U+E15A,U+E5D2"
 	defaultMaterialSymbolsURL      = "https://raw.githubusercontent.com/google/material-design-icons/master/variablefont/MaterialSymbolsOutlined%5BFILL%2CGRAD%2Copsz%2Cwght%5D.ttf"
 )
 
