@@ -377,6 +377,7 @@ import UtauTTS.Platform 1.0
                 visible: !window.intonationLab && (!editorSplitView.mobileLayout || utteranceSettingsDialog.opened)
                 readonly property int contentMinimumWidth: editorSplitView.paramSpinWidth + parameterScroll.contentPadding * 2
                                                   + parameterScroll.ScrollBar.vertical.width
+                implicitWidth: contentMinimumWidth
                 SplitView.preferredWidth: visible ? window.appBackend.parameterWidth : 0
                 SplitView.minimumWidth: 0
                 SplitView.maximumWidth: visible ? Infinity : 0
@@ -399,8 +400,8 @@ import UtauTTS.Platform 1.0
                 ScrollView {
                     id: parameterScroll
                     readonly property int contentPadding: editorSplitView.mobileLayout ? 0 : Theme.spacingLarge
-                    width: editorSplitView.mobileLayout ? parent.width : Math.max(parent.width, parameterPane.contentMinimumWidth)
-                    height: parent.height
+                    anchors.fill: parent
+                    anchors.rightMargin: editorSplitView.mobileLayout ? 0 : Math.min(0, parent.width - parameterPane.contentMinimumWidth)
                     contentWidth: availableWidth
                     contentHeight: parameterColumn.implicitHeight + contentPadding * 2
                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
