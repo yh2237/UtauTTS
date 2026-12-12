@@ -153,6 +153,18 @@ function run(ctx) {
     if (error.length)
         return error;
 
+    host.updateAllUnitPan(ctx.editorContent.volumeUnits, -30);
+    error = check(host.current().phonemeOverridesJson === JSON.stringify([{position: 0, role: "mora", pan: -30}])
+                  && ctx.editorContent.panSlider.value === -30,
+                  "pan did not set PAN on every voiced unit");
+    if (error.length)
+        return error;
+    host.resetAllUnitPan();
+    error = check(host.current().phonemeOverridesJson === "[]" && ctx.editorContent.panSlider.value === 0,
+                  "pan reset did not clear PAN");
+    if (error.length)
+        return error;
+
     host.addUtterance();
     error = check(ctx.utterances.count === 2, "utterance add failed");
     if (error.length)

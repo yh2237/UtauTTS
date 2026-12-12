@@ -29,11 +29,12 @@ function voicedUnitIndices(units) {
 }
 
 // commonUnitValueは、無音以外の原音で最も多い値。
-function commonUnitValue(units, overrides, key, find) {
+function commonUnitValue(units, overrides, key, findByUnit) {
     const counts = new Map();
+    const matched = findByUnit(overrides, units);
     let best = paramRange(key).def, bestCount = 0;
     for (const index of voicedUnitIndices(units)) {
-        const value = Number(unitValue(units, find(overrides, units, index), null, index, key));
+        const value = Number(unitValue(units, matched[index], null, index, key));
         const count = (counts.get(value) || 0) + 1;
         counts.set(value, count);
         if (count > bestCount) {
@@ -51,6 +52,8 @@ function paramRange(key) {
         return {min: 0.1, max: 4.0, def: 1.0, isFloat: true};
     case "resampler_volume":
         return {min: 0, max: 200, def: 100, isFloat: false};
+    case "pan":
+        return {min: -100, max: 100, def: 0, isFloat: false};
     case "consonant_ms":
     case "preutterance_ms":
     case "overlap_ms":
@@ -63,5 +66,23 @@ function paramRange(key) {
     }
 }
 
+function formatPan(value) {
+    const pan = Math.round(Number(value)) || 0;
+    return pan === 0 ? "C" : (pan < 0 ? "L" : "R") + Math.abs(pan);
+}
+
+function parsePan(text, fallback) {
+    const value = String(text || "").trim().toUpperCase();
+    if (value === "C")
+        return 0;
+    const side = value.charAt(0) === "L" ? -1 : value.charAt(0) === "R" ? 1 : 0;
+    const digits = side ? value.slice(1).trim() : value;
+    const number = Number(digits);
+    if (!digits.length || !Number.isFinite(number))
+        return fallback;
+    const pan = side ? side * Math.abs(number) : number;
+    return Math.max(-100, Math.min(100, Math.round(pan)));
+}
+
 if (typeof module !== "undefined" && module.exports)
-    module.exports = {unitAt, unitValue, voicedUnitIndices, commonUnitValue, paramRange};
+    module.exports = {unitAt, unitValue, voicedUnitIndices, commonUnitValue, paramRange, formatPan, parsePan};

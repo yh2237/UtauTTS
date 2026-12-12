@@ -128,6 +128,7 @@ ApplicationWindow {
     property var synthesisUnits: []
     property var synthesisWaveformMin: []
     property var synthesisWaveformMax: []
+    property var synthesisPitchBase: null
     property real synthesisDurationMs: 0
     property real synthesisLeadingMarginMs: 0
     property string synthesisViewUtteranceId: ""
@@ -268,6 +269,8 @@ ApplicationWindow {
     property var redoStack: []
     property string historyMergeKey: ""
     property bool historyRestoring: false
+    property string historyGroupKey: ""
+    property bool historyGroupStarted: false
     property string savedProjectFingerprint: ""
     readonly property bool canUndo: undoStack.length > 0
     readonly property bool canRedo: redoStack.length > 0
@@ -1287,9 +1290,12 @@ ApplicationWindow {
         const item = utterances.get(index);
         if (String(item.flagEntriesJson || "[]") === encoded)
             return;
+        window.beginHistoryChange("flags:" + item.utteranceId, true);
         utterances.setProperty(index, "flagEntriesJson", encoded);
         window.flagRevision += 1;
         markUtteranceDirty(index, true);
+        if (index === selectedIndex)
+            window.scheduleAutoPreview();
     }
 
     function updateUnitFlags(targets, before, after) {
@@ -1317,6 +1323,7 @@ ApplicationWindow {
         utterances.setProperty(selectedIndex, "phonemeOverridesJson", encoded);
         window.flagRevision += 1;
         markUtteranceDirty(selectedIndex, true);
+        window.scheduleAutoPreview();
     }
 
     function utteranceIndex(id) {
@@ -1423,6 +1430,17 @@ ApplicationWindow {
 
     function endHistoryGesture() {
         HistoryCore.endHistoryGesture(window.historyCoreContext);
+    }
+
+    function groupHistoryChange(key, change) {
+        window.historyGroupKey = key;
+        window.historyGroupStarted = false;
+        try {
+            change();
+        } finally {
+            window.historyGroupKey = "";
+            window.historyGroupStarted = false;
+        }
     }
 
     function resetHistory(markDirty) {
@@ -1807,14 +1825,28 @@ ApplicationWindow {
         const item = current();
         if (item.language === language && item.phonemizer === phonemizer)
             return;
+        window.beginHistoryChange("speech:" + item.utteranceId, true);
+        const languageChanged = item.language !== language;
         utterances.setProperty(selectedIndex, "language", language);
         utterances.setProperty(selectedIndex, "phonemizer", phonemizer);
         utterances.setProperty(selectedIndex, "modelId", window.defaultModelIdForLanguage(language));
         utterances.setProperty(selectedIndex, "reading", "");
         utterances.setProperty(selectedIndex, "moraeJson", "[]");
         utterances.setProperty(selectedIndex, "phonemeOverridesJson", "[]");
+        // 言語が変わるとモーラが別物になるので、モーラごとの手動の編集は引き継がない。
+        if (languageChanged) {
+            utterances.setProperty(selectedIndex, "pointsJson", "[]");
+            utterances.setProperty(selectedIndex, "pitchFramesJson", "[]");
+            utterances.setProperty(selectedIndex, "moraDurationsJson", "[]");
+            utterances.setProperty(selectedIndex, "moraPositionsJson", "[]");
+            utterances.setProperty(selectedIndex, "manualPitchEdited", false);
+            utterances.setProperty(selectedIndex, "manualMoraDurationEdited", false);
+            window.clearSynthesisView();
+        }
         clearAutomaticProsody(selectedIndex);
         markUtteranceDirty(selectedIndex);
+        if (languageChanged)
+            window.syncEditors(current());
         Qt.callLater(function() {
             window.selectCombo(editorContent.modelCombo, window.current().modelId);
         });
@@ -1826,6 +1858,8 @@ ApplicationWindow {
             return;
         const item = current();
         const normalized = String(method || window.defaultMethod(item.language || "ja"));
+        if (item.method !== normalized)
+            window.beginHistoryChange("speech:" + item.utteranceId, true);
         utterances.setProperty(selectedIndex, "method", normalized);
         const options = window.languageOptions(normalized);
         const language = String(item.language || "ja");
@@ -1852,6 +1886,15 @@ ApplicationWindow {
         const item = current();
         if (item[name] === value)
             return;
+        window.beginHistoryChange("field:" + item.utteranceId + ":" + name, true);
+        const timing = name === "moraDuration" || name === "pauseDuration"
+                ? window.scaledManualTiming(item, name, Number(item[name]), Number(value)) : null;
+        if (timing) {
+            window.setFollowingFrames(window.framesFollowingNotes(item, window.decodeSequence(item.pointsJson),
+                                                                  timing.durations, timing.positions));
+            utterances.setProperty(selectedIndex, "moraDurationsJson", JSON.stringify(timing.durations));
+            utterances.setProperty(selectedIndex, "moraPositionsJson", JSON.stringify(timing.positions));
+        }
         utterances.setProperty(selectedIndex, name, value);
         if (["voicebankId", "modelId", "aliasPolicy", "phonemizer", "tone", "color", "moraDuration", "pauseDuration",
              "intonation", "applyPitch"].indexOf(name) >= 0)
@@ -1881,6 +1924,35 @@ ApplicationWindow {
              "pauseDuration", "intonation", "applyPitch"].indexOf(name) >= 0) {
             window.requestMissingProsodyPreview(selectedIndex);
         }
+        window.scheduleAutoPreview();
+    }
+
+    // ノートを動かすと全モーラの長さを手動で持つ。モーラ長と休止の長さを変えたら、その比で手動の長さも伸縮する。
+    // 参照照合のモーラ長は話速なので、休止も伸縮する。
+    function scaledManualTiming(item, name, previous, value) {
+        if (!window.hasManualMoraDurations(item) || !(value >= 0))
+            return null;
+        const morae = window.decodeSequence(item.moraeJson);
+        const durations = window.decodeSequence(item.moraDurationsJson);
+        if (!morae.length || durations.length !== morae.length)
+            return null;
+        const editor = editorContent.pitchEditor;
+        const speed = window.normalizeMethod(item.method, item.language || "ja") === "reference-matching";
+        const scaled = durations.map((duration, index) => {
+            const pause = !!morae[index].pause;
+            if (!(Number(duration) > 0) || (name === "moraDuration" ? pause && !speed : !pause))
+                return duration;
+            const next = previous > 0 ? Number(duration) * value / previous : value;
+            return Math.max(editor.minimumDurationAt(index), Math.min(editor.maximumDurationAt(index), next));
+        });
+        const starts = editor.currentPositionValues();
+        const positions = [0];
+        for (let index = 1; index < morae.length; ++index) {
+            const gap = starts[index] - starts[index - 1];
+            const before = Number(durations[index - 1]);
+            positions.push(positions[index - 1] + (before > 0 ? gap * scaled[index - 1] / before : gap));
+        }
+        return {durations: scaled, positions: positions};
     }
 
     function updateUtteranceText(index, text) {
@@ -1919,13 +1991,35 @@ ApplicationWindow {
         window.requestMissingProsodyPreview(index);
     }
 
+    // ノートの音程や時間を変えた後の、描いた線のフレーム。変わらなければ null。
+    function framesFollowingNotes(item, points, durations, positions) {
+        const editor = editorContent.phonemeEditor;
+        const frames = editor.trimmedFrames(window.decodeSequence(item.pitchFramesJson));
+        const next = editor.trimmedFrames(editor.framesFollowingNotes(frames, {
+            points: window.decodeSequence(item.pointsJson),
+            positions: window.displayedMoraPositions(item),
+            durations: window.displayedMoraDurations(item)
+        }, {points: points, positions: positions, durations: durations}));
+        return JSON.stringify(next) === JSON.stringify(frames) ? null : next;
+    }
+
+    function setFollowingFrames(frames) {
+        if (!frames)
+            return;
+        utterances.setProperty(selectedIndex, "pitchFramesJson", JSON.stringify(frames));
+        editorContent.phonemeEditor.manualFrames = frames;
+    }
+
     function updatePitchPoints(points) {
         if (!utterances.count)
             return;
         const pointsJson = JSON.stringify(points);
         if (current().pointsJson === pointsJson && current().manualPitchEdited)
             return;
+        const frames = window.framesFollowingNotes(current(), points,
+                window.displayedMoraDurations(current()), window.displayedMoraPositions(current()));
         window.beginHistoryChange("pitch:" + current().utteranceId, false);
+        window.setFollowingFrames(frames);
         utterances.setProperty(selectedIndex, "pointsJson", pointsJson);
         utterances.setProperty(selectedIndex, "manualPitchEdited", true);
         if (!current().applyPitch) {
@@ -1959,10 +2053,27 @@ ApplicationWindow {
     function applyAutomaticFramePitch(index, automaticFrames, frameMs) {
         if (index < 0 || index >= utterances.count)
             return;
+        const item = utterances.get(index);
+        const step = Number(frameMs) > 0 ? Number(frameMs) : 10;
+        const previousStep = Number(item.autoFrameMs) > 0 ? Number(item.autoFrameMs) : 10;
+        // 描いた線は自動の曲線と同じ間隔で持つ。方式によって間隔が違う（参照照合は 5 ms）ので、変わったら同じ時刻に並べ直す。
+        let manualFrames = null;
+        if (step !== previousStep) {
+            const frames = window.decodeSequence(item.pitchFramesJson);
+            if (frames.some(value => Number(value) !== 0)) {
+                manualFrames = editorContent.phonemeEditor.framesAtStep(frames, previousStep, step);
+                utterances.setProperty(index, "pitchFramesJson", JSON.stringify(manualFrames));
+            }
+        }
         utterances.setProperty(index, "autoPitchFramesJson", JSON.stringify(automaticFrames));
-        utterances.setProperty(index, "autoFrameMs", Number(frameMs) > 0 ? Number(frameMs) : 10);
-        if (index === window.selectedIndex && editorContent.phonemeEditor)
-            editorContent.phonemeEditor.autoFrames = automaticFrames.slice();
+        utterances.setProperty(index, "autoFrameMs", step);
+        if (index === window.selectedIndex && editorContent.phonemeEditor) {
+            const editor = editorContent.phonemeEditor;
+            editor.frameMs = step;
+            if (manualFrames)
+                editor.manualFrames = manualFrames;
+            editor.autoFrames = automaticFrames.slice();
+        }
     }
 
     function updateMoraTiming(durations, positions) {
@@ -1975,7 +2086,10 @@ ApplicationWindow {
                 && item.moraPositionsJson === positionsJson
                 && item.manualMoraDurationEdited)
             return;
+        const frames = window.framesFollowingNotes(item, window.decodeSequence(item.pointsJson),
+                durations, window.normalizedMoraPositions(positions));
         window.beginHistoryChange("timing:" + item.utteranceId, true);
+        window.setFollowingFrames(frames);
         utterances.setProperty(selectedIndex, "moraDurationsJson", durationsJson);
         utterances.setProperty(selectedIndex, "moraPositionsJson", positionsJson);
         utterances.setProperty(selectedIndex, "manualMoraDurationEdited", true);
@@ -1996,7 +2110,10 @@ ApplicationWindow {
         const pitchChanged = item.pointsJson !== pointsJson;
         if (!timingChanged && !pitchChanged)
             return;
+        const frames = window.framesFollowingNotes(item, points, durations,
+                window.normalizedMoraPositions(positions));
         window.beginHistoryChange("note:" + item.utteranceId, false);
+        window.setFollowingFrames(frames);
         if (timingChanged) {
             utterances.setProperty(selectedIndex, "moraDurationsJson", durationsJson);
             utterances.setProperty(selectedIndex, "moraPositionsJson", positionsJson);
@@ -2068,13 +2185,27 @@ ApplicationWindow {
     }
 
     function commonUnitVolume(units, overrides) {
-        return EditorValues.commonUnitValue(units, overrides, "resampler_volume", UnitOverrides.find);
+        return EditorValues.commonUnitValue(units, overrides, "resampler_volume", UnitOverrides.findByUnit);
+    }
+
+    function updateAllUnitPan(units, value) {
+        UtteranceCore.updateAllUnitOverrides(window.utteranceCoreContext, units, EditorValues.voicedUnitIndices(units),
+                                             "pan", Math.round(value));
+    }
+
+    function resetAllUnitPan() {
+        UtteranceCore.clearAllUnitOverrides(window.utteranceCoreContext, "pan");
+    }
+
+    function commonUnitPan(units, overrides) {
+        return EditorValues.commonUnitValue(units, overrides, "pan", UnitOverrides.findByUnit);
     }
 
     function clearSynthesisView() {
         window.synthesisUnits = [];
         window.synthesisWaveformMin = [];
         window.synthesisWaveformMax = [];
+        window.synthesisPitchBase = null;
         window.synthesisDurationMs = 0;
         window.synthesisLeadingMarginMs = 0;
         window.synthesisViewUtteranceId = "";
@@ -2097,6 +2228,8 @@ ApplicationWindow {
         window.synthesisUnits = window.copySequence(result.units);
         window.synthesisWaveformMin = window.copySequence(result.waveform_min);
         window.synthesisWaveformMax = window.copySequence(result.waveform_max);
+        window.synthesisPitchBase = result.pitch_base && Array.isArray(result.pitch_base.hz)
+                ? result.pitch_base : null;
         window.synthesisDurationMs = Number(result.duration_ms) || 0;
         window.synthesisLeadingMarginMs = Number(result.leading_margin_ms) || 0;
         window.synthesisViewUtteranceId = String(utteranceId || "");
@@ -2147,16 +2280,17 @@ ApplicationWindow {
             else if (!hasPositions && Number.isFinite(Number(durationValues[index]))
                      && Number(durationValues[index]) > 0)
                 duration = Math.max(20, Number(durationValues[index]));
-            const text = String(mora.mora || "");
-            units.push({
-                position: index,
-                role: pause ? "pause" : "mora",
-                mora: text,
-                alias: text,
-                note_start_ms: start,
-                duration_ms: duration,
-                silent: pause
-            });
+            if (!pause) {
+                const text = String(mora.mora || "");
+                units.push({
+                    position: index,
+                    role: "mora",
+                    mora: text,
+                    alias: text,
+                    note_start_ms: start,
+                    duration_ms: duration
+                });
+            }
             fallbackStart = Math.max(fallbackStart, start + duration);
         }
         return units;
@@ -2461,6 +2595,9 @@ ApplicationWindow {
         utterances.setProperty(index, "autoMoraDurationsJson", "[]");
         utterances.setProperty(index, "autoMoraPositionsJson", "[]");
         utterances.setProperty(index, "autoPitchFramesJson", "[]");
+        // 線にだけ前の自動の曲線を残すと、自動の音程と長さを消したノートとずれる。
+        if (index === window.selectedIndex && editorContent.phonemeEditor)
+            editorContent.phonemeEditor.autoFrames = [];
     }
 
     function applyAutomaticProsody(index, automaticPoints, automaticDurations, automaticPositions) {

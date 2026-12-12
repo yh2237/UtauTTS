@@ -119,6 +119,9 @@ function editableFingerprint(ctx) {
         const item = ctx.utterances.get(index);
         items.push({
             content: item.content,
+            language: item.language,
+            phonemizer: item.phonemizer,
+            method: item.method,
             voicebankId: item.voicebankId,
             modelId: item.modelId,
             aliasPolicy: item.aliasPolicy,
@@ -155,8 +158,13 @@ function limitedHistory(stack, snapshot) {
 
 function beginHistoryChange(ctx, key, merge) {
     const host = ctx.window;
-    if (host.historyRestoring)
+    if (host.historyRestoring || host.historyGroupStarted)
         return;
+    if (host.historyGroupKey.length) {
+        host.historyGroupStarted = true;
+        key = host.historyGroupKey;
+        merge = false;
+    }
     const normalizedKey = String(key || "");
     if (merge && normalizedKey.length && host.historyMergeKey === normalizedKey) {
         ctx.mergeTimer.restart();
@@ -192,6 +200,13 @@ function clearEditHistory(ctx) {
     endHistoryGesture(ctx);
 }
 
+// 右メニューの値。PROSODY_FIELDSは変えると自動の抑揚を作り直す値で、戻すときは控えた自動の抑揚も戻す。
+const SETTING_FIELDS = ["voicebankId", "imagePath", "modelId", "aliasPolicy", "phonemizer", "renderer", "resampler",
+                        "wavtool", "flagEntriesJson", "tone", "color", "moraDuration", "pauseDuration",
+                        "leadingPreutterance", "intonation"];
+const PROSODY_FIELDS = ["voicebankId", "modelId", "aliasPolicy", "phonemizer", "tone", "color", "moraDuration",
+                        "pauseDuration", "intonation"];
+
 function restoreHistorySnapshot(ctx, snapshot) {
     const host = ctx.window;
     let savedItems;
@@ -216,7 +231,12 @@ function restoreHistorySnapshot(ctx, snapshot) {
             continue;
         const item = ctx.utterances.get(index);
         const savedApplyPitch = saved.applyPitch === undefined ? true : !!saved.applyPitch;
-        if (item.content === saved.content
+        const speechChanged = item.language !== saved.language || item.method !== saved.method;
+        const settings = SETTING_FIELDS.filter(key => saved[key] !== undefined && item[key] !== saved[key]);
+        const prosodyChanged = speechChanged || item.applyPitch !== savedApplyPitch
+                || settings.some(key => PROSODY_FIELDS.indexOf(key) >= 0);
+        if (!speechChanged && !settings.length
+                && item.content === saved.content
                 && item.reading === saved.reading
                 && item.moraeJson === saved.moraeJson
                 && item.pointsJson === saved.pointsJson
@@ -240,6 +260,26 @@ function restoreHistorySnapshot(ctx, snapshot) {
         ctx.utterances.setProperty(index, "manualPitchEdited", !!saved.manualPitchEdited);
         ctx.utterances.setProperty(index, "manualMoraDurationEdited", !!saved.manualMoraDurationEdited);
         ctx.utterances.setProperty(index, "applyPitch", savedApplyPitch);
+        for (const key of settings)
+            ctx.utterances.setProperty(index, key, saved[key]);
+        if (settings.some(key => ["renderer", "resampler", "wavtool", "flagEntriesJson"].indexOf(key) >= 0))
+            host.flagRevision += 1;
+        // 言語と方式を戻すときは、一緒に変わる項目も控えたものに戻す。
+        if (speechChanged) {
+            ctx.utterances.setProperty(index, "language", String(saved.language));
+            ctx.utterances.setProperty(index, "phonemizer", String(saved.phonemizer));
+            ctx.utterances.setProperty(index, "method", String(saved.method));
+            ctx.utterances.setProperty(index, "modelId", String(saved.modelId));
+            if (host.synthesisViewUtteranceId === item.utteranceId)
+                host.clearSynthesisView();
+        }
+        if (prosodyChanged) {
+            ctx.utterances.setProperty(index, "autoPointsJson", String(saved.autoPointsJson || "[]"));
+            ctx.utterances.setProperty(index, "autoPitchFramesJson", String(saved.autoPitchFramesJson || "[]"));
+            ctx.utterances.setProperty(index, "autoFrameMs", Number(saved.autoFrameMs) || 10);
+            ctx.utterances.setProperty(index, "autoMoraDurationsJson", String(saved.autoMoraDurationsJson || "[]"));
+            ctx.utterances.setProperty(index, "autoMoraPositionsJson", String(saved.autoMoraPositionsJson || "[]"));
+        }
         host.markUtteranceDirty(index, false);
     }
     if (ctx.utterances.count) {

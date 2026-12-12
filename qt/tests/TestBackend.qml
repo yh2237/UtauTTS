@@ -113,6 +113,8 @@ QtObject {
     function cancelReferenceIndex(jobId) {}
     function analyzeSpeech() {}
     function predictProsody() {}
+    property var synthesisRequests: []
+    function synthesize(request) { synthesisRequests = synthesisRequests.concat([request]); }
     function localFileUrl(path) { return path; }
     function localFilePath(url) { return String(url || "").replace(/^file:\/\/\/([A-Za-z]:)/, "$1").replace(/^file:\/\//, ""); }
 }

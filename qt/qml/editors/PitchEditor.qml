@@ -41,7 +41,7 @@ Item {
     property int minimumMoraDuration: 20
     property int maximumMoraDuration: 1000
     property int maximumPauseDuration: 3000
-    property color accentColor: Theme.selection
+    property color accentColor: Theme.accentForeground
     property color axisColor: Theme.axisLine
     property color labelColor: Theme.viewText
     property real moraWidth: 64
@@ -354,21 +354,49 @@ Item {
         return values;
     }
 
+    // 位置が positions のときの長さ。最後のモーラは今の長さのまま。
+    function durationValuesFor(positions) {
+        const count = root.morae.length;
+        const values = [];
+        for (let index = 0; index < count; ++index) {
+            const end = index + 1 < count ? positions[index + 1] : positions[index] + root.baseDurationAt(index);
+            values.push(Math.round(Math.max(root.minimumDurationAt(index),
+                                            Math.min(root.maximumDurationAt(index), end - positions[index]))));
+        }
+        return values;
+    }
+
+    function currentPositionValues() {
+        const positions = (root.moraPositions || []).slice();
+        for (let position = 0; position < root.morae.length; ++position)
+            positions[position] = root.positionAt(position);
+        return positions;
+    }
+
     function updatePositionAt(index, x, moveFollowing) {
         if (!root.durationIsEditable(index))
             return;
         if (index === 0)
             return;
+        const next = root.timingWithPositionAt(index, (x - root.sidePadding) / root.durationScale, moveFollowing);
+        root.moraPositions = next.positions;
+        root.moraDurations = next.durations;
+        canvas.requestPaint();
+    }
+
+    // index のモーラの頭を cursor（ms）へ動かしたときの {positions, durations}。今の値は書き換えない。
+    function timingWithPositionAt(index, cursor, moveFollowing) {
         const count = root.morae.length;
-        const positions = (root.moraPositions || []).slice();
-        for (let position = 0; position < count; ++position)
-            positions[position] = root.positionAt(position);
+        const positions = root.currentPositionValues();
+        if (index <= 0 || !root.durationIsEditable(index)) {
+            const unchanged = root.normalizedPositions(positions);
+            return {positions: unchanged, durations: root.durationValuesFor(unchanged)};
+        }
         const previousMinimum = index > 0 ? root.minimumDurationAt(index - 1) : 0;
         const previousMaximum = index > 0 ? root.maximumDurationAt(index - 1)
                                           : Number.POSITIVE_INFINITY;
         const currentMinimum = root.minimumDurationAt(index);
         const currentMaximum = root.maximumDurationAt(index);
-        const cursor = (x - root.sidePadding) / root.durationScale;
         if (moveFollowing) {
             const lower = index > 0
                           ? positions[index - 1] + previousMinimum - positions[index]
@@ -391,9 +419,8 @@ Item {
             positions[index] = Math.max(lower, Math.min(upper, cursor));
         }
         // 文頭休止の設定はないため、先頭モーラは0に保つ。
-        root.moraPositions = root.normalizedPositions(positions);
-        root.moraDurations = root.durationValuesFromPositions();
-        canvas.requestPaint();
+        const normalized = root.normalizedPositions(positions);
+        return {positions: normalized, durations: root.durationValuesFor(normalized)};
     }
 
     function setPositionAtMS(index, value, moveFollowing, preview) {
@@ -410,29 +437,36 @@ Item {
         canvas.requestPaint();
     }
 
+    // index のモーラの長さを value（ms）にしたときの {positions, durations}。今の値は書き換えない。
+    function timingWithDurationAt(index, value) {
+        const count = root.morae.length;
+        const positions = root.currentPositionValues();
+        if (!Number.isFinite(Number(value)) || !root.durationIsEditable(index)) {
+            const unchanged = root.normalizedPositions(positions);
+            return {positions: unchanged, durations: root.durationValuesFor(unchanged)};
+        }
+        const target = Math.max(root.minimumDurationAt(index),
+                                Math.min(root.maximumDurationAt(index), Number(value)));
+        const delta = target - root.durationFromPositions(index);
+        for (let position = index + 1; position < count; ++position)
+            positions[position] += delta;
+        const normalized = root.normalizedPositions(positions);
+        let durations;
+        if (index === count - 1) {
+            durations = root.moraDurations.slice();
+            durations[index] = Math.round(target);
+        } else {
+            durations = root.durationValuesFor(normalized);
+        }
+        return {positions: normalized, durations: durations};
+    }
+
     function setDurationAtMS(index, value, preview) {
         if (!Number.isFinite(Number(value)) || !root.durationIsEditable(index))
             return;
-        const count = root.morae.length;
-        const positions = (root.moraPositions || []).slice();
-        for (let position = 0; position < count; ++position)
-            positions[position] = root.positionAt(position);
-        const target = Math.max(root.minimumDurationAt(index),
-                                Math.min(root.maximumDurationAt(index), Number(value)));
-        const current = root.durationFromPositions(index);
-        const delta = target - current;
-        if (index + 1 < count) {
-            for (let position = index + 1; position < count; ++position)
-                positions[position] += delta;
-        }
-        root.moraPositions = root.normalizedPositions(positions);
-        if (index === count - 1) {
-            const durations = root.moraDurations.slice();
-            durations[index] = Math.round(target);
-            root.moraDurations = durations;
-        } else {
-            root.moraDurations = root.durationValuesFromPositions();
-        }
+        const next = root.timingWithDurationAt(index, value);
+        root.moraPositions = next.positions;
+        root.moraDurations = next.durations;
         if (preview === true) {
             canvas.requestPaint();
             return;

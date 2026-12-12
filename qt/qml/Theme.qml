@@ -43,8 +43,10 @@ QtObject {
     readonly property color closeButtonPressed: "#b02417"
     readonly property color closeButtonText: "#ffffff"
 
-    readonly property color overlay: "#ee222222"
-    readonly property color overlayText: "#ffffff"
+    readonly property color waveform: dark ? "#8a8a8a" : "#8c8c8c"
+    readonly property color barNeutral: dark ? "#6b6b6b" : "#a3a3a3"
+    readonly property color blackKeyRow: dark ? "#393939" : "#ececec"
+    readonly property color whiteKeyText: accent
 
     readonly property int fontXSmall: 10
     readonly property int fontSmall: 11

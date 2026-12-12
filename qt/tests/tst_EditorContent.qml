@@ -29,6 +29,7 @@ Item {
 
             function init() {
                 testBackend.busy = false;
+                testBackend.autoPreviewEnabled = false;
                 testBackend.asyncParse = false;
                 testBackend.parseRequests = [];
                 testBackend.removeUtteranceShortcut = "Delete";
@@ -305,6 +306,18 @@ Item {
                 pitchEditor.morae = originalMorae;
             }
 
+            function test_pausesHaveNoNotes() {
+                appWindow.selectUtterance(0);
+                const pitchEditor = findChild(appWindow.contentItem, "pitchEditor");
+                const originalMorae = pitchEditor.morae;
+                pitchEditor.morae = [{ mora: "あ", pause: false }, { mora: "", pause: true },
+                    { mora: "い", pause: false }];
+                const units = appWindow.editorUnits();
+                compare(units.map(unit => unit.position), [0, 2]);
+                compare(units.map(unit => unit.role), ["mora", "mora"]);
+                pitchEditor.morae = originalMorae;
+            }
+
             function test_duplicateUtteranceInsertsSameCard() {
                 const model = appWindow.utterancesModel;
                 appWindow.selectUtterance(0);
@@ -445,6 +458,175 @@ Item {
                 compare(appWindow.effectiveRenderer(""), "");
                 compare(appWindow.effectiveRenderer("WORLD"), "world");
                 model.setProperty(0, "renderer", original);
+            }
+
+            function test_methodChangeDropsMoraEditsAndUndoRestoresThem() {
+                const model = appWindow.utterancesModel;
+                const edited = {
+                    language: "ja", phonemizer: "auto", method: "waveform-synthesis",
+                    content: "あい", reading: "アイ",
+                    moraeJson: JSON.stringify([{ mora: "あ", position: 0 }, { mora: "い", position: 1 }]),
+                    pointsJson: "[100,-100]", pitchFramesJson: "[5,5,5]",
+                    moraDurationsJson: "[100,120]", moraPositionsJson: "[0,100]",
+                    manualPitchEdited: true, manualMoraDurationEdited: true,
+                    autoPointsJson: "[1,2]", autoMoraDurationsJson: "[110,110]", autoMoraPositionsJson: "[0,110]"
+                };
+                for (const key in edited)
+                    model.setProperty(0, key, edited[key]);
+                appWindow.selectUtterance(0);
+                verify(appWindow.buildSynthesisRequest(model.get(0)).manual_pitch !== undefined);
+
+                appWindow.updateSpeechMethod("reference-matching");
+                const switched = model.get(0);
+                compare(switched.method, "reference-matching");
+                compare(switched.language, "en");
+                for (const key of ["moraeJson", "pointsJson", "pitchFramesJson", "moraDurationsJson",
+                                   "moraPositionsJson", "autoPointsJson"])
+                    compare(switched[key], "[]", key);
+                verify(!switched.manualPitchEdited);
+                verify(!switched.manualMoraDurationEdited);
+                const request = appWindow.buildSynthesisRequest(switched);
+                compare(request.manual_pitch, undefined);
+                compare(request.mora_durations_ms.length, 0);
+
+                appWindow.undo();
+                const restored = model.get(0);
+                for (const key in edited)
+                    compare(restored[key], edited[key], key);
+            }
+
+            function manualTimingUtterance(method, language) {
+                const model = appWindow.utterancesModel;
+                const values = {
+                    language: language, phonemizer: "auto", method: method, content: "あ、い", reading: "ア、イ",
+                    moraeJson: JSON.stringify([{ mora: "あ", position: 0 }, { mora: "、", position: 1, pause: true },
+                                               { mora: "い", position: 2 }]),
+                    moraDurationsJson: "[100,200,120]", moraPositionsJson: "[0,100,300]",
+                    manualMoraDurationEdited: true, moraDuration: 120, pauseDuration: 180
+                };
+                for (const key in values)
+                    model.setProperty(0, key, values[key]);
+                appWindow.selectUtterance(0);
+                return model;
+            }
+
+            function test_durationParametersScaleManualTiming() {
+                const model = manualTimingUtterance("waveform-synthesis", "ja");
+                const pitchEditor = findChild(appWindow.contentItem, "pitchEditor");
+                appWindow.updateUtteranceField("moraDuration", 150);
+                compare(JSON.parse(model.get(0).moraDurationsJson), [125, 200, 150]);
+                compare(JSON.parse(model.get(0).moraPositionsJson), [0, 125, 325]);
+                compare(pitchEditor.moraDurations, [125, 200, 150]);
+                appWindow.updateUtteranceField("pauseDuration", 90);
+                compare(JSON.parse(model.get(0).moraDurationsJson), [125, 100, 150]);
+                compare(JSON.parse(model.get(0).moraPositionsJson), [0, 125, 225]);
+
+                manualTimingUtterance("reference-matching", "en");
+                appWindow.updateUtteranceField("moraDuration", 60);
+                compare(JSON.parse(model.get(0).moraDurationsJson), [50, 100, 60]);
+                compare(JSON.parse(model.get(0).moraPositionsJson), [0, 50, 150]);
+            }
+
+            function test_rightMenuValuesUndo() {
+                const model = manualTimingUtterance("waveform-synthesis", "ja");
+                const pitchEditor = findChild(appWindow.contentItem, "pitchEditor");
+                model.setProperty(0, "intonation", 4);
+                model.setProperty(0, "autoPointsJson", "[1,2,3]");
+                model.setProperty(0, "flagEntriesJson", "[]");
+                appWindow.clearEditHistory();
+
+                appWindow.updateUtteranceField("intonation", 6);
+                compare(model.get(0).autoPointsJson, "[]");
+                appWindow.undo();
+                compare(model.get(0).intonation, 4);
+                compare(model.get(0).autoPointsJson, "[1,2,3]");
+                appWindow.redo();
+                compare(model.get(0).intonation, 6);
+
+                appWindow.updateUtteranceField("moraDuration", 150);
+                compare(JSON.parse(model.get(0).moraDurationsJson), [125, 200, 150]);
+                appWindow.undo();
+                compare(model.get(0).moraDuration, 120);
+                compare(pitchEditor.defaultMoraDuration, 120);
+                compare(JSON.parse(model.get(0).moraDurationsJson), [100, 200, 120]);
+                compare(JSON.parse(model.get(0).moraPositionsJson), [0, 100, 300]);
+
+                appWindow.updateUtteranceFlags([{ key: "g", value: -5, raw_value: "-5", has_value: true }]);
+                compare(flagsOf(0), "g-5");
+                appWindow.undo();
+                compare(flagsOf(0), "");
+
+                const tone = model.get(0).tone;
+                const color = model.get(0).color;
+                appWindow.groupHistoryChange("group", () => {
+                    appWindow.updateUtteranceField("tone", "C5");
+                    appWindow.updateUtteranceField("color", "grouped");
+                });
+                appWindow.undo();
+                compare(model.get(0).tone, tone);
+                compare(model.get(0).color, color);
+                const depth = appWindow.undoStack.length;
+                appWindow.groupHistoryChange("group", () => appWindow.updateUtteranceField("tone", tone));
+                compare(appWindow.undoStack.length, depth);
+            }
+
+            function test_parameterEditsResynthesize() {
+                manualTimingUtterance("waveform-synthesis", "ja");
+                testBackend.synthesisRequests = [];
+                testBackend.autoPreviewEnabled = true;
+                appWindow.updateUtteranceField("resampler", "changed");
+                tryVerify(() => testBackend.synthesisRequests.length === 1);
+                compare(testBackend.synthesisRequests[0].resampler, "changed");
+            }
+
+            function test_panSetsEveryUnit() {
+                const model = appWindow.utterancesModel;
+                appWindow.selectUtterance(0);
+                const original = model.get(0).phonemeOverridesJson;
+                const pitchEditor = findChild(appWindow.contentItem, "pitchEditor");
+                const originalMorae = pitchEditor.morae;
+                pitchEditor.morae = [{ mora: "あ", pause: false }, { mora: "い", pause: false }];
+                model.setProperty(0, "phonemeOverridesJson", "[]");
+                const units = appWindow.editorUnits();
+                compare(units.length, 2);
+                const slider = findChild(appWindow.contentItem, "panSlider");
+                const input = findChild(appWindow.contentItem, "panInput");
+                compare(input.displayText, "C");
+
+                appWindow.updateAllUnitPan(units, -30);
+                compare(JSON.parse(model.get(0).phonemeOverridesJson).map(value => value.pan), [-30, -30]);
+                tryCompare(slider, "value", -30);
+                compare(input.displayText, "L30");
+                compare(input.valueFromText("r45"), 45);
+                verify(input.validator.regularExpression.test("L30"));
+                verify(!input.validator.regularExpression.test("L"));
+                verify(!input.validator.regularExpression.test(""));
+
+                appWindow.resetAllUnitPan();
+                compare(model.get(0).phonemeOverridesJson, "[]");
+                tryCompare(slider, "value", 0);
+                model.setProperty(0, "phonemeOverridesJson", original);
+                pitchEditor.morae = originalMorae;
+            }
+
+            function test_automaticFramePitchSetsTheEditorStep() {
+                const model = appWindow.utterancesModel;
+                const editor = findChild(appWindow.contentItem, "phonemeEditor");
+                verify(editor !== null);
+                model.setProperty(0, "pitchFramesJson", "[0,0,30,30]");
+                model.setProperty(0, "autoFrameMs", 10);
+                appWindow.selectUtterance(0);
+                compare(editor.frameMs, 10);
+
+                appWindow.applyAutomaticFramePitch(0, [1, 2, 3, 4, 5, 6, 7, 8], 5);
+                compare(editor.frameMs, 5);
+                compare(model.get(0).autoFrameMs, 5);
+                compare(editor.autoFrames, [1, 2, 3, 4, 5, 6, 7, 8]);
+                compare(JSON.parse(model.get(0).pitchFramesJson), [0, 0, 0, 30, 30, 30, 30]);
+                compare(editor.manualFrames, [0, 0, 0, 30, 30, 30, 30]);
+
+                appWindow.clearAutomaticArrays(0);
+                compare(editor.autoFrames, []);
             }
 
             function cleanupTestCase() {

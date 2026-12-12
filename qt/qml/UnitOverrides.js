@@ -28,17 +28,42 @@ function keyOf(units, index) {
     return key;
 }
 
+// keysOfは、全部の原音の keyOf を一度に返す。原音ごとに keyOf を呼ぶと、ordinal を数え直すので原音の数の2乗かかる。
+function keysOf(units) {
+    const list = units || [];
+    const keys = new Array(list.length).fill(null);
+    const counts = new Map();
+    for (let index = 0; index < list.length; ++index) {
+        const unit = list[index];
+        if (!unit)
+            continue;
+        const position = Number(unit.position);
+        const role = String(unit.role || "mora");
+        const group = position + "/" + role;
+        const ordinal = counts.get(group) || 0;
+        counts.set(group, ordinal + 1);
+        if (unit.silent || !Number.isInteger(position) || position < 0)
+            continue;
+        const key = {position: position, role: role};
+        if (ordinal > 0)
+            key.ordinal = ordinal;
+        keys[index] = key;
+    }
+    return keys;
+}
+
 function legacyIndexOf(units, index) {
     const unit = (units || [])[index];
     return unit && unit.unit_index !== undefined ? Number(unit.unit_index) : Number(index);
 }
 
-function matches(value, units, index) {
+// keys は keysOf の結果。省くと、その場で数える。
+function matches(value, units, index, keys) {
     if (!value || typeof value !== "object")
         return false;
     if (value.position === undefined)
         return value.unit_index !== undefined && Number(value.unit_index) === legacyIndexOf(units, index);
-    const key = keyOf(units, index);
+    const key = keys ? keys[index] || null : keyOf(units, index);
     return !!key && Number(value.position) === key.position
             && String(value.role || "mora") === key.role
             && Number(value.ordinal || 0) === Number(key.ordinal || 0);
@@ -92,17 +117,57 @@ function find(values, units, index) {
     return null;
 }
 
+// findByUnitは、原音ごとの find の結果を並べて返す。
+function findByUnit(values, units) {
+    const list = values && typeof values.length === "number" ? Array.from(values) : [];
+    const unitList = units || [];
+    const result = new Array(unitList.length).fill(null);
+    if (!list.length)
+        return result;
+    // find と同じく、同じ原音に当たる項目が複数あれば前のものを使う。
+    const keyed = new Map();
+    const legacy = new Map();
+    for (let order = 0; order < list.length; ++order) {
+        const value = list[order];
+        if (!value || typeof value !== "object")
+            continue;
+        if (value.position === undefined) {
+            const unitIndex = value.unit_index === undefined ? NaN : Number(value.unit_index);
+            if (!Number.isNaN(unitIndex) && !legacy.has(unitIndex))
+                legacy.set(unitIndex, order);
+            continue;
+        }
+        const name = Number(value.position) + "/" + String(value.role || "mora") + "/" + Number(value.ordinal || 0);
+        if (!keyed.has(name))
+            keyed.set(name, order);
+    }
+    const keys = keysOf(unitList);
+    for (let index = 0; index < unitList.length; ++index) {
+        const legacyIndex = legacyIndexOf(unitList, index);
+        let best = !Number.isNaN(legacyIndex) && legacy.has(legacyIndex) ? legacy.get(legacyIndex) : -1;
+        const key = keys[index];
+        if (key) {
+            const order = keyed.get(key.position + "/" + key.role + "/" + (key.ordinal || 0));
+            if (order !== undefined && (best < 0 || order < best))
+                best = order;
+        }
+        if (best >= 0)
+            result[index] = list[best];
+    }
+    return result;
+}
+
 function validValue(key, value) {
     return String(key || "").length && !isKeyField(key) && value !== undefined && value !== null
             && !(typeof value === "number" && !Number.isFinite(value));
 }
 
 // 旧形式の項目は、編集した時点でモーラと役割の鍵へ書き換える。
-function entryFor(result, units, index) {
-    const key = keyOf(units, index);
+function entryFor(result, units, index, keys) {
+    const key = keys[index] || null;
     if (!key)
         return null;
-    const existing = result.findIndex(item => matches(item, units, index));
+    const existing = result.findIndex(item => matches(item, units, index, keys));
     if (existing >= 0) {
         const entry = result[existing];
         if (entry.position === undefined) {
@@ -129,8 +194,9 @@ function updateMany(values, units, indices, key, value) {
     const result = normalize(values);
     if (!validValue(key, value))
         return result;
+    const keys = keysOf(units);
     for (const index of indices || []) {
-        const entry = entryFor(result, units, Number(index));
+        const entry = entryFor(result, units, Number(index), keys);
         if (entry)
             entry[String(key)] = value;
     }
@@ -174,4 +240,4 @@ function forRequest(values, formatEntries) {
 }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = {keyOf, matches, normalize, find, update, updateMany, removeField, removeKey, remove, forRequest};
+    module.exports = {keyOf, matches, normalize, find, findByUnit, update, updateMany, removeField, removeKey, remove, forRequest};

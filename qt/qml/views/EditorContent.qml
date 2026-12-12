@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../EditorValues.js" as EditorValues
 import "../FlagUtils.js" as FlagUtils
 import UtauTTS.Media
 import UtauTTS.Platform 1.0
@@ -39,6 +40,7 @@ import UtauTTS.Platform 1.0
         property alias pauseInput: pauseInput
         property alias pauseSlider: pauseSlider
         property alias volumeSlider: volumeSlider
+        property alias panSlider: panSlider
         property alias leadingPreutteranceInput: leadingPreutteranceInput
         property alias leadingPreutteranceSlider: leadingPreutteranceSlider
         property alias rendererCombo: rendererCombo
@@ -443,7 +445,7 @@ import UtauTTS.Platform 1.0
                                 model: window.appBackend.voicebanks
                                 textRole: "name"
                                 valueRole: "id"
-                                onActivated: {
+                                onActivated: window.groupHistoryChange("voicebank:" + window.current().utteranceId, () => {
                                 window.updateUtteranceField("voicebankId", currentValue);
                                 const voice = window.voicebankById(currentValue);
                                 window.utterancesModel.setProperty(window.selectedIndex, "imagePath", voice ? voice.image_path : "");
@@ -467,7 +469,7 @@ import UtauTTS.Platform 1.0
                                 }
                                 Qt.callLater(() => window.selectCombo(colorCombo,
                                         window.typeIdForColor(currentValue, window.current().color || "")));
-                                }
+                                })
                             }
                         }
 
@@ -754,6 +756,60 @@ import UtauTTS.Platform 1.0
                             property: "value"
                             value: window.commonUnitVolume(editorSplitView.volumeUnits, phonemeEditor.overrides)
                             when: !volumeSlider.pressed
+                            restoreMode: Binding.RestoreNone
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            enabled: editorSplitView.volumeUnits.length > 0
+                            Label {
+                                text: window.translator.tr("main.param.pan")
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            SpinBox {
+                                id: panInput
+                                objectName: "panInput"
+                                Layout.preferredWidth: editorSplitView.paramSpinWidth
+                                Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSpinHeight : implicitHeight
+                                font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
+                                from: -100
+                                to: 100
+                                stepSize: 5
+                                editable: true
+                                value: Math.round(panSlider.value)
+                                textFromValue: value => EditorValues.formatPan(value)
+                                Binding {
+                                    target: panInput.contentItem
+                                    property: "text"
+                                    value: panInput.textFromValue(panInput.value, panInput.locale)
+                                }
+                                valueFromText: text => EditorValues.parsePan(text, panInput.value)
+                                validator: RegularExpressionValidator { regularExpression: /^\s*([LlRr]\s*\d{1,3}|[Cc]|[-+]?\d{1,3})\s*$/ }
+                                onValueModified: {
+                                    panSlider.value = value;
+                                    window.updateAllUnitPan(editorSplitView.volumeUnits, value);
+                                }
+                            }
+                        }
+                        ParameterSlider {
+                            id: panSlider
+                            objectName: "panSlider"
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramSliderHeight : implicitHeight
+                            enabled: editorSplitView.volumeUnits.length > 0
+                            from: -100
+                            to: 100
+                            stepSize: 5
+                            onMoved: window.updateAllUnitPan(editorSplitView.volumeUnits, value)
+                            onResetRequested: window.resetAllUnitPan()
+                        }
+                        Binding {
+                            target: panSlider
+                            property: "value"
+                            value: window.commonUnitPan(editorSplitView.volumeUnits, phonemeEditor.overrides)
+                            when: !panSlider.pressed
                             restoreMode: Binding.RestoreNone
                         }
 
@@ -1106,6 +1162,15 @@ import UtauTTS.Platform 1.0
                             ToolTip.visible: hovered
                             ToolTip.text: window.translator.tr("tool.pen") + " (P)"
                         }
+                        DocumentTabButton {
+                            id: eraserTool
+                            objectName: "eraserTool"
+                            height: pitchModeTabs.height
+                            ButtonGroup.group: pitchToolMode
+                            glyph: ""
+                            ToolTip.visible: hovered
+                            ToolTip.text: window.translator.tr("tool.eraser") + " (E)"
+                        }
                     }
                     Shortcut {
                         sequence: "V"
@@ -1116,6 +1181,11 @@ import UtauTTS.Platform 1.0
                         sequence: "P"
                         enabled: editorSplitView.extendedPitchEditorVisible
                         onActivated: penTool.checked = true
+                    }
+                    Shortcut {
+                        sequence: "E"
+                        enabled: editorSplitView.extendedPitchEditorVisible
+                        onActivated: eraserTool.checked = true
                     }
                     DocumentFrame {
                         id: pitchEditorSurface
@@ -1186,6 +1256,8 @@ import UtauTTS.Platform 1.0
                                               ? window.synthesisDurationMs : 0
                             leadingMargin: window.hasCurrentSynthesisLayout()
                                            ? window.synthesisLeadingMarginMs : 0
+                            pitchBase: window.hasCurrentSynthesisLayout() ? window.synthesisPitchBase : null
+                            fallbackBaseMidi: toneInput.value > toneInput.automaticValue ? toneInput.value : 57
                             morae: pitchEditor.morae
                             moraDurations: pitchEditor.moraDurations
                             moraPositions: pitchEditor.moraPositions
@@ -1194,6 +1266,7 @@ import UtauTTS.Platform 1.0
                             playbackMs: window.hasCurrentAudio() ? window.playerMedia.position : -1
                             showDetails: window.appBackend.extendedDetailsVisible
                             framePaintMode: penTool.checked && pitchModeTabs.currentIndex === 1
+                            frameEraseMode: eraserTool.checked && pitchModeTabs.currentIndex === 1
                             onUnitValueEdited: (unitIndex, key, value) =>
                                     window.updateUnitOverride(unitIndex, key, value)
                             onUnitFlagsEdited: (unitIndices, before, after) =>
