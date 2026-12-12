@@ -141,21 +141,24 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 	if reference <= 0 {
 		reference = 220
 	}
-	factors := make([]float64, len(synthesisPlan.Units))
-	for i, unit := range synthesisPlan.Units {
-		factors[i] = intonation[i] * base.EffectiveUnitPitchFactor(unit, cfg.ApplyPitch)
-	}
+	factors := append([]float64(nil), intonation...)
 	base.ApplyTonePitch(synthesisPlan, factors, reference)
+	unitPitch := base.NewUnitPitch(synthesisPlan, cfg.ApplyPitch)
+	targetAt := func(timeMS float64) float64 {
+		return base.F0AtTime(synthesisPlan, sourcePitches, factors, reference, timeMS) *
+			unitPitch.FactorAt(timeMS) * base.PitchCurveFactorAt(cfg.PitchCurve, timeMS)
+	}
 
+	const frameMS = 10.0
+	curveStartMS := -leadingMS
+	frames := max(2, int(math.Ceil((synthesisPlan.DurationMS+cfg.ReleaseMS+leadingMS)/frameMS))+2)
+	if cfg.PitchBase != nil {
+		*cfg.PitchBase = base.PitchBaseTrack(synthesisPlan, sourcePitches, factors, reference, curveStartMS, frameMS, frames)
+	}
 	if cfg.TargetF0 != nil {
-		const frameMS = 10.0
-		curveStartMS := -leadingMS
-		curveDurationMS := synthesisPlan.DurationMS + cfg.ReleaseMS + leadingMS
-		frames := max(2, int(math.Ceil(curveDurationMS/frameMS))+2)
 		hz := make([]float64, frames)
 		for f := 0; f < frames; f++ {
-			t := curveStartMS + float64(f)*frameMS
-			hz[f] = base.F0AtTime(synthesisPlan, sourcePitches, factors, reference, t) * base.PitchCurveFactorAt(cfg.PitchCurve, t)
+			hz[f] = targetAt(curveStartMS + float64(f)*frameMS)
 		}
 		*cfg.TargetF0 = base.F0Track{StartMS: curveStartMS, FrameMS: frameMS, Hz: hz}
 	}
@@ -222,9 +225,7 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		pitchStartMS := unit.NoteStartMS - pitchLeadingMS
 		for pIdx := range pitchValues {
 			timeMS := pitchStartMS + float64(pIdx)*pitchIntervalMS
-			target := base.F0AtTime(synthesisPlan, sourcePitches, factors, reference, timeMS)
-			target *= base.PitchCurveFactorAt(cfg.PitchCurve, timeMS)
-			pitchValues[pIdx] = int(math.Round(1200 * math.Log2(target/midiFrequency(tone))))
+			pitchValues[pIdx] = int(math.Round(1200 * math.Log2(targetAt(timeMS)/midiFrequency(tone))))
 		}
 
 		volume := 100
@@ -239,8 +240,7 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		}
 		unit.ResamplerVolume = volume
 		unit.SourceF0Hz = sourcePitches[i]
-		targetF0 := base.F0AtTime(synthesisPlan, sourcePitches, factors, reference, unit.NoteStartMS) *
-			base.PitchCurveFactorAt(cfg.PitchCurve, unit.NoteStartMS)
+		targetF0 := targetAt(unit.NoteStartMS)
 		unit.TargetF0Hz = targetF0
 		unit.IntonationFactor = intonation[i]
 

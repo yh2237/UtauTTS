@@ -59,6 +59,62 @@ func F0AtTime(synthesisPlan *plan.Plan, pitches, factors []float64, reference, t
 	return value
 }
 
+// PitchBaseTrackは、PITと編集画面の音程の曲線を掛ける前の目標F0を返す。
+func PitchBaseTrack(synthesisPlan *plan.Plan, pitches, factors []float64, reference, startMS, frameMS float64, frames int) F0Track {
+	hz := make([]float64, max(0, frames))
+	for frame := range hz {
+		hz[frame] = F0AtTime(synthesisPlan, pitches, factors, reference, startMS+float64(frame)*frameMS)
+	}
+	return F0Track{StartMS: startMS, FrameMS: frameMS, Hz: hz}
+}
+
+// unitPitchRampMSは、PITの違う区間の境目をなめらかにつなぐ長さ。参照照合と同じ。
+const unitPitchRampMS = 20.0
+
+type unitPitchSpan struct {
+	startMS, endMS, cents float64
+}
+
+// UnitPitchは、拡張編集のPIT（pitch_factor）を時刻ごとの倍率にしたもの。
+// 編集画面と参照照合に合わせ、モーラの原音の区間だけ一定の高さにする。遷移と語尾の原音のPITは使わない。
+type UnitPitch struct {
+	spans []unitPitchSpan
+}
+
+// NewUnitPitchは、PITがどこにもなければnilを返す。
+func NewUnitPitch(synthesisPlan *plan.Plan, applyPitch bool) *UnitPitch {
+	if synthesisPlan == nil {
+		return nil
+	}
+	var spans []unitPitchSpan
+	for _, unit := range synthesisPlan.Units {
+		factor := EffectiveUnitPitchFactor(unit, applyPitch)
+		if unit.Role != "mora" || factor == 1 || unit.DurationMS <= 0 {
+			continue
+		}
+		spans = append(spans, unitPitchSpan{startMS: unit.NoteStartMS, endMS: unit.NoteStartMS + unit.DurationMS, cents: 1200 * math.Log2(factor)})
+	}
+	if len(spans) == 0 {
+		return nil
+	}
+	return &UnitPitch{spans: spans}
+}
+
+// FactorAtは、区間ごとの値をunitPitchRampMSの幅で平均した倍率を返す。境目の前後は直線でつながる。
+func (p *UnitPitch) FactorAt(timeMS float64) float64 {
+	if p == nil {
+		return 1
+	}
+	left, right := timeMS-unitPitchRampMS/2, timeMS+unitPitchRampMS/2
+	cents := 0.0
+	for _, span := range p.spans {
+		if overlap := math.Min(right, span.endMS) - math.Max(left, span.startMS); overlap > 0 {
+			cents += span.cents * overlap / unitPitchRampMS
+		}
+	}
+	return math.Pow(2, cents/1200)
+}
+
 func EstimateUnitPitch(unit plan.Unit, mono *wav.PCM) (float64, error) {
 	key := unitPitchCacheKey{
 		path: unit.Source, offset: math.Float64bits(unit.OffsetMS), cutoff: math.Float64bits(unit.CutoffMS),

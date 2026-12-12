@@ -12,6 +12,7 @@ type RenderResult struct {
 
 type RenderReport struct {
 	TargetF0            *F0Track `json:"target_f0,omitempty"`
+	PitchBase           *F0Track `json:"pitch_base,omitempty"`
 	LeadingMarginMS     float64
 	CVVCTiming          string
 	CVVCTransitionGain  float64
@@ -64,7 +65,9 @@ type UnitRenderReport struct {
 func RenderWithReport(synthesisPlan *plan.Plan, cfg Config) (*RenderResult, error) {
 	workingPlan := plan.Clone(synthesisPlan)
 	targetF0 := &F0Track{}
+	pitchBase := &F0Track{}
 	cfg.TargetF0 = targetF0
+	cfg.PitchBase = pitchBase
 	pcm, err := renderMutable(workingPlan, cfg)
 	if err != nil {
 		return nil, err
@@ -72,6 +75,9 @@ func RenderWithReport(synthesisPlan *plan.Plan, cfg Config) (*RenderResult, erro
 	result := &RenderResult{Audio: pcm, Report: reportFromPlan(workingPlan)}
 	if len(targetF0.Hz) > 0 {
 		result.Report.TargetF0 = targetF0
+	}
+	if len(pitchBase.Hz) > 0 {
+		result.Report.PitchBase = pitchBase
 	}
 	return result, nil
 }

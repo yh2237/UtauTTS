@@ -211,6 +211,7 @@ type worldPitchResult struct {
 	pitches      []float64
 	intonation   []float64
 	pitchFactors []float64
+	unitPitch    *base.UnitPitch
 	reference    float64
 	f0Curve      []float64
 }
@@ -228,18 +229,21 @@ func prepareWorldPitch(synthesisPlan *plan.Plan, cfg base.Config, cache *base.So
 	if reference <= 0 {
 		reference = 220
 	}
-	pitchFactors := make([]float64, len(synthesisPlan.Units))
-	for i, unit := range synthesisPlan.Units {
-		pitchFactors[i] = intonation[i] * base.EffectiveUnitPitchFactor(unit, cfg.ApplyPitch)
-	}
+	pitchFactors := append([]float64(nil), intonation...)
 	base.ApplyTonePitch(synthesisPlan, pitchFactors, reference)
+	unitPitch := base.NewUnitPitch(synthesisPlan, cfg.ApplyPitch)
 	frameMS := worldFrameMS
 	curveStartMS := -timing.leadingMS
 	curveDurationMS := synthesisPlan.DurationMS + cfg.ReleaseMS + timing.leadingMS
 	f0Curve := worldF0CurveAtOffset(synthesisPlan, pitches, pitchFactors, reference,
 		max(2, int(math.Ceil(curveDurationMS/frameMS))+2), frameMS, curveStartMS)
+	var pitchBase []float64
+	if cfg.PitchBase != nil {
+		pitchBase = append([]float64(nil), f0Curve...)
+	}
 	for frame := range f0Curve {
-		f0Curve[frame] *= base.PitchCurveFactorAt(cfg.PitchCurve, curveStartMS+float64(frame)*frameMS)
+		timeMS := curveStartMS + float64(frame)*frameMS
+		f0Curve[frame] *= unitPitch.FactorAt(timeMS) * base.PitchCurveFactorAt(cfg.PitchCurve, timeMS)
 	}
 	if cfg.ApplyPitch && cfg.World.Microprosody {
 		applyMicroprosody(synthesisPlan, f0Curve, curveStartMS, frameMS)
@@ -247,9 +251,12 @@ func prepareWorldPitch(synthesisPlan *plan.Plan, cfg base.Config, cache *base.So
 	if cfg.TargetF0 != nil {
 		*cfg.TargetF0 = base.F0Track{StartMS: curveStartMS, FrameMS: frameMS, Hz: append([]float64(nil), f0Curve...)}
 	}
+	if cfg.PitchBase != nil {
+		*cfg.PitchBase = base.F0Track{StartMS: curveStartMS, FrameMS: frameMS, Hz: pitchBase}
+	}
 	return worldPitchResult{
 		sampleRate: sampleRate, pitches: pitches, intonation: intonation,
-		pitchFactors: pitchFactors, reference: reference, f0Curve: f0Curve,
+		pitchFactors: pitchFactors, unitPitch: unitPitch, reference: reference, f0Curve: f0Curve,
 	}, nil
 }
 
@@ -304,7 +311,8 @@ func (b worldUnitBuilder) build(i int) (worldrender.Unit, error) {
 		unitPitch = b.pitch.reference
 	}
 	unit.SourceF0Hz = b.pitch.pitches[i]
-	unit.TargetF0Hz = unitPitch * b.pitch.pitchFactors[i] * base.PitchCurveFactorAt(cfg.PitchCurve, unit.NoteStartMS)
+	unit.TargetF0Hz = unitPitch * b.pitch.pitchFactors[i] * b.pitch.unitPitch.FactorAt(unit.NoteStartMS+unit.DurationMS/2) *
+		base.PitchCurveFactorAt(cfg.PitchCurve, unit.NoteStartMS)
 	unit.IntonationFactor = b.pitch.intonation[i]
 	singleCVUnit := synthesisPlan.SingleCV && unit.Role == "mora"
 	vcvUnit := unit.Role == "mora" && base.IsVCVUnit(*unit)

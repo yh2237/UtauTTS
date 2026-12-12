@@ -24,6 +24,7 @@ type Config struct {
 	Renderers             *Registry
 	Classic               ClassicOptions
 	TargetF0              *F0Track
+	PitchBase             *F0Track
 	Context               context.Context
 	WorldEnginePath       string
 	ReleaseMS             float64

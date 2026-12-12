@@ -171,6 +171,10 @@ func (e *Engine) synthesize(data []byte) (any, error) {
 		leadingMarginMS = renderedPlan.LeadingMarginMS
 	}
 	waveformMin, waveformMax := pcmPeaks(result.Audio.Data, result.Audio.Channels, 2400)
+	var pitchBase any
+	if result.RenderReport != nil && result.RenderReport.PitchBase != nil {
+		pitchBase = result.RenderReport.PitchBase
+	}
 	return map[string]any{
 		"output_path":           outputPath,
 		"reading":               result.Plan.Reading,
@@ -181,6 +185,7 @@ func (e *Engine) synthesize(data []byte) (any, error) {
 		"mora_durations_ms":     result.MoraDurationsMS,
 		"mora_positions_ms":     result.MoraPositionsMS,
 		"pitch_points":          result.PitchPoints,
+		"pitch_base":            pitchBase,
 		"units":                 synthesisUnits(renderedPlan),
 		"waveform_min":          waveformMin,
 		"waveform_max":          waveformMax,

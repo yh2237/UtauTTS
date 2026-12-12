@@ -397,3 +397,57 @@ func TestWavtoolInputsAreStagedPerNote(t *testing.T) {
 		t.Fatalf("temp.bat = %q, want %q", batch, want)
 	}
 }
+
+func TestClassicUnitPitchHoldsAcrossTheMora(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("uses Windows .bat fake tools")
+	}
+	dir := t.TempDir()
+	srcWAV := filepath.Join(dir, "src.wav")
+	data := make([]int16, 44100/4)
+	for i := range data {
+		data[i] = int16(12000 * math.Sin(2*math.Pi*220*float64(i)/44100))
+	}
+	if err := wavfile.Write(srcWAV, &wav.PCM{SampleRate: 44100, Channels: 1, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	fakeResampler := filepath.Join(dir, "resamplers", "fake.bat")
+	if err := os.MkdirAll(filepath.Dir(fakeResampler), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fakeResampler, []byte("@echo off\r\ncopy /Y %1 %2 >nul\r\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := &plan.Plan{
+		DurationMS: 300,
+		Units: []plan.Unit{
+			{Position: 0, Role: "mora", Alias: "a", Source: srcWAV, NoteStartMS: 0, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, PitchFactor: 1},
+			{Position: 1, Role: "mora", Alias: "i", Source: srcWAV, NoteStartMS: 100, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, PitchFactor: 2},
+			{Position: 2, Role: "mora", Alias: "u", Source: srcWAV, NoteStartMS: 200, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, PitchFactor: 1},
+		},
+	}
+	target, pitchBase := &base.F0Track{}, &base.F0Track{}
+	_, err := New([]string{dir}).Render(p, base.Config{
+		RenderSettings: base.RenderSettings{Renderer: base.RendererClassic, Resampler: "fake.bat", Wavtool: base.WavtoolConvergence},
+		ApplyPitch:     true,
+		TargetF0:       target,
+		PitchBase:      pitchBase,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ratioAt := func(timeMS float64) float64 {
+		frame := int(math.Round((timeMS - target.StartMS) / target.FrameMS))
+		return target.Hz[frame] / pitchBase.Hz[frame]
+	}
+	for _, timeMS := range []float64{120, 150, 190} {
+		if ratio := ratioAt(timeMS); math.Abs(ratio-2) > 1e-9 {
+			t.Fatalf("PIT ratio at %v ms = %v, want 2", timeMS, ratio)
+		}
+	}
+	for _, timeMS := range []float64{50, 250} {
+		if ratio := ratioAt(timeMS); math.Abs(ratio-1) > 1e-9 {
+			t.Fatalf("PIT leaked to %v ms: ratio %v", timeMS, ratio)
+		}
+	}
+}
