@@ -47,61 +47,27 @@ GridLayout {
         onClicked: index => content.currentIndex = index
     }
 
-    ColumnLayout {
+    ListFrame {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        spacing: Theme.spacing
-
-        Label {
-            visible: !content.compact
-            Layout.fillWidth: true
-            text: content.selectedVoicebank ? content.selectedVoicebank.name : ""
-            font.pixelSize: Theme.fontTitle
-            font.bold: true
-        }
-        Label {
-            Layout.fillWidth: true
-            text: {
-                if (!content.selectedVoicebank)
-                    return "";
-                const counts = content.selectedVoicebank.alias_counts || {};
-                return content.translator.tr("voicebankDetails.capabilities",
-                                             counts["CV"] || 0,
-                                             counts["VCV"] || 0,
-                                             counts["VC"] || 0);
-            }
-            font.pixelSize: content.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-            wrapMode: Text.Wrap
-            color: Theme.inactiveText
-        }
-        Label {
-            Layout.fillWidth: true
-            text: "readme.txt"
-            font.pixelSize: content.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-            font.bold: true
-        }
-        ListFrame {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            ScrollView {
-                id: voicebankReadmeScroll
-                anchors.fill: parent
-                contentWidth: -1
-                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                ScrollBar.vertical.policy: content.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
-                TextArea {
-                    width: voicebankReadmeScroll.availableWidth
-                    text: content.selectedVoicebank ? (content.selectedVoicebank.readme_text || content.translator.tr("voicebankDetails.noReadme")) : ""
-                    textFormat: TextEdit.PlainText
-                    font: content.compact ? Qt.font({family: Qt.application.font.family, pixelSize: Theme.fontMedium}) : Qt.application.font
-                    leftPadding: content.compact ? Theme.spacingLarge : Theme.spacingMedium
-                    rightPadding: content.compact ? Theme.spacingLarge : Theme.spacingMedium
-                    topPadding: content.compact ? Theme.spacing : Theme.spacingMedium
-                    bottomPadding: content.compact ? Theme.spacing : Theme.spacingMedium
-                    readOnly: true
-                    selectByMouse: true
-                    wrapMode: TextEdit.Wrap
-                }
+        ScrollView {
+            id: voicebankReadmeScroll
+            anchors.fill: parent
+            contentWidth: -1
+            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+            ScrollBar.vertical.policy: content.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
+            TextArea {
+                width: voicebankReadmeScroll.availableWidth
+                text: content.selectedVoicebank ? (content.selectedVoicebank.readme_text || content.translator.tr("voicebankDetails.noReadme")) : ""
+                textFormat: TextEdit.PlainText
+                font: content.compact ? Qt.font({family: Qt.application.font.family, pixelSize: Theme.fontMedium}) : Qt.application.font
+                leftPadding: content.compact ? Theme.spacingLarge : Theme.spacingMedium
+                rightPadding: content.compact ? Theme.spacingLarge : Theme.spacingMedium
+                topPadding: content.compact ? Theme.spacing : Theme.spacingMedium
+                bottomPadding: content.compact ? Theme.spacing : Theme.spacingMedium
+                readOnly: true
+                selectByMouse: true
+                wrapMode: TextEdit.Wrap
             }
         }
     }

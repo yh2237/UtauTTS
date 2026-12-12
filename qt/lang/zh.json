@@ -277,7 +277,6 @@
     "metadata.loading.settings": "正在加载设置",
     "metadata.loading.referenceIndex": "正在创建参考索引",
     "voicebankDetails.noReadme": "没有 README",
-    "voicebankDetails.capabilities": "alias数量: CV {0} / VCV {1} / VC {2}",
     "voicebankDetails.title": "音源详情",
     "menu.file.exportUstx": "导出为 USTX...",
     "menu.file.export": "导出",

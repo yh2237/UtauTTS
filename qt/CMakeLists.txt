@@ -153,6 +153,8 @@ qt_add_qml_module(utautts
         qml/controls/SettingsResetButton.qml
         qml/controls/IconButton.qml
         qml/controls/TabFrame.qml
+        qml/controls/SettingsTabs.qml
+        qml/controls/SettingsSection.qml
         qml/controls/ColumnHeader.qml
         qml/controls/DataTable.qml
         qml/controls/AccentRoundButton.qml

@@ -17,8 +17,8 @@ AdaptiveDialogWindow {
     objectName: "settingsWindow"
     title: root.translator.tr("settings.title")
     visible: false
-    dialogWidth: 720
-    dialogHeight: 540
+    dialogWidth: 860
+    dialogHeight: 620
     centerInHost: true
     palette: hostPalette
     color: palette.window

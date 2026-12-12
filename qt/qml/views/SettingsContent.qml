@@ -466,673 +466,581 @@ Item {
         anchors.margins: Theme.spacingLarge
         spacing: 0
 
-        TabBar {
-            id: settingsTabs
-            z: 1
-            currentIndex: root.currentPage
-            onCurrentIndexChanged: root.currentPage = currentIndex
-
-            Repeater {
-                model: root.settingsPageLabels()
-                delegate: TabButton {
-                    required property string modelData
-                    width: implicitWidth
-                    text: modelData
-                }
-            }
-        }
-
-        TabFrame {
-            id: settingsFrame
+        GridLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.topMargin: -overlap
-            contentMargin: 0
+            columns: root.compact ? 1 : 2
+            columnSpacing: Theme.spacingLarge
+            rowSpacing: Theme.spacingLarge
+
+            ComboBox {
+                visible: root.compact
+                Layout.fillWidth: true
+                Layout.preferredHeight: Theme.mobileControlHeight
+                font.pixelSize: Theme.fontMobileBody
+                model: root.settingsPageLabels()
+                currentIndex: root.currentPage
+                onActivated: root.currentPage = currentIndex
+            }
+
+            SideList {
+                visible: !root.compact
+                Layout.preferredWidth: Theme.sidebarWidth
+                Layout.fillHeight: true
+                model: root.settingsPageLabels()
+                currentIndex: root.currentPage
+                onClicked: index => root.currentPage = index
+            }
 
             StackLayout {
-                anchors.fill: parent
+                Layout.fillWidth: true
+                Layout.fillHeight: true
                 currentIndex: root.currentPage
 
-                ScrollView {
-                    id: appearanceSettingsPage
-                    contentWidth: availableWidth
-                    contentHeight: appearanceSettingsColumn.implicitHeight + 2 * Theme.spacingLarge
-                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                    ScrollBar.vertical.policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
+                SettingsTabs {
+                    titles: [root.translator.tr("settings.section.display"),
+                        root.translator.tr("settings.section.audio"),
+                        root.translator.tr("settings.section.behavior"),
+                        root.translator.tr("settings.section.export")]
 
-                    ColumnLayout {
-                        id: appearanceSettingsColumn
-                        x: Theme.spacingLarge
-                        y: Theme.spacingLarge
-                        width: Math.max(0, appearanceSettingsPage.availableWidth - 2 * Theme.spacingLarge)
-                        spacing: Theme.spacingXLarge
-
-                        ColumnLayout {
+                    SettingsSection {
+                        compact: root.compact
+                        RowLayout {
                             Layout.fillWidth: true
-                            spacing: Theme.spacing
-
                             Label {
                                 Layout.fillWidth: true
-                                font.bold: true
-                                text: root.translator.tr("settings.section.display")
+                                text: root.translator.tr("settings.theme")
                             }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: root.translator.tr("settings.theme")
-                                }
-                                ComboBox {
-                                    id: themeCombo
-                                    Layout.preferredWidth: Theme.fieldWidthLarge
-                                    model: [root.translator.tr("settings.theme.light"), root.translator.tr("settings.theme.dark")]
-                                    currentIndex: root.pendingDarkMode ? 1 : 0
-                                    onActivated: root.pendingDarkMode = currentIndex === 1
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetTheme()
-                                }
+                            ComboBox {
+                                id: themeCombo
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                model: [root.translator.tr("settings.theme.light"), root.translator.tr("settings.theme.dark")]
+                                currentIndex: root.pendingDarkMode ? 1 : 0
+                                onActivated: root.pendingDarkMode = currentIndex === 1
                             }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: root.translator.tr("settings.language")
-                                }
-                                ComboBox {
-                                    id: languageCombo
-                                    Layout.preferredWidth: Theme.fieldWidthLarge
-                                    model: root.languageLabels()
-                                    currentIndex: root.languageCodes.indexOf(root.pendingLanguage)
-                                    onActivated: root.pendingLanguage = root.languageCodes[currentIndex]
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetLanguage()
-                                }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetTheme()
                             }
                         }
 
-                        ColumnLayout {
+                        RowLayout {
                             Layout.fillWidth: true
-                            spacing: Theme.spacing
-
                             Label {
                                 Layout.fillWidth: true
-                                font.bold: true
-                                text: root.translator.tr("settings.section.audio")
+                                text: root.translator.tr("settings.language")
                             }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: root.translator.tr("settings.audioOutput")
-                                }
-                                ComboBox {
-                                    id: audioOutputCombo
-                                    Layout.preferredWidth: Theme.fieldWidthLarge
-                                    model: root.audioOutputDeviceModel()
-                                    textRole: "name"
-                                    valueRole: "id"
-                                    currentIndex: root.audioOutputDeviceIndex()
-                                    onActivated: root.pendingAudioOutputDeviceId = currentValue
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetAudioOutputDevice()
-                                }
+                            ComboBox {
+                                id: languageCombo
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                model: root.languageLabels()
+                                currentIndex: root.languageCodes.indexOf(root.pendingLanguage)
+                                onActivated: root.pendingLanguage = root.languageCodes[currentIndex]
                             }
-
-                            RowLayout {
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetLanguage()
+                            }
+                        }
+                    }
+                    SettingsSection {
+                        compact: root.compact
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
                                 Layout.fillWidth: true
-                                visible: Platform.hasExternalTools
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: root.translator.tr("settings.ffmpegPath")
-                                }
-                                RowLayout {
-                                    Layout.preferredWidth: Theme.fieldWidthLarge
-                                    Layout.maximumWidth: Theme.fieldWidthLarge
-                                    spacing: Theme.spacingSmall
-                                    TextField {
-                                        id: ffmpegPathField
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        placeholderText: root.translator.tr("settings.ffmpegPath.placeholder")
-                                        text: root.pendingFfmpegPath
-                                        selectByMouse: true
-                                        onTextEdited: root.pendingFfmpegPath = text
-                                    }
-                                    Button {
-                                        text: root.translator.tr("settings.ffmpegPath.choose")
-                                        onClicked: ffmpegFolderDialog.open()
-                                    }
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetFfmpegPath()
-                                }
+                                text: root.translator.tr("settings.audioOutput")
+                            }
+                            ComboBox {
+                                id: audioOutputCombo
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                model: root.audioOutputDeviceModel()
+                                textRole: "name"
+                                valueRole: "id"
+                                currentIndex: root.audioOutputDeviceIndex()
+                                onActivated: root.pendingAudioOutputDeviceId = currentValue
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetAudioOutputDevice()
                             }
                         }
 
-                        ColumnLayout {
+                        RowLayout {
                             Layout.fillWidth: true
-                            spacing: Theme.spacing
-
+                            visible: Platform.hasExternalTools
                             Label {
                                 Layout.fillWidth: true
-                                font.bold: true
-                                text: root.translator.tr("settings.section.behavior")
+                                text: root.translator.tr("settings.ffmpegPath")
                             }
-
                             RowLayout {
-                                Layout.fillWidth: true
-                                visible: Platform.isDesktop
-                                Label {
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                Layout.maximumWidth: Theme.fieldWidthLarge
+                                spacing: Theme.spacingSmall
+                                TextField {
+                                    id: ffmpegPathField
                                     Layout.fillWidth: true
-                                    text: root.translator.tr("settings.updateCheckEnabled")
+                                    Layout.minimumWidth: 0
+                                    placeholderText: root.translator.tr("settings.ffmpegPath.placeholder")
+                                    text: root.pendingFfmpegPath
+                                    selectByMouse: true
+                                    onTextEdited: root.pendingFfmpegPath = text
                                 }
-                                Switch {
-                                    id: updateCheckSwitch
-                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                    checked: root.pendingUpdateCheckEnabled
-                                    onToggled: root.pendingUpdateCheckEnabled = checked
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetUpdateCheckEnabled()
+                                Button {
+                                    text: root.translator.tr("settings.ffmpegPath.choose")
+                                    onClicked: ffmpegFolderDialog.open()
                                 }
                             }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                visible: Platform.isDesktop
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: root.translator.tr("settings.preReleaseUpdateCheckEnabled")
-                                }
-                                Switch {
-                                    id: preReleaseUpdateSwitch
-                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                    checked: root.pendingPreReleaseUpdateCheckEnabled
-                                    onToggled: root.pendingPreReleaseUpdateCheckEnabled = checked
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetPreReleaseUpdateCheckEnabled()
-                                }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetFfmpegPath()
                             }
-
-                            RowLayout {
+                        }
+                    }
+                    SettingsSection {
+                        compact: root.compact
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: Platform.isDesktop
+                            Label {
                                 Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: root.translator.tr("settings.autoPreview")
-                                }
-                                Switch {
-                                    id: autoPreviewSwitch
-                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                    checked: root.pendingAutoPreviewEnabled
-                                    onToggled: root.pendingAutoPreviewEnabled = checked
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetAutoPreviewEnabled()
-                                }
+                                text: root.translator.tr("settings.updateCheckEnabled")
                             }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: root.translator.tr("settings.extendedDetails")
-                                }
-                                Switch {
-                                    id: extendedDetailsSwitch
-                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                    checked: root.pendingExtendedDetailsVisible
-                                    onToggled: root.pendingExtendedDetailsVisible = checked
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetExtendedDetailsVisible()
-                                }
+                            Switch {
+                                id: updateCheckSwitch
+                                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                checked: root.pendingUpdateCheckEnabled
+                                onToggled: root.pendingUpdateCheckEnabled = checked
                             }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: root.translator.tr("settings.tachieVisible")
-                                }
-                                Switch {
-                                    id: tachieSwitch
-                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                    checked: root.pendingTachieVisible
-                                    onToggled: root.pendingTachieVisible = checked
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetTachieVisible()
-                                }
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: root.translator.tr("settings.closeLogOnSuccess")
-                                }
-                                Switch {
-                                    id: closeLogOnSuccessSwitch
-                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                    checked: root.pendingCloseLogOnSuccess
-                                    onToggled: root.pendingCloseLogOnSuccess = checked
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetCloseLogOnSuccess()
-                                }
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label {
-                                    text: root.translator.tr("settings.previewCacheFileCount")
-                                    Layout.fillWidth: true
-                                }
-                                SpinBox {
-                                    id: previewCacheSpin
-                                    Layout.preferredWidth: Theme.fieldWidthLarge
-                                    from: 1
-                                    to: 256
-                                    value: root.pendingPreviewCacheFileCount
-                                    editable: true
-                                    property string unitText: root.translator.tr("settings.previewCacheFileCount.unit")
-                                    textFromValue: value => value + " " + previewCacheSpin.unitText
-                                    Binding {
-                                        target: previewCacheSpin.contentItem
-                                        property: "text"
-                                        value: previewCacheSpin.textFromValue(
-                                                   previewCacheSpin.value,
-                                                   previewCacheSpin.locale)
-                                    }
-                                    valueFromText: text => parseInt(text)
-                                    onValueModified: root.pendingPreviewCacheFileCount = value
-                                    TapHandler {
-                                        acceptedButtons: Qt.LeftButton
-                                        grabPermissions: PointerHandler.CanTakeOverFromAnything
-                                        onDoubleTapped: root.resetPreviewCacheFileCount()
-                                    }
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetPreviewCacheFileCount()
-                                }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetUpdateCheckEnabled()
                             }
                         }
 
-                        ColumnLayout {
+                        RowLayout {
                             Layout.fillWidth: true
-                            spacing: Theme.spacing
-
+                            visible: Platform.isDesktop
                             Label {
                                 Layout.fillWidth: true
-                                font.bold: true
-                                text: root.translator.tr("settings.section.export")
+                                text: root.translator.tr("settings.preReleaseUpdateCheckEnabled")
                             }
+                            Switch {
+                                id: preReleaseUpdateSwitch
+                                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                checked: root.pendingPreReleaseUpdateCheckEnabled
+                                onToggled: root.pendingPreReleaseUpdateCheckEnabled = checked
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetPreReleaseUpdateCheckEnabled()
+                            }
+                        }
 
-                            RowLayout {
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
                                 Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: root.translator.tr("settings.exportTextEncoding")
+                                text: root.translator.tr("settings.autoPreview")
+                            }
+                            Switch {
+                                id: autoPreviewSwitch
+                                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                checked: root.pendingAutoPreviewEnabled
+                                onToggled: root.pendingAutoPreviewEnabled = checked
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetAutoPreviewEnabled()
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.translator.tr("settings.extendedDetails")
+                            }
+                            Switch {
+                                id: extendedDetailsSwitch
+                                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                checked: root.pendingExtendedDetailsVisible
+                                onToggled: root.pendingExtendedDetailsVisible = checked
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetExtendedDetailsVisible()
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.translator.tr("settings.tachieVisible")
+                            }
+                            Switch {
+                                id: tachieSwitch
+                                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                checked: root.pendingTachieVisible
+                                onToggled: root.pendingTachieVisible = checked
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetTachieVisible()
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.translator.tr("settings.closeLogOnSuccess")
+                            }
+                            Switch {
+                                id: closeLogOnSuccessSwitch
+                                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                checked: root.pendingCloseLogOnSuccess
+                                onToggled: root.pendingCloseLogOnSuccess = checked
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetCloseLogOnSuccess()
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                text: root.translator.tr("settings.previewCacheFileCount")
+                                Layout.fillWidth: true
+                            }
+                            SpinBox {
+                                id: previewCacheSpin
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                from: 1
+                                to: 256
+                                value: root.pendingPreviewCacheFileCount
+                                editable: true
+                                property string unitText: root.translator.tr("settings.previewCacheFileCount.unit")
+                                textFromValue: value => value + " " + previewCacheSpin.unitText
+                                Binding {
+                                    target: previewCacheSpin.contentItem
+                                    property: "text"
+                                    value: previewCacheSpin.textFromValue(
+                                               previewCacheSpin.value,
+                                               previewCacheSpin.locale)
                                 }
-                                ComboBox {
-                                    id: exportTextEncodingCombo
-                                    Layout.preferredWidth: Theme.fieldWidthLarge
-                                    model: ["UTF-8", "Shift_JIS (CP932)"]
-                                    currentIndex: root.pendingExportTextEncoding === "shift_jis" ? 1 : 0
-                                    onActivated: root.pendingExportTextEncoding = currentIndex === 1 ? "shift_jis" : "utf-8"
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetExportTextEncoding()
+                                valueFromText: text => parseInt(text)
+                                onValueModified: root.pendingPreviewCacheFileCount = value
+                                TapHandler {
+                                    acceptedButtons: Qt.LeftButton
+                                    grabPermissions: PointerHandler.CanTakeOverFromAnything
+                                    onDoubleTapped: root.resetPreviewCacheFileCount()
                                 }
                             }
-
-                            RowLayout {
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetPreviewCacheFileCount()
+                            }
+                        }
+                    }
+                    SettingsSection {
+                        compact: root.compact
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
                                 Layout.fillWidth: true
-                                visible: Platform.hasNativeFileDialog
-                                Label {
+                                text: root.translator.tr("settings.exportTextEncoding")
+                            }
+                            ComboBox {
+                                id: exportTextEncodingCombo
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                model: ["UTF-8", "Shift_JIS (CP932)"]
+                                currentIndex: root.pendingExportTextEncoding === "shift_jis" ? 1 : 0
+                                onActivated: root.pendingExportTextEncoding = currentIndex === 1 ? "shift_jis" : "utf-8"
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetExportTextEncoding()
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: Platform.hasNativeFileDialog
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.translator.tr("settings.exportDirectory")
+                            }
+                            RowLayout {
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                Layout.maximumWidth: Theme.fieldWidthLarge
+                                spacing: Theme.spacingSmall
+                                TextField {
+                                    id: exportDirectoryField
                                     Layout.fillWidth: true
-                                    text: root.translator.tr("settings.exportDirectory")
+                                    Layout.minimumWidth: 0
+                                    text: root.pendingExportDirectory
+                                    selectByMouse: true
+                                    onTextEdited: root.pendingExportDirectory = text
                                 }
-                                RowLayout {
-                                    Layout.preferredWidth: Theme.fieldWidthLarge
-                                    Layout.maximumWidth: Theme.fieldWidthLarge
-                                    spacing: Theme.spacingSmall
-                                    TextField {
-                                        id: exportDirectoryField
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        text: root.pendingExportDirectory
-                                        selectByMouse: true
-                                        onTextEdited: root.pendingExportDirectory = text
-                                    }
-                                    Button {
-                                        text: root.translator.tr("settings.exportDirectory.choose")
-                                        onClicked: exportFolderDialog.open()
-                                    }
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetExportDirectory()
+                                Button {
+                                    text: root.translator.tr("settings.exportDirectory.choose")
+                                    onClicked: exportFolderDialog.open()
                                 }
                             }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetExportDirectory()
+                            }
+                        }
 
-                            RowLayout {
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: Platform.hasNativeFileDialog
+                            Label {
                                 Layout.fillWidth: true
-                                visible: Platform.hasNativeFileDialog
-                                Label {
-                                    Layout.fillWidth: true
-                                    text: root.translator.tr("settings.exportOverwrite")
-                                }
-                                Switch {
-                                    id: exportOverwriteSwitch
-                                    Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                    checked: root.pendingExportOverwrite
-                                    onToggled: root.pendingExportOverwrite = checked
-                                }
-                                SettingsResetButton {
-                                    translator: root.translator
-                                    onResetRequested: root.resetExportOverwrite()
-                                }
+                                text: root.translator.tr("settings.exportOverwrite")
+                            }
+                            Switch {
+                                id: exportOverwriteSwitch
+                                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                checked: root.pendingExportOverwrite
+                                onToggled: root.pendingExportOverwrite = checked
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetExportOverwrite()
                             }
                         }
                     }
                 }
 
-                Item {
-                    id: timingSettingsPage
+                SettingsTabs {
+                    titles: [root.translator.tr("settings.synthesisGeneral"),
+                        root.translator.tr("main.method.native")].concat(
+                            root.settingGroups().map(group => root.groupLabel(String(group.id))))
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: Theme.spacing
-
-                        ScrollView {
-                            id: synthesisSettingsPage
+                    SettingsSection {
+                        compact: root.compact
+                        RowLayout {
                             Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            contentWidth: availableWidth
-                            contentHeight: synthesisSettingsColumn.implicitHeight + 2 * Theme.spacingLarge
-                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                            ScrollBar.vertical.policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
-
-                            ColumnLayout {
-                                id: synthesisSettingsColumn
-                                x: Theme.spacingLarge
-                                y: Theme.spacingLarge
-                                width: Math.max(0, synthesisSettingsPage.availableWidth - 2 * Theme.spacingLarge)
-                                spacing: Theme.spacingXLarge
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: Theme.spacing
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: root.translator.tr("settings.synthesisGeneral")
-                                        font.bold: true
-                                    }
-
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Label {
-                                                text: root.translator.tr("settings.defaultVoicebank")
-                                                Layout.fillWidth: true
-                                            }
-                                            ComboBox {
-                                                id: defaultVoicebankCombo
-                                                Layout.preferredWidth: Theme.fieldWidthLarge
-                                                model: root.backend.voicebanks
-                                                textRole: "name"
-                                                valueRole: "id"
-                                                currentIndex: root.defaultVoicebankIndex()
-                                                onActivated: root.pendingDefaultVoicebankId = currentValue
-                                            }
-                                            SettingsResetButton {
-                                                translator: root.translator
-                                                onResetRequested: root.resetDefaultVoicebank()
-                                            }
-                                        }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Label {
-                                                text: root.translator.tr("settings.defaultTone")
-                                                Layout.fillWidth: true
-                                            }
-                                            ToneSpinBox {
-                                                id: defaultToneInput
-                                                Layout.preferredWidth: Theme.fieldWidthLarge
-                                                automaticText: root.translator.tr("main.aliasPolicy.auto")
-                                                onToneModified: tone => root.pendingDefaultTone = tone
-                                                Binding on value {
-                                                    value: defaultToneInput.toneToValue(root.pendingDefaultTone)
-                                                }
-                                            }
-                                            SettingsResetButton {
-                                                translator: root.translator
-                                                onResetRequested: root.resetDefaultTone()
-                                            }
-                                        }
-                                        Repeater {
-                                            model: root.commonSettings()
-                                            delegate: settingRowComponent
-                                        }
-                                    }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: Theme.spacing
-
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: root.translator.tr("main.method.native")
-                                            font.bold: true
-                                        }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Label {
-                                                text: root.translator.tr("settings.defaultAliasPolicy")
-                                                Layout.fillWidth: true
-                                            }
-                                            ComboBox {
-                                                id: defaultAliasPolicyCombo
-                                                Layout.preferredWidth: Theme.fieldWidthLarge
-                                                model: [
-                                                    { id: "auto", display_name: root.translator.tr("main.aliasPolicy.auto") },
-                                                    { id: "cvvc-enhanced", display_name: root.translator.tr("main.aliasPolicy.cvvcEnhanced") },
-                                                    { id: "vcv-prefer", display_name: root.translator.tr("main.aliasPolicy.vcvPrefer") },
-                                                    { id: "cvvc-prefer", display_name: root.translator.tr("main.aliasPolicy.cvvcPrefer") },
-                                                    { id: "cv-only", display_name: root.translator.tr("main.aliasPolicy.cvOnly") }
-                                                ]
-                                                textRole: "display_name"
-                                                valueRole: "id"
-                                                currentIndex: count > 0 ? indexOfValue(root.pendingDefaultAliasPolicy) : -1
-                                                onActivated: root.pendingDefaultAliasPolicy = currentValue
-                                            }
-                                            SettingsResetButton {
-                                                translator: root.translator
-                                                onResetRequested: root.resetDefaultAliasPolicy()
-                                            }
-                                        }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            Label {
-                                                text: root.translator.tr("settings.defaultModel")
-                                                Layout.fillWidth: true
-                                            }
-                                            ComboBox {
-                                                id: defaultModelCombo
-                                                Layout.preferredWidth: Theme.fieldWidthLarge
-                                                model: [{
-                                                    id: "none",
-                                                    display_name: root.translator.tr("main.modelNone")
-                                                }].concat(root.backend.models)
-                                                textRole: "display_name"
-                                                valueRole: "id"
-                                                currentIndex: root.defaultModelIndex()
-                                                onActivated: root.pendingDefaultModelId = currentValue
-                                            }
-                                            SettingsResetButton {
-                                                translator: root.translator
-                                                onResetRequested: root.resetDefaultModel()
-                                            }
-                                        }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            readonly property var availableRenderers: root.hostWindow && typeof root.hostWindow.rendererOptionsFor === "function"
-                                                                                      ? root.hostWindow.rendererOptionsFor(root.pendingDefaultRenderer) : []
-                                            visible: availableRenderers.length > 1
-                                            Label {
-                                                text: root.translator.tr("settings.defaultRenderer")
-                                                Layout.fillWidth: true
-                                            }
-                                            ComboBox {
-                                                Layout.preferredWidth: Theme.fieldWidthLarge
-                                                model: parent.availableRenderers
-                                                textRole: "display_name"
-                                                valueRole: "id"
-                                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeRenderer(root.pendingDefaultRenderer))) : -1
-                                                onActivated: root.pendingDefaultRenderer = currentValue
-                                            }
-                                            SettingsResetButton {
-                                                translator: root.translator
-                                                onResetRequested: root.resetDefaultRenderer()
-                                            }
-                                        }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            visible: !!root.hostWindow && root.hostWindow.rendererUsesTools(root.pendingDefaultRenderer)
-                                                     && root.hostWindow.rendererAvailable(root.pendingDefaultRenderer)
-                                            Label {
-                                                text: root.translator.tr("settings.defaultResampler")
-                                                Layout.fillWidth: true
-                                            }
-                                            ComboBox {
-                                                Layout.preferredWidth: Theme.fieldWidthLarge
-                                                enabled: root.backend.resamplers && root.backend.resamplers.length > 0
-                                                model: (root.backend.resamplers && root.backend.resamplers.length > 0)
-                                                       ? root.backend.resamplers
-                                                       : [{ id: "", display_name: root.translator.tr("main.param.noResamplers") }]
-                                                textRole: "display_name"
-                                                valueRole: "id"
-                                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeResampler(root.pendingDefaultResampler))) : -1
-                                                onActivated: root.pendingDefaultResampler = currentValue
-                                            }
-                                            SettingsResetButton {
-                                                translator: root.translator
-                                                onResetRequested: root.resetDefaultResampler()
-                                            }
-                                        }
-                                        RowLayout {
-                                            Layout.fillWidth: true
-                                            visible: !!root.hostWindow && root.hostWindow.rendererUsesTools(root.pendingDefaultRenderer)
-                                                     && root.hostWindow.rendererAvailable(root.pendingDefaultRenderer)
-                                            Label {
-                                                text: root.translator.tr("settings.defaultWavtool")
-                                                Layout.fillWidth: true
-                                            }
-                                            ComboBox {
-                                                Layout.preferredWidth: Theme.fieldWidthLarge
-                                                model: root.backend.wavtools || []
-                                                textRole: "display_name"
-                                                valueRole: "id"
-                                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeWavtool(root.pendingDefaultWavtool))) : -1
-                                                onActivated: root.pendingDefaultWavtool = currentValue
-                                            }
-                                            SettingsResetButton {
-                                                translator: root.translator
-                                                onResetRequested: root.resetDefaultWavtool()
-                                            }
-                                        }
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: Theme.spacingSmall
-                                            RowLayout {
-                                                Layout.fillWidth: true
-                                                Label {
-                                                    text: root.translator.tr("settings.defaultFlags")
-                                                    Layout.fillWidth: true
-                                                }
-                                                SettingsResetButton {
-                                                    translator: root.translator
-                                                    onResetRequested: defaultFlagEditor.emitEntries([], defaultFlagEditor.target)
-                                                }
-                                            }
-                                            FlagLayerEditor {
-                                                id: defaultFlagEditor
-                                                Layout.fillWidth: true
-                                                translator: root.translator
-                                                backend: root.backend
-                                                rendererId: root.pendingDefaultRenderer
-                                                resamplerId: root.pendingDefaultResampler
-                                                descriptors: root.hostWindow && typeof root.hostWindow.activeFlagDescriptors === "function"
-                                                             ? root.hostWindow.activeFlagDescriptors(root.pendingDefaultRenderer, root.pendingDefaultResampler)
-                                                             : []
-                                                target: "settings"
-                                                entries: FlagUtils.decodeEntries(root.pendingDefaultFlagEntries)
-                                                fallbackEntries: []
-                                                showSliders: true
-                                                onEntriesEdited: entries => {
-                                                    root.pendingDefaultFlagEntries = FlagUtils.encodeEntries(entries);
-                                                }
-                                            }
-                                        }
-                                    }
-                                    Repeater {
-                                        model: root.settingGroups()
-                                        delegate: ColumnLayout {
-                                            id: settingGroup
-                                            required property var modelData
-                                            Layout.fillWidth: true
-                                            spacing: Theme.spacing
-
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: root.groupLabel(String(settingGroup.modelData.id))
-                                                font.bold: true
-                                            }
-
-                                            Repeater {
-                                                model: settingGroup.modelData.settings
-                                                delegate: settingRowComponent
-                                        }
-                                    }
+                            Label {
+                                text: root.translator.tr("settings.defaultVoicebank")
+                                Layout.fillWidth: true
+                            }
+                            ComboBox {
+                                id: defaultVoicebankCombo
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                model: root.backend.voicebanks
+                                textRole: "name"
+                                valueRole: "id"
+                                currentIndex: root.defaultVoicebankIndex()
+                                onActivated: root.pendingDefaultVoicebankId = currentValue
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetDefaultVoicebank()
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                text: root.translator.tr("settings.defaultTone")
+                                Layout.fillWidth: true
+                            }
+                            ToneSpinBox {
+                                id: defaultToneInput
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                automaticText: root.translator.tr("main.aliasPolicy.auto")
+                                onToneModified: tone => root.pendingDefaultTone = tone
+                                Binding on value {
+                                    value: defaultToneInput.toneToValue(root.pendingDefaultTone)
                                 }
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetDefaultTone()
+                            }
+                        }
+                        Repeater {
+                            model: root.commonSettings()
+                            delegate: settingRowComponent
+                        }
+                    }
+                    SettingsSection {
+                        compact: root.compact
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                text: root.translator.tr("settings.defaultAliasPolicy")
+                                Layout.fillWidth: true
+                            }
+                            ComboBox {
+                                id: defaultAliasPolicyCombo
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                model: [
+                                    { id: "auto", display_name: root.translator.tr("main.aliasPolicy.auto") },
+                                    { id: "cvvc-enhanced", display_name: root.translator.tr("main.aliasPolicy.cvvcEnhanced") },
+                                    { id: "vcv-prefer", display_name: root.translator.tr("main.aliasPolicy.vcvPrefer") },
+                                    { id: "cvvc-prefer", display_name: root.translator.tr("main.aliasPolicy.cvvcPrefer") },
+                                    { id: "cv-only", display_name: root.translator.tr("main.aliasPolicy.cvOnly") }
+                                ]
+                                textRole: "display_name"
+                                valueRole: "id"
+                                currentIndex: count > 0 ? indexOfValue(root.pendingDefaultAliasPolicy) : -1
+                                onActivated: root.pendingDefaultAliasPolicy = currentValue
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetDefaultAliasPolicy()
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                text: root.translator.tr("settings.defaultModel")
+                                Layout.fillWidth: true
+                            }
+                            ComboBox {
+                                id: defaultModelCombo
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                model: [{
+                                    id: "none",
+                                    display_name: root.translator.tr("main.modelNone")
+                                }].concat(root.backend.models)
+                                textRole: "display_name"
+                                valueRole: "id"
+                                currentIndex: root.defaultModelIndex()
+                                onActivated: root.pendingDefaultModelId = currentValue
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetDefaultModel()
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            readonly property var availableRenderers: root.hostWindow && typeof root.hostWindow.rendererOptionsFor === "function"
+                                                                      ? root.hostWindow.rendererOptionsFor(root.pendingDefaultRenderer) : []
+                            visible: availableRenderers.length > 1
+                            Label {
+                                text: root.translator.tr("settings.defaultRenderer")
+                                Layout.fillWidth: true
+                            }
+                            ComboBox {
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                model: parent.availableRenderers
+                                textRole: "display_name"
+                                valueRole: "id"
+                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeRenderer(root.pendingDefaultRenderer))) : -1
+                                onActivated: root.pendingDefaultRenderer = currentValue
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetDefaultRenderer()
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: !!root.hostWindow && root.hostWindow.rendererUsesTools(root.pendingDefaultRenderer)
+                                     && root.hostWindow.rendererAvailable(root.pendingDefaultRenderer)
+                            Label {
+                                text: root.translator.tr("settings.defaultResampler")
+                                Layout.fillWidth: true
+                            }
+                            ComboBox {
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                enabled: root.backend.resamplers && root.backend.resamplers.length > 0
+                                model: (root.backend.resamplers && root.backend.resamplers.length > 0)
+                                       ? root.backend.resamplers
+                                       : [{ id: "", display_name: root.translator.tr("main.param.noResamplers") }]
+                                textRole: "display_name"
+                                valueRole: "id"
+                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeResampler(root.pendingDefaultResampler))) : -1
+                                onActivated: root.pendingDefaultResampler = currentValue
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetDefaultResampler()
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: !!root.hostWindow && root.hostWindow.rendererUsesTools(root.pendingDefaultRenderer)
+                                     && root.hostWindow.rendererAvailable(root.pendingDefaultRenderer)
+                            Label {
+                                text: root.translator.tr("settings.defaultWavtool")
+                                Layout.fillWidth: true
+                            }
+                            ComboBox {
+                                Layout.preferredWidth: Theme.fieldWidthLarge
+                                model: root.backend.wavtools || []
+                                textRole: "display_name"
+                                valueRole: "id"
+                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeWavtool(root.pendingDefaultWavtool))) : -1
+                                onActivated: root.pendingDefaultWavtool = currentValue
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetDefaultWavtool()
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacingSmall
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    text: root.translator.tr("settings.defaultFlags")
+                                    Layout.fillWidth: true
+                                }
+                                SettingsResetButton {
+                                    translator: root.translator
+                                    onResetRequested: defaultFlagEditor.emitEntries([], defaultFlagEditor.target)
+                                }
+                            }
+                            FlagLayerEditor {
+                                id: defaultFlagEditor
+                                Layout.fillWidth: true
+                                translator: root.translator
+                                backend: root.backend
+                                rendererId: root.pendingDefaultRenderer
+                                resamplerId: root.pendingDefaultResampler
+                                descriptors: root.hostWindow && typeof root.hostWindow.activeFlagDescriptors === "function"
+                                             ? root.hostWindow.activeFlagDescriptors(root.pendingDefaultRenderer, root.pendingDefaultResampler)
+                                             : []
+                                target: "settings"
+                                entries: FlagUtils.decodeEntries(root.pendingDefaultFlagEntries)
+                                fallbackEntries: []
+                                showSliders: true
+                                onEntriesEdited: entries => {
+                                    root.pendingDefaultFlagEntries = FlagUtils.encodeEntries(entries);
+                                }
+                            }
+                        }
+                    }
+                    Repeater {
+                        model: root.settingGroups()
+                        delegate: SettingsSection {
+                            id: settingGroup
+                            required property var modelData
+                            compact: root.compact
+
+                            Repeater {
+                                model: settingGroup.modelData.settings
+                                delegate: settingRowComponent
                             }
                         }
                     }
                 }
 
-                ScrollView {
-                    id: shortcutSettingsPage
-                    contentWidth: availableWidth
-                    contentHeight: shortcutSettingsColumn.implicitHeight + 2 * Theme.spacingLarge
-                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
-                    ScrollBar.vertical.policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
+                SettingsTabs {
+                    titles: [root.translator.tr("settings.page.shortcuts")]
 
-                    ColumnLayout {
-                        id: shortcutSettingsColumn
-                        x: Theme.spacingLarge
-                        y: Theme.spacingLarge
-                        width: Math.max(0, shortcutSettingsPage.availableWidth - 2 * Theme.spacingLarge)
-                        spacing: Theme.spacingLarge
-
+                    SettingsSection {
+                        compact: root.compact
                         Label {
                             Layout.fillWidth: true
                             text: root.translator.tr("settings.shortcutHint")
@@ -1431,37 +1339,28 @@ Item {
                     }
                 }
 
-                Item {
-                    id: referenceIndexesSettingsPage
-                    readonly property var selectedIndex: referenceIndexTable.selectedRow >= 0
-                            && referenceIndexTable.selectedRow < root.backend.referenceIndexes.length
-                            ? root.backend.referenceIndexes[referenceIndexTable.selectedRow] : undefined
-                    readonly property bool editable: !root.backend.busy && !root.backend.referenceIndexBuilding
+                SettingsTabs {
+                    titles: [root.translator.tr("settings.referenceIndexes.title")]
 
-                    function deleteSelected() {
-                        if (selectedIndex && editable)
-                            root.backend.deleteReferenceIndex(String(selectedIndex.name));
-                    }
+                    Item {
+                        id: referenceIndexesSettingsPage
+                        readonly property var selectedIndex: referenceIndexTable.selectedRow >= 0
+                                && referenceIndexTable.selectedRow < root.backend.referenceIndexes.length
+                                ? root.backend.referenceIndexes[referenceIndexTable.selectedRow] : undefined
+                        readonly property bool editable: !root.backend.busy && !root.backend.referenceIndexBuilding
 
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: Theme.spacingLarge
-                        spacing: Theme.spacing
+                        function deleteSelected() {
+                            if (selectedIndex && editable)
+                                root.backend.deleteReferenceIndex(String(selectedIndex.name));
+                        }
 
-                        GridLayout {
-                            Layout.fillWidth: true
-                            columns: root.compact ? 1 : 2
-                            columnSpacing: Theme.spacingMedium
-                            rowSpacing: Theme.spacingSmall
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.margins: Theme.spacingLarge
+                            spacing: Theme.spacing
 
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.translator.tr("settings.referenceIndexes.title")
-                                font.bold: true
-                                wrapMode: Text.WordWrap
-                            }
                             RowLayout {
-                                Layout.fillWidth: root.compact
+                                Layout.fillWidth: true
                                 spacing: Theme.spacingMedium
                                 ComboBox {
                                     id: referenceIndexVoicebankCombo
@@ -1482,61 +1381,64 @@ Item {
                                     enabled: !!referenceIndexesSettingsPage.selectedIndex && referenceIndexesSettingsPage.editable
                                     onClicked: referenceIndexesSettingsPage.deleteSelected()
                                 }
-                            }
-                        }
-                        ReferenceIndexProgress {
-                            Layout.fillWidth: true
-                            compact: root.compact
-                            backend: root.backend
-                            translator: root.translator
-                        }
-                        DataTable {
-                            id: referenceIndexTable
-                            objectName: "referenceIndexTable"
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            compact: root.compact
-                            columns: [
-                                {title: root.translator.tr("settings.referenceIndexes.voicebank"), width: 160},
-                                {title: root.translator.tr("settings.referenceIndexes.model"), width: 190},
-                                {title: root.translator.tr("settings.referenceIndexes.version"), width: 100},
-                                {title: root.translator.tr("settings.referenceIndexes.size"), width: 80},
-                                {title: root.translator.tr("settings.referenceIndexes.modified"), width: 160}
-                            ]
-                            model: root.backend.referenceIndexes
-                            cellValue: (row, column) => {
-                                const item = row || {};
-                                switch (column) {
-                                case 0: {
-                                    const name = root.referenceIndexVoicebankName(item.voicebank);
-                                    const detail = [item.color, item.tone].filter(value => !!value).join(" / ");
-                                    return detail ? name + " (" + detail + ")" : name;
-                                }
-                                case 1: {
-                                    const poolMode = String(item.pool_mode || "");
-                                    const pool = poolMode + (poolMode && item.reversed ? "+rev" : "");
-                                    const model = String(item.model || "");
-                                    return pool ? pool + (model ? " · " + model : "") : model;
-                                }
-                                case 2: return item.stale === true
-                                                ? root.translator.tr("settings.referenceIndexes.stale")
-                                                : "v" + String(item.version ?? "")
-                                                  + (Number(item.frames || 0) > 0 ? " · " + item.frames + "f" : "");
-                                case 3: return root.translator.tr("settings.referenceIndexes.sizeMb",
-                                                                  (Number(item.size_bytes || 0) / (1024 * 1024)).toFixed(1));
-                                default: return Qt.formatDateTime(new Date(Number(item.modified_ms)), Qt.DefaultLocaleShortDate);
+                                Item {
+                                    Layout.fillWidth: !root.compact
                                 }
                             }
-                            sortValue: (row, column) => {
-                                switch (column) {
-                                case 2: return row.stale === true ? -1 : Number(row.version ?? 0);
-                                case 3: return Number(row.size_bytes || 0);
-                                case 4: return Number(row.modified_ms || 0);
-                                default: return referenceIndexTable.cellValue(row, column);
-                                }
+                            ReferenceIndexProgress {
+                                Layout.fillWidth: true
+                                compact: root.compact
+                                backend: root.backend
+                                translator: root.translator
                             }
-                            emptyText: root.translator.tr("settings.referenceIndexes.empty")
-                            onDeleteRequested: referenceIndexesSettingsPage.deleteSelected()
+                            DataTable {
+                                id: referenceIndexTable
+                                objectName: "referenceIndexTable"
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                compact: root.compact
+                                columns: [
+                                    {title: root.translator.tr("settings.referenceIndexes.voicebank"), width: 160},
+                                    {title: root.translator.tr("settings.referenceIndexes.model"), width: 190},
+                                    {title: root.translator.tr("settings.referenceIndexes.version"), width: 100},
+                                    {title: root.translator.tr("settings.referenceIndexes.size"), width: 80},
+                                    {title: root.translator.tr("settings.referenceIndexes.modified"), width: 160}
+                                ]
+                                model: root.backend.referenceIndexes
+                                cellValue: (row, column) => {
+                                    const item = row || {};
+                                    switch (column) {
+                                    case 0: {
+                                        const name = root.referenceIndexVoicebankName(item.voicebank);
+                                        const detail = [item.color, item.tone].filter(value => !!value).join(" / ");
+                                        return detail ? name + " (" + detail + ")" : name;
+                                    }
+                                    case 1: {
+                                        const poolMode = String(item.pool_mode || "");
+                                        const pool = poolMode + (poolMode && item.reversed ? "+rev" : "");
+                                        const model = String(item.model || "");
+                                        return pool ? pool + (model ? " · " + model : "") : model;
+                                    }
+                                    case 2: return item.stale === true
+                                                    ? root.translator.tr("settings.referenceIndexes.stale")
+                                                    : "v" + String(item.version ?? "")
+                                                      + (Number(item.frames || 0) > 0 ? " · " + item.frames + "f" : "");
+                                    case 3: return root.translator.tr("settings.referenceIndexes.sizeMb",
+                                                                      (Number(item.size_bytes || 0) / (1024 * 1024)).toFixed(1));
+                                    default: return Qt.formatDateTime(new Date(Number(item.modified_ms)), Qt.DefaultLocaleShortDate);
+                                    }
+                                }
+                                sortValue: (row, column) => {
+                                    switch (column) {
+                                    case 2: return row.stale === true ? -1 : Number(row.version ?? 0);
+                                    case 3: return Number(row.size_bytes || 0);
+                                    case 4: return Number(row.modified_ms || 0);
+                                    default: return referenceIndexTable.cellValue(row, column);
+                                    }
+                                }
+                                emptyText: root.translator.tr("settings.referenceIndexes.empty")
+                                onDeleteRequested: referenceIndexesSettingsPage.deleteSelected()
+                            }
                         }
                     }
                 }

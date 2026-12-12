@@ -277,7 +277,6 @@
     "metadata.loading.settings": "Loading settings",
     "metadata.loading.referenceIndex": "Building Reference Index",
     "voicebankDetails.noReadme": "No README available",
-    "voicebankDetails.capabilities": "Alias count: CV {0} / VCV {1} / VC {2}",
     "voicebankDetails.title": "Voicebank Details",
     "menu.file.exportUstx": "Export as USTX...",
     "menu.file.export": "Export",

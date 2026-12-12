@@ -277,7 +277,6 @@
     "metadata.loading.settings": "설정 불러오는 중",
     "metadata.loading.referenceIndex": "참조 색인 생성 중",
     "voicebankDetails.noReadme": "README가 없습니다",
-    "voicebankDetails.capabilities": "alias 수: CV {0} / VCV {1} / VC {2}",
     "voicebankDetails.title": "보이스뱅크 상세 정보",
     "menu.file.exportUstx": "USTX로 내보내기...",
     "menu.file.export": "내보내기",
