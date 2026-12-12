@@ -282,12 +282,12 @@ test("volume edits every voiced unit and resets only VOL", () => {
   UtteranceCore.updateAllUnitOverrides(context, units, indices, "resampler_volume", 70);
   UtteranceCore.updateUnitOverride(context, 3, "resampler_volume", 120);
   let values = JSON.parse(item.phonemeOverridesJson);
-  assert.equal(EditorValues.commonUnitValue(units, values, "resampler_volume", UnitOverrides.find), 70);
+  assert.equal(EditorValues.commonUnitValue(units, values, "resampler_volume", UnitOverrides.findByUnit), 70);
   assert.equal(EditorValues.unitValue(units, UnitOverrides.find(values, units, 1), null, 1, "resampler_volume"), 100);
   UtteranceCore.clearAllUnitOverrides(context, "resampler_volume");
   values = JSON.parse(item.phonemeOverridesJson);
   assert.deepEqual(values, [{ position: 0, role: "mora", pitch_factor: 2 }]);
-  assert.equal(EditorValues.commonUnitValue(units, values, "resampler_volume", UnitOverrides.find), 100);
+  assert.equal(EditorValues.commonUnitValue(units, values, "resampler_volume", UnitOverrides.findByUnit), 100);
 });
 
 test("Worker mirrors same-size output rewrites, excludes source WAVs and reports deletion", async () => {
@@ -414,6 +414,8 @@ function sharedState(items) {
   context.current = () => QmlCore.currentUtterance(context.utterances, context.selectedIndex);
   context.utteranceIndex = id => QmlCore.utteranceIndex(context.utterances, id);
   context.beginHistoryChange = () => {};
+  context.historyGroupKey = "";
+  context.historyGroupStarted = false;
   context.markUtteranceDirty = () => {};
   context.scheduleAutoPreview = () => {};
   context.window = context;
