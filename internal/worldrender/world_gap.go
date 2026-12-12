@@ -128,11 +128,7 @@ func worldGapBoundaryPair(input phraseInput, prepared []preparedWorldUnit, leftF
 	if left < 0 || right != left+1 || right >= len(input.Units) {
 		return false
 	}
-	previous, next := input.Units[left], input.Units[right]
-	if !worldLegacyBoundaryEligible(previous, next) {
-		return false
-	}
-	return true
+	return worldLegacyBoundaryEligible(input.Units[left], input.Units[right])
 }
 
 func worldGapInsideLegacyBoundary(input phraseInput, prepared []preparedWorldUnit, start, end int) bool {
@@ -160,10 +156,7 @@ func worldLegacyBoundaryEligible(previous, next Unit) bool {
 	previousEnd := previous.PositionMS + previous.LengthMS
 	nextEnd := next.PositionMS + next.LengthMS
 	overlap := math.Min(previousEnd, nextEnd) - math.Max(previous.PositionMS, next.PositionMS)
-	if overlap < worldGapBoundaryOverlap {
-		return false
-	}
-	return true
+	return overlap >= worldGapBoundaryOverlap
 }
 
 func worldBoundaryAnchors(input phraseInput, prepared []preparedWorldUnit, features *worldFeatures, energy []float64, previous, next int) (int, int) {
