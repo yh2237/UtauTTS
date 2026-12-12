@@ -19,9 +19,19 @@ ListFrame {
         anchors.fill: parent
         orientation: root.compact ? ListView.Horizontal : ListView.Vertical
         clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        boundsMovement: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {
             id: scrollBar
             policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
+            onPressedChanged: if (pressed) sideWheel.stop()
+            onStepped: sideWheel.stop()
+        }
+
+        SmoothWheelArea {
+            id: sideWheel
+            target: list
+            enabled: !root.compact
         }
 
         delegate: ItemDelegate {

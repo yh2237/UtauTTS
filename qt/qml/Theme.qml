@@ -82,4 +82,6 @@ QtObject {
     readonly property int borderWidth: 1
     readonly property int radius: 2
     readonly property int radiusLarge: 4
+    readonly property real wheelScrollStep: 72
+    readonly property int scrollAnimationDuration: 140
 }

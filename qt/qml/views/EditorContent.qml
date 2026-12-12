@@ -127,6 +127,7 @@ import UtauTTS.Platform 1.0
                     clip: true
                     spacing: editorSplitView.mobileLayout ? Theme.spacingMedium : Theme.spacingSmall
                     boundsBehavior: Flickable.StopAtBounds
+                    boundsMovement: Flickable.StopAtBounds
                     leftMargin: (editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge)
                                 - (tachiePanel.visible ? utterancePane.x - tachiePanel.width : 0)
                     onLeftMarginChanged: contentX = -leftMargin
@@ -140,6 +141,13 @@ import UtauTTS.Platform 1.0
                         anchors.bottom: parent.bottom
                         policy: window.intonationLab || editorSplitView.mobileLayout
                                 ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
+                        onPressedChanged: if (pressed) utteranceWheel.stop()
+                        onStepped: utteranceWheel.stop()
+                    }
+
+                    SmoothWheelArea {
+                        id: utteranceWheel
+                        target: utteranceList
                     }
 
                     delegate: Item {

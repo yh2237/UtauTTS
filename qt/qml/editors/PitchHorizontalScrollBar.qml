@@ -17,6 +17,8 @@ ScrollBar {
         restoreMode: Binding.RestoreNone
     }
 
+    onPressedChanged: if (pressed && root.editor.stopScrollAnimation) root.editor.stopScrollAnimation()
+    onStepped: if (root.editor.stopScrollAnimation) root.editor.stopScrollAnimation()
     onPositionChanged: {
         const travel = 1 - root.size;
         if (travel <= 0)

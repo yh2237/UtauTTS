@@ -9,6 +9,7 @@ T.ScrollBar {
     readonly property real trackLength: (vertical ? height : width) - buttonLength * 2
     readonly property int repeatDelay: 500
     readonly property int repeatInterval: 50
+    signal stepped()
 
     implicitWidth: vertical ? thickness : thickness * 2 + painter.handleLength
     implicitHeight: vertical ? thickness * 2 + painter.handleLength : thickness
@@ -26,6 +27,7 @@ T.ScrollBar {
         required property bool increasing
 
         function step() {
+            bar.stepped();
             if (increasing)
                 bar.increase();
             else

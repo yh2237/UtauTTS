@@ -36,6 +36,8 @@ T.Menu {
                      ? contentHeight + control.topPadding + control.bottomPadding > control.height
                      : false
         clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        boundsMovement: Flickable.StopAtBounds
         currentIndex: control.currentIndex
         T.ScrollBar.vertical: ScrollBar {}
     }

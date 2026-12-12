@@ -129,53 +129,81 @@ ListFrame {
     Item {
         id: body
         anchors.fill: parent
+        readonly property int scrollBarWidth: scrollBar.visible ? scrollBar.width : 0
+        readonly property int headerHeight: Math.round(headerRow.height)
 
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.rightMargin: scrollBar.visible ? scrollBar.width : 0
+        RowLayout {
+            id: headerRow
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.right: parent.right
+            // 最終列の右端1px区切り線をスクロールバーの左端1px線と同一x座標に重ねる。
+            anchors.rightMargin: Math.max(0, body.scrollBarWidth - Theme.borderWidth)
             spacing: 0
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 0
-
-                Repeater {
-                    id: header
-                    model: root.columns
-                    delegate: ColumnHeader {
-                        required property int index
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Layout.minimumWidth: 0
-                        Layout.preferredWidth: modelData.width
-                        position: root.columns.length === 1 ? StyleItem.OnlyOneTab
-                                : index === 0 ? StyleItem.Beginning
-                                : index === root.columns.length - 1 ? StyleItem.End : StyleItem.Middle
-                        text: modelData.title
-                        clickable: true
-                        sortIndicator: root.sortColumn !== index ? StyleItem.Unsorted
-                                     : root.sortDescending ? StyleItem.Descending : StyleItem.Ascending
-                        onClicked: root.sortBy(index)
-                    }
+            Repeater {
+                id: header
+                model: root.columns
+                delegate: ColumnHeader {
+                    required property int index
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.preferredWidth: modelData.width
+                    position: root.columns.length === 1 && !scrollBar.visible ? StyleItem.OnlyOneTab
+                            : index === 0 ? StyleItem.Beginning
+                            : index === root.columns.length - 1 && !scrollBar.visible ? StyleItem.End
+                            : StyleItem.Middle
+                    text: modelData.title
+                    clickable: true
+                    sortIndicator: root.sortColumn !== index ? StyleItem.Unsorted
+                                 : root.sortDescending ? StyleItem.Descending : StyleItem.Ascending
+                    onClicked: root.sortBy(index)
                 }
             }
+        }
 
-            ListView {
-                id: list
-                readonly property real textPadding: header.count ? header.itemAt(0).textPadding : 0
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                clip: true
-                focus: true
-                model: root.order
-                ScrollBar.vertical: ScrollBar {
-                    id: scrollBar
-                    parent: body
-                    x: body.width - width
-                    y: 0
-                    height: body.height
-                    policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
-                }
+        // スクロールバーの上端を見出し行の下辺に一致させるためのコーナー見出し。
+        ColumnHeader {
+            id: headerCorner
+            visible: scrollBar.visible
+            x: body.width - width
+            y: 0
+            width: body.scrollBarWidth
+            height: body.headerHeight
+            position: StyleItem.End
+            clickable: false
+        }
+
+        ListView {
+            id: list
+            readonly property real textPadding: header.count ? header.itemAt(0).textPadding : 0
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.rightMargin: body.scrollBarWidth
+            anchors.top: headerRow.bottom
+            anchors.bottom: parent.bottom
+            clip: true
+            focus: true
+            boundsBehavior: Flickable.StopAtBounds
+            boundsMovement: Flickable.StopAtBounds
+            model: root.order
+            ScrollBar.vertical: ScrollBar {
+                id: scrollBar
+                parent: body
+                x: body.width - width
+                // 見出し下辺の1px線と重ねて境界を1本に揃える。
+                y: Math.max(0, body.headerHeight - Theme.borderWidth)
+                height: Math.max(0, body.height - y)
+                policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
+                onPressedChanged: if (pressed) tableWheel.stop()
+                onStepped: tableWheel.stop()
+            }
+
+            SmoothWheelArea {
+                id: tableWheel
+                target: list
+            }
 
                 Keys.onPressed: event => {
                     if (root.editingRow >= 0)
@@ -332,7 +360,6 @@ ListFrame {
                     text: root.emptyText
                     wrapMode: Text.WordWrap
                 }
-            }
         }
     }
 }

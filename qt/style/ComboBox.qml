@@ -72,6 +72,8 @@ T.ComboBox {
 
         contentItem: ListView {
             clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            boundsMovement: Flickable.StopAtBounds
             implicitHeight: contentHeight
             model: control.delegateModel
             currentIndex: control.highlightedIndex

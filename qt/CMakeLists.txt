@@ -166,6 +166,7 @@ qt_add_qml_module(utautts
         qml/controls/FlagLayerEditor.qml
         qml/controls/ToneSpinBox.qml
         qml/controls/DragHud.qml
+        qml/controls/SmoothWheelArea.qml
         qml/editors/PitchEditor.qml
         qml/editors/PhonemeEditor.qml
         qml/editors/PitchHorizontalScrollBar.qml
