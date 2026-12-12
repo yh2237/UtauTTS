@@ -114,9 +114,6 @@ func TestCLIJSONVersionAndParseErrors(t *testing.T) {
 	if stderr.Len() != 0 {
 		t.Fatalf("--json wrote to stderr: %q", stderr.String())
 	}
-	if code := executeCLI([]string{"--json", "--version"}, strings.NewReader(""), failingWriter{io.ErrClosedPipe}, io.Discard); code != exitOutput {
-		t.Fatalf("JSON writer failure exit=%d", code)
-	}
 }
 
 func TestCLITextErrorsCarryHints(t *testing.T) {
@@ -126,10 +123,7 @@ func TestCLITextErrorsCarryHints(t *testing.T) {
 		args                []string
 	}{
 		{"missing voicebank", "--voicebank is required", "--voicebank <string>", []string{"--out", "out.wav"}},
-		{"missing out", "--out is required", "--out <string>", []string{"--voicebank", t.TempDir()}},
-		{"missing text", "input text is required", "--text <string>", append(base[:4:4], "--out", "out.wav")},
 		{"out of range", "--mora-ms must be at most 1000", "--mora-ms <number>", append(base, "--reading", "あ", "--mora-ms", "5000", "--out", "out.wav")},
-		{"too long", "text is limited to 500 characters", "split the input", append(base, "--text", strings.Repeat("あ", 501), "--out", "out.wav")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer

@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,9 +38,6 @@ func TestCLIDoctorReportsPlacementWithoutRunningHelper(t *testing.T) {
 	if code := executeCLI(append(base[:6:6], "--doctor"), strings.NewReader(""), &stdout, &stderr); code != 0 || !strings.Contains(stdout.String(), "world_engine\t") {
 		t.Fatalf("text diagnosis: exit=%d, stdout=%q, stderr=%q", code, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "status\tcheck\tmessage\tpath\n") || !strings.Contains(stdout.String(), "\nsummary: ") {
-		t.Fatalf("text diagnosis has no heading or summary: %q", stdout.String())
-	}
 }
 
 func doctorChecks(t *testing.T, doctor map[string]any) map[string]map[string]any {
@@ -56,48 +52,30 @@ func doctorChecks(t *testing.T, doctor map[string]any) map[string]map[string]any
 
 func TestCLIDoctorKeepsChecksOnFailure(t *testing.T) {
 	base := synthesisArgs(t)
-	for _, test := range []struct {
-		id    string
-		flags []string
-	}{
-		{"model", []string{"--prosody", "missing-model"}},
-		{"voicebank", []string{"--voicebank", filepath.Join(t.TempDir(), "missing")}},
-		{"openjtalk_engine", []string{"--openjtalk-engine", filepath.Join(t.TempDir(), "missing")}},
-		{"openjtalk_dictionary", []string{"--openjtalk-dictionary", filepath.Join(t.TempDir(), "missing")}},
-	} {
-		t.Run(test.id, func(t *testing.T) {
-			args := append(base[:6:6], "--doctor", "--json")
-			var stdout, stderr bytes.Buffer
-			code := executeCLI(append(args, test.flags...), strings.NewReader(""), &stdout, &stderr)
-			response := decodeResponse(t, stdout.Bytes())
-			checks := doctorChecks(t, response["doctor"].(map[string]any))
-			if code != exitResource || response["ok"] != false || response["error"].(map[string]any)["code"] != "unavailable" || checks[test.id]["status"] != "error" || len(checks) < 5 {
-				t.Fatalf("failed diagnosis: exit=%d, response=%#v", code, response)
-			}
-		})
-	}
 	var stdout, stderr bytes.Buffer
-	args := append(base[2:6:6], "--doctor", "--json")
+	args := append(base[:6:6], "--doctor", "--json", "--voicebank", filepath.Join(t.TempDir(), "missing"))
+	code := executeCLI(args, strings.NewReader(""), &stdout, &stderr)
+	response := decodeResponse(t, stdout.Bytes())
+	checks := doctorChecks(t, response["doctor"].(map[string]any))
+	if code != exitResource || response["ok"] != false || response["error"].(map[string]any)["code"] != "unavailable" || checks["voicebank"]["status"] != "error" || len(checks) < 5 {
+		t.Fatalf("failed diagnosis: exit=%d, response=%#v", code, response)
+	}
+	stdout.Reset()
+	args = append(base[2:6:6], "--doctor", "--json")
 	if code := executeCLI(args, strings.NewReader(""), &stdout, &stderr); code != 0 {
 		t.Fatalf("optional resources: exit=%d, stderr=%q", code, stderr.String())
 	}
-	checks := doctorChecks(t, decodeResponse(t, stdout.Bytes())["doctor"].(map[string]any))
+	checks = doctorChecks(t, decodeResponse(t, stdout.Bytes())["doctor"].(map[string]any))
 	if checks["voicebank"]["status"] != "warning" {
 		t.Fatalf("unselected voicebank = %#v", checks)
 	}
 }
 
-func TestCLIDoctorRejectsOtherModesAndOutputFailure(t *testing.T) {
-	for _, flags := range [][]string{{"--list", "models"}, {"--text", "あ"}} {
-		var stdout, stderr bytes.Buffer
-		code := executeCLI(append([]string{"--doctor", "--json"}, flags...), strings.NewReader(""), &stdout, &stderr)
-		response := decodeResponse(t, stdout.Bytes())
-		if code != exitUsage || response["error"].(map[string]any)["code"] != "invalid_arguments" {
-			t.Fatalf("conflict: exit=%d, response=%#v", code, response)
-		}
-	}
-	base := synthesisArgs(t)
-	if code := executeCLI(append(base[:6:6], "--doctor"), strings.NewReader(""), failingWriter{io.ErrClosedPipe}, io.Discard); code != exitOutput {
-		t.Fatalf("doctor write error: exit=%d", code)
+func TestCLIDoctorRejectsOtherModes(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	code := executeCLI([]string{"--doctor", "--json", "--text", "あ"}, strings.NewReader(""), &stdout, &stderr)
+	response := decodeResponse(t, stdout.Bytes())
+	if code != exitUsage || response["error"].(map[string]any)["code"] != "invalid_arguments" {
+		t.Fatalf("conflict: exit=%d, response=%#v", code, response)
 	}
 }

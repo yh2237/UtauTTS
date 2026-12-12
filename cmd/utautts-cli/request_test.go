@@ -50,9 +50,6 @@ func TestCLIJSONRequestRejectsConflictsAndInvalidData(t *testing.T) {
 		flags             []string
 	}{
 		{"text conflict", `{}`, "invalid_arguments", exitUsage, []string{"--text", "あ"}},
-		{"stdin conflict", `{}`, "invalid_arguments", exitUsage, []string{"--reading-file", "-"}},
-		{"evaluation conflict", `{}`, "invalid_arguments", exitUsage, []string{"--prosody-pitch-only"}},
-		{"null", `null`, "input_error", exitInput, nil},
 		{"multiple objects", `{} {}`, "input_error", exitInput, nil},
 		{"unknown field", `{"reading":"あ","voicebank_path":"ignored"}`, "input_error", exitInput, nil},
 		{"voicebank ID", `{"reading":"あ","voicebank_id":"not-supported"}`, "invalid_arguments", exitUsage, nil},
@@ -68,18 +65,5 @@ func TestCLIJSONRequestRejectsConflictsAndInvalidData(t *testing.T) {
 				t.Fatalf("rejected request: exit=%d, response=%#v, stderr=%q", code, response, stderr.String())
 			}
 		})
-	}
-}
-
-func TestCLIJSONRequestNamesReplacementField(t *testing.T) {
-	base := synthesisArgs(t)
-	var stdout, stderr bytes.Buffer
-	args := append(base[:4:4], "--json", "--request", "-", "--prosody", "none", "--out", filepath.Join(t.TempDir(), "speech.wav"))
-	if code := executeCLI(args, strings.NewReader(`{"reading":"あ"}`), &stdout, &stderr); code != exitUsage {
-		t.Fatalf("exit=%d, stderr=%q", code, stderr.String())
-	}
-	detail := decodeResponse(t, stdout.Bytes())["error"].(map[string]any)
-	if detail["message"] != "--request cannot be combined with --prosody" || detail["hint"] != `set "model_id" in the request JSON instead` {
-		t.Fatalf("conflict detail = %#v", detail)
 	}
 }

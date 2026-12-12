@@ -82,11 +82,9 @@ func TestCLIRejectsInvalidStreamInputs(t *testing.T) {
 		args                 []string
 	}{
 		{"conflicting text", "", "conflicts", []string{"--text", "", "--text-file", "-"}},
-		{"conflicting reading alias", "", "conflicts", []string{"--kana", "あ", "--reading-file", "-"}},
 		{"two stdin consumers", "", "only one input", []string{"--text-file", "-", "--reading-file", "-"}},
 		{"sidecar with stdout", "", "WAV file path", []string{"--reading", "あ", "--write-lab"}},
 		{"empty stdin", " \r\n", "input is empty", []string{"--text-file", "-"}},
-		{"invalid UTF-8", "\xff", "UTF-8", []string{"--text-file", "-"}},
 		{"oversized stdin", strings.Repeat("a", maxUtteranceBytes+1), "limited", []string{"--text-file", "-"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

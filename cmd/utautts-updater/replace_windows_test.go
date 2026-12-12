@@ -9,6 +9,21 @@ import (
 	"testing"
 )
 
+func holdDirectory(t *testing.T, path string) {
+	t.Helper()
+	name, err := syscall.UTF16PtrFromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const fileFlagBackupSemantics = 0x02000000
+	handle, err := syscall.CreateFile(name, syscall.GENERIC_READ, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE,
+		nil, syscall.OPEN_EXISTING, fileFlagBackupSemantics, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { syscall.CloseHandle(handle) })
+}
+
 func TestRunReplacesContentsWhenInstallDirectoryIsInUse(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "UtauTTS")
@@ -20,17 +35,7 @@ func TestRunReplacesContentsWhenInstallDirectoryIsInUse(t *testing.T) {
 		"voice/bundled/oto.ini": "new-voice",
 	})
 
-	name, err := syscall.UTF16PtrFromString(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const fileFlagBackupSemantics = 0x02000000
-	handle, err := syscall.CreateFile(name, syscall.GENERIC_READ, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE,
-		nil, syscall.OPEN_EXISTING, fileFlagBackupSemantics, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer syscall.CloseHandle(handle)
+	holdDirectory(t, target)
 	if err := os.Rename(target, target+".probe"); err == nil {
 		_ = os.Rename(target+".probe", target)
 		t.Fatal("test directory was not held against renaming")
@@ -60,17 +65,7 @@ func TestRunKeepsOldInstallWhenAChildDirectoryIsInUse(t *testing.T) {
 	writeTestFile(t, filepath.Join(target, "app", "utautts-gui.exe"), "old-gui")
 	zipPath := makeZip(t, map[string]string{"app/utautts-gui.exe": "new-gui"})
 
-	name, err := syscall.UTF16PtrFromString(filepath.Join(target, "app"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	const fileFlagBackupSemantics = 0x02000000
-	handle, err := syscall.CreateFile(name, syscall.GENERIC_READ, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE,
-		nil, syscall.OPEN_EXISTING, fileFlagBackupSemantics, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer syscall.CloseHandle(handle)
+	holdDirectory(t, filepath.Join(target, "app"))
 
 	if err := run(target, "", zipPath, 0, "test", nil, true); err == nil {
 		t.Fatal("expected update to fail while app directory is in use")
@@ -94,17 +89,7 @@ func TestReplaceContentsRollsBackAfterPartialInstall(t *testing.T) {
 	writeTestFile(t, filepath.Join(stage, "app", "utautts-gui.exe"), "new-gui")
 	writeTestFile(t, filepath.Join(stage, "docs", "README.md"), "new-docs")
 
-	name, err := syscall.UTF16PtrFromString(filepath.Join(stage, "docs"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	const fileFlagBackupSemantics = 0x02000000
-	handle, err := syscall.CreateFile(name, syscall.GENERIC_READ, syscall.FILE_SHARE_READ|syscall.FILE_SHARE_WRITE,
-		nil, syscall.OPEN_EXISTING, fileFlagBackupSemantics, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer syscall.CloseHandle(handle)
+	holdDirectory(t, filepath.Join(stage, "docs"))
 
 	if err := replaceInstallContents(target, stage, old); err == nil {
 		t.Fatal("expected staged docs to block the update")
