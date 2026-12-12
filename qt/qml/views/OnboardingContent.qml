@@ -9,6 +9,7 @@ ColumnLayout {
     required property var backend
     required property var translator
     property bool compact: false
+    signal closeRequested()
 
     function languageLabels() {
         const labels = [];
@@ -96,12 +97,16 @@ ColumnLayout {
     Item { Layout.fillHeight: true }
 
     Button {
+        objectName: "onboardingStartButton"
         Layout.fillWidth: content.compact
         Layout.preferredHeight: content.compact ? Theme.mobileControlHeight : implicitHeight
         Layout.alignment: content.compact ? Qt.AlignVCenter : Qt.AlignRight
         font.pixelSize: content.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
         highlighted: true
         text: content.translator.tr("onboarding.start")
-        onClicked: content.backend.setOnboardingCompleted(true)
+        onClicked: {
+            content.backend.setOnboardingCompleted(true);
+            content.closeRequested();
+        }
     }
 }

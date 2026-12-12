@@ -442,6 +442,7 @@ Item {
             compact: true
             backend: root.backend
             translator: root.window.translator
+            onCloseRequested: onboardingDialog.close()
         }
     }
 

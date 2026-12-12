@@ -98,6 +98,7 @@ QtObject {
     function openToolDirectory(name) { openedToolDirectories = openedToolDirectories.concat([name]); return true; }
     function reloadRenderers() { ++rendererReloads; metadataChanged(); }
     function setTachieVisible(value) { tachieVisible = value; }
+    function setOnboardingCompleted(value) { onboardingCompleted = value; }
 
     function languageCodes() { return ["ja"]; }
     function languageDisplayName(code) { return code; }
