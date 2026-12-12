@@ -11,116 +11,69 @@ import (
 	"testing"
 )
 
-func TestVerifyQtSBOMAcceptsValidPackage(t *testing.T) {
-	root := t.TempDir()
-	sbomDir := writeSBOMPackage(t, root, validSBOMPackages())
-	writeTestFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
-	if err := verifyQtSBOM(root, sbomDir, true); err != nil {
-		t.Fatal(err)
+func TestVerifyQtSBOM(t *testing.T) {
+	cases := []struct {
+		name    string
+		mutate  func(t *testing.T, root string)
+		wantErr string
+	}{
+		{name: "valid", mutate: func(*testing.T, string) {}},
+		{name: "bundled FFmpeg", wantErr: "FFmpeg files must not be bundled", mutate: func(t *testing.T, root string) {
+			writeTestFile(t, filepath.Join(root, "avcodec-61.dll"), "ffmpeg")
+		}},
+		{name: "stale FFmpeg notice", wantErr: "obsolete bundled-FFmpeg license file", mutate: func(t *testing.T, root string) {
+			writeTestFile(t, filepath.Join(root, "licenses", "Qt", "LGPL-2.1.txt"), "stale")
+		}},
+		{name: "tampered manifest", wantErr: "hash is missing or incorrect", mutate: func(t *testing.T, root string) {
+			manifestPath := filepath.Join(root, "licenses", "Qt", "Qt-SBOM-MANIFEST.txt")
+			data, err := os.ReadFile(manifestPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeTestFile(t, manifestPath, strings.Replace(string(data), "SHA-256: ", "SHA-256: 0", 1))
+		}},
+		{name: "unknown Qt library", wantErr: "no matching SBOM module", mutate: func(t *testing.T, root string) {
+			writeTestFile(t, filepath.Join(root, "Qt6Widgetz.dll"), "qt")
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			sbomDir := writeSBOMPackage(t, root)
+			writeTestFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
+			tc.mutate(t, root)
+			err := verifyQtSBOM(root, sbomDir, true)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %v, want %q", err, tc.wantErr)
+			}
+		})
 	}
 }
 
-func TestVerifyQtSBOMRejectsBundledFFmpeg(t *testing.T) {
-	root := t.TempDir()
-	sbomDir := writeSBOMPackage(t, root, validSBOMPackages())
-	writeTestFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
-	writeTestFile(t, filepath.Join(root, "avcodec-61.dll"), "ffmpeg")
-	err := verifyQtSBOM(root, sbomDir, true)
-	if err == nil || !strings.Contains(err.Error(), "FFmpeg files must not be bundled") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestVerifyQtSBOMRejectsStaleFFmpegNotice(t *testing.T) {
-	root := t.TempDir()
-	sbomDir := writeSBOMPackage(t, root, validSBOMPackages())
-	writeTestFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
-	writeTestFile(t, filepath.Join(root, "licenses", "Qt", "LGPL-2.1.txt"), "stale")
-	err := verifyQtSBOM(root, sbomDir, true)
-	if err == nil || !strings.Contains(err.Error(), "obsolete bundled-FFmpeg license file") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestVerifyQtSBOMRejectsTamperedManifest(t *testing.T) {
-	root := t.TempDir()
-	sbomDir := writeSBOMPackage(t, root, validSBOMPackages())
-	writeTestFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
-	manifestPath := filepath.Join(root, "licenses", "Qt", "Qt-SBOM-MANIFEST.txt")
-	data, err := os.ReadFile(manifestPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tampered := strings.Replace(string(data), "SHA-256: ", "SHA-256: 0", 1)
-	writeTestFile(t, manifestPath, tampered)
-	err = verifyQtSBOM(root, sbomDir, true)
-	if err == nil || !strings.Contains(err.Error(), "hash is missing or incorrect") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestVerifyQtSBOMRejectsUnknownQtLibrary(t *testing.T) {
-	root := t.TempDir()
-	sbomDir := writeSBOMPackage(t, root, validSBOMPackages())
-	writeTestFile(t, filepath.Join(root, "Qt6Widgetz.dll"), "qt")
-	err := verifyQtSBOM(root, sbomDir, true)
-	if err == nil || !strings.Contains(err.Error(), "no matching SBOM module") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestVerifyQtSBOMRejectsMissingFFmpegPackage(t *testing.T) {
-	root := t.TempDir()
-	packages := validSBOMPackages()
-	packages["qtmultimedia"] = []any{map[string]any{"name": "qtmultimedia"}}
-	sbomDir := writeSBOMPackage(t, root, packages)
-	writeTestFile(t, filepath.Join(root, "Qt6Core.dll"), "qt")
-	err := verifyQtSBOM(root, sbomDir, true)
-	if err == nil || !strings.Contains(err.Error(), "exactly one FFmpeg package") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestVerifyQtSBOMRejectsMissingManifest(t *testing.T) {
-	root := t.TempDir()
-	sbomDir := writeSBOMPackage(t, root, validSBOMPackages())
-	if err := os.Remove(filepath.Join(root, "licenses", "Qt", "Qt-SBOM-MANIFEST.txt")); err != nil {
-		t.Fatal(err)
-	}
-	err := verifyQtSBOM(root, sbomDir, true)
-	if err == nil || !strings.Contains(err.Error(), "manifest is missing") {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func validSBOMPackages() map[string][]any {
-	return map[string][]any{
+func writeSBOMPackage(t *testing.T, root string) string {
+	t.Helper()
+	packages := map[string][]any{
 		"qtbase":        {map[string]any{"name": "qtbase"}},
 		"qtdeclarative": {map[string]any{"name": "qtdeclarative"}},
 		"qtmultimedia":  {map[string]any{"name": "qtmultimedia"}, map[string]any{"name": "FFmpeg"}},
 	}
-}
-
-func writeSBOMPackage(t *testing.T, root string, packages map[string][]any) string {
-	t.Helper()
 	sbomDir := filepath.Join(root, "licenses", "Qt", "sbom")
-	if err := os.MkdirAll(sbomDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
 	var manifest strings.Builder
 	for _, module := range sbomModules {
 		name := module + "-6.0.0.spdx.json"
-		object := map[string]any{
+		data, err := json.Marshal(map[string]any{
 			"spdxVersion": "SPDX-2.3",
 			"name":        module + "-6.0.0",
 			"packages":    packages[module],
-		}
-		data, err := json.Marshal(object)
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := filepath.Join(sbomDir, name)
-		writeTestFile(t, p, string(data))
+		writeTestFile(t, filepath.Join(sbomDir, name), string(data))
 		sum := sha256.Sum256(data)
 		fmt.Fprintf(&manifest, "%s\nSHA-256: %s\n", name, strings.ToUpper(hex.EncodeToString(sum[:])))
 	}

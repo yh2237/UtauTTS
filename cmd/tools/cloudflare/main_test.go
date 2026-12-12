@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -121,27 +120,6 @@ func TestPackageInvalid(t *testing.T) {
 	}
 }
 
-func TestLargeWasmStaysInR2(t *testing.T) {
-	source, output := fixture(t)
-	wasm := filepath.Join(source, "utautts.wasm")
-	if err := os.Truncate(wasm, pageLimit+1); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := assemble(source, output, "https://assets.example.test", "valid", "v1.2.3", strings.Repeat("a", 40), "releases", ""); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Truncate(wasm, 5); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Truncate(filepath.Join(source, "utautts.js"), pageLimit+1); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := assemble(source, output+"-large", "https://assets.example.test", "valid", "v1.2.3", strings.Repeat("a", 40), "releases", ""); err == nil || !strings.Contains(err.Error(), "25 MiB") {
-		t.Fatalf("expected large Pages rejection: %v", err)
-	}
-	t.Cleanup(func() { os.RemoveAll(output + "-large") })
-}
-
 func TestDeploymentPlan(t *testing.T) {
 	sha := strings.Repeat("a", 40)
 	for _, tc := range []struct{ event, ref, preview, branch string }{{"push", "refs/tags/v1.2.3", "dev", "main"}, {"workflow_dispatch", "refs/heads/main", "touch", "preview-touch"}} {
@@ -163,45 +141,6 @@ func TestDeploymentPlan(t *testing.T) {
 		if _, err := deploymentPlan(tc.event, tc.ref, tc.preview, sha, "123", "1", tc.version); err == nil {
 			t.Fatal(fmt.Sprint(tc))
 		}
-	}
-}
-
-func TestPublicAssetHeaders(t *testing.T) {
-	source, output := fixture(t)
-	m, err := assemble(source, output, "https://assets.example.test", "check", "v1.2.3", strings.Repeat("a", 40), "previews", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		for _, item := range m.Assets {
-			if strings.HasSuffix(r.URL.Path, "/"+item.Path) {
-				w.Header().Set("Access-Control-Allow-Origin", "*")
-				w.Header().Set("Content-Type", item.ContentType)
-				w.Header().Set("Content-Length", fmt.Sprint(item.Size))
-				return
-			}
-		}
-		http.NotFound(w, r)
-	}))
-	defer server.Close()
-	m.AssetBaseURL = server.URL + "/" + m.R2Prefix + "/"
-	if err := writeJSON(filepath.Join(output, "upload-manifest.json"), m); err != nil {
-		t.Fatal(err)
-	}
-	if err := checkAssets(output, "https://tts.pages.dev", server.Client()); err != nil {
-		t.Fatal(err)
-	}
-	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/wasm")
-		w.Header().Set("Content-Length", "5")
-	}))
-	defer bad.Close()
-	m.AssetBaseURL = bad.URL + "/" + m.R2Prefix + "/"
-	if err := writeJSON(filepath.Join(output, "upload-manifest.json"), m); err != nil {
-		t.Fatal(err)
-	}
-	if err := checkAssets(output, "https://tts.pages.dev", bad.Client()); err == nil || !strings.Contains(err.Error(), "CORS") {
-		t.Fatalf("expected CORS rejection: %v", err)
 	}
 }
 

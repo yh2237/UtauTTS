@@ -23,10 +23,12 @@ func TestPublicWebsiteWithoutEditorLink(t *testing.T) {
 	}
 	for _, test := range []struct {
 		name, html, editor, wantError string
+		noCORS                        bool
 	}{
 		{name: "website without editor link", html: index},
 		{name: "non-HTML homepage", html: "not a website", wantError: "HTML page"},
 		{name: "wrong editor runtime", html: index, editor: "<html>wrong runtime</html>", wantError: "packaged runtime"},
+		{name: "asset without CORS", html: index, noCORS: true, wantError: "CORS"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			pages := http.FileServer(http.Dir(filepath.Join(output, "pages")))
@@ -42,7 +44,9 @@ func TestPublicWebsiteWithoutEditorLink(t *testing.T) {
 				if strings.HasPrefix(r.URL.Path, "/r2/") {
 					for _, asset := range m.Assets {
 						if r.URL.Path == "/r2/"+asset.Path {
-							w.Header().Set("Access-Control-Allow-Origin", "*")
+							if !test.noCORS {
+								w.Header().Set("Access-Control-Allow-Origin", "*")
+							}
 							w.Header().Set("Content-Type", asset.ContentType)
 							w.Header().Set("Content-Length", fmt.Sprint(asset.Size))
 							return

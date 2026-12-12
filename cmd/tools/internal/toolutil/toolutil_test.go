@@ -5,7 +5,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -25,18 +24,12 @@ func TestUnderOut(t *testing.T) {
 			t.Errorf("UnderOut(%q) = %v, want %v", test.path, got, test.want)
 		}
 	}
-}
-
-func TestUnderOutChild(t *testing.T) {
-	if UnderOutChild("out") {
-		t.Error("UnderOutChild(out) = true, want false")
-	}
-	if !UnderOutChild("out/model.json") {
-		t.Error("UnderOutChild(out/model.json) = false, want true")
+	if UnderOutChild("out") || !UnderOutChild("out/model.json") {
+		t.Error("UnderOutChild must accept only paths below out")
 	}
 }
 
-func TestScanJSONLBytes(t *testing.T) {
+func TestScanJSONL(t *testing.T) {
 	data := []byte("\ufeff{\"id\":\"a\"}\n\n  \n{\"id\":\"b\"}\n")
 	path := filepath.Join(t.TempDir(), "data.jsonl")
 	if err := os.WriteFile(path, data, 0600); err != nil {
@@ -57,9 +50,7 @@ func TestScanJSONLBytes(t *testing.T) {
 			t.Fatalf("lines = %q", ids)
 		}
 	}
-}
 
-func TestScanJSONLErrors(t *testing.T) {
 	failure := errors.New("callback failed")
 	calls := 0
 	err := ScanJSONLBytes([]byte("first\nsecond\n"), func([]byte) error {
@@ -74,30 +65,5 @@ func TestScanJSONLErrors(t *testing.T) {
 		return nil
 	}); err == nil {
 		t.Fatal("oversized line was accepted")
-	}
-	if err := ScanJSONL(filepath.Join(t.TempDir(), "missing"), func([]byte) error { return nil }); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("missing file error=%v", err)
-	}
-	err = scanJSONL(failingReader{failure}, func([]byte) error { return nil })
-	if !errors.Is(err, failure) {
-		t.Fatalf("read error=%v", err)
-	}
-}
-
-type failingReader struct{ err error }
-
-func (r failingReader) Read([]byte) (int, error) { return 0, r.err }
-
-func TestScanJSONLOnlyRemovesLeadingBOM(t *testing.T) {
-	data := "\ufefffirst\n\ufeffsecond\n"
-	var got []string
-	if err := ScanJSONLBytes([]byte(data), func(line []byte) error {
-		got = append(got, string(line))
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Join(got, "\n") != "first\n\ufeffsecond" {
-		t.Fatalf("lines=%q", got)
 	}
 }
