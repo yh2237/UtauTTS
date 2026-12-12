@@ -15,7 +15,7 @@ type Warp struct {
 }
 
 // NewWarpは、参照の発話区間の長さと、出力したい区間の長さから対応を作る。
-// 長さが0以下の区間があればnilを返す。
+// 長さ0の区間は、参照の1点を伸ばすか、参照の区間を飛ばす。負や有限でない長さ、合計が0ならnilを返す。
 func NewWarp(source, target []float64) *Warp {
 	if len(source) == 0 || len(source) != len(target) {
 		return nil
@@ -25,7 +25,7 @@ func NewWarp(source, target []float64) *Warp {
 		Target: make([]float64, len(target)+1),
 	}
 	for i, v := range source {
-		if v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
 			return nil
 		}
 		warp.Source[i+1] = warp.Source[i] + v
@@ -34,13 +34,16 @@ func NewWarp(source, target []float64) *Warp {
 		}
 	}
 	for i, v := range target {
-		if v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+		if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
 			return nil
 		}
 		warp.Target[i+1] = warp.Target[i] + v
 		if math.IsInf(warp.Target[i+1], 0) {
 			return nil
 		}
+	}
+	if warp.Source[len(source)] <= 0 || warp.Target[len(target)] <= 0 {
+		return nil
 	}
 	return warp
 }

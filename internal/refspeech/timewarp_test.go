@@ -25,9 +25,33 @@ func TestWarpStretchesOneSegment(t *testing.T) {
 	}
 }
 
+// 参照で読まれなかった音素は長さ0になる。その区間も伸縮できないと、指定した長さがすべて反映されない。
+func TestWarpAcceptsZeroLengthSegments(t *testing.T) {
+	warp := NewWarp([]float64{100, 0, 100}, []float64{100, 50, 100})
+	if warp == nil {
+		t.Fatal("warp is nil")
+	}
+	if got := warp.Map(125); math.Abs(got-100) > 1e-6 {
+		t.Fatalf("Map(125) = %v, want 100", got)
+	}
+	if got := warp.Map(200); math.Abs(got-150) > 1e-6 {
+		t.Fatalf("Map(200) = %v, want 150", got)
+	}
+	skip := NewWarp([]float64{100, 50, 100}, []float64{100, 0, 100})
+	if skip == nil {
+		t.Fatal("skip warp is nil")
+	}
+	if got := skip.Map(100); math.Abs(got-150) > 1e-6 {
+		t.Fatalf("Map(100) = %v, want 150", got)
+	}
+}
+
 func TestWarpRefusesBadSegments(t *testing.T) {
-	if NewWarp([]float64{100, 0}, []float64{100, 100}) != nil {
-		t.Fatal("zero-length segment should be refused")
+	if NewWarp([]float64{100, -1}, []float64{100, 100}) != nil {
+		t.Fatal("negative segment should be refused")
+	}
+	if NewWarp([]float64{0, 0}, []float64{100, 100}) != nil || NewWarp([]float64{100, 100}, []float64{0, 0}) != nil {
+		t.Fatal("zero total should be refused")
 	}
 	if NewWarp([]float64{100}, []float64{100, 100}) != nil {
 		t.Fatal("different lengths should be refused")

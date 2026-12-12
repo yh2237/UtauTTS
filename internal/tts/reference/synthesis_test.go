@@ -33,8 +33,20 @@ func TestEnglishMoraTokensAndDurations(t *testing.T) {
 	if !reflect.DeepEqual(tokens, [][]int{{1, 2, 3}, {4, 5}, {6, 7}, {8, 9, 10, 11, 12, 13}, {14, 15}}) {
 		t.Fatalf("tokens = %v", tokens)
 	}
-	got := referenceMoraDurations(tokens, timing, []float64{0, 0, 0, 250})
+	got := referenceMoraDurations(morae, tokens, timing, []float64{0, 0, 0, 250})
 	if !reflect.DeepEqual(got, []float64{150, 100, 100, 250, 100}) {
+		t.Fatalf("durations = %v", got)
+	}
+}
+
+func TestReferenceMoraDurationsShareWithEmptyMora(t *testing.T) {
+	morae := []linguistics.Mora{
+		{WordIndex: 0}, {WordIndex: 0}, {WordIndex: 1}, {Pause: true}, {WordIndex: 2}, {WordIndex: 3},
+	}
+	timing := refspeech.Timing{Durations: []int{2, 2, 4}}
+	tokens := [][]int{{0}, nil, {1}, nil, nil, {2}}
+	got := referenceMoraDurations(morae, tokens, timing, nil)
+	if !reflect.DeepEqual(got, []float64{25, 25, 50, 0, 0, 100}) {
 		t.Fatalf("durations = %v", got)
 	}
 }
@@ -45,9 +57,21 @@ func TestReferencePlannedDurationsUsesPhonePlanTotal(t *testing.T) {
 	timing := refspeech.Timing{Durations: []int{2, 6}}
 	tokens := [][]int{{0, 1}}
 	phonePlans := referencePhonePlans(morae, tokens, timing, []float64{250}, nil)
-	got := referencePlannedDurations(morae, tokens, timing, []float64{250}, phonePlans)
+	got := referencePlannedDurations(morae, tokens, timing, []float64{250}, phonePlans, true)
 	if len(got) != 1 || math.Abs(got[0]-250) > 1e-6 {
 		t.Fatalf("planned durations = %v, want 250", got)
+	}
+}
+
+func TestReferencePauseFloorOnlyWhenStretching(t *testing.T) {
+	morae := []linguistics.Mora{{Phones: []linguistics.Phone{{Symbol: "a", Role: "nucleus"}}}, {Pause: true}}
+	timing := refspeech.Timing{Durations: []int{4, 2}}
+	tokens := [][]int{{0}, {1}}
+	if got := referencePlannedDurations(morae, tokens, timing, nil, nil, false); !reflect.DeepEqual(got, []float64{100, 50}) {
+		t.Fatalf("durations without stretch = %v", got)
+	}
+	if got := referencePlannedDurations(morae, tokens, timing, nil, nil, true); !reflect.DeepEqual(got, []float64{100, 150}) {
+		t.Fatalf("durations with stretch = %v", got)
 	}
 }
 
@@ -83,6 +107,18 @@ func TestEnglishPitchCurveStartsAtFirstMoraAndBridgesUnvoiced(t *testing.T) {
 	}
 	if referencePitchCurve([]float64{0, 0}, 200, 0, 1) != nil {
 		t.Fatal("unvoiced reference produced a curve")
+	}
+}
+
+func TestReferenceMoraCentsBridgesUnvoicedMorae(t *testing.T) {
+	f0 := []float64{200, 200, 0, 0, 400, 400, 0, 0}
+	morae := []linguistics.Mora{{}, {}, {Pause: true}, {}}
+	got := referenceMoraCents(f0, 200, 0, morae, []float64{10, 10, 10, 10})
+	want := []float64{0, 800, 0, 1200}
+	for i := range want {
+		if math.Abs(got[i]-want[i]) > 1e-9 {
+			t.Fatalf("cents = %v, want %v", got, want)
+		}
 	}
 }
 

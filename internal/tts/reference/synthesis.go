@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -208,15 +209,6 @@ func referenceManualPitch(cfg tts.Config, reading string, morae []linguistics.Mo
 	return curve.CentsAt, mode == "replace", nil
 }
 
-func hasManualMoraDurations(durations []float64) bool {
-	for _, d := range durations {
-		if d > 0 {
-			return true
-		}
-	}
-	return false
-}
-
 // synthesizeReferenceは文を参照TTSで読み、音源のフレームで合成し直す。
 func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguistics.Utterance) (*tts.Result, error) {
 	morae := utterance.Morae
@@ -262,11 +254,11 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 	log(fmt.Sprintf("参照音声: %d Hz、%.2f 秒（生成 %d ms）",
 		rate, float64(len(reference.Audio))/float64(rate), time.Since(readStarted).Milliseconds()))
 	// 手動の長さがあれば、読み直さずに参照の時間軸を引き伸ばす。
-	_, plans, sourceDurations, planned, err := referenceTiming(cfg, provider, pieces, reference.Timing, utterance)
+	_, _, sourceDurations, planned, err := referenceTiming(cfg, provider, pieces, reference.Timing, utterance)
 	if err != nil {
 		return nil, fmt.Errorf("reference synthesis: %w", err)
 	}
-	if hasManualMoraDurations(cfg.MoraDurationsMS) || len(plans) > 0 {
+	if !slices.Equal(sourceDurations, planned) {
 		options.Warp = refspeech.NewWarp(sourceDurations, planned)
 		if options.Warp == nil {
 			log("指定した長さを反映できませんでした")
@@ -302,8 +294,8 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 		DurationMS: float64(len(speech.Audio)) * 1000 / float64(speech.SampleRate),
 	}
 	result := &tts.Result{Voicebank: bank, Plan: synthesisPlan, Audio: pcm,
-		MoraDurationsMS: durations, MoraPositionsMS: make([]float64, len(morae)), PitchPoints: make([]float64, len(morae))}
-	center := referenceCenterHz(speech.AutomaticF0)
+		MoraDurationsMS: durations, MoraPositionsMS: make([]float64, len(morae)),
+		PitchPoints: referenceMoraCents(speech.AutomaticF0, referenceCenterHz(speech.AutomaticF0), leading, morae, durations)}
 	cursor := 0.0
 	for index, mora := range morae {
 		result.MoraPositionsMS[index] = cursor + durations[index]/2
@@ -313,8 +305,6 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 				NoteStartMS: cursor, DurationMS: durations[index],
 				PitchFactor: 1, EnergyFactor: 1, TimingScale: 1, IntonationFactor: 1,
 			})
-			start := leading + cursor
-			result.PitchPoints[index] = referenceCentsBetween(speech.AutomaticF0, center, start, start+durations[index])
 		}
 		cursor += durations[index]
 	}
@@ -338,31 +328,49 @@ func predictReference(cfg tts.Config, utterance linguistics.Utterance) (*tts.Pro
 	if err != nil {
 		return nil, fmt.Errorf("reference prosody: %w", err)
 	}
-	_, plans, sourceDurations, durations, err := referenceTiming(cfg, provider, pieces, reference.Timing, utterance)
+	_, _, sourceDurations, durations, err := referenceTiming(cfg, provider, pieces, reference.Timing, utterance)
 	if err != nil {
 		return nil, fmt.Errorf("reference prosody: %w", err)
 	}
 	f0 := reference.ReferenceF0()
 	leading := reference.LeadingMS()
-	if hasManualMoraDurations(cfg.MoraDurationsMS) || len(plans) > 0 {
+	if !slices.Equal(sourceDurations, durations) {
 		f0 = refspeech.WarpF0(refspeech.NewWarp(sourceDurations, durations), leading, f0)
 	}
 	center := referenceCenterHz(f0)
 	result := &tts.ProsodyPreview{
 		Reading: reading, Morae: append([]linguistics.Mora(nil), morae...), MoraDurationsMS: durations,
-		MoraPositionsMS: make([]float64, len(morae)), PitchPoints: make([]float64, len(morae)),
+		MoraPositionsMS: make([]float64, len(morae)), PitchPoints: referenceMoraCents(f0, center, leading, morae, durations),
 		FramePitchCurve: referencePitchCurve(f0, center, leading, options.PitchScale),
 	}
 	cursor := 0.0
-	for index, mora := range morae {
+	for index := range morae {
 		result.MoraPositionsMS[index] = cursor + durations[index]/2
-		if !mora.Pause {
-			start := leading + cursor
-			result.PitchPoints[index] = options.PitchScale * referenceCentsBetween(f0, center, start, start+durations[index])
-		}
+		result.PitchPoints[index] *= options.PitchScale
 		cursor += durations[index]
 	}
 	return result, nil
+}
+
+// referenceMoraCentsは、モーラごとの有声のF0の平均を、centerからのセントで返す。休止は0。
+// 区間がすべて無声なら、前後の有声区間をつないだ線の平均にして、ノートが線から離れないようにする。
+func referenceMoraCents(f0 []float64, center, leadingMS float64, morae []linguistics.Mora, durations []float64) []float64 {
+	points := make([]float64, len(morae))
+	bridged := referencePitchCurve(f0, center, leadingMS, 1)
+	cursor := 0.0
+	for i, mora := range morae {
+		start, end := cursor, cursor+durations[i]
+		cursor = end
+		if mora.Pause {
+			continue
+		}
+		if cents, ok := referenceCentsBetween(f0, center, leadingMS+start, leadingMS+end); ok {
+			points[i] = cents
+		} else if bridged != nil {
+			points[i] = bridged.CentsAt((start + end) / 2)
+		}
+	}
+	return points
 }
 
 // referenceTimingは、参照の記号の範囲と、参照・出力それぞれのモーラの長さを求める。
@@ -373,36 +381,60 @@ func referenceTiming(cfg tts.Config, provider refspeech.Provider, pieces []refsp
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
-	source = referenceMoraDurations(moraTokens, timing, nil)
+	source = referenceMoraDurations(morae, moraTokens, timing, nil)
+	stretch := len(plans) > 0 || slices.ContainsFunc(cfg.MoraDurationsMS, func(d float64) bool { return d > 0 })
 	target = referencePlannedDurations(morae, moraTokens, timing, cfg.MoraDurationsMS,
-		referencePhonePlans(morae, moraTokens, timing, cfg.MoraDurationsMS, plans))
+		referencePhonePlans(morae, moraTokens, timing, cfg.MoraDurationsMS, plans), stretch)
 	return moraTokens, plans, source, target, nil
 }
 
-func referenceMoraDurations(moraTokens [][]int, timing refspeech.Timing, manual []float64) []float64 {
-	durations := make([]float64, len(moraTokens))
+func referenceMoraDurations(morae []linguistics.Mora, moraTokens [][]int, timing refspeech.Timing, manual []float64) []float64 {
+	natural := make([]float64, len(moraTokens))
 	for i, tokens := range moraTokens {
+		for _, token := range tokens {
+			natural[i] += timing.MS(token)
+		}
+	}
+	shareEmptyMorae(morae, natural)
+	durations := natural
+	for i := range durations {
 		if value, ok := plan.ConfiguredMoraDuration(i, manual); ok {
 			durations[i] = value
-			continue
-		}
-		for _, token := range tokens {
-			durations[i] += timing.MS(token)
 		}
 	}
 	return durations
 }
 
+// shareEmptyMoraeは、参照TTSが読まなかった音素（英語の towards の w など）で長さ0のモーラに、
+// 同じ語の隣のモーラの長さを半分分ける。長さ0のままだと、ノートが見えず位置も決まらない。
+func shareEmptyMorae(morae []linguistics.Mora, durations []float64) {
+	for i := range durations {
+		if durations[i] > 0 || i >= len(morae) || morae[i].Pause {
+			continue
+		}
+		for _, j := range []int{i - 1, i + 1} {
+			if j < 0 || j >= len(durations) || j >= len(morae) || durations[j] <= 0 ||
+				morae[j].Pause || morae[j].WordIndex != morae[i].WordIndex {
+				continue
+			}
+			durations[i] = durations[j] / 2
+			durations[j] -= durations[i]
+			break
+		}
+	}
+}
+
 // referencePlannedDurationsは、合成後の各モーラの長さを返す。
 // 音素の指定があるモーラは、その合計長を使う。
-// 参照TTSの休止は短いことがあるので、手で指定されていない休止には下限を設ける。
-func referencePlannedDurations(morae []linguistics.Mora, moraTokens [][]int, timing refspeech.Timing, manual []float64, plans []moraPhonePlan) []float64 {
-	durations := referenceMoraDurations(moraTokens, timing, manual)
+// 参照TTSの休止は短いことがあるので、時間軸を伸縮するとき（stretch）は、手で指定されていない休止に下限を設ける。
+// 伸縮しないときは参照の長さのままにして、音声とノートをずらさない。
+func referencePlannedDurations(morae []linguistics.Mora, moraTokens [][]int, timing refspeech.Timing, manual []float64, plans []moraPhonePlan, stretch bool) []float64 {
+	durations := referenceMoraDurations(morae, moraTokens, timing, manual)
 	for i := range durations {
 		if i < len(plans) && plans[i].total > 0 {
 			durations[i] = plans[i].total
 		}
-		if i < len(morae) && morae[i].Pause {
+		if stretch && i < len(morae) && morae[i].Pause {
 			if _, ok := configuredMoraDuration(i, manual); !ok {
 				durations[i] = math.Max(durations[i], referencePauseFloor(morae[i].PauseKind))
 			}
@@ -473,10 +505,10 @@ func referenceCenterHz(f0 []float64) float64 {
 	return voiced[len(voiced)/2]
 }
 
-// referenceCentsBetweenはstartMSからendMSまでの有声区間の平均F0を、centerからのセントで返す。
-func referenceCentsBetween(f0 []float64, center, startMS, endMS float64) float64 {
+// referenceCentsBetweenはstartMSからendMSまでの有声区間の平均F0を、centerからのセントで返す。有声のフレームがなければ偽。
+func referenceCentsBetween(f0 []float64, center, startMS, endMS float64) (float64, bool) {
 	if center <= 0 {
-		return 0
+		return 0, false
 	}
 	var sum float64
 	count := 0
@@ -487,9 +519,9 @@ func referenceCentsBetween(f0 []float64, center, startMS, endMS float64) float64
 		}
 	}
 	if count == 0 {
-		return 0
+		return 0, false
 	}
-	return 1200 * sum / float64(count)
+	return 1200 * sum / float64(count), true
 }
 
 // referenceAudioは、合成した波形にモーラごとの音量を掛け、16ビットへ直す。
