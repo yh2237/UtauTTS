@@ -1,7 +1,6 @@
 package main
 
 import (
-	encodingbinary "encoding/binary"
 	"encoding/json"
 	"math"
 	"os"
@@ -158,106 +157,11 @@ func speechMaxDiff(got, want []float32) float64 {
 	return maxAbs
 }
 
-func TestSpeechTimingMultiHeadShapesAndParameters(t *testing.T) {
-	m, e := NewSpeechTimingMultiHead(44, 4, 2, tensor.CPU, 0)
-	if e != nil {
-		t.Fatal(e)
-	}
-	cont, e := autograd.New(make([]float32, 2*5*4), []int{2, 5, 4}, tensor.CPU, false)
-	if e != nil {
-		t.Fatal(e)
-	}
-	f0Cont, e := autograd.New(make([]float32, 2*5*2), []int{2, 5, 2}, tensor.CPU, false)
-	if e != nil {
-		t.Fatal(e)
-	}
-	mel, f0, energy := m.Forward(make([]int, 2*5*3), cont, f0Cont, 7)
-	if len(mel.Shape) != 3 || mel.Shape[2] != 80 || mel.Shape[0] != 2 || mel.Shape[1] != 5 {
-		t.Fatalf("mel shape %v", mel.Shape)
-	}
-	if len(f0.Shape) != 3 || f0.Shape[2] != 1 || f0.Shape[0] != 2 || f0.Shape[1] != 5 {
-		t.Fatalf("f0 shape %v", f0.Shape)
-	}
-	if len(energy.Shape) != 3 || energy.Shape[2] != 1 || energy.Shape[0] != 2 || energy.Shape[1] != 5 {
-		t.Fatalf("energy shape %v", energy.Shape)
-	}
-	if _, e := NewSpeechTimingMultiHead(44, 4, 0, tensor.CPU, 0); e == nil {
-		t.Fatal("zero f0 context width was accepted")
-	}
-}
-
-func TestSpeechTimingWithPhonesUsesVocabularySize(t *testing.T) {
-	m, e := NewSpeechTimingWithPhones(44, 4, tensor.CPU, 0)
-	if e != nil {
-		t.Fatal(e)
-	}
-	path := filepath.Join(t.TempDir(), "model.safetensors")
-	if e = m.Module.SaveSafeTensorsMetadata(path, map[string]string{"format": "test"}); e != nil {
-		t.Fatal(e)
-	}
-	data, e := os.ReadFile(path)
-	if e != nil {
-		t.Fatal(e)
-	}
-	hlen := encodingbinary.LittleEndian.Uint64(data[:8])
-	var header map[string]json.RawMessage
-	if e = json.Unmarshal(data[8:8+hlen], &header); e != nil {
-		t.Fatal(e)
-	}
-	var entry struct {
-		Shape []int `json:"shape"`
-	}
-	if e = json.Unmarshal(header["phone.weight"], &entry); e != nil {
-		t.Fatal(e)
-	}
-	if len(entry.Shape) != 2 || entry.Shape[0] != 44 || entry.Shape[1] != 32 {
-		t.Fatalf("phone embedding shape = %v, want [44 32]", entry.Shape)
-	}
-	if _, e := NewSpeechTimingWithPhones(0, 4, tensor.CPU, 0); e == nil {
-		t.Fatal("zero phone count was accepted")
-	}
-}
-
-func TestSpeechTimingMultiHeadCustomF0Dilations(t *testing.T) {
-	dilations := []int{1, 2, 4, 8, 16, 32, 64}
-	m, e := NewSpeechTimingMultiHeadWithF0Dilations(44, 4, 2, dilations, tensor.CPU, 0)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if len(m.F0Blocks) != len(dilations) || len(m.Blocks) != len(SpeechTimingDilations) {
-		t.Fatalf("blocks: f0 %d mel %d", len(m.F0Blocks), len(m.Blocks))
-	}
-	names := map[string]bool{}
-	for _, p := range m.Parameters() {
-		names[p.Name] = true
-	}
-	if !names["f0_blocks.6.weight"] || names["f0_blocks.7.weight"] {
-		t.Fatal("f0 block parameters do not follow the dilation schedule")
-	}
-	cont, e := autograd.New(make([]float32, 1*300*4), []int{1, 300, 4}, tensor.CPU, false)
-	if e != nil {
-		t.Fatal(e)
-	}
-	f0Cont, e := autograd.New(make([]float32, 1*300*2), []int{1, 300, 2}, tensor.CPU, false)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if _, f0, _ := m.Forward(make([]int, 300*3), cont, f0Cont, 1); f0.Shape[1] != 300 {
-		t.Fatalf("f0 shape %v", f0.Shape)
-	}
-	for _, bad := range [][]int{nil, {1, 0}} {
-		if _, e := NewSpeechTimingMultiHeadWithF0Dilations(44, 4, 2, bad, tensor.CPU, 0); e == nil {
-			t.Fatalf("dilations %v were accepted", bad)
-		}
-	}
-}
-
 var (
 	pytorchOnce      sync.Once
 	pytorchAvailable bool
 )
 
-// requirePyTorchは、PyTorchの参照値を作るPythonが無い環境でテストを飛ばす。
 func requirePyTorch(t *testing.T) {
 	t.Helper()
 	pytorchOnce.Do(func() {

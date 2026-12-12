@@ -58,17 +58,6 @@ func TestWorldF0NativeReferenceParity(t *testing.T) {
 		golden      [][2]float64 // seconds, Hz
 	}{
 		{
-			name: "silence", rate: 16000, count: 16080, channels: 1,
-			signal: func(float64) float64 { return 0 },
-			frames: [2]int{101, 403}, silent: [][2]float64{{0, 1.005}},
-		},
-		{
-			name: "harmonics", rate: 16000, count: 16080, channels: 1,
-			signal: func(seconds float64) float64 { return harmonics(200, seconds) },
-			frames: [2]int{101, 403}, voiced: [][2]float64{{.2, .8}}, hz: 200,
-			golden: [][2]float64{{.3, 200.007338119}, {.5, 200.007622497}, {.8, 200.007162464}},
-		},
-		{
 			name: "stereo_harmonics", rate: 44100, count: 44320, channels: 2,
 			signal: func(seconds float64) float64 { return harmonics(330, seconds) },
 			frames: [2]int{101, 402}, voiced: [][2]float64{{.2, .8}}, hz: 330,

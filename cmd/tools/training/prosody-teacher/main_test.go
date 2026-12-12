@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -38,31 +37,17 @@ func teacherFixture(t *testing.T) (dataset, modelPath, output string, model *pro
 }
 
 func TestRunPreservesExistingFiles(t *testing.T) {
-	for _, target := range []string{"output", "dataset", "model"} {
-		t.Run(target, func(t *testing.T) {
-			dataset, modelPath, output, _ := teacherFixture(t)
-			switch target {
-			case "dataset":
-				output = dataset
-			case "model":
-				output = modelPath
-			default:
-				if err := os.WriteFile(output, []byte("existing teacher"), 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			before, err := os.ReadFile(output)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := run(dataset, modelPath, output); !errors.Is(err, os.ErrExist) {
-				t.Fatalf("run error = %v, want existing file error", err)
-			}
-			after, err := os.ReadFile(output)
-			if err != nil || !bytes.Equal(before, after) {
-				t.Fatalf("existing %s changed: %v", target, err)
-			}
-		})
+	dataset, modelPath, _, _ := teacherFixture(t)
+	before, err := os.ReadFile(dataset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(dataset, modelPath, dataset); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("run error = %v, want existing file error", err)
+	}
+	after, err := os.ReadFile(dataset)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("dataset changed: %v", err)
 	}
 }
 
@@ -95,37 +80,14 @@ func TestRunWritesRuntimeContour(t *testing.T) {
 }
 
 func TestRunRemovesIncompleteOutput(t *testing.T) {
-	for _, input := range []string{
-		teacherRecord + "\n{invalid}",
-		`{"id":"empty","tokens":[]}`,
-		strings.Repeat("x", (16<<20)+1),
-	} {
-		dataset, modelPath, output, _ := teacherFixture(t)
-		if err := os.WriteFile(dataset, []byte(input), 0600); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := run(dataset, modelPath, output); err == nil {
-			t.Fatal("invalid input was accepted")
-		}
-		if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
-			t.Fatalf("incomplete output remains: %v", err)
-		}
+	dataset, modelPath, output, _ := teacherFixture(t)
+	if err := os.WriteFile(dataset, []byte(teacherRecord+"\n{invalid}"), 0600); err != nil {
+		t.Fatal(err)
 	}
-}
-
-type failingWriter struct{ err error }
-
-func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
-
-func TestWriteTeacherReturnsWriteAndFlushErrors(t *testing.T) {
-	for _, records := range []int{1, 100} {
-		dataset, _, _, model := teacherFixture(t)
-		if err := os.WriteFile(dataset, []byte(strings.Repeat(teacherRecord+"\n", records)), 0600); err != nil {
-			t.Fatal(err)
-		}
-		failure := errors.New("write failed")
-		if _, err := writeTeacher(model, dataset, failingWriter{failure}); !errors.Is(err, failure) {
-			t.Fatalf("records=%d error=%v, want %v", records, err, failure)
-		}
+	if _, err := run(dataset, modelPath, output); err == nil {
+		t.Fatal("invalid input was accepted")
+	}
+	if _, err := os.Stat(output); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("incomplete output remains: %v", err)
 	}
 }

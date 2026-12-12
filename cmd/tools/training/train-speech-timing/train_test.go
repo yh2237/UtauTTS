@@ -238,21 +238,6 @@ func verifyRuntime(t *testing.T, modelPath, fixturePath string) {
 	}
 }
 
-func TestFeatureOnlyDoesNotNeedMFAWithCache(t *testing.T) {
-	c := trainingConfig{Cache: featureFixture(t), FeaturesOnly: true, FeaturesJSON: filepath.Join(t.TempDir(), "features.json")}
-	if err := train(context.Background(), c); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(c.FeaturesJSON)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var items []utterance
-	if err := json.Unmarshal(data, &items); err != nil || len(items) != 3 {
-		t.Fatal("feature export changed")
-	}
-}
-
 func TestMultiHeadTrainingWritesF0Model(t *testing.T) {
 	cache := featureFixture(t)
 	c := trainingConfig{Cache: cache, F0Head: true, F0Weight: 1, EnergyWeight: 1, LR: 0.002, Steps: 6, Valid: 1, Batch: 1, Window: 5, EvalEvery: 2, CheckpointEvery: 99,

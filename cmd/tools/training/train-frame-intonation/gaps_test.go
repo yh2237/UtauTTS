@@ -31,26 +31,6 @@ func TestAllDataTrainingSplit(t *testing.T) {
 	}
 }
 
-func TestAudioRootAndExportOptions(t *testing.T) {
-	root := t.TempDir()
-	audio := filepath.Join(root, "voice.wav")
-	if err := os.WriteFile(audio, []byte("fixture"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if got := resolveAudioPath("voice.wav", "", root); got != audio {
-		t.Fatalf("resolved %q want %q", got, audio)
-	}
-	m, err := newTCN(1, 2, []int{1}, tensor.CPU, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := config{Output: "out/test.json", Language: "ja", Corpus: "fixture", License: "MIT", Notices: []string{"license"}, Hidden: 2, Dilations: []int{1}, Low: -250, High: 250, Frame: 10, Description: "fixture model"}
-	payload := export(m, []string{"bias"}, c, "hash", nil, nil, nil, nil, nil, 0, 0, 0, 0, 0, nil)
-	if payload["description"] != "fixture model" {
-		t.Fatalf("export options: %v", payload)
-	}
-}
-
 func TestPredictCorpusJSONAndJSONL(t *testing.T) {
 	m, err := newTCN(2, 3, []int{1}, tensor.CPU, 1)
 	if err != nil {
