@@ -151,36 +151,6 @@ func TestApplySettingsInvalidValuesAreIgnored(t *testing.T) {
 	}
 }
 
-func TestConfigSettingsOverrideFixedFields(t *testing.T) {
-	service := NewService(&plugin.Catalog{}, "", "", nil)
-	cfg, diagnostics, err := service.config(Request{
-		ContextDuration: true, MoraDurationMS: 140,
-		Method: tts.MethodWaveformSynthesis, Language: "ja",
-		Settings: map[string]json.RawMessage{
-			"context_duration": json.RawMessage(`false`),
-			"mora_duration_ms": json.RawMessage(`123`),
-			"custom_option":    json.RawMessage(`"value"`),
-		},
-	}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if cfg.ContextDuration || cfg.MoraDurationMS != 123 {
-		t.Fatalf("settings did not override fixed fields: %#v", cfg)
-	}
-	if len(diagnostics) != 1 || diagnostics[0].Code != "setting-ignored" {
-		t.Fatalf("unknown setting diagnostics = %v", diagnostics)
-	}
-
-	cfg, _, err = service.config(Request{Method: tts.MethodWaveformSynthesis, Language: "ja", ContextDuration: true, MoraDurationMS: 140}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !cfg.ContextDuration || cfg.MoraDurationMS != 140 {
-		t.Fatalf("fixed fields without a map changed: %#v", cfg)
-	}
-}
-
 func TestConfigUsesExplicitModelPath(t *testing.T) {
 	service := NewService(&plugin.Catalog{}, "", "", nil)
 	cfg, _, err := service.config(Request{

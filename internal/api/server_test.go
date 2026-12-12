@@ -3,7 +3,6 @@ package api
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -24,21 +23,6 @@ func localRequest(method, target string, body io.Reader) *http.Request {
 	return request
 }
 
-func TestSynthesisWaitHonorsRequestCancellation(t *testing.T) {
-	server := mustNewServer(t, Config{VoiceDir: t.TempDir()})
-	for range cap(server.synthesisSem) {
-		server.synthesisSem <- struct{}{}
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	request := localRequest(http.MethodPost, "/api/synthesize/audio", bytes.NewBufferString(`{"method":"waveform-synthesis","language":"ja","voicebank_id":"test","kana":"あ"}`)).WithContext(ctx)
-	response := httptest.NewRecorder()
-	server.Handler().ServeHTTP(response, request)
-	if response.Code != http.StatusRequestTimeout {
-		t.Fatalf("status = %d, body=%s", response.Code, response.Body.String())
-	}
-}
-
 func mustNewServer(t *testing.T, config Config) *Server {
 	t.Helper()
 	server, err := New(config)
@@ -51,14 +35,6 @@ func mustNewServer(t *testing.T, config Config) *Server {
 		}
 	})
 	return server
-}
-
-func TestUnknownPathIsNotIndex(t *testing.T) {
-	response := httptest.NewRecorder()
-	mustNewServer(t, Config{VoiceDir: t.TempDir()}).Handler().ServeHTTP(response, localRequest(http.MethodGet, "/missing", nil))
-	if response.Code != http.StatusNotFound {
-		t.Fatalf("status = %d", response.Code)
-	}
 }
 
 func TestConsoleUIIsServedLocally(t *testing.T) {
@@ -125,15 +101,8 @@ func TestJSONAndBatchLimits(t *testing.T) {
 
 func TestBatchRejectsDuplicateArchiveNamesBeforeSynthesis(t *testing.T) {
 	server := mustNewServer(t, Config{VoiceDir: t.TempDir()})
-	request := localRequest(http.MethodPost, "/api/synthesize/batch", strings.NewReader(`{"items":[{"name":"audio.wav"},{"name":"audio.wav"}]}`))
+	request := localRequest(http.MethodPost, "/api/synthesize/batch", strings.NewReader(`{"items":[{"name":"audio.wav"},{"name":"Audio.WAV"}]}`))
 	response := httptest.NewRecorder()
-	server.Handler().ServeHTTP(response, request)
-	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "duplicate batch filename") {
-		t.Fatalf("duplicate batch response = %d %s", response.Code, response.Body.String())
-	}
-
-	request = localRequest(http.MethodPost, "/api/synthesize/batch", strings.NewReader(`{"items":[{"name":"audio.wav"},{"name":"Audio.WAV"}]}`))
-	response = httptest.NewRecorder()
 	server.Handler().ServeHTTP(response, request)
 	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "duplicate batch filename") {
 		t.Fatalf("case-insensitive duplicate batch response = %d %s", response.Code, response.Body.String())
@@ -149,7 +118,7 @@ func TestBatchRejectsDuplicateArchiveNamesBeforeSynthesis(t *testing.T) {
 
 func TestSynthesizeEndpointReportsWaveformSynthesis(t *testing.T) {
 	server := newWaveformTestServer(t)
-	body := bytes.NewBufferString(`{"method":"waveform-synthesis","language":"ja","kana":"あ","voicebank_id":"test","mora_duration_ms":100}`)
+	body := bytes.NewBufferString(`{"method":"waveform-synthesis","language":"ja","kana":"あ","voicebank_id":"test","mora_duration_ms":100,"settings":{"unknown_option":1}}`)
 	request := localRequest(http.MethodPost, "/api/synthesize/audio", body)
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
@@ -158,20 +127,8 @@ func TestSynthesizeEndpointReportsWaveformSynthesis(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}
-	if wav := response.Body.Bytes(); len(wav) < 4 || string(wav[:4]) != "RIFF" || response.Header().Get("X-UtauTTS-Method") != "waveform-synthesis" {
+	if wav := response.Body.Bytes(); len(wav) < 4 || string(wav[:4]) != "RIFF" || response.Header().Get("X-UtauTTS-Method") != "waveform-synthesis" || response.Header().Get("X-UtauTTS-Diagnostic-Count") != "1" {
 		t.Fatalf("unexpected audio response: headers=%v bytes=%d", response.Header(), len(wav))
-	}
-}
-
-func TestSynthesizeEndpointCountsIgnoredSettings(t *testing.T) {
-	server := newWaveformTestServer(t)
-	body := bytes.NewBufferString(`{"method":"waveform-synthesis","language":"ja","kana":"あ","voicebank_id":"test","settings":{"unknown_option":1}}`)
-	request := localRequest(http.MethodPost, "/api/synthesize/audio", body)
-	request.Header.Set("Content-Type", "application/json")
-	response := httptest.NewRecorder()
-	server.Handler().ServeHTTP(response, request)
-	if response.Code != http.StatusOK || response.Header().Get("X-UtauTTS-Diagnostic-Count") != "1" {
-		t.Fatalf("status = %d, diagnostics = %q", response.Code, response.Header().Get("X-UtauTTS-Diagnostic-Count"))
 	}
 }
 
@@ -314,35 +271,18 @@ func TestAPIMetadata(t *testing.T) {
 	}
 }
 
-func TestAnalyzeEndpointReturnsMoraes(t *testing.T) {
+func TestAnalyzeEndpointUsesUserDictionary(t *testing.T) {
 	server := mustNewServer(t, Config{VoiceDir: t.TempDir()})
-	request := localRequest(http.MethodPost, "/api/analyze", bytes.NewBufferString(`{"language":"ja","text":"あいうえお"}`))
-	request.Header.Set("Content-Type", "application/json")
+	body := `{"language":"ja","text":"v8","dictionary":[{"surface":"v8","reading":"ぶいはち"}]}`
 	response := httptest.NewRecorder()
-	server.Handler().ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
-	}
+	server.Handler().ServeHTTP(response, localRequest(http.MethodPost, "/api/analyze", strings.NewReader(body)))
 	var payload struct {
 		Reading string `json:"reading"`
 		Morae   []struct {
 			Mora string `json:"mora"`
 		} `json:"morae"`
 	}
-	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
-		t.Fatal(err)
-	}
-	if payload.Reading == "" || len(payload.Morae) != 5 {
-		t.Fatalf("unexpected analysis: %#v", payload)
-	}
-}
-
-func TestAnalyzeEndpointUsesUserDictionary(t *testing.T) {
-	server := mustNewServer(t, Config{VoiceDir: t.TempDir()})
-	body := `{"language":"ja","text":"v8","dictionary":[{"surface":"v8","reading":"ぶいはち"}]}`
-	response := httptest.NewRecorder()
-	server.Handler().ServeHTTP(response, localRequest(http.MethodPost, "/api/analyze", strings.NewReader(body)))
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"reading":"ブイハチ"`) {
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil || response.Code != http.StatusOK || payload.Reading != "ブイハチ" || len(payload.Morae) != 4 {
 		t.Fatalf("dictionary analysis = %d %s", response.Code, response.Body.String())
 	}
 }

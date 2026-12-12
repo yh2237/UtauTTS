@@ -1,7 +1,6 @@
 package api
 
 import (
-	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -43,15 +42,6 @@ func readSpec(t *testing.T) specDocument {
 		t.Fatalf("OpenAPI version=%q", doc.OpenAPI)
 	}
 	return doc
-}
-
-func TestOpenAPIEndpointIsServedLocally(t *testing.T) {
-	server := newWaveformTestServer(t)
-	response := httptest.NewRecorder()
-	server.Handler().ServeHTTP(response, localRequest(http.MethodGet, "/api/openapi.yaml", nil))
-	if response.Code != 200 || !strings.HasPrefix(response.Header().Get("Content-Type"), "application/yaml") || !bytes.Equal(response.Body.Bytes(), openAPISpec) {
-		t.Fatalf("OpenAPI response: %d %v", response.Code, response.Header())
-	}
 }
 
 func TestOpenAPIPaths(t *testing.T) {

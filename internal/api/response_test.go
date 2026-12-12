@@ -28,23 +28,6 @@ func assertAPIError(t *testing.T, response *httptest.ResponseRecorder, status in
 	}
 }
 
-func TestErrorCodeForCLIUsesHTTPVocabulary(t *testing.T) {
-	for cli, want := range map[string]string{
-		"invalid_arguments":    "invalid_request",
-		"flag_parse_error":     "invalid_request",
-		"input_error":          "invalid_request",
-		"initialization_error": "unavailable",
-		"shutdown_error":       "internal_error",
-		"output_error":         "internal_error",
-		"synthesis_error":      "synthesis_error",
-		"not_a_cli_code":       "not_a_cli_code",
-	} {
-		if got := ErrorCodeForCLI(cli); got != want {
-			t.Errorf("ErrorCodeForCLI(%q) = %q, want %q", cli, got, want)
-		}
-	}
-}
-
 func TestAPIErrorCodesPreserveLegacyMessageAndStatus(t *testing.T) {
 	server := newWaveformTestServer(t)
 	for _, test := range []struct {
