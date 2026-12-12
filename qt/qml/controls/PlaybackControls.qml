@@ -23,9 +23,9 @@ RowLayout {
     spacing: Theme.spacing
 
     function formatTime(milliseconds) {
-        const seconds = Math.max(0, Math.floor(milliseconds / 1000));
-        const minutes = Math.floor(seconds / 60);
-        return minutes + ":" + String(seconds % 60).padStart(2, "0");
+        const tenths = Math.max(0, Math.floor(milliseconds / 100));
+        const seconds = Math.floor(tenths / 10);
+        return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0") + "." + tenths % 10;
     }
 
     readonly property bool waiting: root.busy && !root.playing && !root.hasAudio
@@ -115,7 +115,6 @@ RowLayout {
 
     Label {
         text: root.formatTime(root.position) + " / " + root.formatTime(root.duration)
-        color: Theme.inactiveText
         font.pixelSize: Theme.fontSmall
     }
 }

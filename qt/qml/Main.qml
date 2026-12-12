@@ -2915,6 +2915,8 @@ ApplicationWindow {
     function seekPreview(positionMs) {
         if (!window.hasCurrentAudio())
             return;
+        if (window.playerMedia.playbackState === MediaPlayer.PlayingState)
+            window.playerMedia.pause();
         const duration = window.playerMedia.duration;
         const clamped = Math.max(0, Math.min(duration > 0 ? duration : positionMs, positionMs));
         window.playerMedia.position = clamped;

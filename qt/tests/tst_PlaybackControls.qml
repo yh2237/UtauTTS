@@ -55,6 +55,12 @@ TestCase {
         verify(!indicator.visible);
     }
 
+    function test_timeShowsTenths() {
+        compare(playback.formatTime(0), "0:00.0");
+        compare(playback.formatTime(1430), "0:01.4");
+        compare(playback.formatTime(61999), "1:01.9");
+    }
+
     function test_seekDoesNotJumpWhileDragging() {
         const slider = findChild(playback, "previewSeekSlider");
         verify(slider !== null);
