@@ -7,12 +7,6 @@ type Request struct {
 	Phrase          Phrase
 }
 
-// RenderPhrase draws a phrase and returns normalized floating point samples.
-func RenderPhrase(ctx context.Context, req Request) ([]float64, error) {
-	return renderPhraseFloat64(ctx, req, nil)
-}
-
-// RenderPhrase draws a phrase reusing the renderer's loaded WORLD engine and unit feature cache.
 func (renderer *Renderer) RenderPhrase(ctx context.Context, req Request) ([]float64, error) {
 	var state *rendererState
 	if renderer != nil {

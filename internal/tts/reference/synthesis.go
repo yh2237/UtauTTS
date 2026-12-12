@@ -84,13 +84,6 @@ func ReferenceService(dir string) (*refspeech.Service, error) {
 	return refspeech.Shared(models, cacheDir), nil
 }
 
-// PrepareReferenceIndexは音源の通常の声の参照の索引がなければ裏で作り始める。モデルがなければ何もしない。
-func PrepareReferenceIndex(dir string, bank *voicebank.Bank, worldEnginePath string) {
-	if service, err := ReferenceService(dir); err == nil {
-		service.Prepare(bank.Root, "", referenceRecordings(bank, "", ""), worldEnginePath)
-	}
-}
-
 // PrepareReferenceIndexStatusは音高と声色に合う索引を裏で準備し、作成中かどうかを返す。
 func PrepareReferenceIndexStatus(dir string, bank *voicebank.Bank, tone, color, world string) (bool, error) {
 	service, err := ReferenceService(dir)

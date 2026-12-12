@@ -54,10 +54,6 @@ func (Renderer) Render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, err
 	return renderWorldEngine(synthesisPlan, cfg)
 }
 
-func Render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
-	return renderWorldEngine(synthesisPlan, cfg)
-}
-
 func renderWorldEngine(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
 	if synthesisPlan == nil || len(synthesisPlan.Units) == 0 {
 		return nil, errors.New("empty synthesis plan")

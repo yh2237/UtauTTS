@@ -93,8 +93,6 @@ var esWordExceptions = map[string]string{
 type syllableToken struct {
 	word  string
 	pause string
-	// joinNextは、次の語とハイフンでつながっているか。
-	joinNext bool
 }
 
 // SpanishReadingは文をスペイン語の読みにする。dictionaryの語（小文字）は、その読みを使う。

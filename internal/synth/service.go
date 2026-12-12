@@ -250,10 +250,6 @@ func NewService(catalog *plugin.Catalog, openJTalkPath, openJTalkDictionary stri
 	}
 }
 
-func (s *Service) Synthesize(request Request) (*Result, error) {
-	return s.SynthesizeContext(context.Background(), request)
-}
-
 func (s *Service) SynthesizeContext(ctx context.Context, request Request) (*Result, error) {
 	ctx, release, err := s.begin(ctx)
 	if err != nil {
@@ -319,10 +315,6 @@ func SynthesizeConfig(cfg tts.Config) (*Result, error) {
 }
 
 // 音声・音源を読み込まずに予測する。
-func (s *Service) PredictProsody(request Request) (*tts.ProsodyPreview, error) {
-	return s.PredictProsodyContext(context.Background(), request)
-}
-
 func (s *Service) PredictProsodyContext(ctx context.Context, request Request) (*tts.ProsodyPreview, error) {
 	ctx, release, err := s.begin(ctx)
 	if err != nil {
@@ -466,15 +458,6 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 	// 見つからなければ空のまま渡し、WORLDを使うときに知らせる。
 	cfg.WorldEnginePath, _ = worldrender.ResolveEnginePath()
 	return cfg, diagnostics, nil
-}
-
-// PrepareReferenceIndexは音源の参照照合の索引がなければ裏で作り始める。モデルかWORLDエンジンがなければ何もしない。
-func (s *Service) PrepareReferenceIndex(bank *voicebank.Bank) {
-	worldEnginePath, err := worldrender.ResolveEnginePath()
-	if err != nil {
-		return
-	}
-	reference.PrepareReferenceIndex(s.referenceDir(), bank, worldEnginePath)
 }
 
 // ReferenceIndexProgressは索引の作成の進み具合を返す。

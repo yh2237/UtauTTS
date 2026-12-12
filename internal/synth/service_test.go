@@ -9,8 +9,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/tts"
 )
 
-func boolPointer(value bool) *bool { return &value }
-
 type testVoicebankResolver struct{ path string }
 
 func TestDefaultRequestResolvesSynthesisSettings(t *testing.T) {

@@ -223,7 +223,7 @@ func Inspect(root string) (Summary, error) {
 		return Summary{}, ErrNoOto
 	}
 	characterPath := findRootFile(absRoot, "character.txt", rootEntries)
-	name, imagePath := presentationIdentityWithEntries(absRoot, characterPath, rootEntries)
+	name, imagePath := presentationIdentity(absRoot, characterPath, rootEntries)
 	readmePath := findRootFile(absRoot, "readme.txt", rootEntries)
 	if readmePath == "" {
 		readmePath = findRootFile(absRoot, "readme.md", rootEntries)
@@ -232,12 +232,7 @@ func Inspect(root string) (Summary, error) {
 	return Summary{Name: name, Path: absRoot, Kind: "utau", ImagePath: imagePath, PortraitPath: portraitPath, CharacterPath: characterPath, ReadmePath: readmePath}, nil
 }
 
-func presentationIdentity(root, characterPath string) (string, string) {
-	entries, _ := os.ReadDir(root)
-	return presentationIdentityWithEntries(root, characterPath, entries)
-}
-
-func presentationIdentityWithEntries(root, characterPath string, rootEntries []os.DirEntry) (string, string) {
+func presentationIdentity(root, characterPath string, rootEntries []os.DirEntry) (string, string) {
 	name := filepath.Base(root)
 	imagePath := ""
 	if characterPath != "" {

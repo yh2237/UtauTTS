@@ -32,10 +32,6 @@ type FlagSet struct {
 	Entries []Entry `json:"entries"`
 }
 
-func (fs FlagSet) IsEmpty() bool {
-	return len(fs.Entries) == 0
-}
-
 func (fs FlagSet) String() string {
 	if len(fs.Entries) == 0 {
 		return ""
@@ -45,15 +41,6 @@ func (fs FlagSet) String() string {
 		b.WriteString(entry.String())
 	}
 	return b.String()
-}
-
-func (fs FlagSet) Get(key string) (Entry, bool) {
-	for i := len(fs.Entries) - 1; i >= 0; i-- {
-		if fs.Entries[i].Key == key {
-			return fs.Entries[i], true
-		}
-	}
-	return Entry{}, false
 }
 
 // Validateはフラグ文字列がUTAUの構文の文字（英字・数字・+・-・.）だけでできていることを確かめる。

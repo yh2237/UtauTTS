@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 
@@ -79,18 +78,6 @@ func (r *Registry) Get(language string) (Analyzer, bool) {
 	return analyzer, ok
 }
 
-// Languagesは登録済み言語コードをソート済みで返す。
-func (r *Registry) Languages() []string {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	langs := make([]string, 0, len(r.analyzers))
-	for lang := range r.analyzers {
-		langs = append(langs, lang)
-	}
-	sort.Strings(langs)
-	return langs
-}
-
 // ResolveLanguageは言語と発音形式の組み合わせを検証して正規化する。
 func (r *Registry) ResolveLanguage(language, phonemizer string) (string, string, error) {
 	language = strings.ToLower(strings.TrimSpace(language))
@@ -146,10 +133,6 @@ func (r *Registry) Analyze(ctx context.Context, language string, input Input) (l
 }
 
 func Register(analyzer Analyzer) { defaultRegistry.Register(analyzer) }
-func Get(language string) (Analyzer, bool) {
-	return defaultRegistry.Get(language)
-}
-func Languages() []string { return defaultRegistry.Languages() }
 func ResolveLanguage(language, phonemizer string) (string, string, error) {
 	return defaultRegistry.ResolveLanguage(language, phonemizer)
 }

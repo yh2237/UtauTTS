@@ -27,11 +27,8 @@ type Setting struct {
 
 func value(v float64) *float64 { return &v }
 
-// waveformとreferenceは方式名（tts.MethodWaveformSynthesisとtts.MethodReferenceMatching）。
-const (
-	waveform  = "waveform-synthesis"
-	reference = "reference-matching"
-)
+// waveformは方式名（tts.MethodWaveformSynthesis）。
+const waveform = "waveform-synthesis"
 
 // Tableは設定の定義。順序はGUIの表示順。
 var Table = []Setting{
@@ -74,9 +71,6 @@ func Bool(id string) bool { return mustLookup(id).Default.(bool) }
 
 // Numberはnumber・integer設定の既定値。
 func Number(id string) float64 { return mustLookup(id).Default.(float64) }
-
-// Textはenum・string設定の既定値。
-func Text(id string) string { return mustLookup(id).Default.(string) }
 
 // AppliesToLanguageは設定が言語（正規化済み）に効くかを返す。
 func (setting Setting) AppliesToLanguage(language string) bool {
