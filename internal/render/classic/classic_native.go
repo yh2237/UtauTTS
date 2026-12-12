@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/yh2237/UtauTTS/internal/pan"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/render/flags"
@@ -179,10 +180,12 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		overlapMS          float64
 		envelope           []base.EnvelopePoint
 		targetF0Hz         float64
+		pan                float64
 	}
 
 	var jobs []resamplerJob
 	var prepared []preparedUnit
+	panned := false
 	pitchIntervalMS := utauPitchIntervalMS(tempo)
 	stretchRatio := math.Pow(2, 1-float64(velocity)*0.01)
 
@@ -273,7 +276,9 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 			overlapMS:          phoneTiming.Overlap,
 			envelope:           envelopePoints,
 			targetF0Hz:         targetF0,
+			pan:                float64(unit.Pan),
 		})
+		panned = panned || unit.Pan != 0
 	}
 	if len(jobs) == 0 {
 		return nil, errors.New("classic renderer has no voiced units to render")
@@ -287,7 +292,9 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 
 	if wavtoolKind == "external" {
 		extItems := make([]externalWavtoolItem, len(prepared))
+		pans := make([]float64, len(prepared))
 		for i, item := range prepared {
+			pans[i] = item.pan
 			extItems[i] = externalWavtoolItem{
 				alias:              item.alias,
 				inputWAV:           outputPaths[i],
@@ -299,6 +306,9 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 				envelope:           item.envelope,
 				overlapMS:          item.overlapMS,
 			}
+		}
+		if panned {
+			return runExternalWavtoolStereo(cfg.Context, wavtoolPath, tempDir, extItems, pans)
 		}
 		return runExternalWavtoolSequence(cfg.Context, wavtoolPath, filepath.Join(tempDir, "phrase.wav"), extItems)
 	}
@@ -320,19 +330,28 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		if pcm.SampleRate != sampleRate {
 			pcm = base.ResampleRate(pcm, sampleRate)
 		}
-		segments = append(segments, mixSegment{
+		segment := mixSegment{
 			positionMS: item.positionMS,
 			skipMS:     item.skipMS,
 			wave:       base.PCMFloats(pcm.Data),
 			envelope:   item.envelope,
 			f0Hz:       item.targetF0Hz,
-		})
+		}
+		if panned {
+			left, right := pan.Gains(item.pan)
+			segment.gains = []float64{left, right}
+		}
+		segments = append(segments, segment)
 	}
 	if sampleRate == 0 || len(segments) == 0 {
 		return nil, errors.New("external resampler produced no samples")
 	}
 
+	channels := 1
+	if panned {
+		channels = 2
+	}
 	minFrames := base.MsToFrames(synthesisPlan.DurationMS+cfg.ReleaseMS+leadingMS, sampleRate)
-	mixed := mixSegments(segments, sampleRate, minFrames, wavtoolKind == base.WavtoolConvergence)
-	return &wav.PCM{SampleRate: sampleRate, Channels: 1, Data: base.FloatPCM(mixed)}, nil
+	mixed := mixSegmentChannels(segments, sampleRate, minFrames, wavtoolKind == base.WavtoolConvergence, channels)
+	return &wav.PCM{SampleRate: sampleRate, Channels: channels, Data: base.FloatPCM(mixed)}, nil
 }

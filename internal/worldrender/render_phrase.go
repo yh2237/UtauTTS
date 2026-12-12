@@ -27,13 +27,17 @@ func renderPhraseFloat64(ctx context.Context, req Request, state *rendererState)
 		F0Curve: req.Phrase.F0Curve, Units: req.Phrase.Units, Flags: req.Phrase.Flags,
 		timingWarp: timingWarpFromJob(req.Phrase.TimingWarp),
 	}
-	samples, _, err := renderManifest(ctx, input, state)
+	audio, _, err := renderManifest(ctx, input, state)
 	if err != nil {
 		return nil, err
 	}
-	result := make([]float64, len(samples))
-	for i, sample := range samples {
-		result[i] = float64(sample)
+	channels := max(audio.channels, 1)
+	result := make([]float64, len(audio.samples)/channels)
+	for i := range result {
+		for channel := range channels {
+			result[i] += float64(audio.samples[i*channels+channel])
+		}
+		result[i] /= float64(channels)
 	}
 	return result, nil
 }

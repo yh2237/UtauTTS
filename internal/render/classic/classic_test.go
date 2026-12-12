@@ -136,6 +136,29 @@ func TestConvergencePreventsOppositePhaseCancellation(t *testing.T) {
 	}
 }
 
+func TestMixSegmentChannelsPansEachSegment(t *testing.T) {
+	const sr = 1000
+	wave := make([]float64, 40)
+	for i := range wave {
+		wave[i] = .25
+	}
+	segments := []mixSegment{
+		{positionMS: 0, wave: wave, gains: []float64{1, 0}},
+		{positionMS: 20, wave: wave, gains: []float64{0, 1}},
+	}
+	mono := mixSegments(segments, sr, 0, false)
+	stereo := mixSegmentChannels(segments, sr, 0, false, 2)
+	if len(stereo) != 2*len(mono) {
+		t.Fatalf("stereo length = %d, want %d", len(stereo), 2*len(mono))
+	}
+	for frame, want := range []struct{ left, right float64 }{{.25, 0}, {.25, .25}, {0, .25}} {
+		index := frame*20 + 10
+		if stereo[2*index] != want.left || stereo[2*index+1] != want.right {
+			t.Fatalf("frame %d = %v/%v, want %v/%v", index, stereo[2*index], stereo[2*index+1], want.left, want.right)
+		}
+	}
+}
+
 func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("uses Windows .bat fake tools; Go unit tests cover cross-platform logic")
@@ -168,7 +191,9 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(fakeWavtool), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	wavtoolLog := filepath.Join(dir, "wavtool-args.txt")
 	wtBat := "@echo off\r\n" +
+		">>\"" + wavtoolLog + "\" echo %1 %2 %9\r\n" +
 		"copy /Y %2 \"%~1.whd\" >nul\r\n" +
 		"type nul > \"%~1.dat\"\r\n"
 	if err := os.WriteFile(fakeWavtool, []byte(wtBat), 0o755); err != nil {
@@ -212,6 +237,95 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 	}
 	if pcmExt == nil || len(pcmExt.Data) == 0 {
 		t.Fatal("empty PCM from classic external wavtool render")
+	}
+
+	panned := plan.Clone(p)
+	panned.Units[0].Pan, panned.Units[1].Pan = -100, 100
+	if err := os.Remove(wavtoolLog); err != nil {
+		t.Fatal(err)
+	}
+	for _, wavtool := range []string{base.WavtoolConvergence, "fakewt.bat"} {
+		stereo, err := renderer.Render(plan.Clone(panned), base.Config{
+			RenderSettings: base.RenderSettings{Renderer: base.RendererClassic, Resampler: "fake.bat", Wavtool: wavtool},
+		})
+		if err != nil {
+			t.Fatalf("classic render (%s, panned) failed: %v", wavtool, err)
+		}
+		if stereo.Channels != 2 || len(stereo.Data) == 0 || len(stereo.Data)%2 != 0 {
+			t.Fatalf("panned %s render = %d channels, %d samples", wavtool, stereo.Channels, len(stereo.Data))
+		}
+	}
+	logged, err := os.ReadFile(wavtoolLog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	volumes := map[string]string{}
+	for line := range strings.SplitSeq(strings.TrimSpace(string(logged)), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 3 || fields[1] == "R" {
+			continue
+		}
+		channel := filepath.Base(filepath.Dir(fields[0]))
+		volumes[channel+"/"+filepath.Base(fields[1])] = fields[2]
+	}
+	near := volumes["left/note-0000.wav"]
+	if near == "" || near == "0" || volumes["right/note-0001.wav"] != near ||
+		volumes["left/note-0001.wav"] != "0" || volumes["right/note-0000.wav"] != "0" {
+		t.Fatalf("wavtool volumes = %v", volumes)
+	}
+}
+
+func TestClassicUnitPitchHoldsAcrossTheMora(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("uses Windows .bat fake tools")
+	}
+	dir := t.TempDir()
+	srcWAV := filepath.Join(dir, "src.wav")
+	data := make([]int16, 44100/4)
+	for i := range data {
+		data[i] = int16(12000 * math.Sin(2*math.Pi*220*float64(i)/44100))
+	}
+	if err := wavfile.Write(srcWAV, &wav.PCM{SampleRate: 44100, Channels: 1, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	fakeResampler := filepath.Join(dir, "resamplers", "fake.bat")
+	if err := os.MkdirAll(filepath.Dir(fakeResampler), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fakeResampler, []byte("@echo off\r\ncopy /Y %1 %2 >nul\r\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := &plan.Plan{
+		DurationMS: 300,
+		Units: []plan.Unit{
+			{Position: 0, Role: "mora", Alias: "a", Source: srcWAV, NoteStartMS: 0, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, PitchFactor: 1},
+			{Position: 1, Role: "mora", Alias: "i", Source: srcWAV, NoteStartMS: 100, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, PitchFactor: 2},
+			{Position: 2, Role: "mora", Alias: "u", Source: srcWAV, NoteStartMS: 200, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, PitchFactor: 1},
+		},
+	}
+	target, pitchBase := &base.F0Track{}, &base.F0Track{}
+	_, err := New([]string{dir}).Render(p, base.Config{
+		RenderSettings: base.RenderSettings{Renderer: base.RendererClassic, Resampler: "fake.bat", Wavtool: base.WavtoolConvergence},
+		ApplyPitch:     true,
+		TargetF0:       target,
+		PitchBase:      pitchBase,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ratioAt := func(timeMS float64) float64 {
+		frame := int(math.Round((timeMS - target.StartMS) / target.FrameMS))
+		return target.Hz[frame] / pitchBase.Hz[frame]
+	}
+	for _, timeMS := range []float64{120, 150, 190} {
+		if ratio := ratioAt(timeMS); math.Abs(ratio-2) > 1e-9 {
+			t.Fatalf("PIT ratio at %v ms = %v, want 2", timeMS, ratio)
+		}
+	}
+	for _, timeMS := range []float64{50, 250} {
+		if ratio := ratioAt(timeMS); math.Abs(ratio-1) > 1e-9 {
+			t.Fatalf("PIT leaked to %v ms: ratio %v", timeMS, ratio)
+		}
 	}
 }
 
@@ -395,59 +509,5 @@ func TestWavtoolInputsAreStagedPerNote(t *testing.T) {
 		"@set temp=\"" + staged[1].inputWAV + "\"\r\n"
 	if string(batch) != want {
 		t.Fatalf("temp.bat = %q, want %q", batch, want)
-	}
-}
-
-func TestClassicUnitPitchHoldsAcrossTheMora(t *testing.T) {
-	if runtime.GOOS != "windows" {
-		t.Skip("uses Windows .bat fake tools")
-	}
-	dir := t.TempDir()
-	srcWAV := filepath.Join(dir, "src.wav")
-	data := make([]int16, 44100/4)
-	for i := range data {
-		data[i] = int16(12000 * math.Sin(2*math.Pi*220*float64(i)/44100))
-	}
-	if err := wavfile.Write(srcWAV, &wav.PCM{SampleRate: 44100, Channels: 1, Data: data}); err != nil {
-		t.Fatal(err)
-	}
-	fakeResampler := filepath.Join(dir, "resamplers", "fake.bat")
-	if err := os.MkdirAll(filepath.Dir(fakeResampler), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(fakeResampler, []byte("@echo off\r\ncopy /Y %1 %2 >nul\r\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	p := &plan.Plan{
-		DurationMS: 300,
-		Units: []plan.Unit{
-			{Position: 0, Role: "mora", Alias: "a", Source: srcWAV, NoteStartMS: 0, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, PitchFactor: 1},
-			{Position: 1, Role: "mora", Alias: "i", Source: srcWAV, NoteStartMS: 100, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, PitchFactor: 2},
-			{Position: 2, Role: "mora", Alias: "u", Source: srcWAV, NoteStartMS: 200, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, PitchFactor: 1},
-		},
-	}
-	target, pitchBase := &base.F0Track{}, &base.F0Track{}
-	_, err := New([]string{dir}).Render(p, base.Config{
-		RenderSettings: base.RenderSettings{Renderer: base.RendererClassic, Resampler: "fake.bat", Wavtool: base.WavtoolConvergence},
-		ApplyPitch:     true,
-		TargetF0:       target,
-		PitchBase:      pitchBase,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ratioAt := func(timeMS float64) float64 {
-		frame := int(math.Round((timeMS - target.StartMS) / target.FrameMS))
-		return target.Hz[frame] / pitchBase.Hz[frame]
-	}
-	for _, timeMS := range []float64{120, 150, 190} {
-		if ratio := ratioAt(timeMS); math.Abs(ratio-2) > 1e-9 {
-			t.Fatalf("PIT ratio at %v ms = %v, want 2", timeMS, ratio)
-		}
-	}
-	for _, timeMS := range []float64{50, 250} {
-		if ratio := ratioAt(timeMS); math.Abs(ratio-1) > 1e-9 {
-			t.Fatalf("PIT leaked to %v ms: ratio %v", timeMS, ratio)
-		}
 	}
 }

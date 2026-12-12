@@ -14,6 +14,8 @@ type mixSegment struct {
 	wave       []float64
 	envelope   []base.EnvelopePoint
 	f0Hz       float64
+	// gainsはチャンネルごとの倍率。足りないチャンネルは1倍。
+	gains []float64
 }
 
 // sanitizeClassicEnvelopeは短い話声モーラでもp0<=p1<=p2<=p3<=p4を保ち、
@@ -49,8 +51,15 @@ func sanitizeClassicEnvelope(points []base.EnvelopePoint) []base.EnvelopePoint {
 // convergenceでは隣接オーバーラップ区間の正規化相互相関で±半周期以内の位相合わせを行い、
 // 無声・低相関の境界では定電力寄りのゲイン補正で短モーラ境界の-3dB音量落ちを防ぐ。
 func mixSegments(segments []mixSegment, sampleRate int, minFrames int, phaseComp bool) []float64 {
+	return mixSegmentChannels(segments, sampleRate, minFrames, phaseComp, 1)
+}
+
+// mixSegmentChannelsはchannels本の音声を交互に並べて返す。位相合わせは全チャンネルで共通にし、
+// 割れを防ぐ縮小も全チャンネルの最大値でそろえる。
+func mixSegmentChannels(segments []mixSegment, sampleRate int, minFrames int, phaseComp bool, channels int) []float64 {
+	channels = max(channels, 1)
 	if len(segments) == 0 || sampleRate <= 0 {
-		return make([]float64, max(0, minFrames))
+		return make([]float64, max(0, minFrames)*channels)
 	}
 	positions := make([]int, len(segments))
 	skips := make([]int, len(segments))
@@ -91,14 +100,21 @@ func mixSegments(segments []mixSegment, sampleRate int, minFrames int, phaseComp
 	if totalFrames < 0 {
 		totalFrames = 0
 	}
-	mix := make([]float64, totalFrames)
+	mix := make([]float64, totalFrames*channels)
 
 	for i, seg := range segments {
 		pos := positions[i] + corrections[i]
 		skip := skips[i]
+		channelGains := make([]float64, channels)
+		for channel := range channelGains {
+			channelGains[channel] = 1
+			if channel < len(seg.gains) {
+				channelGains[channel] = seg.gains[channel]
+			}
+		}
 		for src := skip; src < len(seg.wave); src++ {
 			dst := pos + src - skip
-			if dst < 0 || dst >= len(mix) {
+			if dst < 0 || dst >= totalFrames {
 				continue
 			}
 			gain, region := envelopeGainWithRegion(src, sampleRate, seg.skipMS, seg.envelope)
@@ -116,7 +132,9 @@ func mixSegments(segments []mixSegment, sampleRate int, minFrames int, phaseComp
 					gain = gain*(1-u) + math.Sqrt(gain)*u
 				}
 			}
-			mix[dst] += seg.wave[src] * gain
+			for channel, channelGain := range channelGains {
+				mix[dst*channels+channel] += seg.wave[src] * gain * channelGain
+			}
 		}
 	}
 	preventClipping(mix, 0.98)

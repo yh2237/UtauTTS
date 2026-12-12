@@ -36,6 +36,7 @@ type Unit struct {
 	ConsonantVelocity float64         `json:"consonant_velocity"`
 	Volume            float64         `json:"volume"`
 	VolumeSet         bool            `json:"volume_set"`
+	Pan               float64         `json:"pan,omitempty"`
 	EnergyFactor      float64         `json:"energy_factor"`
 	Envelope          []EnvelopePoint `json:"envelope"`
 }
@@ -68,11 +69,11 @@ func (renderer *Renderer) Render(ctx context.Context, phrase Phrase, enginePath 
 		F0Curve: phrase.F0Curve, Units: phrase.Units, Flags: phrase.Flags,
 		timingWarp: timingWarpFromJob(phrase.TimingWarp),
 	}
-	samples, results, err := renderManifest(ctx, input, renderer.state)
+	audio, results, err := renderManifest(ctx, input, renderer.state)
 	if err != nil {
 		return nil, nil, err
 	}
-	return &wav.PCM{SampleRate: input.SampleRate, Channels: 1, Data: pcm16(samples)}, results, nil
+	return &wav.PCM{SampleRate: input.SampleRate, Channels: audio.channels, Data: pcm16(audio.samples)}, results, nil
 }
 
 type rendererState struct {
@@ -80,11 +81,11 @@ type rendererState struct {
 	worldUnits   *worldFeatureCache
 }
 
-func renderManifest(ctx context.Context, input phraseInput, state *rendererState) ([]float32, []SpeechResult, error) {
+func renderManifest(ctx context.Context, input phraseInput, state *rendererState) (worldAudio, []SpeechResult, error) {
 	input.SpeechResults = new([]SpeechResult)
 	var err error
 	if len(input.Units) == 0 || len(input.F0Curve) < 2 {
-		return nil, nil, fmt.Errorf("manifest has no synthesis data")
+		return worldAudio{}, nil, fmt.Errorf("manifest has no synthesis data")
 	}
 	var engine worldEngine
 	if state != nil {
@@ -93,7 +94,7 @@ func renderManifest(ctx context.Context, input phraseInput, state *rendererState
 	if engine == nil {
 		engine, err = openWorldEngine(input.WorldEnginePath)
 		if err != nil {
-			return nil, nil, err
+			return worldAudio{}, nil, err
 		}
 		if state != nil {
 			// 別のパスのライブラリは使わなくなったので解放する。
@@ -110,9 +111,9 @@ func renderManifest(ctx context.Context, input phraseInput, state *rendererState
 	if state != nil {
 		cache = state.worldUnits
 	}
-	samples, err := renderUtauTTSWorldPhrase(ctx, engine, input, cache)
+	audio, err := renderUtauTTSWorldPhrase(ctx, engine, input, cache)
 	if err != nil {
-		return nil, nil, err
+		return worldAudio{}, nil, err
 	}
-	return samples, *input.SpeechResults, nil
+	return audio, *input.SpeechResults, nil
 }

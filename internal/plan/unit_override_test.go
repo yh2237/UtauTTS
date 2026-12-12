@@ -21,6 +21,7 @@ func TestApplyUnitOverrides(t *testing.T) {
 			PitchFactor:     float64Pointer(1.2),
 			EnergyFactor:    float64Pointer(.8),
 			ResamplerVolume: intPointer(110),
+			Pan:             intPointer(-35),
 		},
 	}); err != nil {
 		t.Fatal(err)
@@ -34,11 +35,17 @@ func TestApplyUnitOverrides(t *testing.T) {
 	if unit.ResamplerVolume != 110 || !unit.ResamplerVolumeOverride {
 		t.Fatalf("volume override = %+v", unit)
 	}
+	if unit.Pan != -35 {
+		t.Fatalf("pan override = %+v", unit)
+	}
 }
 
 func TestApplyUnitOverridesRejectsInvalidValues(t *testing.T) {
 	if err := ApplyUnitOverrides([]Unit{{}}, []UnitOverride{{Index: 2}}); err == nil {
 		t.Fatal("out-of-range unit override was accepted")
+	}
+	if err := ApplyUnitOverrides([]Unit{{}}, []UnitOverride{{Index: 0, Pan: intPointer(101)}}); err == nil {
+		t.Fatal("pan outside -100..100 was accepted")
 	}
 	if err := ApplyUnitOverrides([]Unit{{}}, []UnitOverride{{
 		Index: 0, OffsetMS: float64Pointer(math.Inf(1)),

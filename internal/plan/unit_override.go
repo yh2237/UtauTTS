@@ -23,6 +23,7 @@ type UnitOverride struct {
 	PitchFactor     *float64 `json:"pitch_factor,omitempty"`
 	EnergyFactor    *float64 `json:"energy_factor,omitempty"`
 	ResamplerVolume *int     `json:"resampler_volume,omitempty"`
+	Pan             *int     `json:"pan,omitempty"`
 	Flags           *string  `json:"flags,omitempty"`
 }
 
@@ -109,6 +110,9 @@ func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
 			unit.ResamplerVolume = *override.ResamplerVolume
 			unit.ResamplerVolumeOverride = true
 		}
+		if override.Pan != nil {
+			unit.Pan = *override.Pan
+		}
 		if override.Flags != nil {
 			unit.Flags, _ = flags.Normalize(*override.Flags)
 			unit.FlagsOverride = true
@@ -143,6 +147,9 @@ func validateUnitOverride(override UnitOverride) error {
 	}
 	if override.ResamplerVolume != nil && (*override.ResamplerVolume < 0 || *override.ResamplerVolume > 200) {
 		return fmt.Errorf("resampler_volume must be between 0 and 200")
+	}
+	if override.Pan != nil && (*override.Pan < -100 || *override.Pan > 100) {
+		return fmt.Errorf("pan must be between -100 and 100")
 	}
 	if override.Flags != nil {
 		if _, err := flags.Normalize(*override.Flags); err != nil {

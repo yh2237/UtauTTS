@@ -11,54 +11,72 @@ import (
 // moraAdjustRampMSは、隣のモーラと値が違うときに、境界の前後でなめらかにつなぐ長さ。
 const moraAdjustRampMS = 20.0
 
-// referenceUnitAdjustmentsは、拡張編集のPIT（pitch_factor）とVOL（resampler_volume・energy_factor）を、
-// モーラの番号ごとのセントと音量の倍率にする。参照照合の音素は休止でないモーラの順に並ぶ。
-func referenceUnitAdjustments(cfg tts.Config, morae []linguistics.Mora) (map[int]float64, map[int]float64, error) {
+// referenceUnitAdjustmentsは、拡張編集のPIT（pitch_factor）、VOL（resampler_volume・energy_factor）、PANを、
+// モーラの番号ごとのセント、音量の倍率、パンにする。参照照合の音素は休止でないモーラの順に並ぶ。
+func referenceUnitAdjustments(cfg tts.Config, morae []linguistics.Mora) (map[int]float64, map[int]float64, map[int]float64, error) {
 	var units []int
 	for index, mora := range morae {
 		if !mora.Pause {
 			units = append(units, index)
 		}
 	}
-	cents, gain := map[int]float64{}, map[int]float64{}
+	cents, gain, pan := map[int]float64{}, map[int]float64{}, map[int]float64{}
 	for _, override := range cfg.UnitOverrides {
 		var mora int
 		if override.Position != nil {
 			// 参照照合の原音はモーラ1つにつき1つ。
-			if override.TargetRole() != "mora" || *override.Position < 0 || *override.Position >= len(morae) || morae[*override.Position].Pause {
+			if override.TargetRole() != "mora" || override.Ordinal != 0 || *override.Position < 0 || *override.Position >= len(morae) || morae[*override.Position].Pause {
 				continue
 			}
 			mora = *override.Position
 		} else {
 			if override.Index < 0 || override.Index >= len(units) {
-				return nil, nil, fmt.Errorf("unit override index %d is outside 0..%d", override.Index, len(units)-1)
+				return nil, nil, nil, fmt.Errorf("unit override index %d is outside 0..%d", override.Index, len(units)-1)
 			}
 			mora = units[override.Index]
 		}
 		if override.PitchFactor != nil {
 			if *override.PitchFactor <= 0 || math.IsNaN(*override.PitchFactor) {
-				return nil, nil, fmt.Errorf("unit %d pitch_factor must be positive", override.Index)
+				return nil, nil, nil, fmt.Errorf("unit %d pitch_factor must be positive", override.Index)
 			}
 			cents[mora] = 1200 * math.Log2(*override.PitchFactor)
 		}
 		factor := 1.0
 		if override.ResamplerVolume != nil {
 			if *override.ResamplerVolume < 0 || *override.ResamplerVolume > 200 {
-				return nil, nil, fmt.Errorf("unit %d resampler_volume must be between 0 and 200", override.Index)
+				return nil, nil, nil, fmt.Errorf("unit %d resampler_volume must be between 0 and 200", override.Index)
 			}
 			factor *= float64(*override.ResamplerVolume) / 100
 		}
 		if override.EnergyFactor != nil {
 			if *override.EnergyFactor < 0 || math.IsNaN(*override.EnergyFactor) {
-				return nil, nil, fmt.Errorf("unit %d energy_factor must not be negative", override.Index)
+				return nil, nil, nil, fmt.Errorf("unit %d energy_factor must not be negative", override.Index)
 			}
 			factor *= *override.EnergyFactor
 		}
 		if override.ResamplerVolume != nil || override.EnergyFactor != nil {
 			gain[mora] = factor
 		}
+		if override.Pan != nil {
+			if *override.Pan < -100 || *override.Pan > 100 {
+				return nil, nil, nil, fmt.Errorf("unit %d pan must be between -100 and 100", override.Index)
+			}
+			pan[mora] = float64(*override.Pan)
+		}
 	}
-	return cents, gain, nil
+	return cents, gain, pan, nil
+}
+
+func moraPanSegments(morae []linguistics.Mora, durations []float64, pan map[int]float64, leadingMS float64) []tts.PanSegment {
+	var segments []tts.PanSegment
+	cursor := leadingMS
+	for index, mora := range morae {
+		if !mora.Pause {
+			segments = append(segments, tts.PanSegment{StartMS: cursor, Pan: pan[index]})
+		}
+		cursor += durations[index]
+	}
+	return segments
 }
 
 // moraEnvelopeは、最初のモーラの始まりからのミリ秒ごとに、モーラの値を返す関数を作る。

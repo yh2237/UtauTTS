@@ -22,6 +22,9 @@ type worldFeatures struct {
 	Spectrum      []float64
 	Aperiodicity  []float64
 	FramePeriodMS float64
+	// LeftGainとRightGainはフレームごとの左右の音量。パンのある原音がなければnil。
+	LeftGain  []float64
+	RightGain []float64
 }
 
 func (features worldFeatures) periodMS() float64 {

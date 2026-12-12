@@ -13,18 +13,29 @@ import (
 
 func TestReferenceUnitAdjustmentsSkipPauses(t *testing.T) {
 	morae := []linguistics.Mora{{Text: "a"}, {Pause: true}, {Text: "i"}}
-	pitch, volume := 2.0, 50
-	cents, gain, err := referenceUnitAdjustments(tts.Config{UnitOverrides: []plan.UnitOverride{
-		{Index: 1, PitchFactor: &pitch, ResamplerVolume: &volume},
+	pitch, volume, right := 2.0, 50, 60
+	cents, gain, pan, err := referenceUnitAdjustments(tts.Config{UnitOverrides: []plan.UnitOverride{
+		{Index: 1, PitchFactor: &pitch, ResamplerVolume: &volume, Pan: &right},
 	}}, morae)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if math.Abs(cents[2]-1200) > 1e-9 || gain[2] != 0.5 || len(cents) != 1 || len(gain) != 1 {
-		t.Fatalf("cents = %v, gain = %v", cents, gain)
+	if math.Abs(cents[2]-1200) > 1e-9 || gain[2] != 0.5 || pan[2] != 60 || len(cents) != 1 || len(gain) != 1 || len(pan) != 1 {
+		t.Fatalf("cents = %v, gain = %v, pan = %v", cents, gain, pan)
 	}
-	if _, _, err := referenceUnitAdjustments(tts.Config{UnitOverrides: []plan.UnitOverride{{Index: 2}}}, morae); err == nil {
+	if _, _, _, err := referenceUnitAdjustments(tts.Config{UnitOverrides: []plan.UnitOverride{{Index: 2}}}, morae); err == nil {
 		t.Fatal("out-of-range unit was accepted")
+	}
+	first := 0
+	if _, _, pan, err := referenceUnitAdjustments(tts.Config{UnitOverrides: []plan.UnitOverride{
+		{Position: &first, Role: "mora", Ordinal: 1, Pan: &right},
+	}}, morae); err != nil || len(pan) != 0 {
+		t.Fatalf("second unit of a mora was applied: pan = %v, err = %v", pan, err)
+	}
+	segments := moraPanSegments(morae, []float64{100, 50, 100}, pan, 30)
+	want := []tts.PanSegment{{StartMS: 30, Pan: 0}, {StartMS: 180, Pan: 60}}
+	if len(segments) != len(want) || segments[0] != want[0] || segments[1] != want[1] {
+		t.Fatalf("segments = %v, want %v", segments, want)
 	}
 }
 

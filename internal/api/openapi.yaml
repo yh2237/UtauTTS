@@ -521,6 +521,7 @@ components:
         pitch_factor: {type: number, nullable: true, minimum: 0, exclusiveMinimum: true}
         energy_factor: {type: number, nullable: true, minimum: 0, exclusiveMinimum: true}
         resampler_volume: {type: integer, nullable: true, minimum: 0, maximum: 200}
+        pan: {type: integer, nullable: true, minimum: -100, maximum: 100, description: 聞こえる方向。-100が左、100が右。0以外の原音があると出力はステレオになる。}
         flags: {type: string, nullable: true, description: 原音単位のUTAUフラグの上書き。発話全体にだけ効くフラグ（Pなど）は使わない。}
     BatchRequest:
       type: object

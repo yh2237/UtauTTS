@@ -37,6 +37,8 @@ type Features struct {
 	F0           []float64
 	Spectrum     []float64
 	Aperiodicity []float64
+	// Tracksはフレームごとの値の並び（長さFrames）。特徴量と同じ時刻へ写す。
+	Tracks [][]float64
 }
 
 // Warpはタイムラインの固定点に沿ってWORLD特徴量を時間伸縮する。strengthは1が標準、0は無効。
@@ -89,7 +91,29 @@ func Warp(model Predictor, timeline Timeline, input Features, strength float64) 
 		}
 		positions[t] = value
 	}
-	return resample(input, positions), nil
+	output := resample(input, positions)
+	output.Tracks = resampleTracks(input.Tracks, positions)
+	return output, nil
+}
+
+func resampleTracks(tracks [][]float64, positions []float64) [][]float64 {
+	if tracks == nil {
+		return nil
+	}
+	output := make([][]float64, len(tracks))
+	for index, track := range tracks {
+		if len(track) == 0 {
+			continue
+		}
+		output[index] = make([]float64, len(positions))
+		for t, position := range positions {
+			left := min(max(int(math.Floor(position)), 0), len(track)-1)
+			right := min(left+1, len(track)-1)
+			w := min(max(position-float64(left), 0), 1)
+			output[index][t] = track[left]*(1-w) + track[right]*w
+		}
+	}
+	return output
 }
 
 func frameInputs(phoneNames []string, phones []Span, f0 []float64) ([][3]int, [][4]float32, []bool) {

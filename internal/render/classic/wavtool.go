@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yh2237/UtauTTS/internal/pan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/audiodsp/wav"
 )
@@ -69,6 +70,50 @@ func runExternalWavtoolSequence(ctx context.Context, wavtoolPath, outputWAV stri
 		mono.Data = mono.Data[skip:]
 	}
 	return mono, nil
+}
+
+// runExternalWavtoolStereoは、UTAUのWavtoolにパンがないため、エンベロープの音量に左右の倍率をかけて
+// 左右それぞれでWavtoolを動かし、ステレオにする。
+func runExternalWavtoolStereo(ctx context.Context, wavtoolPath, dir string, items []externalWavtoolItem, pans []float64) (*wav.PCM, error) {
+	var outputs [2]*wav.PCM
+	for channel, name := range []string{"left", "right"} {
+		channelDir := filepath.Join(dir, name)
+		if err := os.MkdirAll(channelDir, 0o700); err != nil {
+			return nil, err
+		}
+		scaled := append([]externalWavtoolItem(nil), items...)
+		for i := range scaled {
+			left, right := pan.Gains(pans[i])
+			gain := left
+			if channel == 1 {
+				gain = right
+			}
+			scaled[i].envelope = append([]base.EnvelopePoint(nil), items[i].envelope...)
+			for point := range scaled[i].envelope {
+				scaled[i].envelope[point].Y *= gain
+			}
+		}
+		output, err := runExternalWavtoolSequence(ctx, wavtoolPath, filepath.Join(channelDir, "phrase.wav"), scaled)
+		if err != nil {
+			return nil, err
+		}
+		outputs[channel] = output
+	}
+	left, right := outputs[0], outputs[1]
+	if right.SampleRate != left.SampleRate {
+		right = base.ResampleRate(right, left.SampleRate)
+	}
+	frames := max(len(left.Data), len(right.Data))
+	data := make([]int16, 2*frames)
+	for i := range frames {
+		if i < len(left.Data) {
+			data[2*i] = left.Data[i]
+		}
+		if i < len(right.Data) {
+			data[2*i+1] = right.Data[i]
+		}
+	}
+	return &wav.PCM{SampleRate: left.SampleRate, Channels: 2, Data: data}, nil
 }
 
 // wavtoolRestsは、各ノートの前に挟む休符の長さを返す。

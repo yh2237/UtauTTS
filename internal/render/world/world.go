@@ -114,9 +114,9 @@ func renderWorldEngine(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, err
 	if err != nil {
 		return nil, err
 	}
-	minimumFrames := base.MsToFrames(synthesisPlan.DurationMS+cfg.ReleaseMS+timing.leadingMS, pcm.SampleRate)
-	if len(pcm.Data) < minimumFrames {
-		pcm.Data = append(pcm.Data, make([]int16, minimumFrames-len(pcm.Data))...)
+	minimumSamples := base.MsToFrames(synthesisPlan.DurationMS+cfg.ReleaseMS+timing.leadingMS, pcm.SampleRate) * pcm.Channels
+	if len(pcm.Data) < minimumSamples {
+		pcm.Data = append(pcm.Data, make([]int16, minimumSamples-len(pcm.Data))...)
 	}
 	return pcm, nil
 }
@@ -394,7 +394,7 @@ func (b worldUnitBuilder) build(i int) (worldrender.Unit, error) {
 		FadeOutMS: fadeOutMS, OffsetMS: unit.OffsetMS, RequiredLengthMS: requiredLength,
 		ConsonantMS: unit.ConsonantMS, CutoffMS: unit.CutoffMS, ConsonantVelocity: consonantVelocity,
 		Volume: volume, VolumeSet: unit.ResamplerVolumeOverride, EnergyFactor: unit.EnergyFactor,
-		Envelope: worldEnvelope(envelopePoints),
+		Pan: float64(unit.Pan), Envelope: worldEnvelope(envelopePoints),
 	}
 	if speech != nil && strategy.singleCVLegato {
 		duration, err := b.sourceDurationMS(*unit)

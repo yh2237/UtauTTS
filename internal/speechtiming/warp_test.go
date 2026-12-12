@@ -56,6 +56,17 @@ func TestWarpZeroStrengthReturnsInput(t *testing.T) {
 	}
 }
 
+func TestResampleTracksFollowPositions(t *testing.T) {
+	got := resampleTracks([][]float64{{0, 10, 20}, nil}, []float64{0, .5, 2, 2.7, -1})
+	want := [][]float64{{0, 5, 20, 20, 0}, nil}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("tracks = %v, want %v", got, want)
+	}
+	if resampleTracks(nil, []float64{0}) != nil {
+		t.Fatal("nil tracks were allocated")
+	}
+}
+
 func BenchmarkWarp(b *testing.B) {
 	model, err := DefaultTarget()
 	if err != nil {

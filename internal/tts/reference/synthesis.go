@@ -236,7 +236,7 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 	}
 	options.Logf = log
 	log(fmt.Sprintf("参照TTS: %s（%d 記号）", provider.ID(), len(pieces)))
-	unitCents, unitGain, err := referenceUnitAdjustments(cfg, morae)
+	unitCents, unitGain, unitPan, err := referenceUnitAdjustments(cfg, morae)
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +285,7 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 	}
 	durations := planned
 	leading := speech.LeadingMS()
-	pcm := referenceAudio(speech, durations, unitGain)
+	pcm := tts.ApplyPan(referenceAudio(speech, durations, unitGain), moraPanSegments(morae, durations, unitPan, leading))
 	synthesisPlan := &plan.Plan{
 		Version: plan.Version, Voicebank: bank.Root, Text: cfg.Text, Reading: reading,
 		Language: language, Phonemizer: phonemizerID, Tone: cfg.Tone, Color: cfg.Color,
@@ -303,7 +303,7 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 			synthesisPlan.Units = append(synthesisPlan.Units, plan.Unit{
 				Position: index, Role: "mora", Mora: mora.Text, Alias: mora.Text,
 				NoteStartMS: cursor, DurationMS: durations[index],
-				PitchFactor: 1, EnergyFactor: 1, TimingScale: 1, IntonationFactor: 1,
+				PitchFactor: 1, EnergyFactor: 1, TimingScale: 1, IntonationFactor: 1, Pan: int(unitPan[index]),
 			})
 		}
 		cursor += durations[index]

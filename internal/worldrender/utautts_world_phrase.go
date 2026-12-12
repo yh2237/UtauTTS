@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"sync"
 	"time"
+
+	"github.com/yh2237/UtauTTS/internal/pan"
 )
 
 type cachedWorldUnit struct {
@@ -25,6 +27,8 @@ type worldMixUnit struct {
 	speech  worldSpeechMap
 	retimed bool
 	gain    float64
+	left2   float64
+	right2  float64
 }
 
 type worldAnalysisJob struct {
@@ -59,9 +63,9 @@ type worldPhrasePipeline struct {
 }
 
 // ctxは段の間と原音の解析ごとに確かめる。WORLDの合成の呼び出し自体は途中で止められない。
-func renderUtauTTSWorldPhrase(ctx context.Context, engine worldEngine, input phraseInput, cache *worldFeatureCache) ([]float32, error) {
+func renderUtauTTSWorldPhrase(ctx context.Context, engine worldEngine, input phraseInput, cache *worldFeatureCache) (worldAudio, error) {
 	if len(input.F0Curve) < 2 {
-		return nil, fmt.Errorf("WORLD phrase has no frames")
+		return worldAudio{}, fmt.Errorf("WORLD phrase has no frames")
 	}
 	pipeline := &worldPhrasePipeline{ctx: ctx, engine: engine, cache: cache, input: input, report: map[int]SpeechResult{}}
 	stages := []worldPhraseStage{
@@ -77,17 +81,17 @@ func renderUtauTTSWorldPhrase(ctx context.Context, engine worldEngine, input phr
 	started := time.Now()
 	for _, stage := range stages {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return worldAudio{}, err
 		}
 		stageStart := time.Now()
 		if err := stage.run(pipeline); err != nil {
-			return nil, fmt.Errorf("WORLD %s: %w", stage.name, err)
+			return worldAudio{}, fmt.Errorf("WORLD %s: %w", stage.name, err)
 		}
 		timings[stage.name] = float64(time.Since(stageStart).Microseconds()) / 1000
 	}
 	pipeline.publish()
 	if err := writeWorldProfile(input, timings, time.Since(started)); err != nil {
-		return nil, err
+		return worldAudio{}, err
 	}
 	return pipeline.output(), nil
 }
@@ -181,12 +185,40 @@ func (p *worldPhrasePipeline) publish() {
 	}
 }
 
-func (p *worldPhrasePipeline) output() []float32 {
-	output := make([]float32, len(p.wave))
-	for index, sample := range p.wave {
-		output[index] = float32(sample)
+// worldAudioは句の波形。channelsが2なら左右を交互に並べる。
+type worldAudio struct {
+	samples  []float32
+	channels int
+}
+
+func (p *worldPhrasePipeline) output() worldAudio {
+	if p.features.LeftGain == nil {
+		output := make([]float32, len(p.wave))
+		for index, sample := range p.wave {
+			output[index] = float32(sample)
+		}
+		return worldAudio{samples: output, channels: 1}
 	}
-	return output
+	left, right := smoothWorldPan(p.features.LeftGain), smoothWorldPan(p.features.RightGain)
+	samplesPerFrame := float64(p.input.SampleRate) * p.features.periodMS() / 1000
+	output := make([]float32, 2*len(p.wave))
+	for index, sample := range p.wave {
+		position := float64(index) / samplesPerFrame
+		frame := min(int(position), len(left)-1)
+		next := min(frame+1, len(left)-1)
+		w := min(position-float64(frame), 1)
+		output[2*index] = float32(sample * (left[frame]*(1-w) + left[next]*w))
+		output[2*index+1] = float32(sample * (right[frame]*(1-w) + right[next]*w))
+	}
+	return worldAudio{samples: output, channels: 2}
+}
+
+func smoothWorldPan(gains []float64) []float64 {
+	smoothed := make([]float64, len(gains))
+	for frame, gain := range gains {
+		smoothed[frame] = .25*gains[max(frame-1, 0)] + .5*gain + .25*gains[min(frame+1, len(gains)-1)]
+	}
+	return smoothed
 }
 
 // writeWorldProfileはUTAUTTS_WORLD_PROFILEがあれば段ごとの時間を追記する。
@@ -288,9 +320,16 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 	}
 	dirty := make([]bool, frames)
 	mixUnits := make([]worldMixUnit, len(input.Units))
+	panned := false
 	for index, item := range input.Units {
 		mapping, ok := worldSpeechAnchors(item, prepared[index].cached.duration)
-		mixUnits[index] = worldMixUnit{speech: mapping, retimed: ok, gain: worldUnitAmplitudeGain(item)}
+		left, right := pan.Gains(item.Pan)
+		mixUnits[index] = worldMixUnit{speech: mapping, retimed: ok, gain: worldUnitAmplitudeGain(item),
+			left2: left * left, right2: right * right}
+		panned = panned || item.Pan != 0
+	}
+	if panned {
+		result.LeftGain, result.RightGain = make([]float64, frames), make([]float64, frames)
 	}
 	frameOffsets, frameUnits := worldFrameUnits(input)
 	frameWorkers := workers
@@ -299,6 +338,7 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 	}
 	parallelWorldWork(frames, frameWorkers, func(frame int) {
 		voicedWeight, totalWeight, envelopeWeight := 0.0, 0.0, 0.0
+		panPower, leftPower, rightPower := 0.0, 0.0, 0.0
 		normalizeOverlap := false
 		frameOffset := frame * bins
 		dstSpec := result.Spectrum[frameOffset : frameOffset+bins]
@@ -340,6 +380,16 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 			leftOff, rightOff := left*bins, right*bins
 			leftSpec := entry.features.Spectrum[leftOff : leftOff+bins]
 			rightSpec := entry.features.Spectrum[rightOff : rightOff+bins]
+			if panned {
+				power := 0.0
+				for bin := 0; bin < bins; bin++ {
+					power += leftSpec[bin]*oneMinusF + rightSpec[bin]*fraction
+				}
+				power *= effectiveWeight
+				panPower += power
+				leftPower += power * mix.left2
+				rightPower += power * mix.right2
+			}
 			if !voicedFrame {
 				for bin := 0; bin < bins; bin++ {
 					ws := (leftSpec[bin]*oneMinusF + rightSpec[bin]*fraction) * effectiveWeight
@@ -385,6 +435,14 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 		if totalWeight <= 1e-12 || voicedWeight*2 <= totalWeight {
 			result.F0[frame] = 0
 		}
+		if panned {
+			if panPower > 1e-12 {
+				result.LeftGain[frame] = math.Sqrt(leftPower / panPower)
+				result.RightGain[frame] = math.Sqrt(rightPower / panPower)
+			} else {
+				result.LeftGain[frame], result.RightGain[frame] = math.NaN(), math.NaN()
+			}
+		}
 	})
 	for frame := 0; frame < frames; frame++ {
 		if !dirty[frame] {
@@ -392,7 +450,40 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 			continue
 		}
 	}
+	if panned {
+		fillWorldPanGaps(result.LeftGain)
+		fillWorldPanGaps(result.RightGain)
+	}
 	return result
+}
+
+// fillWorldPanGapsは原音のないフレームの音量を、いちばん近い原音のあるフレームからとる。
+func fillWorldPanGaps(gains []float64) {
+	previous := -1
+	for frame, gain := range gains {
+		if math.IsNaN(gain) {
+			continue
+		}
+		start := 0
+		if previous >= 0 {
+			start = (previous + frame + 1) / 2
+		}
+		for gap := max(previous+1, 0); gap < frame; gap++ {
+			if gap < start {
+				gains[gap] = gains[previous]
+			} else {
+				gains[gap] = gain
+			}
+		}
+		previous = frame
+	}
+	for gap := previous + 1; gap < len(gains); gap++ {
+		if previous < 0 {
+			gains[gap] = 1
+		} else {
+			gains[gap] = gains[previous]
+		}
+	}
 }
 
 // 重なりの加算順は元のunit順を保つ。
