@@ -9,51 +9,63 @@ import (
 	"golang.org/x/text/encoding/japanese"
 )
 
-func TestDiscoverVoicebanksUsesMetadataNameAndSorts(t *testing.T) {
-	root := t.TempDir()
-	makeBank := func(directory, name string) {
-		dir := filepath.Join(root, directory)
-		if err := os.Mkdir(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, "character.txt"), []byte("name="+name+"\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	makeBank("second", "乙")
-	makeBank("first", "甲")
-	if err := os.Mkdir(filepath.Join(root, "not-a-bank"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+const testOtoLine = "a.wav=あ,0,0,0,0,0\n"
 
-	got, err := Discover(root)
-	if err != nil {
-		t.Fatal(err)
+func writeBankFiles(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if len(got) != 2 || got[0].Name != "乙" || got[1].Name != "甲" {
-		t.Fatalf("voicebanks = %#v", got)
+}
+
+func TestDiscover(t *testing.T) {
+	type found struct{ path, name string }
+	for _, test := range []struct {
+		name  string
+		files map[string]string
+		want  []found
+	}{
+		{"voicebank root", map[string]string{"oto.ini": testOtoLine}, []found{{".", ""}}},
+		{"metadata name and sort", map[string]string{
+			"second/oto.ini": testOtoLine, "second/character.txt": "name=乙\n",
+			"first/oto.ini": testOtoLine, "first/character.txt": "name=甲\n",
+			"not-a-bank/readme.txt": "",
+		}, []found{{"second", "乙"}, {"first", "甲"}}},
+		{"one wrapper", map[string]string{
+			"bundle/bundle/oto.ini": testOtoLine, "bundle/bundle/character.txt": "name=二重ルート音源\n",
+		}, []found{{"bundle/bundle", "二重ルート音源"}}},
+		{"metadata root inside two wrappers", map[string]string{
+			"archive/voice-library/character.txt":   "name=Test English\n",
+			"archive/voice-library/english/oto.ini": "a.wav=- h@,0,0,0,0,0\n",
+		}, []found{{"archive/voice-library", "Test English"}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := t.TempDir()
+			writeBankFiles(t, root, test.files)
+			got, err := Discover(root)
+			if err != nil || len(got) != len(test.want) {
+				t.Fatalf("Discover() = %#v, %v", got, err)
+			}
+			for i, want := range test.want {
+				if got[i].Path != filepath.Join(root, filepath.FromSlash(want.path)) || (want.name != "" && got[i].Name != want.name) {
+					t.Fatalf("voicebank %d = %#v, want %v", i, got[i], want)
+				}
+			}
+		})
 	}
 }
 
 func TestInspectFindsSafeImageAndPresentationText(t *testing.T) {
 	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "portrait.bmp"), []byte("BM"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	character, _ := japanese.ShiftJIS.NewEncoder().Bytes([]byte("name=試験音源\nimage=portrait.bmp\n"))
-	readme, _ := japanese.ShiftJIS.NewEncoder().Bytes([]byte("これは説明です。\n"))
-	if err := os.WriteFile(filepath.Join(root, "character.txt"), character, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "README.TXT"), readme, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	character, _ := japanese.ShiftJIS.NewEncoder().String("name=試験音源\nimage=portrait.bmp\n")
+	readme, _ := japanese.ShiftJIS.NewEncoder().String("これは説明です。\n")
+	writeBankFiles(t, root, map[string]string{"oto.ini": testOtoLine, "portrait.bmp": "BM", "character.txt": character, "README.TXT": readme})
 	summary, err := Inspect(root)
 	if err != nil {
 		t.Fatal(err)
@@ -67,244 +79,57 @@ func TestInspectFindsSafeImageAndPresentationText(t *testing.T) {
 	}
 }
 
-func TestInspectRejectsImageOutsideVoicebank(t *testing.T) {
-	parent := t.TempDir()
-	root := filepath.Join(parent, "bank")
-	if err := os.Mkdir(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(parent, "outside.bmp"), []byte("BM"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "character.txt"), []byte("image=../outside.bmp\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	summary, err := Inspect(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if summary.ImagePath != "" {
-		t.Fatalf("unsafe image path accepted: %q", summary.ImagePath)
-	}
-}
-
-func TestInspectUsesCharacterYAMLImageWhenCharacterTextHasNone(t *testing.T) {
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "character.txt"), []byte("name=テスト音源\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	yaml := "name: テスト音源 Ver1.5\n" +
-		"localized_names:\nen-US: Test Voice\n" +
-		"image: icon.bmp\n" +
-		"portrait: portrait.webp\n" +
-		"portrait_opacity: 0.67\n"
-	if err := os.WriteFile(filepath.Join(root, "character.yaml"), []byte(yaml), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "icon.bmp"), []byte("BM"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	summary, err := Inspect(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if summary.Name != "テスト音源" {
-		t.Fatalf("name = %q", summary.Name)
-	}
-	if want := filepath.Join(root, "icon.bmp"); summary.ImagePath != want {
-		t.Fatalf("image = %q, want %q", summary.ImagePath, want)
-	}
-}
-
-func TestInspectFindsRootImagesWithoutMetadata(t *testing.T) {
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "icon.bmp"), []byte("BM"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "wallpaper.png"), []byte("PNG"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	summary, err := Inspect(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := filepath.Join(root, "icon.bmp"); summary.ImagePath != want {
-		t.Fatalf("image = %q, want %q", summary.ImagePath, want)
-	}
-}
-
-func TestInspectCharacterTextImageWinsOverCharacterYAML(t *testing.T) {
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "character.txt"), []byte("image=\"card bmp\"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "character.yaml"), []byte("image: yaml.png\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "card bmp"), []byte("BM"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "yaml.png"), []byte("PNG"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	summary, err := Inspect(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := filepath.Join(root, "card bmp"); summary.ImagePath != want {
-		t.Fatalf("image = %q, want %q", summary.ImagePath, want)
-	}
-}
-
-func TestDiscoverAcceptsVoicebankRoot(t *testing.T) {
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	got, err := Discover(root)
-	if err != nil || len(got) != 1 || got[0].Path != root {
-		t.Fatalf("Discover() = %#v, %v", got, err)
-	}
-}
-
-func TestDiscoverFindsOneLevelWrappedVoicebank(t *testing.T) {
-	root := t.TempDir()
-	inner := filepath.Join(root, "bundle", "bundle")
-	if err := os.MkdirAll(inner, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(inner, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(inner, "character.txt"), []byte("name=二重ルート音源\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := Discover(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 1 || got[0].Path != inner || got[0].Name != "二重ルート音源" {
-		t.Fatalf("Discover() = %#v", got)
-	}
-}
-
-func TestDiscoverFindsMetadataRootInsideTwoWrappers(t *testing.T) {
-	root := t.TempDir()
-	bankRoot := filepath.Join(root, "archive", "voice-library")
-	otoRoot := filepath.Join(bankRoot, "english")
-	if err := os.MkdirAll(otoRoot, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bankRoot, "character.txt"), []byte("name=Test English\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(otoRoot, "oto.ini"), []byte("a.wav=- h@,0,0,0,0,0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := Discover(root)
-	if err != nil || len(got) != 1 || got[0].Path != bankRoot || got[0].Name != "Test English" {
-		t.Fatalf("Discover() = %#v, %v", got, err)
+func TestInspectImages(t *testing.T) {
+	for _, test := range []struct {
+		name                string
+		files               map[string]string
+		wantImage, portrait string
+	}{
+		{"character.yaml image when character.txt has none", map[string]string{
+			"character.txt":  "name=テスト音源\n",
+			"character.yaml": "name: テスト音源 Ver1.5\nimage: icon.bmp\nportrait: portrait.webp\n",
+			"icon.bmp":       "BM",
+		}, "icon.bmp", ""},
+		{"character.txt image wins", map[string]string{
+			"character.txt": "image=\"card bmp\"\n", "character.yaml": "image: yaml.png\n",
+			"card bmp": "BM", "yaml.png": "PNG",
+		}, "card bmp", ""},
+		{"root image without metadata", map[string]string{"icon.bmp": "BM", "wallpaper.png": "PNG"}, "icon.bmp", ""},
+		{"character.yaml portrait", map[string]string{
+			"character.txt": "image=icon.bmp\n", "character.yaml": "portrait: \"tachie image.png\"\n",
+			"icon.bmp": "BM", "tachie image.png": "PNG",
+		}, "icon.bmp", "tachie image.png"},
+		{"paths outside voicebank", map[string]string{
+			"character.txt": "image=../outside.bmp\n", "character.yaml": "portrait: ../outside.png\n",
+			"../outside.bmp": "BM", "../outside.png": "PNG",
+		}, "", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "bank")
+			test.files["oto.ini"] = testOtoLine
+			writeBankFiles(t, root, test.files)
+			summary, err := Inspect(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := func(name string) string {
+				if name == "" {
+					return ""
+				}
+				return filepath.Join(root, name)
+			}
+			if summary.ImagePath != want(test.wantImage) || summary.PortraitPath != want(test.portrait) {
+				t.Fatalf("image=%q portrait=%q", summary.ImagePath, summary.PortraitPath)
+			}
+		})
 	}
 }
 
 func TestInspectFindsNestedOtoWithoutParsingIt(t *testing.T) {
 	root := t.TempDir()
-	nested := filepath.Join(root, "append")
-	if err := os.Mkdir(nested, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(nested, "oto.ini"), []byte("this is not a valid oto line\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeBankFiles(t, root, map[string]string{"append/oto.ini": "this is not a valid oto line\n"})
 	got, err := Inspect(root)
 	if err != nil || got.Path != root {
 		t.Fatalf("Inspect() = %#v, %v", got, err)
-	}
-}
-
-func TestInspectUsesCharacterYAMLPortrait(t *testing.T) {
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "character.txt"), []byte("name=立ち絵音源\nimage=icon.bmp\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "character.yaml"), []byte("portrait: \"tachie image.png\"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "icon.bmp"), []byte("BM"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "tachie image.png"), []byte("PNG"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	summary, err := Inspect(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := filepath.Join(root, "tachie image.png"); summary.PortraitPath != want {
-		t.Fatalf("portrait = %q, want %q", summary.PortraitPath, want)
-	}
-	if want := filepath.Join(root, "icon.bmp"); summary.ImagePath != want {
-		t.Fatalf("image = %q, want %q", summary.ImagePath, want)
-	}
-}
-
-func TestInspectPortraitStaysEmptyWithoutCharacterYAML(t *testing.T) {
-	root := t.TempDir()
-	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "character.txt"), []byte("image=icon.bmp\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "icon.bmp"), []byte("BM"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	summary, err := Inspect(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if summary.PortraitPath != "" {
-		t.Fatalf("portrait = %q, want empty", summary.PortraitPath)
-	}
-}
-
-func TestInspectRejectsPortraitOutsideVoicebank(t *testing.T) {
-	parent := t.TempDir()
-	root := filepath.Join(parent, "bank")
-	if err := os.Mkdir(root, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(parent, "outside.png"), []byte("PNG"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "character.yaml"), []byte("portrait: ../outside.png\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	summary, err := Inspect(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if summary.PortraitPath != "" {
-		t.Fatalf("unsafe portrait path accepted: %q", summary.PortraitPath)
 	}
 }

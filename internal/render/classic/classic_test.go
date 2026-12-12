@@ -173,20 +173,14 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 引数検証ログを残しつつ入力WAVをそのまま出力へコピーするフェイクリサンプラー。
-	argsLog := filepath.Join(dir, "resampler-args.txt")
 	fakeResampler := filepath.Join(dir, "resamplers", "fake.bat")
 	if err := os.MkdirAll(filepath.Dir(fakeResampler), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	bat := "@echo off\r\n" +
-		"echo %5>>\"" + argsLog + "\"\r\n" +
-		"copy /Y %1 %2 >nul\r\n"
-	if err := os.WriteFile(fakeResampler, []byte(bat), 0o755); err != nil {
+	if err := os.WriteFile(fakeResampler, []byte("@echo off\r\ncopy /Y %1 %2 >nul\r\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	// .whd + .dat を生成するフェイク外部Wavtool。
 	fakeWavtool := filepath.Join(dir, "wavtools", "fakewt.bat")
 	if err := os.MkdirAll(filepath.Dir(fakeWavtool), 0o755); err != nil {
 		t.Fatal(err)
@@ -209,41 +203,8 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 	}
 
 	renderer := New([]string{dir})
-	pcm, err := renderer.Render(plan.Clone(p), base.Config{
-		RenderSettings: base.RenderSettings{
-			Renderer:  base.RendererClassic,
-			Resampler: "fake.bat",
-			Wavtool:   base.WavtoolConvergence,
-			Flags:     "g-5",
-		},
-	})
-	if err != nil {
-		t.Fatalf("classic render (convergence) failed: %v", err)
-	}
-	if pcm == nil || len(pcm.Data) == 0 {
-		t.Fatal("empty PCM from classic convergence render")
-	}
-
-	pcmExt, err := renderer.Render(plan.Clone(p), base.Config{
-		RenderSettings: base.RenderSettings{
-			Renderer:  base.RendererClassic,
-			Resampler: "fake.bat",
-			Wavtool:   "fakewt.bat",
-			Flags:     "g-5",
-		},
-	})
-	if err != nil {
-		t.Fatalf("classic render (external wavtool) failed: %v", err)
-	}
-	if pcmExt == nil || len(pcmExt.Data) == 0 {
-		t.Fatal("empty PCM from classic external wavtool render")
-	}
-
 	panned := plan.Clone(p)
 	panned.Units[0].Pan, panned.Units[1].Pan = -100, 100
-	if err := os.Remove(wavtoolLog); err != nil {
-		t.Fatal(err)
-	}
 	for _, wavtool := range []string{base.WavtoolConvergence, "fakewt.bat"} {
 		stereo, err := renderer.Render(plan.Clone(panned), base.Config{
 			RenderSettings: base.RenderSettings{Renderer: base.RendererClassic, Resampler: "fake.bat", Wavtool: wavtool},

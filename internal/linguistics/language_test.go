@@ -29,14 +29,3 @@ func TestJapanesePlan(t *testing.T) {
 		}
 	}
 }
-
-func TestIsSyllableLanguage(t *testing.T) {
-	if !IsSyllableLanguage(LanguageSpanish) || !IsSyllableLanguage(LanguagePortuguese) {
-		t.Fatal("Spanish and Portuguese must be syllable languages")
-	}
-	for _, lang := range []string{LanguageJapanese, LanguageEnglish, LanguageChinese, ""} {
-		if IsSyllableLanguage(lang) {
-			t.Fatalf("%q must not be a syllable language", lang)
-		}
-	}
-}

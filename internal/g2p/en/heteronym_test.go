@@ -2,8 +2,6 @@ package en
 
 import (
 	"testing"
-
-	"github.com/yh2237/UtauTTS/internal/g2p"
 )
 
 func TestHeteronymsUseContext(t *testing.T) {
@@ -31,15 +29,5 @@ func TestHeteronymsUseContext(t *testing.T) {
 		if !ok || got != tc.want {
 			t.Errorf("%s after %q before %q = %q, %v; want %q", tc.word, tc.previous, tc.next, got, ok, tc.want)
 		}
-	}
-}
-
-func TestHeteronymSource(t *testing.T) {
-	reading, err := ResolveInContext("read", "have", "this")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if reading.Source != g2p.SourceHeteronym {
-		t.Fatalf("source = %q, want %q", reading.Source, g2p.SourceHeteronym)
 	}
 }

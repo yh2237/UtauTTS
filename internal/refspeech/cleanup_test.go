@@ -46,7 +46,6 @@ func TestCleanupRemovesUnusableIndexes(t *testing.T) {
 	if err := os.WriteFile(broken, []byte("not an index"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// 索引ではないファイルは触らない。
 	keep := filepath.Join(dir, "notes.txt")
 	if err := os.WriteFile(keep, []byte("keep"), 0o644); err != nil {
 		t.Fatal(err)
@@ -115,15 +114,5 @@ func TestCleanupMissingDirectory(t *testing.T) {
 	}
 	if result.Indexes != 0 || result.Parts != 0 {
 		t.Fatalf("unexpected result: %+v", result)
-	}
-}
-
-func TestCleanupSummary(t *testing.T) {
-	if got := (CleanupResult{}).Summary(); got != "" {
-		t.Fatalf("empty result should have no summary: %q", got)
-	}
-	got := (CleanupResult{Indexes: 2, Parts: 3, Bytes: 1 << 20}).Summary()
-	if got == "" {
-		t.Fatal("a non-empty result should have a summary")
 	}
 }

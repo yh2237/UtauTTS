@@ -48,14 +48,21 @@ func TestReferenceRecordingsUseDefaultPitchNormalVoice(t *testing.T) {
 		{Suffix: "B3", ToneRanges: []ToneRange{{Low: tone(t, "A#3"), High: tone(t, "D4")}}},
 		{Color: "Falsetto", Suffix: "F", ToneRanges: []ToneRange{{Low: tone(t, "C1"), High: tone(t, "B7")}}},
 	}}
-	if got := recordingPaths(bank.ReferenceRecordings("", "")); !reflect.DeepEqual(got, []string{"B3/aa.wav", "B3/aak.wav"}) {
-		t.Fatalf("recordings=%v", got)
-	}
-	if got := recordingPaths(bank.ReferenceRecordings("", "Falsetto")); !reflect.DeepEqual(got, []string{"Falsetto/aa.wav"}) {
-		t.Fatalf("Falsetto recordings=%v", got)
-	}
-	if got := recordingPaths(bank.ReferenceRecordings("", "Unknown")); !reflect.DeepEqual(got, []string{"B3/aa.wav", "B3/aak.wav"}) {
-		t.Fatalf("unknown color recordings=%v", got)
+	for _, tc := range []struct {
+		tone, color string
+		want        []string
+	}{
+		{"", "", []string{"B3/aa.wav", "B3/aak.wav"}},
+		{"", "Falsetto", []string{"Falsetto/aa.wav"}},
+		{"", "Unknown", []string{"B3/aa.wav", "B3/aak.wav"}},
+		{"G4", "", []string{"G4/aa.wav"}},
+		{"C4", "", []string{"B3/aa.wav", "B3/aak.wav"}},
+		{"G4", "Unknown", []string{"G4/aa.wav"}},
+		{"G4", "Falsetto", []string{"Falsetto/aa.wav"}},
+	} {
+		if got := recordingPaths(bank.ReferenceRecordings(tc.tone, tc.color)); !reflect.DeepEqual(got, tc.want) {
+			t.Fatalf("tone=%q color=%q recordings=%v, want %v", tc.tone, tc.color, got, tc.want)
+		}
 	}
 	// 通常の声の接尾辞が空でも、他の声色の別名は通常の声に入れない。
 	plain := &Bank{Entries: map[string][]oto.Entry{
@@ -90,31 +97,7 @@ func TestReferenceRecordingsUseDefaultPitchNormalVoice(t *testing.T) {
 	}
 }
 
-func TestReferenceRecordingsFollowTone(t *testing.T) {
-	subbanked := &Bank{Entries: map[string][]oto.Entry{
-		"- aaB3": {{Filename: "B3/aa.wav"}}, "aa kB3": {{Filename: "B3/aak.wav"}},
-		"- aaG4": {{Filename: "G4/aa.wav"}}, "- aaF": {{Filename: "Falsetto/aa.wav"}},
-	}, Subbanks: []Subbank{
-		{Suffix: "G4", ToneRanges: []ToneRange{{Low: tone(t, "G4"), High: tone(t, "B7")}}},
-		{Suffix: "B3", ToneRanges: []ToneRange{{Low: tone(t, "A#3"), High: tone(t, "D4")}}},
-		{Color: "Falsetto", Suffix: "F", ToneRanges: []ToneRange{{Low: tone(t, "C1"), High: tone(t, "B7")}}},
-	}}
-	if got := recordingPaths(subbanked.ReferenceRecordings("G4", "")); !reflect.DeepEqual(got, []string{"G4/aa.wav"}) {
-		t.Fatalf("G4 recordings=%v", got)
-	}
-	if got := recordingPaths(subbanked.ReferenceRecordings("C4", "")); !reflect.DeepEqual(got, []string{"B3/aa.wav", "B3/aak.wav"}) {
-		t.Fatalf("C4 recordings=%v", got)
-	}
-	if got := recordingPaths(subbanked.ReferenceRecordings("", "")); !reflect.DeepEqual(got, []string{"B3/aa.wav", "B3/aak.wav"}) {
-		t.Fatalf("empty tone recordings=%v", got)
-	}
-	if got := recordingPaths(subbanked.ReferenceRecordings("G4", "Unknown")); !reflect.DeepEqual(got, []string{"G4/aa.wav"}) {
-		t.Fatalf("G4 unknown color recordings=%v", got)
-	}
-	if got := recordingPaths(subbanked.ReferenceRecordings("G4", "Falsetto")); !reflect.DeepEqual(got, []string{"Falsetto/aa.wav"}) {
-		t.Fatalf("G4 Falsetto recordings=%v", got)
-	}
-
+func TestReferenceRecordingsFollowPrefixMapTone(t *testing.T) {
 	mapped := &Bank{
 		Entries: map[string][]oto.Entry{
 			"- あ_B3":  {{Filename: "B3/a.wav"}},
