@@ -542,6 +542,24 @@ Item {
                                 onResetRequested: root.resetLanguage()
                             }
                         }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.translator.tr("settings.tachieVisible")
+                            }
+                            Switch {
+                                id: tachieSwitch
+                                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                checked: root.pendingTachieVisible
+                                onToggled: root.pendingTachieVisible = checked
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetTachieVisible()
+                            }
+                        }
                     }
                     SettingsSection {
                         compact: root.compact
@@ -670,24 +688,6 @@ Item {
                             SettingsResetButton {
                                 translator: root.translator
                                 onResetRequested: root.resetExtendedDetailsVisible()
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.translator.tr("settings.tachieVisible")
-                            }
-                            Switch {
-                                id: tachieSwitch
-                                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                checked: root.pendingTachieVisible
-                                onToggled: root.pendingTachieVisible = checked
-                            }
-                            SettingsResetButton {
-                                translator: root.translator
-                                onResetRequested: root.resetTachieVisible()
                             }
                         }
 
