@@ -25,6 +25,6 @@ T.Button {
         color: !root.enabled ? Theme.disabledButton
              : root.down ? Theme.buttonPressed : root.hovered ? Theme.buttonHover : Theme.button
         border.width: root.visualFocus ? 2 : 1
-        border.color: root.enabled ? Theme.selection : Theme.frameLine
+        border.color: root.enabled ? Theme.accentForeground : Theme.frameLine
     }
 }

@@ -34,17 +34,17 @@ T.TabButton {
             topLeftRadius: Theme.radiusLarge
             topRightRadius: Theme.radiusLarge
             color: control.checked ? Theme.view : control.hovered ? Theme.subtleHover : Theme.window
-            border.width: 1
+            border.width: Theme.borderWidth
             border.color: Theme.frameLine
         }
 
         // 選んだタブは、下の枠とつながって見えるように下の線を消す。
         Rectangle {
             visible: control.checked
-            x: 1
-            y: parent.height - 1
-            width: parent.width - 2
-            height: 1
+            x: Theme.borderWidth
+            y: parent.height - Theme.borderWidth
+            width: parent.width - Theme.borderWidth * 2
+            height: Theme.borderWidth
             color: Theme.view
         }
 

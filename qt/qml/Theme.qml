@@ -12,10 +12,14 @@ QtObject {
     readonly property color viewText: dark ? "#ffffff" : "#1a1a1a"
     readonly property color button: dark ? "#2d2d2d" : "#fbfbfb"
     readonly property color buttonText: dark ? "#ffffff" : "#1a1a1a"
-    readonly property color selection: "#d35f6b"
-    readonly property color selectionText: "#ffffff"
+    readonly property color accent: "#ff6b8e"
+    readonly property color accentText: "#ffffff"
+    readonly property color accentForeground: accent
+    readonly property color accentSelected: "#d4496a"
+    readonly property color selection: accent
+    readonly property color selectionText: accentText
     // Fusion の highlightedOutline（selection.darker(125)、明るさは HSL で 160 まで）。
-    readonly property color focusOutline: "#c47c83"
+    readonly property color focusOutline: "#d36d85"
     readonly property color selectionDisabled: dark ? "#434343" : "#bfbfbf"
     readonly property color placeholderText: dark ? "#cfcfcf" : "#5f5f5f"
     readonly property color inactiveText: dark ? "#cccccc" : "#5c5c5c"
@@ -35,6 +39,9 @@ QtObject {
     readonly property color axisLine: dark ? "#4a4a4a" : "#c5c5c5"
 
     readonly property color negative: dark ? "#ff99a4" : "#c42b1c"
+    readonly property color closeButtonHover: "#c42b1c"
+    readonly property color closeButtonPressed: "#b02417"
+    readonly property color closeButtonText: "#ffffff"
 
     readonly property color overlay: "#ee222222"
     readonly property color overlayText: "#ffffff"
@@ -72,6 +79,7 @@ QtObject {
     readonly property int mobileControlHeight: 44
     readonly property int touchTarget: 48
 
+    readonly property int borderWidth: 1
     readonly property int radius: 2
     readonly property int radiusLarge: 4
 }

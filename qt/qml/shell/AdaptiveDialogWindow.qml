@@ -111,17 +111,17 @@ ApplicationWindow {
             Rectangle {
                 Layout.preferredWidth: 46
                 Layout.fillHeight: true
-                color: closeMouseArea.pressed ? "#b02417"
-                     : closeMouseArea.containsMouse ? "#c42b1c"
+                color: closeMouseArea.pressed ? Theme.closeButtonPressed
+                     : closeMouseArea.containsMouse ? Theme.closeButtonHover
                      : "transparent"
 
                 Text {
                     anchors.centerIn: parent
                     text: "\ue5cd"
                     font.family: Theme.iconFont
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.iconSmall
                     color: (closeMouseArea.containsMouse || closeMouseArea.pressed)
-                           ? "#ffffff"
+                           ? Theme.closeButtonText
                            : Theme.windowText
                 }
 

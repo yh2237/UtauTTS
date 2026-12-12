@@ -595,7 +595,43 @@ void StyleItem::paint(QPainter *painter) {
         style->drawControl(QStyle::CE_ShapedFrame, &option, painter);
         break;
     }
-    case Slider:
+    case Slider: {
+        // Fusion は塗りを選択色のグラデーションと暗い枠で描くので、塗りだけ選択色の単色で描き直す。
+        QStyleOptionSlider option = sliderOption();
+        const QRect groove = style->subControlRect(QStyle::CC_Slider, &option, QStyle::SC_SliderGroove);
+        const QRect handle = style->subControlRect(QStyle::CC_Slider, &option, QStyle::SC_SliderHandle);
+        QStyleOptionSlider grooveOption = option;
+        grooveOption.subControls = QStyle::SC_SliderGroove;
+        grooveOption.sliderPosition = grooveOption.minimum;
+        grooveOption.sliderValue = grooveOption.sliderPosition;
+        style->drawComplexControl(QStyle::CC_Slider, &grooveOption, painter);
+
+        // 塗りの範囲は Fusion の qfusionstyle.cpp（CC_Slider）と同じ。
+        const QRect fill = m_orientation == Qt::Horizontal
+                ? QRect(groove.left(), groove.top(), handle.left() - (option.rect.left() - 1), groove.height())
+                : QRect(groove.left(), handle.bottom(), groove.width(),
+                        groove.height() - (handle.bottom() - option.rect.top()));
+        const QColor highlight = option.palette.color(QPalette::Highlight);
+        painter->save();
+        painter->setClipRect(fill.adjusted(0, 0, 1, 1), Qt::IntersectClip);
+        painter->setRenderHint(QPainter::Antialiasing, true);
+        painter->translate(groove.topLeft());
+        painter->translate(0.5, 0.5);
+        painter->setPen(highlight);
+        painter->setBrush(highlight);
+        painter->drawRoundedRect(QRectF(0, 0, groove.width(), groove.height()).adjusted(1, 1, -2, -2), 1, 1);
+        painter->restore();
+
+        if (m_pressedControl != None) {
+            option.activeSubControls = toStyleSubControl(m_element, m_pressedControl);
+            option.state |= QStyle::State_Sunken;
+        } else if (m_hoveredControl != None) {
+            option.activeSubControls = toStyleSubControl(m_element, m_hoveredControl);
+        }
+        option.subControls = QStyle::SC_SliderHandle;
+        style->drawComplexControl(QStyle::CC_Slider, &option, painter);
+        break;
+    }
     case ScrollBar: {
         QStyleOptionSlider option = sliderOption();
         if (m_pressedControl != None) {
