@@ -210,7 +210,7 @@ public:
     Q_INVOKABLE QString localFileUrl(const QString &path) const;
     Q_INVOKABLE QString localFilePath(const QUrl &url) const;
     Q_INVOKABLE bool saveProject(const QUrl &destination, const QVariantMap &project);
-    Q_INVOKABLE void exportUstx(const QUrl &destination, const QVariantMap &project);
+    Q_INVOKABLE void exportUstx(const QUrl &destination, const QVariantMap &project, const QVariantList &requests);
     Q_INVOKABLE QVariantMap loadProject(const QUrl &source);
     Q_INVOKABLE void beginOpenProject();
     void handlePickedProject();

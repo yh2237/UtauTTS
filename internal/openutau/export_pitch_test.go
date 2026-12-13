@@ -4,8 +4,24 @@ import (
 	"math"
 	"testing"
 
-	"gopkg.in/yaml.v3"
+	"github.com/yh2237/UtauTTS/internal/prosody"
 )
+
+func exportedPitch(t *testing.T, utterance UtauTTSUtterance, opts ExportOptions) ([]prosody.MoraTiming, func(ms float64) float64) {
+	t.Helper()
+	timings, centsAt, err := projectPitch(utterance, utteranceCurve(utterance, opts.Curves, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return timings, centsAt
+}
+
+func assertPitchAt(t *testing.T, centsAt func(ms float64) float64, ms, y float64) {
+	t.Helper()
+	if got := centsAt(ms); math.Abs(got-(6000+y*10)) > 1e-6 {
+		t.Fatalf("pitch at %gms = %.4f cents, want %.4f", ms, got, 6000+y*10)
+	}
+}
 
 func TestExportUSTXSavedFramePitchAndEdits(t *testing.T) {
 	project, err := ParseUtauTTSProject([]byte(`{
@@ -23,30 +39,14 @@ func TestExportUSTXSavedFramePitchAndEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 保存済みの曲線は、出力時に再予測した曲線より優先する。
-	data, err := ExportUSTX(project, ExportOptions{Curves: []FrameCurve{{FrameMS: 10, Cents: []float64{999, 999}}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got USTXProject
-	if err := yaml.Unmarshal(data, &got); err != nil {
-		t.Fatal(err)
-	}
-	notes := got.VoiceParts[0].Notes
+	timings, centsAt := exportedPitch(t, project.Utterances[0], ExportOptions{Curves: []FrameCurve{{FrameMS: 10, Cents: []float64{999, 999}}}})
 	want := [][]USTXPitchPoint{
 		{{X: 0, Y: 96}, {X: 5, Y: 102}, {X: 15, Y: 90}, {X: 25, Y: 100}},
 		{{X: 0, Y: 95}, {X: 5, Y: 90}, {X: 15, Y: 100}, {X: 25, Y: 90}},
 	}
-	if len(notes) != len(want) {
-		t.Fatalf("notes = %d, want %d", len(notes), len(want))
-	}
-	for i, note := range notes {
-		if note.Pitch.SnapFirst || len(note.Pitch.Data) != len(want[i]) {
-			t.Fatalf("note %d pitch = %+v", i, note.Pitch)
-		}
-		for j, point := range note.Pitch.Data {
-			if math.Abs(point.X-want[i][j].X) > 1e-9 || math.Abs(point.Y-want[i][j].Y) > 1e-9 || point.Shape != "l" {
-				t.Fatalf("note %d point %d = %+v, want %+v with linear interpolation", i, j, point, want[i][j])
-			}
+	for index, points := range want {
+		for _, point := range points {
+			assertPitchAt(t, centsAt, timings[index].StartMS+point.X, point.Y)
 		}
 	}
 }
@@ -69,11 +69,11 @@ func TestExportUSTXManualFrameSampleTimes(t *testing.T) {
 					AutomaticFrameMS: tc.frameMS, AutomaticPitchPoints: []float64{50},
 					AnalysisCache: UtauTTSAnalysisCache{Morae: []UtauTTSMora{{Mora: "あ"}}},
 				}
-				note := exportPitchNotes(t, utterance, ExportOptions{})[0]
+				_, centsAt := exportedPitch(t, utterance, ExportOptions{})
 				for _, want := range tc.want {
-					assertExportPitchPoint(t, note, want.X, want.Y)
+					assertPitchAt(t, centsAt, want.X, want.Y)
 				}
-				assertExportPitchPoint(t, note, duration, 8)
+				assertPitchAt(t, centsAt, duration, 8)
 			}
 		})
 	}
@@ -126,7 +126,12 @@ func TestExportUSTXManualPointsInterpolateMoraCenters(t *testing.T) {
 				AutomaticMoraDurMS: []float64{80, 999, 120, 100}, AutomaticMoraPosMS: tc.automaticPositions,
 				AnalysisCache: UtauTTSAnalysisCache{Morae: []UtauTTSMora{{Mora: "あ"}, {Pause: true}, {Mora: "い"}, {Mora: "う"}}},
 			}
-			notes := exportPitchNotes(t, utterance, ExportOptions{BPM: 120})
+			_, centsAt := exportedPitch(t, utterance, ExportOptions{})
+			data, err := ExportUSTX(&UtauTTSProject{Utterances: []UtauTTSUtterance{utterance}}, ExportOptions{BPM: 120})
+			if err != nil {
+				t.Fatal(err)
+			}
+			notes := parseExportedNotes(t, data)
 			if len(notes) != len(tc.want) {
 				t.Fatalf("notes = %d, want %d", len(notes), len(tc.want))
 			}
@@ -137,9 +142,10 @@ func TestExportUSTXManualPointsInterpolateMoraCenters(t *testing.T) {
 					t.Fatalf("note %d timing = (%d, %d), want (%d, %d)", index, note.Position, note.Duration, position, duration)
 				}
 				for _, want := range tc.want[index] {
-					assertExportPitchPoint(t, note, want.X, want.Y)
+					assertPitchAt(t, centsAt, tc.wantPositions[index]+want.X, want.Y)
 				}
 			}
+			assertReconstruction(t, notes, centsAt, 10.5, 3)
 		})
 	}
 }
@@ -151,30 +157,9 @@ func TestExportUSTXUneditedPitchKeepsAutomaticCurve(t *testing.T) {
 		AutomaticFrameMS: 5, AutomaticFramePitch: []float64{0, 80, 0}, AutomaticPitchPoints: []float64{999},
 		AnalysisCache: UtauTTSAnalysisCache{Morae: []UtauTTSMora{{Mora: "あ"}}},
 	}
-	note := exportPitchNotes(t, utterance, ExportOptions{Curves: []FrameCurve{{FrameMS: 10, Cents: []float64{999}}}})[0]
-	if len(note.Pitch.Data) != 5 {
-		t.Fatalf("pitch points = %+v, want five automatic samples", note.Pitch.Data)
-	}
+	_, centsAt := exportedPitch(t, utterance, ExportOptions{Curves: []FrameCurve{{FrameMS: 10, Cents: []float64{999}}}})
 	for _, want := range []USTXPitchPoint{{X: 0, Y: 0}, {X: 5, Y: 8}, {X: 10, Y: 0}, {X: 20, Y: 0}} {
-		assertExportPitchPoint(t, note, want.X, want.Y)
-	}
-}
-
-func TestExportUSTXPointsOnlyKeepTenMillisecondSampling(t *testing.T) {
-	for _, frames := range [][]float64{nil, {0, 0}, {0.1, -0.1}} {
-		utterance := UtauTTSUtterance{
-			VoicebankID: "bank", Tone: "C4", MoraDurationMS: 20,
-			ManualPitchEdited: true, PitchFrames: frames, PitchPoints: []float64{30},
-			AutomaticFrameMS: 5, AutomaticPitchPoints: []float64{50},
-			AnalysisCache: UtauTTSAnalysisCache{Morae: []UtauTTSMora{{Mora: "あ"}}},
-		}
-		note := exportPitchNotes(t, utterance, ExportOptions{})[0]
-		if len(note.Pitch.Data) != 3 {
-			t.Fatalf("frames=%v pitch = %+v, want three 10ms samples", frames, note.Pitch.Data)
-		}
-		for _, x := range []float64{0, 10, 20} {
-			assertExportPitchPoint(t, note, x, 8)
-		}
+		assertPitchAt(t, centsAt, want.X, want.Y)
 	}
 }
 
@@ -200,35 +185,6 @@ func TestExportUSTXRejectsInvalidManualPitch(t *testing.T) {
 	}
 }
 
-func exportPitchNotes(t *testing.T, utterance UtauTTSUtterance, opts ExportOptions) []USTXNote {
-	t.Helper()
-	data, err := ExportUSTX(&UtauTTSProject{Utterances: []UtauTTSUtterance{utterance}}, opts)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got USTXProject
-	if err := yaml.Unmarshal(data, &got); err != nil {
-		t.Fatal(err)
-	}
-	return got.VoiceParts[0].Notes
-}
-
-func assertExportPitchPoint(t *testing.T, note USTXNote, x, y float64) {
-	t.Helper()
-	if note.Pitch.SnapFirst {
-		t.Fatal("pitch snap_first must be false")
-	}
-	for _, point := range note.Pitch.Data {
-		if math.Abs(point.X-x) < 1e-9 {
-			if math.Abs(point.Y-y) > 1e-9 || point.Shape != "l" {
-				t.Fatalf("pitch at %gms = %+v, want y=%g and linear interpolation", x, point, y)
-			}
-			return
-		}
-	}
-	t.Fatalf("no pitch point at %gms in %+v", x, note.Pitch.Data)
-}
-
 func TestExportUSTXManualFrameFallbacks(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -241,27 +197,19 @@ func TestExportUSTXManualFrameFallbacks(t *testing.T) {
 		{"mora correction without automatic frames", true, nil, []float64{20}, 7},
 		{"zero frames use mora correction", true, []float64{0, 0}, []float64{20}, 7},
 		{"small frames use mora correction", true, []float64{0.05}, []float64{20}, 7},
+		{"frames at the threshold use mora correction", true, []float64{0.1, -0.1}, []float64{20}, 7},
 		{"no edits", true, nil, nil, 5},
 		{"disabled edits", false, []float64{20}, []float64{900}, 5},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			project := &UtauTTSProject{Utterances: []UtauTTSUtterance{{
+			utterance := UtauTTSUtterance{
 				VoicebankID: "bank", Tone: "C4", MoraDurationMS: 100,
 				ManualPitchEdited: tc.manual, PitchFrames: tc.frames, PitchPoints: tc.points,
 				AutomaticPitchPoints: []float64{50},
 				AnalysisCache:        UtauTTSAnalysisCache{Morae: []UtauTTSMora{{Mora: "あ"}}},
-			}}}
-			data, err := ExportUSTX(project, ExportOptions{})
-			if err != nil {
-				t.Fatal(err)
 			}
-			var got USTXProject
-			if err := yaml.Unmarshal(data, &got); err != nil {
-				t.Fatal(err)
-			}
-			if y := got.VoiceParts[0].Notes[0].Pitch.Data[0].Y; math.Abs(y-tc.wantY) > 1e-9 {
-				t.Fatalf("first point y = %v, want %v", y, tc.wantY)
-			}
+			_, centsAt := exportedPitch(t, utterance, ExportOptions{})
+			assertPitchAt(t, centsAt, 0, tc.wantY)
 		})
 	}
 }

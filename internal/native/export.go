@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/yh2237/UtauTTS/internal/aviutl"
+	"github.com/yh2237/UtauTTS/internal/entryinput"
 	"github.com/yh2237/UtauTTS/internal/openutau"
 	"github.com/yh2237/UtauTTS/internal/synth"
 )
@@ -74,8 +75,9 @@ func (e *Engine) writeExo(data []byte) (any, error) {
 
 func (e *Engine) exportUstx(data []byte) (any, error) {
 	var request struct {
-		OutputPath string          `json:"output_path"`
-		Project    json.RawMessage `json:"project"`
+		OutputPath string            `json:"output_path"`
+		Project    json.RawMessage   `json:"project"`
+		Requests   []json.RawMessage `json:"requests"`
 	}
 	if err := json.Unmarshal(data, &request); err != nil {
 		return nil, fmt.Errorf("decode export ustx request: %w", err)
@@ -90,7 +92,17 @@ func (e *Engine) exportUstx(data []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	output, err := e.synth.ExportUSTX(e.ctx, project)
+	synthesisRequests := make([]synth.Request, len(request.Requests))
+	for index, raw := range request.Requests {
+		var decoded entryinput.JSONRequest
+		if err := entryinput.DecodeRequestLenient(raw, &decoded); err != nil {
+			return nil, fmt.Errorf("decode synthesis request %d: %w", index, err)
+		}
+		synthesisRequests[index] = decoded.InternalRequest()
+	}
+	ctx, end := e.beginSynthesis()
+	defer end()
+	output, err := e.synth.ExportUSTX(ctx, project, synthesisRequests)
 	if err != nil {
 		return nil, err
 	}

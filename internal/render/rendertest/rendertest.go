@@ -10,6 +10,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/sourceaudio"
+	"github.com/yh2237/UtauTTS/internal/voicebank"
 	"github.com/yh2237/audiodsp/wav"
 )
 
@@ -65,6 +66,13 @@ func renderConcat(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
 	}
 	for frame, value := range mix {
 		mix[frame] = math.Max(-1, math.Min(1, value))
+	}
+	if frequency, ok := voicebank.ToneFrequency(synthesisPlan.Tone); ok && cfg.TargetF0 != nil {
+		hz := make([]float64, int(math.Ceil(synthesisPlan.DurationMS/10))+1)
+		for frame := range hz {
+			hz[frame] = frequency
+		}
+		*cfg.TargetF0 = base.F0Track{FrameMS: 10, Hz: hz}
 	}
 	return &wav.PCM{SampleRate: sampleRate, Channels: 1, Data: floatPCM(mix)}, nil
 }

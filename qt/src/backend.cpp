@@ -2864,7 +2864,7 @@ bool Backend::saveProject(const QUrl &destination, const QVariantMap &project) {
     return true;
 }
 
-void Backend::exportUstx(const QUrl &destination, const QVariantMap &project) {
+void Backend::exportUstx(const QUrl &destination, const QVariantMap &project, const QVariantList &requests) {
     if (!destination.isLocalFile()) {
         emit ustxExportFinished(false, tr("USTXの保存先が無効です"));
         return;
@@ -2875,7 +2875,7 @@ void Backend::exportUstx(const QUrl &destination, const QVariantMap &project) {
     setBusy(true);
     setError({});
     const QString outputPath = QDir::toNativeSeparators(destination.toLocalFile());
-    const QVariantMap request{{"output_path", outputPath}, {"project", project}};
+    const QVariantMap request{{"output_path", outputPath}, {"project", project}, {"requests", requests}};
     callAsync("exportUstx", request, [this, outputPath](const QVariantMap &result) {
         setBusy(false);
         if (result.contains("_error")) {

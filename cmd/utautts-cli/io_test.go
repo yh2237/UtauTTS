@@ -9,8 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yh2237/UtauTTS/internal/openutau"
 	"github.com/yh2237/UtauTTS/internal/runtimepath"
 	"github.com/yh2237/audiodsp/wav"
+	"gopkg.in/yaml.v3"
 )
 
 func synthesisArgs(t *testing.T) []string {
@@ -95,6 +97,33 @@ func TestCLIRejectsInvalidStreamInputs(t *testing.T) {
 				t.Fatalf("invalid input: error=%v, stdout=%q", err, stdout.String())
 			}
 		})
+	}
+}
+
+func TestCLIWritesUSTXFromSynthesis(t *testing.T) {
+	args := synthesisArgs(t)
+	// 連続音の原音で合成したときだけ、OpenUtauの連続音の音素化を選ぶ。
+	if err := os.WriteFile("oto.ini", []byte("a.wav=- あ,0,40,0,60,30\na.wav=a あ,0,40,0,60,30\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ustxPath := filepath.Join(t.TempDir(), "speech.ustx")
+	if err := runCLI(append(args, "--reading", "ああ", "--tone", "E4", "--out", filepath.Join(t.TempDir(), "speech.wav"), "--ustx-out", ustxPath), strings.NewReader(""), io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(ustxPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var project openutau.USTXProject
+	if err := yaml.Unmarshal(data, &project); err != nil {
+		t.Fatal(err)
+	}
+	if project.Tracks[0].Phonemizer != "OpenUtau.Plugin.Builtin.JapaneseVCVPhonemizer" {
+		t.Fatalf("phonemizer = %q", project.Tracks[0].Phonemizer)
+	}
+	notes := project.VoiceParts[0].Notes
+	if len(notes) != 2 || notes[0].Tone != 64 || notes[1].Tone != 64 || !notes[1].Pitch.SnapFirst {
+		t.Fatalf("notes = %+v", notes)
 	}
 }
 

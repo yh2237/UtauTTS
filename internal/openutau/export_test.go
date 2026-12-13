@@ -1,11 +1,12 @@
 package openutau
 
 import (
-	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"math"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yh2237/UtauTTS/internal/render/flags"
 
 	"gopkg.in/yaml.v3"
 )
@@ -141,8 +142,7 @@ func TestExportUSTX(t *testing.T) {
 		"track_name: 熵尾音-真声",
 		"track_name: 熵尾音-假声",
 		"voice_parts:",
-		"tone: 59",
-		"\"y\": 10",
+		"phonemizer: OpenUtau.Core.DefaultPhonemizer",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("export missing %q\n%s", want, text)
@@ -169,20 +169,19 @@ func TestExportUSTX(t *testing.T) {
 	if firstNote["lyric"] != "み" || firstNote["tone"] != 60 {
 		t.Errorf("first note = %v", firstNote)
 	}
-	pitch := firstNote["pitch"].(map[string]any)
-	points := pitch["data"].([]any)
-	if len(points) != 15 {
-		t.Fatalf("pitch points = %d, want 15", len(points))
+	var typed USTXProject
+	if err := yaml.Unmarshal(data, &typed); err != nil {
+		t.Fatal(err)
 	}
-	firstPoint := points[0].(map[string]any)
-	if y := firstPoint["y"]; y != 0 && y != float64(0) {
-		t.Errorf("first pitch point y = %v, want 0", y)
+	if tones := []int{typed.VoiceParts[1].Notes[0].Tone, typed.VoiceParts[1].Notes[1].Tone, typed.VoiceParts[1].Notes[2].Tone}; tones[0] != 60 || tones[1] != 60 || tones[2] != 59 {
+		t.Errorf("tones = %v, want [60 60 59]", tones)
 	}
-	secondNote := notes[1].(map[string]any)
-	pitch2 := secondNote["pitch"].(map[string]any)
-	pts2 := pitch2["data"].([]any)
-	if y := pts2[0].(map[string]any)["y"]; y != float64(2.5) {
-		t.Errorf("second note pitch y = %v, want 2.5 (25 cents at the note boundary / 10)", y)
+	for index, utterance := range project.Utterances[1:] {
+		_, centsAt, err := projectPitch(utterance, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertReconstruction(t, typed.VoiceParts[index].Notes, centsAt, 10.5, 3)
 	}
 
 	if pos := firstPart["track_no"]; pos != 0 {
@@ -227,42 +226,21 @@ func TestExportUSTXFrameCurveSampling(t *testing.T) {
 			cents[i] = float64(20-i) * 5
 		}
 	}
-	data, err := ExportUSTX(project, ExportOptions{Curves: []FrameCurve{{FrameMS: 10, Cents: cents}}})
+	opts := ExportOptions{Curves: []FrameCurve{{FrameMS: 10, Cents: cents}}}
+	data, err := ExportUSTX(project, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var parsed map[string]any
-	if err := yaml.Unmarshal(data, &parsed); err != nil {
-		t.Fatal(err)
-	}
-	part := parsed["voice_parts"].([]any)[0].(map[string]any)
-	notes := part["notes"].([]any)
+	notes := parseExportedNotes(t, data)
 	if len(notes) != 2 {
 		t.Fatalf("notes = %d, want 2", len(notes))
 	}
-	first := notes[0].(map[string]any)["pitch"].(map[string]any)["data"].([]any)
-	if len(first) < 10 {
-		t.Fatalf("first note pitch points = %d, want ~10 (10ms sampling over 100ms)", len(first))
-	}
-	firstPoint := first[0].(map[string]any)
-	if x := firstPoint["x"]; x != 0 && x != float64(0) {
-		t.Errorf("first point x = %v, want 0", x)
-	}
-	if y := firstPoint["y"]; y != 0 && y != float64(0) {
-		t.Errorf("first point y = %v, want 0", y)
-	}
-	found := false
-	for _, p := range first {
-		pt := p.(map[string]any)
-		if pt["x"] == float64(50) || pt["x"] == 50 {
-			if y := pt["y"]; y != 2.5 && y != float64(2.5) {
-				t.Errorf("point at x=50 y = %v, want 2.5", y)
-			}
-			found = true
+	_, centsAt := exportedPitch(t, project.Utterances[0], opts)
+	assertReconstruction(t, notes, centsAt, 10.5, 3)
+	for index, note := range notes {
+		if len(note.Pitch.Data) > 4 {
+			t.Fatalf("note %d pitch points = %+v, want the straight line simplified", index, note.Pitch.Data)
 		}
-	}
-	if !found {
-		t.Error("no pitch point at x=50 in first note")
 	}
 }
 

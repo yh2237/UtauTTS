@@ -1559,7 +1559,10 @@ ApplicationWindow {
     function exportUstxTo(destination) {
         if (!destination || !destination.toString().length)
             return;
-        window.appBackend.exportUstx(destination, window.projectData());
+        const requests = [];
+        for (let index = 0; index < utterances.count; ++index)
+            requests.push(window.buildSynthesisRequest(utterances.get(index)));
+        window.appBackend.exportUstx(destination, window.projectData(), requests);
     }
 
     function exportDiagnosticsTo(destination) {

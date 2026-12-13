@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -125,11 +124,15 @@ type ExportOptions struct {
 	ProjectName string
 	// BPMはミリ秒をtickへ変換するテンポ(既定値120)。
 	BPM float64
+	// Renditionsは発話と同じ順の合成結果。nilの発話はプロジェクトの曲線と時刻から作る。
+	Renditions []*Rendition
 	// Curvesは保存済みの自動曲線がない発話に使うフレーム輪郭。
 	// どちらもなければモーラ単位の値を使う。
 	Curves          []FrameCurve
 	FlagDescriptors func(renderer, resampler string) []flags.Descriptor
 }
+
+const defaultPhonemizer = "OpenUtau.Core.DefaultPhonemizer"
 
 // FrameCurveはFrameMS間隔のフレーム単位ピッチ輪郭(cent)。
 type FrameCurve struct {
@@ -160,9 +163,7 @@ func ExportUSTX(project *UtauTTSProject, opts ExportOptions) ([]byte, error) {
 	if opts.BPM <= 0 {
 		opts.BPM = 120
 	}
-	msToTicks := func(ms float64) int {
-		return int(math.Round(ms * float64(ustxResolution) / (60000.0 / opts.BPM)))
-	}
+	ticksPerMS := float64(ustxResolution) * opts.BPM / 60000
 
 	document := USTXProject{
 		Name:           opts.ProjectName,
@@ -186,26 +187,20 @@ func ExportUSTX(project *UtauTTSProject, opts ExportOptions) ([]byte, error) {
 		if !hasVoicedMora(utterance) {
 			continue
 		}
-		var curve *FrameCurve
-		if utteranceIndex < len(opts.Curves) {
-			curve = &opts.Curves[utteranceIndex]
-			if curve.FrameMS <= 0 || len(curve.Cents) == 0 {
-				curve = nil
-			}
+		var rendition *Rendition
+		if utteranceIndex < len(opts.Renditions) {
+			rendition = opts.Renditions[utteranceIndex]
 		}
-		if len(utterance.AutomaticFramePitch) > 0 {
-			frameMS := utterance.AutomaticFrameMS
-			if frameMS <= 0 {
-				frameMS = 10
-			}
-			curve = &FrameCurve{FrameMS: frameMS, Cents: utterance.AutomaticFramePitch}
+		phonemizer := defaultPhonemizer
+		if rendition != nil && rendition.Phonemizer != "" {
+			phonemizer = rendition.Phonemizer
 		}
 		var descriptors []flags.Descriptor
 		if opts.FlagDescriptors != nil {
 			descriptors = opts.FlagDescriptors(utterance.Renderer, utterance.Resampler)
 		}
 
-		// OpenUtauはレンダラーとツールをトラックに持つので、音源と描画の設定が同じカードを1トラックにまとめる。
+		// OpenUtauはレンダラーとツールと音素化をトラックに持つので、それらと音源が同じカードを1トラックにまとめる。
 		classicTools := strings.EqualFold(utterance.Renderer, "classic")
 		var settings *USTXRendererSettings
 		if classicTools {
@@ -215,7 +210,7 @@ func ExportUSTX(project *UtauTTSProject, opts ExportOptions) ([]byte, error) {
 				Wavtool:   filepath.FromSlash(utterance.Wavtool),
 			}
 		}
-		trackKey := utterance.VoicebankID
+		trackKey := utterance.VoicebankID + "\x00" + phonemizer
 		if settings != nil {
 			trackKey += "\x00" + settings.Resampler + "\x00" + settings.Wavtool
 		}
@@ -226,14 +221,14 @@ func ExportUSTX(project *UtauTTSProject, opts ExportOptions) ([]byte, error) {
 			document.Tracks = append(document.Tracks, USTXTrack{
 				TrackName:        utterance.VoicebankID,
 				Singer:           utterance.VoicebankID,
-				Phonemizer:       "OpenUtau.Core.DefaultPhonemizer",
+				Phonemizer:       phonemizer,
 				TrackColor:       "Blue",
 				VoiceColors:      []string{""},
 				RendererSettings: settings,
 			})
 		}
 
-		part, err := utteranceToVoicePart(utterance, descriptors, document.Expressions, trackIndex, msToTicks, curve)
+		part, err := utteranceToVoicePart(utterance, rendition, descriptors, document.Expressions, trackIndex, ticksPerMS, utteranceCurve(utterance, opts.Curves, utteranceIndex))
 		if err != nil {
 			return nil, fmt.Errorf("utterance %q: %w", utterance.Text, err)
 		}
@@ -258,6 +253,20 @@ func ExportUSTX(project *UtauTTSProject, opts ExportOptions) ([]byte, error) {
 	return data, nil
 }
 
+func utteranceCurve(utterance UtauTTSUtterance, curves []FrameCurve, index int) *FrameCurve {
+	if len(utterance.AutomaticFramePitch) > 0 {
+		frameMS := utterance.AutomaticFrameMS
+		if frameMS <= 0 {
+			frameMS = 10
+		}
+		return &FrameCurve{FrameMS: frameMS, Cents: utterance.AutomaticFramePitch}
+	}
+	if index < len(curves) && curves[index].FrameMS > 0 && len(curves[index].Cents) > 0 {
+		return &curves[index]
+	}
+	return nil
+}
+
 func hasVoicedMora(utterance UtauTTSUtterance) bool {
 	for _, mora := range utterance.AnalysisCache.Morae {
 		if !mora.Pause && mora.Mora != "" {
@@ -267,20 +276,114 @@ func hasVoicedMora(utterance UtauTTSUtterance) bool {
 	return false
 }
 
-func utteranceToVoicePart(utterance UtauTTSUtterance, descriptors []flags.Descriptor, expressions map[string]USTXExpr, trackIndex int, msToTicks func(float64) int, curve *FrameCurve) (USTXVoicePart, error) {
+func utteranceToVoicePart(utterance UtauTTSUtterance, rendition *Rendition, descriptors []flags.Descriptor, expressions map[string]USTXExpr, trackIndex int, ticksPerMS float64, curve *FrameCurve) (USTXVoicePart, error) {
+	part := USTXVoicePart{
+		Name:     firstLine(utterance.Text),
+		Comment:  utterance.AnalysisCache.Reading,
+		TrackNo:  trackIndex,
+		Position: 0,
+	}
+	morae := utterance.AnalysisCache.Morae
+	var timings []prosody.MoraTiming
+	var centsAt func(ms float64) float64
+	if rendition != nil {
+		if len(rendition.Morae) != len(morae) {
+			return USTXVoicePart{}, fmt.Errorf("rendition has %d morae, want %d", len(rendition.Morae), len(morae))
+		}
+		timings = make([]prosody.MoraTiming, len(morae))
+		for index, mora := range rendition.Morae {
+			timings[index] = prosody.MoraTiming{StartMS: mora.StartMS, DurationMS: mora.DurationMS}
+		}
+		centsAt = rendition.Pitch.At
+	} else {
+		var err error
+		if timings, centsAt, err = projectPitch(utterance, curve); err != nil {
+			return USTXVoicePart{}, err
+		}
+	}
+
+	var spans []noteSpan
+	var moraIndices []int
+	for index, mora := range morae {
+		if mora.Pause {
+			continue
+		}
+		start := int(math.Round(timings[index].StartMS * ticksPerMS))
+		end := int(math.Round((timings[index].StartMS + timings[index].DurationMS) * ticksPerMS))
+		if len(spans) > 0 {
+			start = max(start, spans[len(spans)-1].end)
+		}
+		spans = append(spans, noteSpan{start: start, end: max(end, start+1)})
+		moraIndices = append(moraIndices, index)
+	}
+	if len(spans) == 0 {
+		return USTXVoicePart{}, fmt.Errorf("no notes to export")
+	}
+	baked := bakeNotes(spans, ticksPerMS, func(tick float64) float64 { return centsAt(tick / ticksPerMS) })
+
+	baseFlags := flags.FlagSet{Entries: utterance.FlagEntries}.String()
+	// ノートに付けられるのはモーラのユニットのフラグだけ。
+	unitFlagsByPosition := make(map[int]string, len(utterance.PhonemeOverrides))
+	for _, ov := range utterance.PhonemeOverrides {
+		if ov.Position == nil || (ov.Role != "" && ov.Role != "mora") || len(ov.FlagEntries) == 0 {
+			continue
+		}
+		unitFlagsByPosition[*ov.Position] = flags.FlagSet{Entries: ov.FlagEntries}.String()
+	}
+
+	for i, span := range spans {
+		index := moraIndices[i]
+		baked := baked[i]
+		// USTXのピッチ点: Xはノート先頭からのms、Yはノートの高さからの0.1半音。
+		pitchData := make([]USTXPitchPoint, len(baked.points))
+		for j, point := range baked.points {
+			pitchData[j] = USTXPitchPoint{
+				X:     roundThousandth(float64(point.x-span.start) / ticksPerMS),
+				Y:     roundThousandth((point.y - float64(baked.tone*100)) / 10),
+				Shape: point.shape,
+			}
+		}
+		noteFlags := flags.MergeUnit(descriptors, baseFlags, unitFlagsByPosition[index])
+		note := USTXNote{
+			Position: span.start,
+			Duration: span.end - span.start,
+			Tone:     baked.tone,
+			Lyric:    exportLyric(morae[index], part.Notes),
+			Vibrato:  USTXVibrato{Length: 0, Period: 175, Depth: 25, In: 10, Out: 10, Shift: 0, Drift: 0},
+			Pitch: USTXPitch{
+				Data:      pitchData,
+				SnapFirst: baked.snapFirst,
+			},
+			PhonemeExpressions: buildNoteFlagExpressions(noteFlags, descriptors, expressions),
+		}
+		if rendition != nil {
+			mora := rendition.Morae[index]
+			if mora.Volume != nil {
+				note.PhonemeExpressions = append(note.PhonemeExpressions, USTXPhonemeExpression{Index: 0, Abbr: "vol", Value: *mora.Volume})
+			}
+			if mora.PreutterDelta != nil || mora.OverlapDelta != nil {
+				note.PhonemeOverrides = append(note.PhonemeOverrides, USTXPhonemeOverride{
+					Index: 0, PreutterDelta: mora.PreutterDelta, OverlapDelta: mora.OverlapDelta,
+				})
+			}
+		}
+		part.Notes = append(part.Notes, note)
+	}
+	return part, nil
+}
+
+func roundThousandth(value float64) float64 {
+	return math.Round(value*1000) / 1000
+}
+
+func projectPitch(utterance UtauTTSUtterance, curve *FrameCurve) ([]prosody.MoraTiming, func(ms float64) float64, error) {
 	toneName := utterance.Tone
 	if strings.TrimSpace(toneName) == "" {
 		toneName = "C4"
 	}
 	tone, err := ToneToMIDI(toneName)
 	if err != nil {
-		return USTXVoicePart{}, err
-	}
-	part := USTXVoicePart{
-		Name:     firstLine(utterance.Text),
-		Comment:  utterance.AnalysisCache.Reading,
-		TrackNo:  trackIndex,
-		Position: 0,
+		return nil, nil, err
 	}
 	moraDuration := utterance.MoraDurationMS
 	if moraDuration <= 0 {
@@ -351,92 +454,41 @@ func utteranceToVoicePart(utterance UtauTTSUtterance, descriptors []flags.Descri
 			}
 		}
 		if err := manual.Validate(); err != nil {
-			return USTXVoicePart{}, fmt.Errorf("manual pitch: %w", err)
+			return nil, nil, fmt.Errorf("manual pitch: %w", err)
 		}
 		contour, err := manual.Curve(morae, timings, durationMS)
 		if err != nil {
-			return USTXVoicePart{}, fmt.Errorf("manual pitch: %w", err)
+			return nil, nil, fmt.Errorf("manual pitch: %w", err)
 		}
 		if contour != nil {
 			manualCurve = &FrameCurve{FrameMS: contour.FrameMS, Cents: contour.Cents}
 		}
 	}
 
-	baseFlags := flags.FlagSet{Entries: utterance.FlagEntries}.String()
-	// ノートに付けられるのはモーラのユニットのフラグだけ。
-	unitFlagsByPosition := make(map[int]string, len(utterance.PhonemeOverrides))
-	for _, ov := range utterance.PhonemeOverrides {
-		if ov.Position == nil || (ov.Role != "" && ov.Role != "mora") || len(ov.FlagEntries) == 0 {
-			continue
-		}
-		unitFlagsByPosition[*ov.Position] = flags.FlagSet{Entries: ov.FlagEntries}.String()
-	}
-
-	for index, mora := range utterance.AnalysisCache.Morae {
-		if mora.Pause {
-			continue
-		}
-		positionMS := timings[index].StartMS
-		durationMS := timings[index].DurationMS
-		positionTicks := msToTicks(positionMS)
-		durationTicks := msToTicks(durationMS)
-
-		automaticOffset := 0.0
-		if curve == nil && index < len(utterance.AutomaticPitchPoints) {
-			automaticOffset = utterance.AutomaticPitchPoints[index]
-		}
-		var pitchData []USTXPitchPoint
-		if curve != nil || manualCurve != nil {
-			// 発話全体のフレーム時刻を保ち、ノート境界でも曲線を切り落とさない。
-			span := math.Max(1, durationMS)
-			times := []float64{0, span}
-			for _, source := range []*FrameCurve{curve, manualCurve} {
-				if source == nil {
-					continue
-				}
-				for frame := int(math.Floor(positionMS/source.FrameMS)) + 1; ; frame++ {
-					t := float64(frame)*source.FrameMS - positionMS
-					if t >= span {
-						break
-					}
-					times = append(times, t)
-				}
+	moraOffsetAt := func(ms float64) float64 {
+		offset := 0.0
+		for index, mora := range utterance.AnalysisCache.Morae {
+			if mora.Pause {
+				continue
 			}
-			sort.Float64s(times)
-			for _, t := range times {
-				if len(pitchData) > 0 && math.Abs(pitchData[len(pitchData)-1].X-t) < 1e-9 {
-					continue
-				}
-				cents := curveCentsAt(curve, positionMS+t) + curveCentsAt(manualCurve, positionMS+t) + automaticOffset
-				pitchData = append(pitchData, USTXPitchPoint{X: t, Y: cents / 10, Shape: "l"})
+			offset = 0
+			if index < len(utterance.AutomaticPitchPoints) {
+				offset = utterance.AutomaticPitchPoints[index]
 			}
-		} else {
-			pitchData = []USTXPitchPoint{
-				{X: 0, Y: automaticOffset / 10, Shape: "io"},
-				{X: durationMS, Y: automaticOffset / 10, Shape: "io"},
+			if timings[index].StartMS+timings[index].DurationMS > ms {
+				break
 			}
 		}
-		// USTXのピッチ形式: Xはノート先頭からのms、Yは0.1半音単位。
-		// snap_firstをfalseにしないとOpenUtauが先頭値を0へ戻す。
-		noteFlags := flags.MergeUnit(descriptors, baseFlags, unitFlagsByPosition[index])
-		note := USTXNote{
-			Position: positionTicks,
-			Duration: durationTicks,
-			Tone:     tone,
-			Lyric:    exportLyric(mora, part.Notes),
-			Vibrato:  USTXVibrato{Length: 0, Period: 175, Depth: 25, In: 10, Out: 10, Shift: 0, Drift: 0},
-			Pitch: USTXPitch{
-				Data:      pitchData,
-				SnapFirst: false,
-			},
-			PhonemeExpressions: buildNoteFlagExpressions(noteFlags, descriptors, expressions),
+		return offset
+	}
+	centsAt := func(ms float64) float64 {
+		cents := float64(tone*100) + curveCentsAt(curve, ms) + curveCentsAt(manualCurve, ms)
+		if curve == nil {
+			cents += moraOffsetAt(ms)
 		}
-		part.Notes = append(part.Notes, note)
+		return cents
 	}
-	if len(part.Notes) == 0 {
-		return USTXVoicePart{}, fmt.Errorf("no notes to export")
-	}
-	return part, nil
+	return timings, centsAt, nil
 }
 
 func firstLine(value string) string {
@@ -685,6 +737,12 @@ type USTXPhonemeExpression struct {
 	Index int     `yaml:"index"`
 	Abbr  string  `yaml:"abbr"`
 	Value float64 `yaml:"value"`
+}
+
+type USTXPhonemeOverride struct {
+	Index         int      `yaml:"index"`
+	PreutterDelta *float64 `yaml:"preutter_delta,omitempty"`
+	OverlapDelta  *float64 `yaml:"overlap_delta,omitempty"`
 }
 
 func buildNoteFlagExpressions(rawFlags string, descriptors []flags.Descriptor, expressions map[string]USTXExpr) []any {
