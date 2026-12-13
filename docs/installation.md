@@ -38,7 +38,7 @@
 
 ## Linux（x64）
 
-Linux GUI版にはQt 6.5以降（Qt Quick, Qt Quick Controls, Qt Multimedia）と日本語フォントが必要です。
+Linux版はGUI版・Server単体版ともglibc 2.38以降が必要です。GUI版にはさらにQt 6.8以降（Qt Quick, Qt Quick Controls, Qt Multimedia）と日本語フォントが必要です。
 
 Debian / Ubuntu系では次のコマンドで導入できます。
 ```bash
