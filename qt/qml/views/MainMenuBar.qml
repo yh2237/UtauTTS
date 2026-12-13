@@ -111,7 +111,7 @@ MenuBar {
             }
             MenuItem {
                 text: root.host.translator.tr("menu.file.exportUstx")
-                enabled: utterances.count > 0 && !root.host.appBackend.busy && !root.host.batchExportActive
+                enabled: !root.host.appBackend.busy && !root.host.batchExportActive && root.host.hasUstxExportableText()
                 onTriggered: root.host.openUstxExportDialog()
             }
             // exoの書き出しはネイティブのファイルダイアログがある環境だけ（末尾に足す）。

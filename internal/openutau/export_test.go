@@ -301,6 +301,36 @@ func TestExportUSTXSequentialSameTrackParts(t *testing.T) {
 	}
 }
 
+func TestExportUSTXSkipsReferenceMatching(t *testing.T) {
+	utterance := func(text, method string) UtauTTSUtterance {
+		return UtauTTSUtterance{
+			Text: text, VoicebankID: "bank", Tone: "C4", Method: method,
+			MoraDurationMS: 140, PauseDurationMS: 180,
+			AnalysisCache: UtauTTSAnalysisCache{Morae: []UtauTTSMora{{Position: 0, Mora: "あ", Vowel: "a"}}},
+		}
+	}
+	project := &UtauTTSProject{
+		Format: utauTTSProjectFormat, FormatVersion: 5,
+		Utterances: []UtauTTSUtterance{utterance("ref", "reference-matching"), utterance("wave", "waveform-synthesis")},
+	}
+	data, err := ExportUSTX(project, ExportOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed USTXProject
+	if err := yaml.Unmarshal(data, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if len(parsed.VoiceParts) != 1 || parsed.VoiceParts[0].Name != "wave" {
+		t.Fatalf("voice parts = %+v, want only the waveform synthesis card", parsed.VoiceParts)
+	}
+
+	project.Utterances = project.Utterances[:1]
+	if _, err := ExportUSTX(project, ExportOptions{}); err == nil {
+		t.Fatal("exporting only reference matching cards succeeded")
+	}
+}
+
 func TestExportUSTXLongVowelExtension(t *testing.T) {
 	project := &UtauTTSProject{
 		Format: utauTTSProjectFormat, FormatVersion: 5,

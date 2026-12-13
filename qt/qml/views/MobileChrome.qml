@@ -126,7 +126,7 @@ Item {
                 }
                 MenuRow {
                     text: root.window.translator.tr("menu.file.exportUstx")
-                    enabled: !root.backend.busy && !root.window.batchExportActive && root.window.utterancesModel.count > 0
+                    enabled: !root.backend.busy && !root.window.batchExportActive && root.window.hasUstxExportableText()
                     onClicked: { menuDrawer.close(); root.window.openUstxExportDialog(); }
                 }
 

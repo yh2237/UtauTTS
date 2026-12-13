@@ -14,6 +14,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render/flags"
+	"github.com/yh2237/UtauTTS/internal/tts"
 	"gopkg.in/yaml.v3"
 )
 
@@ -184,7 +185,8 @@ func ExportUSTX(project *UtauTTSProject, opts ExportOptions) ([]byte, error) {
 	trackByKey := make(map[string]int)
 	nextPartPosition := 0
 	for utteranceIndex, utterance := range project.Utterances {
-		if !hasVoicedMora(utterance) {
+		// 参照照合の音は原音をつなぐOpenUtauでは再現できないので書き出さない。
+		if utterance.Method == tts.MethodReferenceMatching || !hasVoicedMora(utterance) {
 			continue
 		}
 		var rendition *Rendition

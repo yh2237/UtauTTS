@@ -85,12 +85,20 @@ func TestExportUstxUsesSynthesisRequests(t *testing.T) {
 			"utterances": []any{
 				map[string]any{"text": "あい", "voicebank_id": "bank", "tone": "D4"},
 				map[string]any{
-					"text": "あ", "voicebank_id": "bank", "tone": "C4",
+					"text": "あ", "voicebank_id": "bank", "tone": "C4", "method": "waveform-synthesis",
 					"analysis_cache": map[string]any{"reading": "ア", "morae": []any{map[string]any{"mora": "あ"}}},
+				},
+				map[string]any{
+					"text": "hi", "voicebank_id": "bank", "tone": "C4", "language": "en", "method": "reference-matching",
+					"analysis_cache": map[string]any{"reading": "hi", "morae": []any{map[string]any{"mora": "hi"}}},
 				},
 			},
 		},
-		"requests": []any{synthesis, map[string]any{"kana": "あ", "method": "reference-matching", "language": "ja"}},
+		"requests": []any{
+			synthesis,
+			map[string]any{"kana": "あ", "method": "waveform-synthesis", "language": "ja", "voicebank_id": "missing"},
+			map[string]any{"text": "hi", "method": "reference-matching", "language": "en", "voicebank_id": "bank"},
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -116,8 +124,11 @@ func TestExportUstxUsesSynthesisRequests(t *testing.T) {
 	if len(notes[1].PhonemeExpressions) != 1 {
 		t.Fatalf("volume was not exported: %+v", notes[1].PhonemeExpressions)
 	}
+	if len(got.VoiceParts) != 2 {
+		t.Fatalf("voice parts = %d, want 2 without the reference matching card", len(got.VoiceParts))
+	}
 	if other := got.VoiceParts[1].Notes; len(other) != 1 || other[0].Tone != 60 {
-		t.Fatalf("utterance without synthesis = %+v", got.VoiceParts[1].Notes)
+		t.Fatalf("utterance whose synthesis failed = %+v", got.VoiceParts[1].Notes)
 	}
 }
 

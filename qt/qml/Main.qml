@@ -2790,6 +2790,15 @@ ApplicationWindow {
         return false;
     }
 
+    function hasUstxExportableText() {
+        for (let index = 0; index < utterances.count; ++index) {
+            const item = utterances.get(index);
+            if (item.method === "waveform-synthesis" && (item.reading.length || item.content.trim().length))
+                return true;
+        }
+        return false;
+    }
+
     function startPlaybackQueue(startIndex) {
         if (window.appBackend.busy || window.batchExportActive || window.playbackQueueActive)
             return;

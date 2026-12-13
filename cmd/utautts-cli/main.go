@@ -321,6 +321,14 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	if err := validateUtteranceLength(text, reading); err != nil {
 		return err
 	}
+	requestMethod := method
+	if jsonRequest != nil {
+		requestMethod = jsonRequest.Method
+	}
+	if ustxOut != "" && requestMethod == synth.MethodReferenceMatching {
+		return cliFailureHint("invalid_arguments", flagHelp(flag, "ustx-out", "method"),
+			fmt.Errorf("--ustx-out supports only %s", synth.MethodWaveformSynthesis))
+	}
 	runtime, err := synth.NewRuntime(runtimeConfig, nil)
 	if err != nil {
 		return cliFailure("initialization_error", err)

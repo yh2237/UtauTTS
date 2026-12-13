@@ -192,7 +192,7 @@ func (s *Service) completeProject(ctx context.Context, project *openutau.UtauTTS
 	curves := make([]openutau.FrameCurve, len(project.Utterances))
 	for index := range project.Utterances {
 		utterance := &project.Utterances[index]
-		if renditions[index] != nil || (utterance.Text == "" && utterance.AnalysisCache.Reading == "") {
+		if renditions[index] != nil || utterance.Method == MethodReferenceMatching || (utterance.Text == "" && utterance.AnalysisCache.Reading == "") {
 			continue
 		}
 		needsAnalysis := len(utterance.AnalysisCache.Morae) == 0
