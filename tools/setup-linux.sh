@@ -121,7 +121,7 @@ else
   echo 'No .env file was created; standard tool locations are detected automatically.'
 fi
 
-echo "Go: $(${go_command} version)"
-echo "Python: $(${venv_dir}/bin/python --version)"
+echo "Go: $("${go_command}" version)"
+echo "Python: $("${python_command}" --version)"
 echo "Qt: $("${pkg_config_command}" --modversion Qt6Core)"
 echo 'Linux development environment is ready. Run ./build.sh linux or ./build.sh test.'
