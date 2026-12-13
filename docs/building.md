@@ -5,7 +5,7 @@
 ## 必要要件
 
 - Go: 1.27.0 以降
-- Qt: Qt 6.5 以降（Qt Quick, Qt Quick Controls, Qt Multimedia, Qt Concurrent）
+- Qt: Qt 6.5 以降（Qt Quick, Qt Quick Controls, Qt Multimedia, Qt Concurrent, Qt Widgets）
 - CMake & Ninja
 - Python: 3.12 以降（参照照合モデルの初回変換時のみ）
 
