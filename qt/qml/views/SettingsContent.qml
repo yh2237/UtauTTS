@@ -924,7 +924,7 @@ Item {
                             Layout.fillWidth: true
                             readonly property var availableRenderers: root.hostWindow && typeof root.hostWindow.rendererOptionsFor === "function"
                                                                       ? root.hostWindow.rendererOptionsFor(root.pendingDefaultRenderer) : []
-                            visible: availableRenderers.length > 1
+                            visible: !Platform.isWeb || availableRenderers.length > 1
                             Label {
                                 text: root.translator.tr("settings.defaultRenderer")
                                 Layout.fillWidth: true

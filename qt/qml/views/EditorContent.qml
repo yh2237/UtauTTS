@@ -912,7 +912,7 @@ import UtauTTS.Platform 1.0
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: Theme.spacingSmall
-                            visible: !editorSplitView.referenceMatching && rendererCombo.count > 1
+                            visible: !editorSplitView.referenceMatching && (!Platform.isWeb || rendererCombo.count > 1)
                             Label {
                                 text: window.translator.tr("main.param.renderer")
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
