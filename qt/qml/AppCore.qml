@@ -185,54 +185,11 @@ QtObject {
         return list;
     }
 
-    function resamplerOptions() {
-        return core.backend.resamplers || [];
-    }
-
-    function resamplerExists(value) {
-        const id = String(value || "");
-        if (!id.length)
-            return false;
-        const list = core.resamplerOptions();
-        for (let i = 0; i < list.length; ++i) {
-            if (String(list[i].id || "") === id)
-                return true;
-        }
-        return false;
-    }
-
-    function preserveResampler(value) {
-        return String(value || "").trim();
-    }
-
-    // 空なら見つかった最初のリサンプラーを指す。
-    function normalizeResampler(value) {
-        const id = core.preserveResampler(value);
-        if (id.length)
-            return id;
-        const list = core.resamplerOptions();
-        return list.length ? String(list[0].id || "") : "";
-    }
-
-    function resamplerOptionsFor(selectedId) {
-        const list = Array.from(core.resamplerOptions());
-        const id = core.preserveResampler(selectedId);
-        if (id.length && !core.resamplerExists(id))
-            list.unshift({id: id, display_name: core.missingLabel(id), missing: true, flags: []});
+    function toolOptions(tool, selectedId) {
+        const list = Array.from((tool === "resampler" ? core.backend.resamplers : core.backend.wavtools) || []);
+        if (selectedId && !list.some(entry => entry.id === selectedId))
+            list.unshift({id: selectedId, display_name: core.missingLabel(selectedId), missing: true, flags: []});
         return list;
-    }
-
-    function wavtoolOptions() {
-        return core.backend.wavtools || [];
-    }
-
-    // 空なら一覧の先頭（内蔵のconvergence）を指す。
-    function normalizeWavtool(value) {
-        const id = String(value || "").trim();
-        if (id.length)
-            return id;
-        const list = core.wavtoolOptions();
-        return list.length ? String(list[0].id || "") : "";
     }
 
     function activeFlagDescriptors(rendererId, resamplerId) {
@@ -241,13 +198,9 @@ QtObject {
             return [];
         if (!info.uses_tools)
             return info.flags || [];
-        const target = core.normalizeResampler(resamplerId);
-        const list = core.resamplerOptions();
-        for (let i = 0; i < list.length; ++i) {
-            if (String(list[i].id || "") === target)
-                return list[i].flags || [];
-        }
-        return [];
+        const list = core.backend.resamplers || [];
+        const selected = resamplerId ? list.find(entry => entry.id === resamplerId) : list[0];
+        return selected ? selected.flags || [] : [];
     }
 
     function fileNamePart(value, fallback) {

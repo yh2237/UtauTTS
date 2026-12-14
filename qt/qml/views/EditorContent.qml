@@ -44,8 +44,6 @@ import UtauTTS.Platform 1.0
         property alias leadingPreutteranceInput: leadingPreutteranceInput
         property alias leadingPreutteranceSlider: leadingPreutteranceSlider
         property alias rendererCombo: rendererCombo
-        property alias resamplerCombo: resamplerCombo
-        property alias wavtoolCombo: wavtoolCombo
         readonly property string currentUtteranceId: window.utterancesModel.count
                 ? String(window.current().utteranceId || "") : ""
         readonly property string currentRendererId: {
@@ -57,7 +55,7 @@ import UtauTTS.Platform 1.0
         readonly property string currentResamplerId: {
             void window.flagRevision;
             return window.utterancesModel.count
-                    ? window.preserveResampler(window.current().resampler) : "";
+                    ? String(window.current().resampler || "").trim() : "";
         }
         readonly property var currentFlagEntries: {
             void window.flagRevision;
@@ -69,8 +67,6 @@ import UtauTTS.Platform 1.0
         function syncRendererControls() {
             const item = window.utterancesModel.count ? window.current() : null;
             window.selectCombo(rendererCombo, window.normalizeRenderer(item ? item.renderer : ""));
-            window.selectCombo(resamplerCombo, window.normalizeResampler(item ? item.resampler : ""));
-            window.selectCombo(wavtoolCombo, window.normalizeWavtool(item ? item.wavtool : ""));
         }
 
         Keys.onPressed: event => {
@@ -946,20 +942,15 @@ import UtauTTS.Platform 1.0
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
-                            ComboBox {
-                                id: resamplerCombo
+                            ToolComboBox {
                                 objectName: "resamplerCombo"
+                                hostWindow: editorSplitView.window
+                                tool: "resampler"
+                                selectedId: editorSplitView.currentResamplerId
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
-                                readonly property var optionsList: window.resamplerOptionsFor(editorSplitView.currentResamplerId)
-                                enabled: optionsList.length > 0
-                                model: optionsList.length > 0
-                                       ? optionsList
-                                       : [{ id: "", display_name: window.translator.tr("main.param.noResamplers") }]
-                                textRole: "display_name"
-                                valueRole: "id"
-                                onActivated: window.updateUtteranceField("resampler", currentValue)
+                                onSelected: toolId => editorSplitView.window.updateUtteranceField(tool, toolId)
                             }
                         }
 
@@ -973,16 +964,15 @@ import UtauTTS.Platform 1.0
                                 elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
-                            ComboBox {
-                                id: wavtoolCombo
+                            ToolComboBox {
                                 objectName: "wavtoolCombo"
+                                hostWindow: editorSplitView.window
+                                tool: "wavtool"
+                                selectedId: String(window.current()?.wavtool || "").trim()
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: editorSplitView.mobileLayout ? editorSplitView.paramComboHeight : implicitHeight
                                 font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
-                                model: window.wavtoolOptions()
-                                textRole: "display_name"
-                                valueRole: "id"
-                                onActivated: window.updateUtteranceField("wavtool", currentValue)
+                                onSelected: toolId => editorSplitView.window.updateUtteranceField(tool, toolId)
                             }
                         }
 

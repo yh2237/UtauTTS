@@ -950,16 +950,12 @@ Item {
                                 text: root.translator.tr("settings.defaultResampler")
                                 Layout.fillWidth: true
                             }
-                            ComboBox {
+                            ToolComboBox {
                                 Layout.preferredWidth: Theme.fieldWidthLarge
-                                enabled: root.backend.resamplers && root.backend.resamplers.length > 0
-                                model: (root.backend.resamplers && root.backend.resamplers.length > 0)
-                                       ? root.backend.resamplers
-                                       : [{ id: "", display_name: root.translator.tr("main.param.noResamplers") }]
-                                textRole: "display_name"
-                                valueRole: "id"
-                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeResampler(root.pendingDefaultResampler))) : -1
-                                onActivated: root.pendingDefaultResampler = currentValue
+                                hostWindow: root.hostWindow
+                                tool: "resampler"
+                                selectedId: root.pendingDefaultResampler
+                                onSelected: toolId => root.pendingDefaultResampler = toolId
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -974,13 +970,12 @@ Item {
                                 text: root.translator.tr("settings.defaultWavtool")
                                 Layout.fillWidth: true
                             }
-                            ComboBox {
+                            ToolComboBox {
                                 Layout.preferredWidth: Theme.fieldWidthLarge
-                                model: root.backend.wavtools || []
-                                textRole: "display_name"
-                                valueRole: "id"
-                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeWavtool(root.pendingDefaultWavtool))) : -1
-                                onActivated: root.pendingDefaultWavtool = currentValue
+                                hostWindow: root.hostWindow
+                                tool: "wavtool"
+                                selectedId: root.pendingDefaultWavtool
+                                onSelected: toolId => root.pendingDefaultWavtool = toolId
                             }
                             SettingsResetButton {
                                 translator: root.translator

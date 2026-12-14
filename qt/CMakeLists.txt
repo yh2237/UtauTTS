@@ -171,6 +171,7 @@ qt_add_qml_module(utautts
         qml/controls/ReferenceIndexProgress.qml
         qml/controls/ParameterSlider.qml
         qml/controls/FlagLayerEditor.qml
+        qml/controls/ToolComboBox.qml
         qml/controls/ToneSpinBox.qml
         qml/controls/DragHud.qml
         qml/controls/SmoothWheelArea.qml

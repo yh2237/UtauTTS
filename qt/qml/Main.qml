@@ -1263,13 +1263,7 @@ ApplicationWindow {
     function effectiveRenderer(value) { return core.effectiveRenderer(value); }
     function rendererUsesTools(value) { return core.rendererUsesTools(value); }
     function rendererOptionsFor(selectedId) { return core.rendererOptionsFor(selectedId); }
-    function resamplerOptions() { return core.resamplerOptions(); }
-    function resamplerOptionsFor(selectedId) { return core.resamplerOptionsFor(selectedId); }
-    function resamplerExists(value) { return core.resamplerExists(value); }
-    function preserveResampler(value) { return core.preserveResampler(value); }
-    function normalizeResampler(value) { return core.normalizeResampler(value); }
-    function wavtoolOptions() { return core.wavtoolOptions(); }
-    function normalizeWavtool(value) { return core.normalizeWavtool(value); }
+    function toolOptions(tool, selectedId) { return core.toolOptions(tool, selectedId); }
     function activeFlagDescriptors(rendererId, resamplerId) {
         return core.activeFlagDescriptors(rendererId, resamplerId);
     }
@@ -1907,20 +1901,13 @@ ApplicationWindow {
         else if (name === "pauseDuration")
             editorContent.pitchEditor.defaultPauseDuration = value;
         markUtteranceDirty(selectedIndex);
-        if (name === "phonemizer") {
-            utterances.setProperty(selectedIndex, "reading", "");
-            utterances.setProperty(selectedIndex, "moraeJson", "[]");
-            utterances.setProperty(selectedIndex, "phonemeOverridesJson", "[]");
-            window.analyzeUtterance(selectedIndex);
-        }
-        if (name === "voicebankId") {
-            utterances.setProperty(selectedIndex, "reading", "");
-            utterances.setProperty(selectedIndex, "moraeJson", "[]");
-            utterances.setProperty(selectedIndex, "phonemeOverridesJson", "[]");
-            window.analyzeUtterance(selectedIndex);
-        }
         if (["voicebankId", "modelId", "aliasPolicy", "phonemizer"].indexOf(name) >= 0)
             utterances.setProperty(selectedIndex, "phonemeOverridesJson", "[]");
+        if (name === "phonemizer" || name === "voicebankId") {
+            utterances.setProperty(selectedIndex, "reading", "");
+            utterances.setProperty(selectedIndex, "moraeJson", "[]");
+            window.analyzeUtterance(selectedIndex);
+        }
         if (["renderer", "resampler", "wavtool"].indexOf(name) >= 0)
             window.flagRevision += 1;
         if (["voicebankId", "aliasPolicy", "modelId", "tone", "color", "moraDuration",

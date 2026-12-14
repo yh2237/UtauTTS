@@ -445,6 +445,32 @@ Item {
                     model.setProperty(0, key, original[key]);
             }
 
+            function test_missingToolSelectionSurvivesReload() {
+                appWindow.selectUtterance(0);
+                const model = appWindow.utterancesModel;
+                for (const field of ["resampler", "wavtool"]) {
+                    const combo = findChild(appWindow.contentItem, field + "Combo");
+                    const previous = model.get(0)[field];
+                    const list = field + "s";
+                    const tools = testBackend[list];
+                    const id = "nested/" + field + ".exe";
+                    try {
+                        appWindow.updateUtteranceField(field, id);
+                        tryCompare(combo, "currentValue", id);
+                        verify(combo.options[combo.currentIndex].missing);
+                        testBackend[list] = [{id: "other", display_name: "Other"}, {id: id, display_name: "Found"}];
+                        testBackend.metadataChanged();
+                        tryCompare(combo, "currentText", "Found");
+                        compare(model.get(0)[field], id);
+                        combo.activated(0);
+                        compare(model.get(0)[field], "other");
+                    } finally {
+                        testBackend[list] = tools;
+                        appWindow.updateUtteranceField(field, previous);
+                    }
+                }
+            }
+
             function test_missingRendererStaysSelectedAndSynthesizesWithDefault() {
                 const model = appWindow.utterancesModel;
                 appWindow.selectUtterance(0);
