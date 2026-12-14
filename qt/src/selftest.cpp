@@ -146,6 +146,14 @@ bool captureInterface(QObject *rootObject, QQuickWindow *window, QQuickWindow *s
                      QStringLiteral("settings UI capture failed")))
             return false;
     }
+    if (QObject *tabs = settings->findChild<QObject *>(QStringLiteral("synthesisTabs"))) {
+        settings->setProperty("currentPage", 1);
+        tabs->setProperty("currentIndex", 1);
+        settle();
+        settings->grabWindow().save(output.filePath(QStringLiteral("settings-synthesis-native.png")));
+        tabs->setProperty("currentIndex", 0);
+        settings->setProperty("currentPage", 0);
+    }
     if (QObject *table = settings->findChild<QObject *>(QStringLiteral("referenceIndexTable"))) {
         settings->setProperty("currentPage", 3);
         QMetaObject::invokeMethod(table, "sortBy", Q_ARG(QVariant, 3));

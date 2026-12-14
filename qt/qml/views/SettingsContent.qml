@@ -818,6 +818,7 @@ Item {
                 }
 
                 SettingsTabs {
+                    objectName: "synthesisTabs"
                     titles: [root.translator.tr("settings.synthesisGeneral"),
                         root.translator.tr("main.method.native")].concat(
                             root.settingGroups().map(group => root.groupLabel(String(group.id))))
