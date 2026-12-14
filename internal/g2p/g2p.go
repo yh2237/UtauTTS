@@ -22,13 +22,12 @@ const (
 	Portuguese Language = Language(linguistics.LanguagePortuguese)
 )
 
-// Inputは言語解析へ渡す入力。ReadingFallbackはKagome等で読めないときの補助解析（Open JTalk等）に使う。
 type Input struct {
-	Text            string
-	Reading         string
-	Phonemizer      string
-	Dictionary      map[string]string
-	ReadingFallback func(ctx context.Context, text string) (string, error)
+	Text       string
+	Reading    string
+	Phonemizer string
+	Dictionary map[string]string
+	Reader     func(ctx context.Context, text string) (string, error)
 }
 
 // Analyzerは1つの言語に対するテキスト正規化とG2P解析を提供する。

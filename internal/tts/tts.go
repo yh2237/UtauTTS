@@ -195,10 +195,10 @@ func resolvePronunciation(cfg Config) (linguistics.Utterance, error) {
 		Reading:    cfg.Reading,
 		Phonemizer: phonemizerID,
 		Dictionary: cfg.Dictionary,
-		ReadingFallback: func(ctx context.Context, analyzedText string) (string, error) {
+		Reader: func(ctx context.Context, analyzedText string) (string, error) {
 			analysis, err := analyzeOpenJTalkCached(ctx, analyzedText, openJTalk)
 			if err != nil {
-				return "", fmt.Errorf("Open JTalk fallback: %w", err)
+				return "", err
 			}
 			return analysis.Reading, nil
 		},

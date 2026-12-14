@@ -2,8 +2,10 @@ package ja
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/yh2237/UtauTTS/internal/g2p"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -32,17 +34,16 @@ func (analyzer) Analyze(ctx context.Context, input g2p.Input) (linguistics.Utter
 	}
 	reading := input.Reading
 	if strings.TrimSpace(reading) == "" {
-		var err error
-		reading, err = ToKanaWithDictionary(input.Text, input.Dictionary)
-		if err != nil {
-			if input.ReadingFallback == nil {
-				return linguistics.Utterance{}, err
+		text := ApplyDictionaryForAnalysis(input.Text, input.Dictionary)
+		if strings.IndexFunc(text, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) >= 0 {
+			if input.Reader == nil {
+				return linguistics.Utterance{}, errors.New("convert text to reading: no reader for Japanese text")
 			}
-			fallbackReading, fallbackErr := input.ReadingFallback(ctx, ApplyDictionaryForAnalysis(input.Text, input.Dictionary))
-			if fallbackErr != nil {
-				return linguistics.Utterance{}, fmt.Errorf("convert text to reading: %v; %w", err, fallbackErr)
+			var err error
+			reading, err = input.Reader(ctx, text)
+			if err != nil {
+				return linguistics.Utterance{}, fmt.Errorf("convert text to reading: %w", err)
 			}
-			reading = fallbackReading
 		}
 	}
 	morae, err := linguistics.ParseKana(reading)

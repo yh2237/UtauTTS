@@ -70,7 +70,7 @@ func TestCLIPipeMatchesFileOutput(t *testing.T) {
 	}
 	stdout.Reset()
 	stderr.Reset()
-	if err := runCLI(append(args, "--text-file", "-", "--out", "-"), strings.NewReader("\ufeffあ\r\n"), &stdout, &stderr); err != nil {
+	if err := runCLI(append(args, "--reading-file", "-", "--out", "-"), strings.NewReader("\ufeffあ\r\n"), &stdout, &stderr); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(stdout.Bytes(), baseline) || !strings.HasPrefix(stderr.String(), "wrote - ") {

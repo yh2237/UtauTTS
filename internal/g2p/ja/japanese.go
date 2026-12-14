@@ -1,70 +1,10 @@
 package ja
 
 import (
-	"fmt"
 	"sort"
 	"strings"
-	"sync"
-	"unicode"
 	"unicode/utf8"
-
-	"github.com/ikawaha/kagome-dict/ipa"
-	"github.com/ikawaha/kagome/v2/tokenizer"
-
-	"github.com/yh2237/UtauTTS/internal/g2p/ja/ipapron"
-	"github.com/yh2237/UtauTTS/internal/linguistics"
 )
-
-var (
-	japaneseOnce           sync.Once
-	japaneseTokenizer      *tokenizer.Tokenizer
-	japanesePronunciations *ipapron.Table
-	japaneseError          error
-)
-
-// 既知語の発音は小さな表から引き、IPA辞書の全素性を読み込まない。
-// 表が辞書と一致しない場合だけ全素性を持つ辞書へ戻す。
-func loadJapaneseTokenizer() {
-	dictionary := ipa.DictShrink()
-	table, err := ipapron.Load(dictionary)
-	if err != nil {
-		dictionary, table = ipa.Dict(), nil
-	}
-	japanesePronunciations = table
-	japaneseTokenizer, japaneseError = tokenizer.New(dictionary, tokenizer.OmitBosEos())
-}
-
-func tokenPronunciation(token tokenizer.Token, table *ipapron.Table) (string, bool) {
-	if token.Class == tokenizer.KNOWN && table != nil {
-		return table.Pronunciation(token.ID)
-	}
-	return token.Pronunciation()
-}
-
-// ToKanaWithDictionaryはユーザー辞書を適用しながら日本語文をカタカナ読みへ変換する。
-func ToKanaWithDictionary(text string, dictionary map[string]string) (string, error) {
-	replacements := dictionaryReplacements(dictionary)
-	if len(replacements) == 0 {
-		return toKana(text)
-	}
-
-	var result strings.Builder
-	for _, segment := range splitDictionary(text, replacements) {
-		if !segment.matched {
-			if strings.TrimSpace(segment.text) == "" {
-				continue
-			}
-			reading, err := toKana(segment.text)
-			if err != nil {
-				return "", err
-			}
-			result.WriteString(reading)
-			continue
-		}
-		result.WriteString(normalizeDictionaryReading(segment.reading))
-	}
-	return result.String(), nil
-}
 
 type dictionarySegment struct {
 	matched bool
@@ -174,55 +114,4 @@ func normalizeDictionaryReading(reading string) string {
 		}
 		return r
 	}, strings.TrimSpace(reading))
-}
-
-func toKana(text string) (string, error) {
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return "", fmt.Errorf("empty text")
-	}
-	japaneseOnce.Do(loadJapaneseTokenizer)
-	if japaneseError != nil {
-		return "", japaneseError
-	}
-	return readTokens(japaneseTokenizer.Tokenize(text), japanesePronunciations)
-}
-
-func readTokens(tokens []tokenizer.Token, table *ipapron.Table) (string, error) {
-	var reading strings.Builder
-	for _, token := range tokens {
-		if pronunciation, ok := tokenPronunciation(token, table); ok && pronunciation != "" && pronunciation != "*" {
-			reading.WriteString(pronunciation)
-			continue
-		}
-		if safeSurface(token.Surface) {
-			reading.WriteString(token.Surface)
-			continue
-		}
-		if surfaceMayHavePronunciation(token.Surface) {
-			return "", fmt.Errorf("no pronunciation for token %q", token.Surface)
-		}
-		// 絵文字など、読みを持たない部分は発話に含めない。
-		continue
-	}
-	return reading.String(), nil
-}
-
-func surfaceMayHavePronunciation(surface string) bool {
-	for _, r := range surface {
-		if unicode.IsLetter(r) || unicode.IsNumber(r) {
-			return true
-		}
-	}
-	return false
-}
-
-func safeSurface(surface string) bool {
-	for _, r := range surface {
-		if unicode.IsSpace(r) || linguistics.IsKana(r) || strings.ContainsRune("、。，．,.!?！？・", r) {
-			continue
-		}
-		return false
-	}
-	return true
 }

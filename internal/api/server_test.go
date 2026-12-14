@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -150,7 +151,30 @@ func newWaveformTestServer(t *testing.T) *Server {
 	if err := os.WriteFile(filepath.Join(bank, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return mustNewServer(t, Config{VoiceDir: root})
+	library, dictionary := openJTalkRuntime()
+	return mustNewServer(t, Config{VoiceDir: root, OpenJTalkPath: library, OpenJTalkDictionary: dictionary})
+}
+
+func openJTalkRuntime() (string, string) {
+	name := map[string]string{"windows": "utautts-openjtalk-engine.dll", "darwin": "utautts-openjtalk-engine.dylib"}[runtime.GOOS]
+	if name == "" {
+		name = "utautts-openjtalk-engine.so"
+	}
+	library := filepath.Join("..", "..", "runtime", name)
+	dictionary := filepath.Join("..", "..", "runtime", "open_jtalk_dic_utf_8-1.11")
+	for _, path := range []string{library, dictionary} {
+		if _, err := os.Stat(path); err != nil {
+			return "", ""
+		}
+	}
+	return library, dictionary
+}
+
+func requireOpenJTalk(t *testing.T) {
+	t.Helper()
+	if library, _ := openJTalkRuntime(); library == "" {
+		t.Skip("Open JTalk runtime is missing")
+	}
 }
 
 func TestLabelAndBatchSidecarEndpoints(t *testing.T) {
@@ -198,15 +222,19 @@ func TestSynthesisInputCompatibility(t *testing.T) {
 	}
 	for _, test := range []struct {
 		name, input, equivalent, different string
+		openJTalk                          bool
 	}{
-		{"legacy kana", `"kana":"あ"`, `"reading":"あ"`, ""},
-		{"reading precedence", `"reading":"あ","kana":"unknown"`, `"reading":"あ"`, ""},
-		{"dictionary", `"text":"token","dictionary":[{"surface":"token","reading":"あ"}]`, `"reading":"ア"`, ""},
-		{"zero pause uses default", `"reading":"あ、あ","pause_duration_ms":0`, `"reading":"あ、あ"`, `"reading":"あ、あ","pause_duration_ms":40`},
-		{"map overrides typed duration", `"reading":"あ","mora_duration_ms":80,"settings":{"mora_duration_ms":160}`, `"reading":"あ","mora_duration_ms":160`, `"reading":"あ","mora_duration_ms":80`},
-		{"edited duration", `"reading":"あ","mora_duration_ms":80,"mora_durations_ms":[160]`, `"reading":"あ","mora_duration_ms":160`, `"reading":"あ","mora_duration_ms":80`},
+		{"legacy kana", `"kana":"あ"`, `"reading":"あ"`, "", false},
+		{"reading precedence", `"reading":"あ","kana":"unknown"`, `"reading":"あ"`, "", false},
+		{"dictionary", `"text":"token","dictionary":[{"surface":"token","reading":"あ"}]`, `"reading":"ア"`, "", true},
+		{"zero pause uses default", `"reading":"あ、あ","pause_duration_ms":0`, `"reading":"あ、あ"`, `"reading":"あ、あ","pause_duration_ms":40`, false},
+		{"map overrides typed duration", `"reading":"あ","mora_duration_ms":80,"settings":{"mora_duration_ms":160}`, `"reading":"あ","mora_duration_ms":160`, `"reading":"あ","mora_duration_ms":80`, false},
+		{"edited duration", `"reading":"あ","mora_duration_ms":80,"mora_durations_ms":[160]`, `"reading":"あ","mora_duration_ms":160`, `"reading":"あ","mora_duration_ms":80`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			if test.openJTalk {
+				requireOpenJTalk(t)
+			}
 			got, want := synthesize(t, test.input), synthesize(t, test.equivalent)
 			if !bytes.Equal(got.Body.Bytes(), want.Body.Bytes()) || got.Header().Get("X-UtauTTS-Reading") != want.Header().Get("X-UtauTTS-Reading") {
 				t.Fatal("compatible inputs produced different audio or reading")
@@ -272,7 +300,9 @@ func TestAPIMetadata(t *testing.T) {
 }
 
 func TestAnalyzeEndpointUsesUserDictionary(t *testing.T) {
-	server := mustNewServer(t, Config{VoiceDir: t.TempDir()})
+	requireOpenJTalk(t)
+	library, dictionary := openJTalkRuntime()
+	server := mustNewServer(t, Config{VoiceDir: t.TempDir(), OpenJTalkPath: library, OpenJTalkDictionary: dictionary})
 	body := `{"language":"ja","text":"v8","dictionary":[{"surface":"v8","reading":"ぶいはち"}]}`
 	response := httptest.NewRecorder()
 	server.Handler().ServeHTTP(response, localRequest(http.MethodPost, "/api/analyze", strings.NewReader(body)))

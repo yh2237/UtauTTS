@@ -495,16 +495,16 @@ func TestValidateConfig(t *testing.T) {
 	}
 }
 
-func TestReadingConversionReportsOpenJTalkFallback(t *testing.T) {
+func TestReadingConversionReportsOpenJTalkError(t *testing.T) {
 	_, err := resolvePronunciation(Config{
 		Language: linguistics.LanguageJapanese, Text: "2024年です。",
 		OpenJTalkPath: filepath.Join(t.TempDir(), "missing-helper"),
 	})
 	if err == nil {
-		t.Fatal("text the tokenizer cannot read was silently accepted")
+		t.Fatal("text without Open JTalk was silently accepted")
 	}
-	if !strings.Contains(err.Error(), "convert text to reading") || !strings.Contains(err.Error(), "Open JTalk fallback") {
-		t.Fatalf("combined fallback error missing context: %v", err)
+	if !strings.Contains(err.Error(), "convert text to reading") || !strings.Contains(err.Error(), "Open JTalk") {
+		t.Fatalf("error missing context: %v", err)
 	}
 }
 

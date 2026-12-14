@@ -44,6 +44,26 @@ func openJTalkRuntime(t *testing.T) (string, string) {
 	return library, dictionary
 }
 
+func TestEngineAnalyzesJapaneseText(t *testing.T) {
+	library, dictionary := openJTalkRuntime(t)
+	engine := newTestEngine(t, Config{VoiceDir: t.TempDir(), OpenJTalkPath: library, OpenJTalkDictionary: dictionary})
+	for _, test := range []struct{ request, reading string }{
+		{`{"language":"ja","text":"あ"}`, "ア"},
+		{`{"language":"ja","text":"v8","dictionary":[{"surface":"v8","reading":"ぶいはち"}]}`, "ブイハチ"},
+	} {
+		analysis, err := engine.Call("analyze", []byte(test.request))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var result struct {
+			Reading string `json:"reading"`
+		}
+		if err := json.Unmarshal(analysis, &result); err != nil || result.Reading != test.reading {
+			t.Fatalf("analysis=%s err=%v", analysis, err)
+		}
+	}
+}
+
 func TestEngineListsAnalyzesAndSynthesizes(t *testing.T) {
 	root := t.TempDir()
 	bankDir := filepath.Join(root, "bank")
@@ -70,16 +90,6 @@ func TestEngineListsAnalyzesAndSynthesizes(t *testing.T) {
 			t.Fatalf("%s: %v", method, err)
 		}
 	}
-	analysis, err := engine.Call("analyze", []byte(`{"language":"ja","text":"あ"}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var reading struct {
-		Reading string `json:"reading"`
-	}
-	if err := json.Unmarshal(analysis, &reading); err != nil || reading.Reading != "ア" {
-		t.Fatalf("analysis=%s err=%v", analysis, err)
-	}
 	preview, err := engine.Call("predictProsody", []byte(`{"kana":"\u3042","method":"waveform-synthesis","language":"ja","mora_duration_ms":100,"apply_pitch":false}`))
 	if err != nil {
 		t.Fatal(err)
@@ -92,19 +102,6 @@ func TestEngineListsAnalyzesAndSynthesizes(t *testing.T) {
 	}
 	if len(previewResult.MoraDurationsMS) != 1 || previewResult.MoraDurationsMS[0] != 100 {
 		t.Fatalf("prosody preview=%s", preview)
-	}
-	dictionaryAnalysis, err := engine.Call("analyze", []byte(`{"language":"ja","text":"v8","dictionary":[{"surface":"v8","reading":"ぶいはち"}]}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var dictionaryResult struct {
-		Reading string `json:"reading"`
-	}
-	if err := json.Unmarshal(dictionaryAnalysis, &dictionaryResult); err != nil {
-		t.Fatal(err)
-	}
-	if dictionaryResult.Reading != "ブイハチ" {
-		t.Fatalf("dictionary reading was reinterpreted: %s", dictionaryAnalysis)
 	}
 	ignoredAnalysis, err := engine.Call("analyze", []byte(`{"language":"ja","text":"🙂"}`))
 	if err != nil {
