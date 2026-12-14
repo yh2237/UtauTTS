@@ -110,6 +110,7 @@ const (
 )
 
 type Unit struct {
+	originalTiming *SourceTiming
 	// 原音の固定部と単位開始からの目標母音時刻を分ける。
 	SourceFixedMS           *float64                       `json:"source_fixed_ms,omitempty"`
 	SpeechMapping           string                         `json:"speech_mapping,omitempty"`
@@ -264,23 +265,11 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 			transitionDuration := cvvcTransitionDuration(transition.Entry, selection.Entry, duration)
 			result.Units = append(result.Units, unitFromSelection(transition, position, cursor, transitionDuration, prediction, "transition"))
 		}
-		aliasKind := selection.Kind
-		if aliasKind == "" {
-			aliasKind = voicebank.ClassifyAlias(selection.Alias)
-		}
 		mainUnit := unitFromSelection(&selection, position, cursor, duration, prediction, "mora")
-		isVCV := aliasKind == voicebank.AliasVCV || voicebank.IsContextVCVAlias(selection.Alias)
-		// 接続・破裂音保護・伸縮補正で使う原音だけ解析する。
-		needsProfile := result.SingleCV || isVCV || stopPhone(mora.Consonant) ||
-			(cfg.StretchAdapt && japaneseSpeechMora(mora))
-		if !cfg.MetadataOnly && needsProfile && mora.Vowel != "" && mora.Vowel != "cl" && !mainUnit.Silent {
-			profile := bank.CalibrateSpeech(selection.Entry)
-			mainUnit.SpeechProfile = &profile
-		}
+		cfg.attachProfile(bank, &selection, &mainUnit, mora, result.SingleCV)
 		if position < len(cfg.PhoneWeights) && cfg.PhoneWeights[position] != nil {
 			applyPhoneTimingAnchor(&mainUnit, mora, phoneSpans)
 		}
-		mainUnit.AliasKind = string(aliasKind)
 		mainUnit.TransitionJoinScore = selection.TransitionJoinScore
 		result.Units = append(result.Units, mainUnit)
 		if len(selection.Endings) > 0 {
@@ -293,10 +282,7 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 				if len(selectedEnding.CodaPhones) > 0 {
 					endingUnit.CodaPhones = append([]string(nil), selectedEnding.CodaPhones...)
 				}
-				if !cfg.MetadataOnly && containsStopPhone(endingUnit.CodaPhones) && !endingUnit.Silent {
-					profile := bank.CalibrateSpeech(selection.Endings[index].Entry)
-					endingUnit.SpeechProfile = &profile
-				}
+				cfg.attachProfile(bank, &selectedEnding, &endingUnit, mora, result.SingleCV)
 				result.Units = append(result.Units, endingUnit)
 			}
 		}
@@ -304,28 +290,6 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 	}
 	result.DurationMS = cursor
 	return result, nil
-}
-
-func containsStopPhone(phones []string) bool {
-	for _, phone := range phones {
-		if stopPhone(phone) {
-			return true
-		}
-	}
-	return false
-}
-
-func stopPhone(phone string) bool {
-	switch strings.ToLower(strings.TrimSpace(phone)) {
-	case "p", "b", "t", "d", "k", "g", "q", "cl", "py", "by", "ty", "dy", "ky", "gy":
-		return true
-	default:
-		return false
-	}
-}
-
-func japaneseSpeechMora(mora linguistics.Mora) bool {
-	return mora.Language == "" || mora.Language == linguistics.LanguageJapanese
 }
 
 func phoneSpansForMora(mora linguistics.Mora, duration float64, weights [][]float64, position int) ([]float64, error) {
@@ -362,6 +326,7 @@ func applyPhoneTimingAnchor(unit *Unit, mora linguistics.Mora, spans []float64) 
 		return
 	}
 	if onsetMS > 0 && unit.PreutteranceMS > 0 {
+		unit.preserveTiming()
 		unit.ConsonantMS = unit.PreutteranceMS + onsetMS
 	}
 }
@@ -414,6 +379,7 @@ func unitFromSelection(selection *voicebank.Selection, position int, noteStart, 
 		unit.TransitionTo = transitionTarget(selection.Alias)
 		unit.PitchFactor = 1
 		unit.EnergyFactor = 1
+		unit.preserveTiming()
 		unit.PreutteranceMS, unit.OverlapMS = transitionTiming(entry, duration)
 		if unit.SourceFixedMS == nil {
 			unit.ConsonantMS = math.Min(math.Max(0, entry.Fixed), duration)

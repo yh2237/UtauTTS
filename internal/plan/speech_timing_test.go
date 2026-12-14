@@ -22,6 +22,9 @@ func TestBuildUsesTargetPhoneWeightsAndAnchor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if original := got.Units[0].OriginalTiming(); original.FixedMS != 80 || original.PreutteranceMS != 40 {
+		t.Fatalf("original timing = %+v", original)
+	}
 	if got.PhoneTimingSource != "target" || len(got.PhoneTimings) != 2 {
 		t.Fatalf("phone timing metadata=%q timings=%v", got.PhoneTimingSource, got.PhoneTimings)
 	}

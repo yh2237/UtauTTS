@@ -27,6 +27,9 @@ func TestApplyUnitOverrides(t *testing.T) {
 		t.Fatal(err)
 	}
 	unit := units[0]
+	if original := unit.OriginalTiming(); original.FixedMS != 30 || original.PreutteranceMS != 40 || original.OffsetMS != 10 || original.CutoffMS != 20 || original.OverlapMS != 5 {
+		t.Fatalf("original timing = %+v", original)
+	}
 	if unit.OffsetMS != 12 || unit.CutoffMS != -8 || unit.ConsonantMS != 42 ||
 		unit.PreutteranceMS != 55 || unit.OverlapMS != 9 ||
 		unit.PitchFactor != 1.2 || unit.EnergyFactor != .8 {

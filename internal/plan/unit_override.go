@@ -85,6 +85,9 @@ func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
 			continue
 		}
 		unit := &units[targets[i]]
+		if override.OffsetMS != nil || override.CutoffMS != nil || override.ConsonantMS != nil || override.PreutteranceMS != nil || override.OverlapMS != nil {
+			unit.preserveTiming()
+		}
 		if override.OffsetMS != nil {
 			unit.OffsetMS = *override.OffsetMS
 		}
