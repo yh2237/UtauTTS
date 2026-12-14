@@ -90,21 +90,9 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 	if err := base.ContextError(cfg.Context); err != nil {
 		return nil, err
 	}
-	if cfg.CVVCTiming == "" {
-		cfg.CVVCTiming = base.CVVCTimingSequential
+	if err := plan.ValidateCVVC(synthesisPlan.CVVCTiming, synthesisPlan.CVVCTransitionGain); err != nil {
+		return nil, err
 	}
-	if cfg.CVVCTiming != base.CVVCTimingSequential {
-		return nil, fmt.Errorf("unknown CVVC timing mode %q", cfg.CVVCTiming)
-	}
-	if cfg.CVVCTransitionGain == 0 {
-		cfg.CVVCTransitionGain = 1
-	}
-	if cfg.CVVCTransitionGain < 0 || cfg.CVVCTransitionGain > 1 {
-		return nil, fmt.Errorf("CVVC transition gain must be between 0 and 1; got %.3f", cfg.CVVCTransitionGain)
-	}
-	synthesisPlan.CVVCTiming = cfg.CVVCTiming
-	synthesisPlan.CVVCTransitionGain = cfg.CVVCTransitionGain
-	synthesisPlan.CVVCPreBoundaryFade = cfg.CVVCPreBoundaryFade
 
 	resamplerTool, err := r.resampler(cfg)
 	if err != nil {
@@ -124,27 +112,9 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		return nil, &base.ToolError{Kind: "resampler", ID: resamplerTool.ID, Err: err}
 	}
 
-	velocity := 100
-	if cfg.Classic.VelocitySet {
-		velocity = cfg.Classic.Velocity
-	}
-	modulation := 0
-	if cfg.Classic.ModulationSet {
-		modulation = cfg.Classic.Modulation
-	}
-	tempo := cfg.Classic.Tempo
-	if tempo <= 0 {
-		tempo = 120
-	}
-	if velocity < 0 || velocity > 200 {
-		return nil, fmt.Errorf("velocity must be between 0 and 200; got %d", velocity)
-	}
-	if modulation < 0 || modulation > 100 {
-		return nil, fmt.Errorf("modulation must be between 0 and 100; got %d", modulation)
-	}
-
+	const tempo = 120
 	phoneUnits := base.NormalizedPhoneTimingUnits(synthesisPlan, cfg.ReleaseMS)
-	if synthesisPlan.SingleCV && !cfg.Classic.VelocitySet {
+	if synthesisPlan.SingleCV {
 		for i, unit := range phoneUnits {
 			original := synthesisPlan.Units[i]
 			if !hasCVOnset(synthesisPlan, original) || original.PreutteranceMS <= unit.PreutteranceMS {
@@ -154,7 +124,7 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 			phoneUnits[i].OverlapMS = math.Min(unit.OverlapMS, base.SingleCVOverlapMS(synthesisPlan, original, original.PreutteranceMS)*ratio)
 		}
 	}
-	phoneTimings, phraseStartMS := base.OpenUtauPhoneTimingsWithCoda(phoneUnits, cfg.CVVCTiming, true)
+	phoneTimings, phraseStartMS := base.OpenUtauPhoneTimingsWithCoda(phoneUnits, synthesisPlan.CVVCTiming, true)
 	leadingMS := base.LimitLeadingPreutterance(math.Max(0, -phraseStartMS), cfg.LeadingPreutteranceMS)
 	synthesisPlan.LeadingMarginMS = leadingMS
 
@@ -247,15 +217,12 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		}
 
 		envelopePoints := base.OpenUtauEnvelopeFromTiming(*unit, phoneTiming)
-		if cfg.CVVCPreBoundaryFade && unit.Role == "transition" {
+		if synthesisPlan.CVVCPreBoundaryFade && unit.Role == "transition" {
 			envelopePoints = base.CVVCPreBoundaryEnvelope(envelopePoints, phoneTiming)
 		}
 		envelopePoints = sanitizeClassicEnvelope(envelopePoints)
 
-		unitVelocity := velocity
-		if !cfg.Classic.VelocitySet {
-			unitVelocity = autoVelocity(synthesisPlan, *unit, phoneTiming.Preutter)
-		}
+		unitVelocity := autoVelocity(synthesisPlan, *unit, phoneTiming.Preutter)
 		stretchRatio := math.Exp2(1 - float64(unitVelocity)/100)
 		offset, consonant, cutoff, pitchLeadingMS := resamplerTiming(unit.OffsetMS, effTiming.ConsonantMS, unit.CutoffMS, unit.PreutteranceMS, phoneTiming.Preutter, stretchRatio)
 		skipOverMS := pitchLeadingMS - phoneTiming.Preutter
@@ -280,7 +247,7 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 			volume = unit.ResamplerVolume
 		}
 		if unit.Role == "transition" {
-			volume = int(math.Round(float64(volume) * cfg.CVVCTransitionGain))
+			volume = int(math.Round(float64(volume) * synthesisPlan.CVVCTransitionGain))
 		}
 		unit.ResamplerVolume = volume
 		unit.SourceF0Hz = 0
@@ -301,7 +268,7 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 				consonantMS: consonant,
 				cutoffMS:    cutoff,
 				volume:      volume,
-				modulation:  modulation,
+				modulation:  0,
 				tempo:       tempo,
 				pitches:     pitchValues,
 			},

@@ -11,14 +11,11 @@ type RenderResult struct {
 }
 
 type RenderReport struct {
-	TargetF0            *F0Track `json:"target_f0,omitempty"`
-	PitchBase           *F0Track `json:"pitch_base,omitempty"`
-	LeadingMarginMS     float64
-	CVVCTiming          string
-	CVVCTransitionGain  float64
-	CVVCPreBoundaryFade bool
-	Diagnostics         []RenderDiagnostic `json:"diagnostics,omitempty"`
-	Units               []UnitRenderReport
+	TargetF0        *F0Track `json:"target_f0,omitempty"`
+	PitchBase       *F0Track `json:"pitch_base,omitempty"`
+	LeadingMarginMS float64
+	Diagnostics     []RenderDiagnostic `json:"diagnostics,omitempty"`
+	Units           []UnitRenderReport
 }
 
 type RenderDiagnostic struct {
@@ -88,9 +85,6 @@ func reportFromPlan(synthesisPlan *plan.Plan) RenderReport {
 		return report
 	}
 	report.LeadingMarginMS = synthesisPlan.LeadingMarginMS
-	report.CVVCTiming = synthesisPlan.CVVCTiming
-	report.CVVCTransitionGain = synthesisPlan.CVVCTransitionGain
-	report.CVVCPreBoundaryFade = synthesisPlan.CVVCPreBoundaryFade
 	report.Units = make([]UnitRenderReport, len(synthesisPlan.Units))
 	for index, unit := range synthesisPlan.Units {
 		report.Units[index] = UnitRenderReport{
@@ -135,9 +129,6 @@ func (report RenderReport) ApplyTo(synthesisPlan *plan.Plan) {
 		return
 	}
 	synthesisPlan.LeadingMarginMS = report.LeadingMarginMS
-	synthesisPlan.CVVCTiming = report.CVVCTiming
-	synthesisPlan.CVVCTransitionGain = report.CVVCTransitionGain
-	synthesisPlan.CVVCPreBoundaryFade = report.CVVCPreBoundaryFade
 	for _, unitReport := range report.Units {
 		if unitReport.Index < 0 || unitReport.Index >= len(synthesisPlan.Units) {
 			continue

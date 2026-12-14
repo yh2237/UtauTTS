@@ -80,6 +80,7 @@ type Config struct {
 	ApplyPitch              bool
 	IntonationStrength      float64
 	CVVCTiming              string
+	CVVCTransitionGainSet   bool
 	CVVCTransitionGain      float64
 	CVVCPreBoundaryFade     bool
 	PitchCurve              *render.PitchCurve
@@ -267,7 +268,9 @@ func Synthesize(cfg Config) (*Result, error) {
 	if requestedAliasPolicy == "" {
 		requestedAliasPolicy = voicebank.AliasPolicyAuto
 	}
-	applyAliasProfile(bank, &cfg)
+	if err := applyAliasProfile(bank, &cfg); err != nil {
+		return nil, err
+	}
 	applyVoicebankDictionary(bank, &cfg)
 	traceMark(&start, "setup")
 	utterance, err := resolvePronunciation(cfg)
@@ -296,29 +299,25 @@ func applyVoicebankDictionary(bank *voicebank.Bank, cfg *Config) {
 	cfg.Dictionary = dictionary
 }
 
-func applyAliasProfile(bank *voicebank.Bank, cfg *Config) {
-	policy := cfg.AliasPolicy
-	if policy == "" {
-		policy = voicebank.AliasPolicyAuto
-	}
+func applyAliasProfile(bank *voicebank.Bank, cfg *Config) error {
 	if cfg.CVVCTiming == "" {
 		cfg.CVVCTiming = render.CVVCTimingSequential
 	}
-	switch policy {
-	case voicebank.AliasPolicyAuto:
-		if bank != nil && bank.RecommendCVVCEnhanced() {
-			applyCVVCEnhancedProfile(cfg)
-		}
-	case voicebank.AliasPolicyEnhanced:
-		applyCVVCEnhancedProfile(cfg)
+	policy := cfg.AliasPolicy
+	enhanced := policy == voicebank.AliasPolicyEnhanced
+	if policy == "" || policy == voicebank.AliasPolicyAuto {
+		enhanced = bank != nil && bank.RecommendCVVCEnhanced()
 	}
-}
-
-func applyCVVCEnhancedProfile(cfg *Config) {
-	cfg.AliasPolicy = voicebank.AliasPolicyCVVCPrefer
-	cfg.CVVCTiming = render.CVVCTimingSequential
-	cfg.CVVCTransitionGain = 0.35
-	cfg.CVVCPreBoundaryFade = false
+	if enhanced {
+		cfg.AliasPolicy = voicebank.AliasPolicyCVVCPrefer
+	}
+	if !cfg.CVVCTransitionGainSet && cfg.CVVCTransitionGain == 0 {
+		cfg.CVVCTransitionGain = 1
+		if enhanced {
+			cfg.CVVCTransitionGain = 0.35
+		}
+	}
+	return plan.ValidateCVVC(cfg.CVVCTiming, cfg.CVVCTransitionGain)
 }
 
 // 音声を合成せず韻律を予測する。プレビューでも手動のモーラ長を尊重する。

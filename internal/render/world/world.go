@@ -59,7 +59,7 @@ func renderWorldEngine(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, err
 		return nil, errors.New("empty synthesis plan")
 	}
 	started := time.Now()
-	if err := normalizeCVVCConfig(synthesisPlan, &cfg); err != nil {
+	if err := plan.ValidateCVVC(synthesisPlan.CVVCTiming, synthesisPlan.CVVCTransitionGain); err != nil {
 		return nil, err
 	}
 	worldEnginePath, err := resolveWorldEngine(cfg.WorldEnginePath)
@@ -117,25 +117,6 @@ func renderWorldEngine(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, err
 	return pcm, nil
 }
 
-func normalizeCVVCConfig(synthesisPlan *plan.Plan, cfg *base.Config) error {
-	if cfg.CVVCTiming == "" {
-		cfg.CVVCTiming = base.CVVCTimingSequential
-	}
-	if cfg.CVVCTiming != base.CVVCTimingSequential {
-		return fmt.Errorf("unknown CVVC timing mode %q", cfg.CVVCTiming)
-	}
-	if cfg.CVVCTransitionGain == 0 {
-		cfg.CVVCTransitionGain = 1
-	}
-	if cfg.CVVCTransitionGain < 0 || cfg.CVVCTransitionGain > 1 {
-		return fmt.Errorf("CVVC transition gain must be between 0 and 1; got %.3f", cfg.CVVCTransitionGain)
-	}
-	synthesisPlan.CVVCTiming = cfg.CVVCTiming
-	synthesisPlan.CVVCTransitionGain = cfg.CVVCTransitionGain
-	synthesisPlan.CVVCPreBoundaryFade = cfg.CVVCPreBoundaryFade
-	return nil
-}
-
 type worldTimingResult struct {
 	units     []base.EffectiveTiming
 	phones    []base.OpenUtauPhoneTiming
@@ -157,7 +138,7 @@ func prepareWorldTiming(synthesisPlan *plan.Plan, cfg base.Config) worldTimingRe
 			}
 		}
 	}
-	phoneTimings, phraseStartMS := base.OpenUtauPhoneTimingsWithCoda(phoneUnits, cfg.CVVCTiming, true)
+	phoneTimings, phraseStartMS := base.OpenUtauPhoneTimingsWithCoda(phoneUnits, synthesisPlan.CVVCTiming, true)
 	result := worldTimingResult{
 		units:     make([]base.EffectiveTiming, len(synthesisPlan.Units)),
 		phones:    phoneTimings,
@@ -313,11 +294,11 @@ func (b worldUnitBuilder) build(i int) (worldrender.Unit, error) {
 	singleCVUnit := synthesisPlan.SingleCV && unit.Role == "mora"
 	vcvUnit := unit.Role == "mora" && base.IsVCVUnit(*unit)
 	volume := 100.0
-	if unit.Role == "transition" {
-		volume *= cfg.CVVCTransitionGain
-	}
 	if unit.ResamplerVolumeOverride {
 		volume = float64(unit.ResamplerVolume)
+	}
+	if unit.Role == "transition" {
+		volume *= synthesisPlan.CVVCTransitionGain
 	}
 
 	// OpenUtauと同じピッチ開始位置を使い、先頭の余剰は除く。
@@ -328,7 +309,7 @@ func (b worldUnitBuilder) build(i int) (worldrender.Unit, error) {
 	skipMS := math.Max(0, pitchLeadingMS-phoneTiming.Preutter)
 	durCorrection := phoneTiming.Preutter - phoneTiming.TailIntrude + phoneTiming.TailOverlap
 	envelopePoints := base.OpenUtauEnvelopeFromTiming(*unit, phoneTiming)
-	if cfg.CVVCPreBoundaryFade && unit.Role == "transition" {
+	if synthesisPlan.CVVCPreBoundaryFade && unit.Role == "transition" {
 		envelopePoints = base.CVVCPreBoundaryEnvelope(envelopePoints, phoneTiming)
 	}
 	positionMS := unit.NoteStartMS - phoneTiming.Preutter + leadingMS
@@ -389,7 +370,7 @@ func (b worldUnitBuilder) build(i int) (worldrender.Unit, error) {
 		LengthMS: lengthMS, FadeInMS: fadeInMS,
 		FadeOutMS: fadeOutMS, OffsetMS: unit.OffsetMS, RequiredLengthMS: requiredLength,
 		ConsonantMS: unit.ConsonantMS, CutoffMS: unit.CutoffMS, ConsonantVelocity: consonantVelocity,
-		Volume: volume, VolumeSet: unit.ResamplerVolumeOverride, EnergyFactor: unit.EnergyFactor,
+		Volume: volume, VolumeSet: true, EnergyFactor: unit.EnergyFactor,
 		Pan: float64(unit.Pan), Envelope: worldEnvelope(envelopePoints),
 	}
 	if speech != nil && strategy.singleCVLegato {

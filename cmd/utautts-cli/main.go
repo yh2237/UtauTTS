@@ -162,7 +162,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	flag.BoolVar(&microprosody, "microprosody", synth.DefaultMicroprosody, "add measured consonant-induced F0 microprosody to Japanese WORLD output (utautts-world-phrase)")
 	flag.BoolVar(&timingWarp, "timing-warp", synth.DefaultTimingWarp, "warp Japanese WORLD output timing toward learned speech movement (utautts-world-phrase)")
 	flag.StringVar(&cvvcTiming, "cvvc-timing", render.CVVCTimingSequential, "CVVC timing: sequential")
-	flag.Float64Var(&cvvcTransitionGain, "cvvc-transition-gain", 1, "CVVC transition volume multiplier (0..1)")
+	flag.Float64Var(&cvvcTransitionGain, "cvvc-transition-gain", 0, "CVVC transition volume multiplier (0..1, default 0.35 for enhanced CVVC, otherwise 1)")
 	flag.BoolVar(&cvvcPreBoundaryFade, "cvvc-pre-boundary-fade", false, "fade CVVC transitions out before the following CV consonant")
 	flag.StringVar(&aliasPolicy, "alias-policy", string(voicebank.AliasPolicyAuto), "voicebank mode: auto, cvvc-enhanced, vcv-prefer, cvvc-prefer, or cv-only")
 	flag.StringVar(&method, "method", "", "synthesis method (required): waveform-synthesis or reference-matching")
@@ -253,9 +253,11 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	if err := validateRanges(flag); err != nil {
 		return err
 	}
-	var textSpecified, readingSpecified bool
+	var textSpecified, readingSpecified, gainSpecified bool
 	flag.Visit(func(option *flagpkg.Flag) {
 		switch option.Name {
+		case "cvvc-transition-gain":
+			gainSpecified = true
 		case "text":
 			textSpecified = true
 		case "reading", "kana":
@@ -416,6 +418,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 			StretchAdaptStrength:    stretchAdaptStrength,
 			PauseContextStrength:    pauseContextStrength,
 			CVVCTiming:              cvvcTiming,
+			CVVCTransitionGainSet:   gainSpecified,
 			CVVCTransitionGain:      cvvcTransitionGain,
 			CVVCPreBoundaryFade:     cvvcPreBoundaryFade,
 			AliasPolicy:             voicebank.AliasPolicy(aliasPolicy),
@@ -424,9 +427,6 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	} else {
 		synthesisRequest = jsonRequest.InternalRequest()
 		synthesisRequest.VoicebankPath = voicebankPath
-		// CLI固有の時間制御は共通JSONに含めない。
-		synthesisRequest.CVVCTiming = cvvcTiming
-		synthesisRequest.CVVCTransitionGain = cvvcTransitionGain
 	}
 	if err := contextError(ctx); err != nil {
 		return cliFailure("synthesis_error", err)

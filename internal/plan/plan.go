@@ -56,7 +56,7 @@ type Plan struct {
 	RequestedAliasPolicy string             `json:"requested_alias_policy,omitempty"`
 	JoinCostMode         string             `json:"join_cost_mode"`
 	CVVCTiming           string             `json:"cvvc_timing,omitempty"`
-	CVVCTransitionGain   float64            `json:"cvvc_transition_gain,omitempty"`
+	CVVCTransitionGain   float64            `json:"cvvc_transition_gain"`
 	CVVCPreBoundaryFade  bool               `json:"cvvc_pre_boundary_fade,omitempty"`
 	LeadingMarginMS      float64            `json:"leading_margin_ms,omitempty"`
 	DurationMS           float64            `json:"duration_ms"`
@@ -214,8 +214,9 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 		aliasPolicy = voicebank.AliasPolicyAuto
 	}
 	result := &Plan{
-		SingleCV: voicebank.IsSingleCVSelections(selections),
-		Version:  Version, Voicebank: bank.Root, Reading: reading,
+		CVVCTransitionGain: 1,
+		SingleCV:           voicebank.IsSingleCVSelections(selections),
+		Version:            Version, Voicebank: bank.Root, Reading: reading,
 		Morae: append([]linguistics.Mora(nil), morae...),
 		Tone:  cfg.Tone, Color: cfg.Color,
 		SelectionMode: "viterbi", AliasPolicy: string(aliasPolicy), JoinCostMode: "handcrafted",
@@ -520,4 +521,16 @@ func DurationFor(mora linguistics.Mora, base float64) float64 {
 		return base * 1.2
 	}
 	return base
+}
+
+const CVVCTimingSequential = "sequential"
+
+func ValidateCVVC(timing string, gain float64) error {
+	if timing != "" && timing != CVVCTimingSequential {
+		return fmt.Errorf("unknown CVVC timing mode %q", timing)
+	}
+	if !(gain >= 0 && gain <= 1) {
+		return fmt.Errorf("CVVC transition gain must be between 0 and 1; got %.3f", gain)
+	}
+	return nil
 }

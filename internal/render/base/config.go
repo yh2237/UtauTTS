@@ -1,6 +1,10 @@
 package base
 
-import "context"
+import (
+	"context"
+
+	"github.com/yh2237/UtauTTS/internal/plan"
+)
 
 const (
 	RendererWorld   = "world"
@@ -33,9 +37,6 @@ type Config struct {
 	IntonationStrength    float64
 	ApplyPitch            bool
 	World                 WorldOptions
-	CVVCTiming            string
-	CVVCTransitionGain    float64
-	CVVCPreBoundaryFade   bool
 	PitchCurve            *PitchCurve
 	// 伸縮補正は日本語のモーラだけに適用する。
 	StretchAdapt bool
@@ -47,14 +48,8 @@ type ClassicOptions struct {
 	// ResamplerPathとWavtoolPathはCLIで直接指定したツール。HTTP APIからは渡さない。
 	ResamplerPath string
 	WavtoolPath   string
-	Velocity      int
-	VelocitySet   bool
-	Modulation    int
-	ModulationSet bool
-	Tempo         float64
 }
 
-// WorldOptionsはWORLDで描画するときの切り替え。
 type WorldOptions struct {
 	// 日本語のモーラ内を学習した時間配分に合わせる。
 	TimingWarp bool
@@ -62,9 +57,7 @@ type WorldOptions struct {
 	Microprosody bool
 }
 
-const (
-	CVVCTimingSequential = "sequential"
-)
+const CVVCTimingSequential = plan.CVVCTimingSequential
 
 const MaxIntonationStrength = 4.0
 

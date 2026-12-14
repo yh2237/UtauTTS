@@ -82,6 +82,14 @@ func TestAliasProfilesBundleSelectionAndTimingSettings(t *testing.T) {
 		t.Fatalf("enhanced profile = %+v", enhanced)
 	}
 
+	muted := Config{AliasPolicy: voicebank.AliasPolicyEnhanced, CVVCTransitionGainSet: true, CVVCPreBoundaryFade: true}
+	if err := applyAliasProfile(nil, &muted); err != nil || muted.CVVCTransitionGain != 0 || !muted.CVVCPreBoundaryFade {
+		t.Fatalf("explicit CVVC settings: %+v, %v", muted, err)
+	}
+	invalid := Config{AliasPolicy: voicebank.AliasPolicyEnhanced, CVVCTransitionGain: 2}
+	if applyAliasProfile(nil, &invalid) == nil {
+		t.Fatal("invalid gain accepted")
+	}
 	expert := Config{AliasPolicy: voicebank.AliasPolicyVCVPrefer, CVVCTiming: render.CVVCTimingSequential, CVVCTransitionGain: 0.6}
 	applyAliasProfile(nil, &expert)
 	if expert.AliasPolicy != voicebank.AliasPolicyVCVPrefer || expert.CVVCTiming != render.CVVCTimingSequential || expert.CVVCTransitionGain != 0.6 {

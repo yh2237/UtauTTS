@@ -149,6 +149,7 @@ type Request struct {
 	PauseContextStrength    float64                `json:"pause_context_strength"`
 	ApplyPitch              bool                   `json:"apply_pitch"`
 	CVVCTiming              string                 `json:"-"`
+	CVVCTransitionGainSet   bool                   `json:"-"`
 	CVVCTransitionGain      float64                `json:"-"`
 	CVVCPreBoundaryFade     bool                   `json:"-"`
 	// WorldはCLIのフラグから指定する。JSONではsettingsのtiming_warpとmicroprosodyを使う。
@@ -434,6 +435,7 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		OpenJTalkPath:           s.openJTalkPath,
 		OpenJTalkDictionaryPath: s.openJTalkDictionary,
 		CVVCTiming:              request.CVVCTiming,
+		CVVCTransitionGainSet:   request.CVVCTransitionGainSet,
 		CVVCTransitionGain:      request.CVVCTransitionGain,
 		CVVCPreBoundaryFade:     request.CVVCPreBoundaryFade,
 	}

@@ -10,7 +10,7 @@ import (
 )
 
 func TestWorldRejectsUnknownCVVCTimingBeforeResolvingAssets(t *testing.T) {
-	_, err := renderWorldEngine(&plan.Plan{Units: []plan.Unit{{Role: "mora"}}}, base.Config{CVVCTiming: "unknown"})
+	_, err := renderWorldEngine(&plan.Plan{CVVCTiming: "unknown", Units: []plan.Unit{{Role: "mora"}}}, base.Config{})
 	if err == nil || !strings.Contains(err.Error(), "unknown CVVC timing mode") {
 		t.Fatalf("unexpected error: %v", err)
 	}
