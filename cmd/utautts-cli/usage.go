@@ -14,12 +14,13 @@ var usageGroups = []struct {
 	flags []string
 }{
 	{"common", []string{"json", "version", "timeout", "help"}},
-	{"input", []string{"text", "reading", "kana", "text-file", "reading-file", "request", "language", "phonemizer", "dictionary", "method"}},
+	{"input", []string{"text", "reading", "text-file", "reading-file", "request", "language", "phonemizer", "dictionary", "method"}},
 	{"output", []string{"out", "plan-out", "ustx-out", "write-text", "write-lab", "text-encoding"}},
 	{"voicebank", []string{"voicebank", "tone", "color", "alias-policy", "openjtalk-engine", "openjtalk-dictionary"}},
+	{"renderer", []string{"renderer", "resampler", "wavtool", "flags"}},
 	{"prosody", []string{
-		"prosody", "model-dir", "pitch-contours", "pitch-case", "apply-pitch", "intonation-strength",
-		"manual-pitch", "prosody-features", "prosody-feature-case", "prosody-pitch-only",
+		"prosody", "model-dir", "apply-pitch", "intonation-strength",
+		"manual-pitch",
 		"context-duration", "context-duration-strength", "boundary-tone", "boundary-tone-strength",
 		"stretch-adapt", "stretch-adapt-strength", "pause-context", "pause-context-strength",
 		"microprosody", "timing-warp",
@@ -27,8 +28,9 @@ var usageGroups = []struct {
 	{"timing", []string{
 		"mora-ms", "pause-ms", "leading-preutterance-ms", "release-ms",
 		"mora-durations", "phone-weights", "phone-lengths",
-		"cvvc-timing", "cvvc-transition-gain", "cvvc-pre-boundary-fade",
+		"cvvc-transition-gain", "cvvc-pre-boundary-fade",
 	}},
+	{"evaluation", []string{"pitch-contours", "pitch-case", "prosody-features", "prosody-feature-case", "prosody-pitch-only"}},
 	{"diagnostics", []string{"list", "doctor"}},
 }
 
