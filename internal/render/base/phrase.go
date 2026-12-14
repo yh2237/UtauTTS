@@ -75,15 +75,15 @@ func preparePhrase(p *plan.Plan, cfg Config, rules timingRules) *RenderPhrase {
 			Source: u.OriginalTiming(), Input: u.InputTiming(),
 			NoteStartMS: u.NoteStartMS, DurationMS: u.DurationMS, Timing: t,
 		}
-		if u.Silent || u.Role != "mora" || (!p.SingleCV && !IsVCVUnit(u)) {
+		if u.Silent || u.Role != "mora" {
 			continue
 		}
 		adjusted := &units[i]
-		adjusted.PreutteranceMS = t.PreutteranceMS
-		adjusted.OverlapMS = t.OverlapMS
-		if p.SingleCV {
-			rules.adjustCV(p, i, adjusted)
+		if p.SingleCV || IsVCVUnit(u) {
+			adjusted.PreutteranceMS = t.PreutteranceMS
+			adjusted.OverlapMS = t.OverlapMS
 		}
+		rules.adjustCV(p, i, adjusted)
 	}
 	placements, start := OpenUtauPhoneTimingsWithCoda(units, p.CVVCTiming, true)
 	leading := LimitLeadingPreutterance(math.Max(0, -start), cfg.LeadingPreutteranceMS)
@@ -112,8 +112,4 @@ func preparePhrase(p *plan.Plan, cfg Config, rules timingRules) *RenderPhrase {
 		Flags: cfg.Flags, Phones: phones, LeadingMS: leading,
 		OutputDurationMS: p.DurationMS + cfg.ReleaseMS + leading,
 	}
-}
-
-func HasCVOnset(p *plan.Plan, u plan.Unit) bool {
-	return p.SingleCV && !u.Silent && u.Role == "mora" && !IsVCVUnit(u) && SingleCVOnset(p, u) != ""
 }

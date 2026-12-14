@@ -198,3 +198,50 @@ func TestSingleCVLegatoOnlyForVowelAfterVoicedMora(t *testing.T) {
 		t.Error("continuous-voicebank plan used the single-CV legato join")
 	}
 }
+
+func TestClassicShortCVPreservesFricative(t *testing.T) {
+	p := &plan.Plan{
+		SingleCV: true,
+		Morae:    []linguistics.Mora{{Vowel: "a"}, {Consonant: "sh", Vowel: "i"}},
+		Units: []plan.Unit{
+			{Role: "mora", Alias: "あ", DurationMS: 60, PreutteranceMS: 10},
+			{Role: "mora", Position: 1, Alias: "し", NoteStartMS: 60, DurationMS: 60, PreutteranceMS: 121.081, ConsonantMS: 145, OverlapMS: 52},
+		},
+	}
+	phones := preparePhrase(p, Config{}, classicTiming{}).Phones
+	if phones[1].Placement.Preutter < 60 || phones[1].PositionMS < phones[0].NoteStartMS+phones[0].Placement.Preutter {
+		t.Fatalf("し starts outside the available interval: %+v", phones[1])
+	}
+	if end := phones[0].Envelope[4].XMS; end < 30 {
+		t.Fatalf("あ ends at %.2f ms", end)
+	}
+}
+
+func TestClassicMixedBankOnsets(t *testing.T) {
+	p := &plan.Plan{Morae: []linguistics.Mora{{Consonant: "k"}, {Consonant: "sh"}, {Consonant: "k"}}, Units: []plan.Unit{
+		{Role: "mora", AliasKind: "VCV", Alias: "a か", DurationMS: 120},
+		{Role: "mora", Position: 1, AliasKind: "CV", Alias: "し", NoteStartMS: 120, DurationMS: 120, PreutteranceMS: 120, OverlapMS: 50},
+		{Role: "transition", Position: 2, AliasKind: "VC", Alias: "i k", NoteStartMS: 240, DurationMS: 30},
+		{Role: "mora", Position: 2, AliasKind: "CV", Alias: "か", NoteStartMS: 240, DurationMS: 120},
+	}}
+	phrase := prepareClassic(p, Config{})
+	for i, phone := range phrase.Processing {
+		if phone.HasOnset != (i == 1) {
+			t.Errorf("%s: automatic consonant velocity = %v", p.Units[i].Alias, phone.HasOnset)
+		}
+	}
+	if fade := phrase.Phones[0].Envelope[3].XMS; fade < 40 {
+		t.Fatalf("previous vowel fades at %.2f ms", fade)
+	}
+	if pre := phrase.Phones[1].Placement.Preutter; pre < 75 {
+		t.Fatalf("fricative compressed to %.2f ms", pre)
+	}
+	pre := 100.0
+	if err := plan.ApplyUnitOverrides(p.Units, []plan.UnitOverride{{Index: 1, PreutteranceMS: &pre}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := prepareClassic(p, Config{}).Phones[1].Placement.Preutter; got != pre {
+		t.Fatalf("manual preutterance changed to %.2f ms", got)
+	}
+
+}

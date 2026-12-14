@@ -98,9 +98,11 @@ func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
 			unit.ConsonantMS = *override.ConsonantMS
 		}
 		if override.PreutteranceMS != nil {
+			unit.PlacementOverride = true
 			unit.PreutteranceMS = *override.PreutteranceMS
 		}
 		if override.OverlapMS != nil {
+			unit.PlacementOverride = true
 			unit.OverlapMS = *override.OverlapMS
 		}
 		if override.PitchFactor != nil {

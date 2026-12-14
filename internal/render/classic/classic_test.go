@@ -533,15 +533,16 @@ func TestClassicLeadingBeyondOffset(t *testing.T) {
 func TestShortCVKeepsConsonantAttack(t *testing.T) {
 	p := &plan.Plan{SingleCV: true, Morae: []linguistics.Mora{{Consonant: "sh"}}}
 	u := plan.Unit{Role: "mora", Alias: "し", PreutteranceMS: 121.081}
+	p.Units = []plan.Unit{u}
 	const leading = 60
-	v := autoVelocity(u.PreutteranceMS, leading, base.HasCVOnset(p, u))
+	v := autoVelocity(u.PreutteranceMS, leading, base.HasCVOnset(p, 0))
 	_, _, _, start := resamplerTiming(0, 145, 0, u.PreutteranceMS, leading, math.Exp2(1-float64(v)/100))
 	if skip := start - leading; skip < 0 || skip > 1 {
 		t.Fatalf("し: skipped %.3f ms at velocity %d", skip, v)
 	}
 	p.Morae[0].Consonant = ""
-	u.Alias = "い"
-	if v := autoVelocity(u.PreutteranceMS, leading, base.HasCVOnset(p, u)); v != 100 {
+	p.Units[0].Alias = "い"
+	if v := autoVelocity(u.PreutteranceMS, leading, base.HasCVOnset(p, 0)); v != 100 {
 		t.Fatalf("い: velocity %d", v)
 	}
 }

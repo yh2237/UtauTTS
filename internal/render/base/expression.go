@@ -22,6 +22,21 @@ type ClassicPhone struct {
 	TargetF0Hz float64
 }
 
+func HasCVOnset(p *plan.Plan, i int) bool {
+	u := p.Units[i]
+	if u.Silent || u.Role != "mora" || IsVCVUnit(u) || SingleCVOnset(p, u) == "" {
+		return false
+	}
+	if p.SingleCV {
+		return true
+	}
+	if u.AliasKind != string(voicebank.AliasCV) {
+		return false
+	}
+	return (i == 0 || p.Units[i-1].Position != u.Position) &&
+		(i+1 == len(p.Units) || p.Units[i+1].Position != u.Position)
+}
+
 func prepareClassic(p *plan.Plan, cfg Config) *ClassicPhrase {
 	common := preparePhrase(p, cfg, classicTiming{})
 	reference, ok := voicebank.ToneFrequency(p.Tone)
@@ -43,7 +58,7 @@ func prepareClassic(p *plan.Plan, cfg Config) *ClassicPhrase {
 			continue
 		}
 		hz := pitch.at(phone.NoteStartMS)
-		phrase.Processing[i] = ClassicPhone{OtoPath: u.OtoPath, HasOnset: HasCVOnset(p, *u), TargetF0Hz: hz}
+		phrase.Processing[i] = ClassicPhone{OtoPath: u.OtoPath, HasOnset: HasCVOnset(p, i), TargetF0Hz: hz}
 		volume := 100.0
 		if u.EnergyFactor > 0 {
 			volume = math.Round(min(200, max(1, u.EnergyFactor*100)))

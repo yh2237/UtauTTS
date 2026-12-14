@@ -110,7 +110,8 @@ const (
 )
 
 type Unit struct {
-	originalTiming *SourceTiming
+	originalTiming    *SourceTiming
+	PlacementOverride bool `json:"-"`
 	// 原音の固定部と単位開始からの目標母音時刻を分ける。
 	SourceFixedMS           *float64                       `json:"source_fixed_ms,omitempty"`
 	SpeechMapping           string                         `json:"speech_mapping,omitempty"`
