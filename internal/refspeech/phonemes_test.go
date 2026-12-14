@@ -1,8 +1,6 @@
 package refspeech
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -20,13 +18,8 @@ func TestKokoroPhonemesFromReading(t *testing.T) {
 	}
 }
 
-// REFSPEECH_LEXICONにmisakiのus_gold.jsonとus_silver.jsonがあるフォルダを指定すると、misakiの出力と比べる。
 func TestKokoroPhonemesMatchMisaki(t *testing.T) {
-	dir := os.Getenv("REFSPEECH_LEXICON")
-	if dir == "" {
-		t.Skip("set REFSPEECH_LEXICON")
-	}
-	lexicon, err := LoadLexicon(filepath.Join(dir, "us_gold.json"), filepath.Join(dir, "us_silver.json"))
+	lexicon, err := EnglishLexicon()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,11 +42,7 @@ func TestKokoroPhonemesMatchMisaki(t *testing.T) {
 
 // 自動の読みから直した語だけを、misakiの辞書ではなく直した読みから作る。
 func TestKokoroPhonemesUseEditedWords(t *testing.T) {
-	dir := os.Getenv("REFSPEECH_LEXICON")
-	if dir == "" {
-		t.Skip("set REFSPEECH_LEXICON")
-	}
-	lexicon, err := LoadLexicon(filepath.Join(dir, "us_gold.json"), filepath.Join(dir, "us_silver.json"))
+	lexicon, err := EnglishLexicon()
 	if err != nil {
 		t.Fatal(err)
 	}

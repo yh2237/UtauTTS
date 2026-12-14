@@ -9,7 +9,7 @@ usage: python tools/web-reference/export.py <models/reference> <models/wavlm> <o
 <out>/wav2vec2-espeak-l20.onnx                audio[1,N]（16 kHz） -> features[T,1024]（任意・Espeak 20層目）
 <out>/whisper-small-l12-posinv.onnx           audio[1,32000]（2秒窓） -> features[50,768]（任意・Whisper 12層目 PosInv）
 <out>/voices/<声>.f32                         声の表（510×256、float32）
-<out>/fs/                                     Goの仮想FSに置くファイル（設定、辞書、inference.json）"""
+<out>/fs/                                     Goの仮想FSに置くファイル（設定、inference.json）"""
 import argparse, json, math, os, shutil, sys
 import numpy as np, onnx, torch
 from onnx import helper, numpy_helper, TensorProto
@@ -267,8 +267,6 @@ def main():
                 pack = torch.load(os.path.join(reference, prefix + voice + ".pt"), weights_only=True)
                 pack.reshape(-1, 256).numpy().astype("<f4").tofile(os.path.join(out, "voices", voice + ".f32"))
                 voices.append(voice)
-        for lexicon in ["us_gold.json", "us_silver.json"]:
-            shutil.copy(os.path.join(reference, lexicon), os.path.join(fs, lexicon))
     if not args.skip_wavlm:
         m = WavLMModel.from_pretrained(wavlm).eval()
         m.encoder.layers = m.encoder.layers[:6]

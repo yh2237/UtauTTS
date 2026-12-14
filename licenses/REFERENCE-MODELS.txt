@@ -4,12 +4,12 @@ Reference models (models/reference)
 For reference matching, UtauTTS reads sentences in English, Spanish, and
 Portuguese with Kokoro-82M, compares the speech with the
 voicebank recordings through WavLM features, and synthesizes the output
-from the voicebank frames only. Kokoro-82M and the misaki lexicon are
-redistributed unmodified. WavLM is converted to safetensors, and the layers
-after the sixth, which UtauTTS does not use, are removed. Kokoro-82M and the
-misaki lexicon are licensed under the Apache License, Version 2.0
-(licenses/APACHE-2.0.txt). WavLM is licensed under the MIT License
-(licenses/WAVLM-MIT.txt).
+from the voicebank frames only. Kokoro-82M is redistributed unmodified.
+WavLM is converted to safetensors, and the layers after the sixth, which
+UtauTTS does not use, are removed. The misaki lexicon is compressed with gzip
+and embedded in the UtauTTS binaries. Kokoro-82M and the misaki lexicon are
+licensed under the Apache License, Version 2.0 (licenses/APACHE-2.0.txt).
+WavLM is licensed under the MIT License (licenses/WAVLM-MIT.txt).
 
 Kokoro-82M
   Files: kokoro-v1_0.pth, config.json, af_heart.pt (voices/af_heart.pt),
@@ -27,7 +27,8 @@ WavLM base+ (microsoft/wavlm-base-plus)
   audio is not redistributed.
 
 misaki English lexicon
-  Files: us_gold.json, us_silver.json (misaki/data)
+  Files: us_gold.json, us_silver.json (misaki/data), embedded as
+         internal/g2p/en/lexicon/us_gold.json.gz and us_silver.json.gz
   Source: https://github.com/hexgrad/misaki
   Revision: fba1236595f2d2bf21d414ba6e57d25256afada3
   License: Apache License 2.0

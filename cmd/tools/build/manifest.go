@@ -25,7 +25,6 @@ const (
 	kokoroBase   = "https://huggingface.co/hexgrad/Kokoro-82M/resolve/f3ff3571791e39611d31c381e3a41a3af07b4987"
 	kokoroZhBase = "https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh/resolve/01e7505bd6a7a2ac4975463114c3a7650a9f7218"
 	wavlmBase    = "https://huggingface.co/microsoft/wavlm-base-plus/resolve/4c66d4806a428f2e922ccfa1a962776e232d487b"
-	misakiBase   = "https://raw.githubusercontent.com/hexgrad/misaki/fba1236595f2d2bf21d414ba6e57d25256afada3/misaki/data"
 )
 
 var ortExtractFiles = []string{
@@ -46,8 +45,6 @@ var referenceModelAssets = []pinnedAsset{
 	{Name: "kokoro-zh/kokoro-v1_1-zh.pth", URL: kokoroZhBase + "/kokoro-v1_1-zh.pth", SHA256: "b1d8410fa44dfb5c15471fd6c4225ea6b4e9ac7fa03c98e8bea47a9928476e2b"},
 	{Name: "kokoro-zh/config.json", URL: kokoroZhBase + "/config.json", SHA256: "bc333efa5ce4ceff433c8c8e5d027a1eca0166001e4e4a62bea2d26ff7a46890"},
 	{Name: "kokoro-zh/zf_001.pt", URL: kokoroZhBase + "/voices/zf_001.pt", SHA256: "9bdc9a87e13e9bb1ea3e7803259c2ecbfebaeeb2ff80b5d0c76df1a464c1c962"},
-	{Name: "us_gold.json", URL: misakiBase + "/us_gold.json", SHA256: "dc414872a49a28ae6c141463d502fd945f3b2fde040484fdc47d00cc4612686f"},
-	{Name: "us_silver.json", URL: misakiBase + "/us_silver.json", SHA256: "de8f67be911bb6c659187b4a65fd966b6a30e56350e0f790d763210b053ac475"},
 }
 
 var (
@@ -69,8 +66,6 @@ var referencePackageFiles = []string{
 	"af_heart.pt",
 	"ef_dora.pt",
 	"pf_dora.pt",
-	"us_gold.json",
-	"us_silver.json",
 	"notices.json",
 	"wavlm/wavlm-base-plus.safetensors",
 	"wavlm/config.json",

@@ -91,8 +91,6 @@ jobs:
             models/reference/af_heart.pt
             models/reference/ef_dora.pt
             models/reference/pf_dora.pt
-            models/reference/us_gold.json
-            models/reference/us_silver.json
             models/reference/wavlm/wavlm-base-plus.safetensors
             models/reference/wavlm/config.json
             models/reference/kokoro-zh/kokoro-v1_1-zh.pth

@@ -14,10 +14,10 @@ UtauTTS本体のソースコードには [`LICENSE`](./LICENSE)（MIT License）
 | :--- | :--- |
 | `frame-intonation-tcn-v12`（v10を内包） | MIT License (`licenses/TSUKUYOMI-CORPUS.txt`, `licenses/MINNADE-JSUT-CORPUS.txt`, `licenses/MFA-Japanese-NOTICE.txt`, `licenses/IRODORI-TEACHER-NOTICE.txt`) |
 | `speech-timing-target-v1`（実行ファイルに内包） | MIT License (`licenses/TSUKUYOMI-CORPUS.txt`, `licenses/MINNADE-JSUT-CORPUS.txt`, `licenses/MFA-Japanese-NOTICE.txt`) |
-| `reference/`（参照照合モデル: Kokoro-82M、misakiの英語辞書） | Apache License 2.0 (`licenses/REFERENCE-MODELS.txt`, `licenses/APACHE-2.0.txt`) |
+| `reference/`（参照照合モデル: Kokoro-82M） | Apache License 2.0 (`licenses/REFERENCE-MODELS.txt`, `licenses/APACHE-2.0.txt`) |
 | `reference/wavlm/`（WavLM base+） | MIT License (`licenses/REFERENCE-MODELS.txt`, `licenses/WAVLM-MIT.txt`) |
 | `reference/kokoro-zh/`（Kokoro-82M-v1.1-zh） | Apache License 2.0 (`licenses/CHINESE-REFERENCE-MODEL.txt`, `licenses/APACHE-2.0.txt`) |
-| `internal/g2p/en/lexicon/us_gold.json.gz`（英語の基本辞書: misaki） | Apache License 2.0 (`licenses/REFERENCE-MODELS.txt`, `licenses/APACHE-2.0.txt`) |
+| `internal/g2p/en/lexicon/us_gold.json.gz`、`us_silver.json.gz`（英語の辞書: misaki） | Apache License 2.0 (`licenses/REFERENCE-MODELS.txt`, `licenses/APACHE-2.0.txt`) |
 | `internal/g2p/en/lexicon/cmudict.dict.gz`（英語の補助辞書: CMUdict） | CMUdict license (`licenses/Go/CMUDICT-LICENSE.txt`) |
 | `internal/g2p/en/english-g2p.bin`（英語の辞書外語用GRUモデル: g2p-en） | Apache License 2.0 (`licenses/G2P-EN-NOTICE.txt`, `licenses/APACHE-2.0.txt`) |
 

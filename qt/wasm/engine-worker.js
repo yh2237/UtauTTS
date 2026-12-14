@@ -19,7 +19,6 @@ const MIRROR_EXTENSIONS = new Set([
 
 let virtualFs = null;
 let referenceInference = null;
-let referenceLexicon = null;
 let resolveInferencePort = null;
 
 // requestInferencePortは、ページに推論用のWorkerを作ってもらい、そのMessagePortを受け取る。
@@ -199,19 +198,6 @@ async function storeIndexes(before) {
   }
 }
 
-// mountLexiconは、英語の辞書（約6MB）を英語を初めて使うときに置く。
-function mountLexicon() {
-  if (!referenceLexicon) {
-    referenceLexicon = Promise.all(["us_gold.json", "us_silver.json"].map(async name => {
-      virtualFs.mountFile("/models/reference/" + name, new Uint8Array(await (await fetchAsset(REFERENCE_BASE + "fs/" + name)).arrayBuffer()));
-    })).catch(error => {
-      referenceLexicon = null;
-      throw error;
-    });
-  }
-  return referenceLexicon;
-}
-
 let prebuiltIndexesPromise = null;
 function mountPrebuiltIndexes() {
   if (!prebuiltIndexesPromise) {
@@ -244,10 +230,6 @@ function requestField(requestJSON, key) {
   } catch (error) {
     return "";
   }
-}
-
-function requestLanguage(requestJSON) {
-  return requestField(requestJSON, "language");
 }
 
 async function init() {
@@ -330,8 +312,6 @@ async function handleCall(id, method, requestJSON) {
         await virtualFs.prefetchFiles(prepared.result);
       }
     }
-    const language = requestLanguage(requestJSON);
-    if (referenceInference && language === "en") await mountLexicon();
     if (referenceInference && synthMethod === "reference-matching") await mountPrebuiltIndexes();
     const call = (name, json) => globalThis.utauttsWasm.call(name, json || "{}");
     response = JSON.parse(call(method, requestJSON));

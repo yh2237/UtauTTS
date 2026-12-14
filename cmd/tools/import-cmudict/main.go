@@ -76,7 +76,11 @@ func generate(checkout, root string) error {
 		"更新時はCMUdictのリポジトリを取得して、使用するrevisionへ切り替えます。" +
 		"UtauTTSのルートから`go run ./cmd/tools/import-cmudict <checkout>`を実行してください。" +
 		"`<checkout>`はCMUdictの作業ディレクトリです。辞書とライセンスに加えてこの出典情報も更新します。\n\n" +
-		"## Misaki (us_gold)\n\n`us_gold.json.gz`は、[misaki](https://github.com/hexgrad/misaki) の米国英語辞書 `us_gold.json`（Apache License 2.0）をgzip圧縮した基本辞書です。CMUdictより先に参照します。\n"
+		"## Misaki (us_gold, us_silver)\n\n" +
+		"`us_gold.json.gz`と`us_silver.json.gz`は、[misaki](https://github.com/hexgrad/misaki) の米国英語辞書 `misaki/data/us_gold.json`と`us_silver.json`（Apache License 2.0）をgzipで圧縮したものです。" +
+		"英語の読みでは`us_gold.json.gz`をCMUdictより先に参照し、参照照合では両方を使います。\n\n" +
+		"Revision: `fba1236595f2d2bf21d414ba6e57d25256afada3`\n\n" +
+		"展開後のSHA-256: `us_gold.json`は`dc414872a49a28ae6c141463d502fd945f3b2fde040484fdc47d00cc4612686f`、`us_silver.json`は`de8f67be911bb6c659187b4a65fd966b6a30e56350e0f790d763210b053ac475`\n"
 	return os.WriteFile(filepath.Join(target, "README.md"), []byte(readme), 0o644)
 }
 

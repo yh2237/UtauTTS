@@ -2,10 +2,13 @@ package refspeech
 
 import (
 	"encoding/json"
-	"os"
+	"fmt"
 	"sort"
 	"strings"
+	"sync"
 	"unicode"
+
+	"github.com/yh2237/UtauTTS/internal/g2p/en"
 )
 
 // misakiの米語G2P（Kokoroの学習に使われた音素の書き方）のうち、辞書の引き方と語の前後で変わる読みを移したもの。
@@ -30,23 +33,27 @@ type Lexicon struct {
 	gold, silver map[string]lexiconEntry
 }
 
-func LoadLexicon(goldPath, silverPath string) (*Lexicon, error) {
-	gold, err := readLexicon(goldPath)
+var EnglishLexicon = sync.OnceValues(func() (*Lexicon, error) {
+	gold, silver, err := en.MisakiDictionaries()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load English lexicon: %w", err)
 	}
-	silver, err := readLexicon(silverPath)
+	return NewLexicon(gold, silver)
+})
+
+func NewLexicon(goldJSON, silverJSON []byte) (*Lexicon, error) {
+	gold, err := parseLexicon(goldJSON)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("parse us_gold.json: %w", err)
+	}
+	silver, err := parseLexicon(silverJSON)
+	if err != nil {
+		return nil, fmt.Errorf("parse us_silver.json: %w", err)
 	}
 	return &Lexicon{gold: gold, silver: silver}, nil
 }
 
-func readLexicon(path string) (map[string]lexiconEntry, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
+func parseLexicon(data []byte) (map[string]lexiconEntry, error) {
 	var raw map[string]json.RawMessage
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err

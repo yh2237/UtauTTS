@@ -29,7 +29,7 @@ v10の曲線は混ぜず、F0ヘッドの曲線のみを自然の振れ幅で使
 
 英語は `reference/` のKokoro-82M（声は `af_heart`）で文を読み、WavLM base+の特徴量で音源の録音から近いフレームを選んで合成します。仕組みは [音声合成の仕組み](../docs/how-utautts-speaks.md#9-参照照合) を参照してください。Kokoroの音声自体は出力に使いません。
 
-- Kokoro-82Mとmisakiの英語辞書はApache License 2.0、WavLM base+（`microsoft/wavlm-base-plus`）はMIT Licenseです。Kokoro-82Mとmisakiの英語辞書は配布元から変更せずに同梱し、WavLM base+は使わない7層目以降を除いて同梱します
+- Kokoro-82Mとmisakiの英語辞書はApache License 2.0、WavLM base+（`microsoft/wavlm-base-plus`）はMIT Licenseです。Kokoro-82Mは配布元から変更せずに同梱し、misakiの英語辞書はgzipで圧縮して実行ファイルに埋め込みます。WavLM base+は使わない7層目以降を除いて同梱します
 - 通知: [licenses/REFERENCE-MODELS.txt](../licenses/REFERENCE-MODELS.txt)、ライセンス本文: [licenses/APACHE-2.0.txt](../licenses/APACHE-2.0.txt)、[licenses/WAVLM-MIT.txt](../licenses/WAVLM-MIT.txt)
 - 取得: リポジトリでは `go run ./cmd/tools/build models` でバージョンとSHA-256を固定して取得します。WavLMは配布元にsafetensorsがないため、取得時に変換して7層目以降を除きます
 

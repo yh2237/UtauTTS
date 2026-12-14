@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
-	"sync"
 	"time"
 
 	"github.com/yh2237/UtauIDX/speechpool"
@@ -24,10 +23,8 @@ import (
 	"github.com/yh2237/audiodsp/wav"
 )
 
-var englishLexicons sync.Map
-
 // ReferenceModelsは参照照合に使うモデルの場所を返す。
-func ReferenceModels(dir string) (refspeech.Models, string, string) {
+func ReferenceModels(dir string) refspeech.Models {
 	shared := map[string]string{}
 	have := referenceFiles(dir)
 	for id, name := range sharedReferenceVoices {
@@ -58,7 +55,7 @@ func ReferenceModels(dir string) (refspeech.Models, string, string) {
 			models.ExternalEncoders = manifest.Encoders
 		}
 	}
-	return models, filepath.Join(dir, "us_gold.json"), filepath.Join(dir, "us_silver.json")
+	return models
 }
 
 func firstReferenceFile(dir string, names ...string) string {
@@ -80,8 +77,7 @@ func ReferenceService(dir string) (*refspeech.Service, error) {
 	if err != nil {
 		return nil, err
 	}
-	models, _, _ := ReferenceModels(dir)
-	return refspeech.Shared(models, cacheDir), nil
+	return refspeech.Shared(ReferenceModels(dir), cacheDir), nil
 }
 
 // PrepareReferenceIndexStatusは音高と声色に合う索引を裏で準備し、作成中かどうかを返す。
@@ -138,19 +134,6 @@ func CancelReferenceIndex(jobID string) bool {
 	return refspeech.CancelIndexJob(jobID)
 }
 
-func englishLexicon(dir string) (*refspeech.Lexicon, error) {
-	_, gold, silver := ReferenceModels(dir)
-	if cached, ok := englishLexicons.Load(gold); ok {
-		return cached.(*refspeech.Lexicon), nil
-	}
-	lexicon, err := refspeech.LoadLexicon(gold, silver)
-	if err != nil {
-		return nil, fmt.Errorf("load English lexicon: %w", err)
-	}
-	actual, _ := englishLexicons.LoadOrStore(gold, lexicon)
-	return actual.(*refspeech.Lexicon), nil
-}
-
 // referenceInputsは、言語に合う参照TTSを選び、モーラ長を話速に、抑揚の強さをF0の動きの幅に、
 // 音高をF0の中心に直す。
 func referenceInputs(cfg tts.Config, utterance linguistics.Utterance) (*refspeech.Service, refspeech.Provider, []refspeech.Piece, refspeech.Options, error) {
@@ -163,7 +146,7 @@ func referenceInputs(cfg tts.Config, utterance linguistics.Utterance) (*refspeec
 	}
 	provider, err := refspeech.NewProvider(utterance.Language, refspeech.ProviderConfig{
 		Service:     service,
-		LoadLexicon: func() (*refspeech.Lexicon, error) { return englishLexicon(cfg.ReferenceDir) },
+		LoadLexicon: refspeech.EnglishLexicon,
 		Dictionary:  cfg.Dictionary,
 	})
 	if err != nil {
