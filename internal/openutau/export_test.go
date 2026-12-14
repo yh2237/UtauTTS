@@ -49,7 +49,7 @@ func TestParseUtauTTSProject(t *testing.T) {
 		"format_version": 5,
 		"utterances": [{
 			"text": "こんにちは",
-			"voicebank_id": "熵尾音-真声",
+			"voicebank_id": "足立レイ",
 			"tone": "C4",
 			"mora_duration_ms": 140,
 			"pause_duration_ms": 180,
@@ -89,7 +89,7 @@ func TestExportUSTX(t *testing.T) {
 			{Text: "未解析カード", VoicebankID: "unused-bank", Tone: "C4"},
 			{
 				Text:              "みなさん、こんにちは",
-				VoicebankID:       "熵尾音-真声",
+				VoicebankID:       "足立レイ",
 				Tone:              "C4",
 				MoraDurationMS:    140,
 				PauseDurationMS:   180,
@@ -113,7 +113,7 @@ func TestExportUSTX(t *testing.T) {
 			},
 			{
 				Text:                 "おはよう",
-				VoicebankID:          "熵尾音-假声",
+				VoicebankID:          "足立レイver3.5.0",
 				Tone:                 "B3",
 				MoraDurationMS:       150,
 				PauseDurationMS:      200,
@@ -139,8 +139,8 @@ func TestExportUSTX(t *testing.T) {
 	for _, want := range []string{
 		"resolution: 480",
 		"bpm: 120",
-		"track_name: 熵尾音-真声",
-		"track_name: 熵尾音-假声",
+		"track_name: 足立レイ\n",
+		"track_name: 足立レイver3.5.0\n",
 		"voice_parts:",
 		"phonemizer: OpenUtau.Core.DefaultPhonemizer",
 	} {
@@ -249,7 +249,7 @@ func TestExportUSTXSequentialSameTrackParts(t *testing.T) {
 		Format: utauTTSProjectFormat, FormatVersion: 5,
 		Utterances: []UtauTTSUtterance{
 			{
-				Text: "おはよう", VoicebankID: "熵尾音-真声", Tone: "C4",
+				Text: "おはよう", VoicebankID: "足立レイ", Tone: "C4",
 				MoraDurationMS: 140, PauseDurationMS: 180,
 				AnalysisCache: UtauTTSAnalysisCache{
 					Morae: []UtauTTSMora{
@@ -260,7 +260,7 @@ func TestExportUSTXSequentialSameTrackParts(t *testing.T) {
 				},
 			},
 			{
-				Text: "こんにちは", VoicebankID: "熵尾音-真声", Tone: "C4",
+				Text: "こんにちは", VoicebankID: "足立レイ", Tone: "C4",
 				MoraDurationMS: 140, PauseDurationMS: 180,
 				AnalysisCache: UtauTTSAnalysisCache{
 					Morae: []UtauTTSMora{

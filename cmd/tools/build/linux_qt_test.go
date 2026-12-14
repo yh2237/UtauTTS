@@ -9,16 +9,16 @@ import (
 )
 
 func TestCMakeCacheUsesOtherQt(t *testing.T) {
-	kit := "/home/u/.local/share/utautts/qt/6.8.3/gcc_64/lib/cmake"
-	same := "Qt6_DIR:PATH=/home/u/.local/share/utautts/qt/6.8.3/gcc_64/lib/cmake/Qt6\n" +
-		"Qt6Core_DIR:PATH=/home/u/.local/share/utautts/qt/6.8.3/gcc_64/lib/cmake/Qt6Core\n" +
+	kit := "qt/6.8.3/gcc_64/lib/cmake"
+	same := "Qt6_DIR:PATH=qt/6.8.3/gcc_64/lib/cmake/Qt6\n" +
+		"Qt6Core_DIR:PATH=qt/6.8.3/gcc_64/lib/cmake/Qt6Core\n" +
 		"Qt6Svg_DIR:PATH=Qt6Svg_DIR-NOTFOUND\n" +
-		"WrapOpenGL_DIR:PATH=/usr/lib/cmake\n"
+		"WrapOpenGL_DIR:PATH=lib/cmake\n"
 	if cmakeCacheUsesOtherQt(same, kit) {
 		t.Errorf("cache for the same kit was reported as stale")
 	}
-	stale := "Qt6_DIR:UNINITIALIZED=/home/u/.local/share/utautts/qt/6.8.3/gcc_64/lib/cmake/Qt6\n" +
-		"Qt6Core_DIR:PATH=/home/u/qt610/6.10.3/gcc_64/lib/cmake/Qt6Core\n"
+	stale := "Qt6_DIR:UNINITIALIZED=qt/6.8.3/gcc_64/lib/cmake/Qt6\n" +
+		"Qt6Core_DIR:PATH=qt610/6.10.3/gcc_64/lib/cmake/Qt6Core\n"
 	if !cmakeCacheUsesOtherQt(stale, kit) {
 		t.Errorf("cache with another kit was not reported as stale")
 	}

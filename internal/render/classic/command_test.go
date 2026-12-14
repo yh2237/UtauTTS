@@ -12,14 +12,14 @@ import (
 
 func TestToolCommandRejectsCmdMetacharactersForBatchFiles(t *testing.T) {
 	for _, arg := range []string{`g5"&echo X&"`, "a|b", "a>b", "%PATH%", "a^b"} {
-		if _, err := toolCommand(context.Background(), `C:\tools\resampler.bat`, "", []string{"in.wav", arg}); err == nil {
+		if _, err := toolCommand(context.Background(), "resampler.bat", "", []string{"in.wav", arg}); err == nil {
 			t.Fatalf("expected error for %q", arg)
 		}
 	}
-	if _, err := toolCommand(context.Background(), `C:\tools\resampler.exe`, "", []string{`g5"&echo X&"`}); err != nil {
+	if _, err := toolCommand(context.Background(), "resampler.exe", "", []string{`g5"&echo X&"`}); err != nil {
 		t.Fatalf("exe arguments are not reparsed by cmd.exe: %v", err)
 	}
-	if _, err := toolCommand(context.Background(), `C:\tools\resampler.bat`, "", []string{"in.wav", "g-5B60", "!120"}); err != nil {
+	if _, err := toolCommand(context.Background(), "resampler.bat", "", []string{"in.wav", "g-5B60", "!120"}); err != nil {
 		t.Fatalf("plain arguments: %v", err)
 	}
 }

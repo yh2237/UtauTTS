@@ -415,7 +415,7 @@ Item {
             }
 
             function test_ustxExportUsesStatusNotice() {
-                testBackend.ustxExportFinished(true, "C:\\exports\\sample%20.ustx");
+                testBackend.ustxExportFinished(true, "exports\\sample%20.ustx");
                 compare(appWindow.statusNotice, "USTX exported.\nsample%20.ustx");
                 testBackend.ustxExportFinished(false, "Invalid output path");
                 compare(appWindow.statusNotice, "Failed to export USTX.\nInvalid output path");
