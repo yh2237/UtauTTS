@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/yh2237/utauio/character"
+	"gopkg.in/yaml.v3"
 )
 
 type ToneRange struct {
@@ -54,17 +55,17 @@ func (b *Bank) SubbankOptions() []SubbankOption {
 	return options
 }
 
-func loadCharacterYAMLMetadata(root string, rootEntries ...[]os.DirEntry) ([]Subbank, string, []Diagnostic, string) {
+func loadCharacterYAMLMetadata(root string, rootEntries ...[]os.DirEntry) ([]Subbank, string, []Diagnostic, string, bool) {
 	path := findRootFile(root, "character.yaml", rootEntries...)
 	if path == "" {
 		path = findRootFile(root, "character.yml", rootEntries...)
 	}
 	if path == "" {
-		return nil, "", nil, ""
+		return nil, "", nil, "", false
 	}
 	text, err := readMetadata(path)
 	if err != nil {
-		return nil, path, []Diagnostic{{Path: path, Message: fmt.Sprintf("read character.yaml: %v", err)}}, ""
+		return nil, path, []Diagnostic{{Path: path, Message: fmt.Sprintf("read character.yaml: %v", err)}}, "", false
 	}
 	config, parsedDiagnostics := character.ParseYAML(text)
 	var subbanks []Subbank
@@ -82,7 +83,11 @@ func loadCharacterYAMLMetadata(root string, rootEntries ...[]os.DirEntry) ([]Sub
 	for _, parsed := range parsedDiagnostics {
 		diagnostics = append(diagnostics, Diagnostic{Path: path, Line: parsed.Line, Message: parsed.Message})
 	}
-	return subbanks, path, diagnostics, config.DefaultPhonemizer
+	var options struct {
+		UseFilenameAsAlias bool `yaml:"use_filename_as_alias"`
+	}
+	enabled := yaml.Unmarshal([]byte(text), &options) == nil && options.UseFilenameAsAlias
+	return subbanks, path, diagnostics, config.DefaultPhonemizer, enabled
 }
 
 func (r ToneRange) Contains(tone string) bool {

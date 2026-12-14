@@ -23,11 +23,12 @@ func (b *Bank) loadMetadata(rootEntries ...[]os.DirEntry) {
 		entries, _ := os.ReadDir(b.Root)
 		rootEntries = [][]os.DirEntry{entries}
 	}
-	if subbanks, path, diagnostics, phonemizer := loadCharacterYAMLMetadata(b.Root, rootEntries...); path != "" {
+	if subbanks, path, diagnostics, phonemizer, filenameAliases := loadCharacterYAMLMetadata(b.Root, rootEntries...); path != "" {
 		b.CharacterYAML = path
 		b.Subbanks = subbanks
 		b.Diagnostics = append(b.Diagnostics, diagnostics...)
 		b.DefaultPhonemizer = phonemizer
+		b.useFilenameAsAlias = filenameAliases
 	}
 	if path := findRootFile(b.Root, "character.txt", rootEntries...); path != "" {
 		if text, err := readMetadata(path); err == nil {

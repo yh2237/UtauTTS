@@ -23,21 +23,22 @@ type Diagnostic struct {
 }
 
 type Bank struct {
-	Root              string
-	Name              string
-	OtoFiles          []string
-	Entries           map[string][]oto.Entry
-	PrefixMap         map[string]Affix
-	Subbanks          []Subbank
-	CharacterYAML     string
-	DefaultPhonemizer string
-	ARPAsing          map[string]string
-	Presamp           *Presamp
-	Diagnostics       []Diagnostic
-	extractor         *connection.Extractor
-	validationMu      sync.Mutex
-	validationCache   map[oto.Entry]cachedEntryValidation
-	speechProfiles    map[oto.Entry]SpeechProfile
+	Root               string
+	Name               string
+	OtoFiles           []string
+	Entries            map[string][]oto.Entry
+	PrefixMap          map[string]Affix
+	Subbanks           []Subbank
+	CharacterYAML      string
+	DefaultPhonemizer  string
+	useFilenameAsAlias bool
+	ARPAsing           map[string]string
+	Presamp            *Presamp
+	Diagnostics        []Diagnostic
+	extractor          *connection.Extractor
+	validationMu       sync.Mutex
+	validationCache    map[oto.Entry]cachedEntryValidation
+	speechProfiles     map[oto.Entry]SpeechProfile
 }
 
 func Load(root string) (*Bank, error) {
@@ -118,6 +119,15 @@ func Load(root string) (*Bank, error) {
 		if err != nil {
 			return nil, err
 		}
+		files := rootEntries
+		if dir := filepath.Dir(path); dir != absRoot {
+			files, err = os.ReadDir(dir)
+			if err != nil {
+				return nil, err
+			}
+			pathValidator.seedDir(dir, files)
+		}
+		addFilenameAliases(ini, files, bank.useFilenameAsAlias)
 		for alias, entries := range ini.Entries {
 			for _, entry := range entries {
 				if !pathValidator.within(entry.Filename) {
@@ -279,4 +289,42 @@ func (b *Bank) EntryCount() int {
 		count += len(entries)
 	}
 	return count
+}
+
+func addFilenameAliases(ini *oto.Ini, files []os.DirEntry, includeRegistered bool) {
+	first := make(map[string]oto.Entry)
+	for _, entries := range ini.Entries {
+		for _, e := range entries {
+			prev, ok := first[e.Filename]
+			if !ok || e.Offset < prev.Offset || (e.Offset == prev.Offset && e.Line < prev.Line) {
+				first[e.Filename] = e
+			}
+		}
+	}
+	for _, f := range files {
+		ext := filepath.Ext(f.Name())
+		if !f.Type().IsRegular() || !strings.EqualFold(ext, ".wav") {
+			continue
+		}
+		name := filepath.Join(filepath.Dir(ini.Path), f.Name())
+		if _, known := first[name]; !known {
+			first[name] = oto.Entry{Filename: name, OtoPath: ini.Path}
+		}
+	}
+	names := make([]string, 0, len(first))
+	for name, e := range first {
+		if includeRegistered || e.Line == 0 {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		alias := strings.TrimSuffix(filepath.Base(name), filepath.Ext(name))
+		if alias == "" || len(ini.Entries[alias]) > 0 {
+			continue
+		}
+		entry := first[name]
+		entry.Alias = alias
+		ini.Entries[alias] = []oto.Entry{entry}
+	}
 }

@@ -135,3 +135,26 @@ func TestLoadUsesTheBankInsideAWrapperFolder(t *testing.T) {
 		t.Fatalf("prefix.map inside the wrapper was not read: %+v %v", affix, ok)
 	}
 }
+
+func TestFilenameAliases(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "oto.ini"), "a.wav=あ,50,30,0,20,10\na.wav=い,5,15,0,12,4\nb.wav=explicit,0,0,0,0,0\n")
+	for _, name := range []string{"a.wav", "extra.wav", "explicit.wav"} {
+		write(t, filepath.Join(root, name), "{}")
+	}
+	bank, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(bank.Entries["extra"]) != 1 || len(bank.Entries["explicit"]) != 1 || len(bank.Entries["a"]) != 0 {
+		t.Fatal(bank.Aliases())
+	}
+	write(t, filepath.Join(root, "character.yaml"), "use_filename_as_alias: true\n")
+	bank, err = Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := bank.Entries["a"]; len(a) != 1 || a[0].Offset != 5 || a[0].Preutterance != 12 || a[0].Alias != "a" {
+		t.Fatal(a)
+	}
+}
