@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/yh2237/UtauTTS/internal/midi"
 	"github.com/yh2237/UtauTTS/internal/pan"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
@@ -268,7 +269,7 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		pitchStartMS := unit.NoteStartMS - pitchLeadingMS
 		for pIdx := range pitchValues {
 			timeMS := pitchStartMS + float64(pIdx)*pitchIntervalMS
-			pitchValues[pIdx] = int(math.Round(1200 * math.Log2(targetAt(timeMS)/midiFrequency(tone))))
+			pitchValues[pIdx] = int(math.Round(1200 * math.Log2(targetAt(timeMS)/midi.Frequency(tone))))
 		}
 
 		volume := 100

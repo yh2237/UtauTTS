@@ -13,9 +13,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yh2237/UtauTTS/internal/midi"
 )
 
-// resamplerArgsはUTAU標準13引数のリサンプラー呼び出しパラメータ。
 type resamplerArgs struct {
 	sourceID    sourceID
 	input       string
@@ -222,15 +223,7 @@ func formatUtauNumber(value float64) string {
 	return strconv.FormatFloat(value, 'f', -1, 64)
 }
 
-func midiFrequency(tone int) float64 {
-	return 440.0 * math.Pow(2, float64(tone-69)/12.0)
-}
-
-func midiToneName(tone int) string {
-	tone = max(0, min(127, tone))
-	names := [...]string{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}
-	return names[tone%12] + strconv.Itoa(tone/12-1)
-}
+func midiToneName(tone int) string { return midi.Name(max(0, min(127, tone))) }
 
 func encodeUtauPitch(values []int) string {
 	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"

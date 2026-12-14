@@ -1,15 +1,14 @@
 package voicebank
 
 import (
-	"math"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 
 	"github.com/yh2237/utauio/character"
 	"github.com/yh2237/utauio/prefixmap"
 
+	"github.com/yh2237/UtauTTS/internal/midi"
 	"github.com/yh2237/UtauTTS/internal/oto"
 )
 
@@ -86,7 +85,7 @@ func findRootFile(root, name string, snapshot ...[]os.DirEntry) string {
 	return ""
 }
 
-const DefaultTone = "C4"
+const DefaultTone = midi.DefaultTone
 
 func (b *Bank) AffixForTone(tone string) (Affix, bool) {
 	affix, _, ok := b.AffixForToneAndColor(tone, "")
@@ -168,7 +167,7 @@ func selectSubbank(subbanks []Subbank, tone, color string) (Subbank, bool) {
 
 func toneAtSubbankDistance(subbank Subbank, target int) string {
 	if len(subbank.ToneRanges) == 0 {
-		return toneName(target)
+		return midi.Name(target)
 	}
 	best := target
 	bestDistance := int(^uint(0) >> 1)
@@ -187,16 +186,7 @@ func toneAtSubbankDistance(subbank Subbank, target int) string {
 			best, bestDistance = value, distance
 		}
 	}
-	return toneName(best)
-}
-
-func toneName(number int) string {
-	if number < 0 {
-		return ""
-	}
-	names := []string{"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"}
-	octave := number/12 - 1
-	return names[number%12] + strconv.Itoa(octave)
+	return midi.Name(best)
 }
 
 func subbankToneDistance(subbank Subbank, target int) int {
@@ -224,31 +214,10 @@ func ToneFrequency(tone string) (float64, bool) {
 	if !ok {
 		return 0, false
 	}
-	return 440 * math.Pow(2, float64(number-69)/12), true
+	return midi.Frequency(number), true
 }
 
 func toneNumber(tone string) (int, bool) {
-	tone = strings.ToUpper(strings.TrimSpace(tone))
-	if len(tone) < 2 {
-		return 0, false
-	}
-	semitones := map[byte]int{'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
-	semitone, ok := semitones[tone[0]]
-	if !ok {
-		return 0, false
-	}
-	index := 1
-	if index < len(tone) && (tone[index] == '#' || tone[index] == 'B') {
-		if tone[index] == '#' {
-			semitone++
-		} else {
-			semitone--
-		}
-		index++
-	}
-	octave, err := strconv.Atoi(tone[index:])
-	if err != nil {
-		return 0, false
-	}
-	return (octave+1)*12 + semitone, true
+	n, err := midi.ParseName(tone)
+	return n, err == nil
 }
