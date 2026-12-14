@@ -72,16 +72,13 @@ type resamplerJob struct {
 	args  resamplerArgs
 }
 
-// runResamplerJobsは同一パラメータのジョブを重複排除しつつ永続ディスクキャッシュを参照し、
-// 未キャッシュ分だけを並列ワーカーで外部リサンプラー実行する。
-// 戻り値のスライスはjobsと同じ長さで、各ジョブが出力したWAVパスを持つ。
 // releaseを呼ぶまで、それらのWAVはキャッシュの掃除で消えない。
-func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resamplerJob) (outputs []string, release func(), err error) {
+func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resamplerJob, files []string) (outputs []string, release func(), err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	cacheDir := resamplerCacheDir()
-	keys := newCacheKeys()
+	keys := newCacheKeys(files)
 	var unpins []func()
 	releaseAll := func() {
 		for _, unpin := range unpins {
@@ -163,7 +160,7 @@ func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resample
 					return
 				}
 				job := jobs[item.index]
-				if err := invokeResampler(runCtx, resamplerPath, job.args); err != nil {
+				if err := stageResamplerInput(runCtx, resamplerPath, job.args, files); err != nil {
 					errMu.Lock()
 					if firstErr == nil {
 						firstErr = fmt.Errorf("resample unit %q: %w", job.alias, err)

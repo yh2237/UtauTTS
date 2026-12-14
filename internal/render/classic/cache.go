@@ -67,11 +67,16 @@ func fileDigest(path string) string {
 
 // cacheKeysは、1回の描画の間だけフォルダの中身を覚えてキャッシュの鍵を作る。
 type cacheKeys struct {
-	dirs map[string][]string
+	dirs     map[string][]string
+	suffixes map[string]bool
 }
 
-func newCacheKeys() *cacheKeys {
-	return &cacheKeys{dirs: map[string][]string{}}
+func newCacheKeys(files []string) *cacheKeys {
+	suffixes := map[string]bool{"_hnsep": true}
+	for _, suffix := range files {
+		suffixes[suffix] = true
+	}
+	return &cacheKeys{dirs: map[string][]string{}, suffixes: suffixes}
 }
 
 func (c *cacheKeys) names(dir string) []string {
@@ -113,7 +118,8 @@ func (c *cacheKeys) relatedStamps(resamplerPath, input string) []string {
 		if name == inputName {
 			continue
 		}
-		if strings.HasPrefix(name, stem+"_wav.") || strings.HasPrefix(name, stem+".") ||
+		suffix, matches := strings.CutPrefix(name, stem)
+		if matches && (c.suffixes[suffix] || strings.HasPrefix(suffix, "_wav.") || strings.HasPrefix(suffix, ".")) ||
 			strings.EqualFold(name, "desc.mrq") {
 			stamps = append(stamps, fileStamp(filepath.Join(inputDir, name)))
 		}
@@ -123,7 +129,7 @@ func (c *cacheKeys) relatedStamps(resamplerPath, input string) []string {
 
 func (c *cacheKeys) key(resamplerPath string, args resamplerArgs) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "v2\x00%s\x00%s\x00%s", fileDigest(resamplerPath), fileDigest(args.input), args.cacheKey())
+	fmt.Fprintf(h, "v3\x00%s\x00%s\x00%s", fileDigest(resamplerPath), fileDigest(args.input), args.cacheKey())
 	for _, stamp := range c.relatedStamps(resamplerPath, args.input) {
 		fmt.Fprintf(h, "\x00%s", stamp)
 	}

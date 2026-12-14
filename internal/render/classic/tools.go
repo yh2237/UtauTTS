@@ -108,7 +108,7 @@ func builtInWavtools() []Tool {
 }
 
 func matchTool(tools []Tool, query, kind string) (Tool, error) {
-	normalized := filepath.ToSlash(strings.TrimSpace(query))
+	normalized := strings.ReplaceAll(strings.TrimSpace(query), "\\", "/")
 	for _, tool := range tools {
 		if tool.ID == normalized {
 			return tool, nil
@@ -127,7 +127,11 @@ func matchTool(tools []Tool, query, kind string) (Tool, error) {
 		return matches[0], nil
 	}
 	if len(matches) > 1 {
-		return Tool{}, fmt.Errorf("ambiguous %s %q; specify its relative path", kind, query)
+		ids := make([]string, len(matches))
+		for i, tool := range matches {
+			ids[i] = tool.ID
+		}
+		return Tool{}, fmt.Errorf("ambiguous %s %q; specify a relative path: %s", kind, query, strings.Join(ids, ", "))
 	}
 	return Tool{}, fmt.Errorf("unknown %s %q", kind, query)
 }

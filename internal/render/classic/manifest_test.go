@@ -79,3 +79,36 @@ func TestDiscoverResamplerFlagsFallbackForUnknown(t *testing.T) {
 		t.Fatalf("expected fallback flags, got src=%q len=%d", src, len(got))
 	}
 }
+
+func TestManifestFilterAndCustomAnalysisFile(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "custom.exe")
+	manifest := `expression_filter: true
+files: [_analysis]
+expressions:
+  GEN: {flag: g, type: Numerical, min: -100, max: 100, skip_output_if_default: true}
+  color: {type: Options, flag: X, is_flag: false, options: ["", "X2"]}
+  gen: {flag: B, type: Numerical, min: 0, max: 100}
+  str: {is_flag: true, type: Options, options: ["", "e", "E"]}
+`
+	if err := os.WriteFile(filepath.Join(dir, "custom.yaml"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := loadOpenUtauManifest(exe)
+	descriptors, _ := discoverResamplerFlags(exe)
+	if got := m.filterFlags("g-5B30EX2", descriptors); got != "g-5E" {
+		t.Fatalf("resampler flags = %q", got)
+	}
+	m.ExpressionFilter = false
+	if got := m.filterFlags("g0B30", descriptors); got != "B30" {
+		t.Fatalf("default flag leaked or unfiltered flag lost: %q", got)
+	}
+	args := resamplerArgs{input: filepath.Join(dir, "a.wav")}
+	before := newCacheKeys(m.Files).key(exe, args)
+	if err := os.WriteFile(filepath.Join(dir, "a_analysis"), []byte("new"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if newCacheKeys(m.Files).key(exe, args) == before {
+		t.Fatal("cached audio survived a change to the declared analysis file")
+	}
+}

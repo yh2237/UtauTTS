@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yh2237/UtauTTS/internal/render/base"
 )
 
 func decodeResponse(t *testing.T, data []byte) map[string]any {
@@ -135,5 +137,39 @@ func TestCLITextErrorsCarryHints(t *testing.T) {
 				t.Fatalf("stderr = %q", stderr.String())
 			}
 		})
+	}
+}
+
+func TestClassicToolDiagnostics(t *testing.T) {
+	previous := base.TestRenderer
+	base.TestRenderer = nil
+	t.Cleanup(func() { base.TestRenderer = previous })
+	args := synthesisArgs(t)
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "moresampler.exe")
+	config := filepath.Join(dir, "moreconfig.txt")
+	const settings = "# resampler-compatibility on\r\nresampler-compatibility off\r\n"
+	if err := os.WriteFile(exe, nil, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, []byte(settings), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ wavtool, message, list string }{
+		{"convergence", "resampler-compatibility on", "resamplers"},
+		{"not-installed", "unknown wavtool", "wavtools"},
+	} {
+		var stdout, stderr bytes.Buffer
+		code := executeCLI(append(args, "--json", "--reading", "あ", "--renderer", "classic", "--resampler", exe, "--wavtool", tc.wavtool, "--out", filepath.Join(dir, "speech.wav")), strings.NewReader(""), &stdout, &stderr)
+		if code != exitSynthesis {
+			t.Fatalf("exit=%d stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+		}
+		detail := decodeResponse(t, stdout.Bytes())["error"].(map[string]any)
+		if !strings.Contains(detail["message"].(string), tc.message) || !strings.Contains(detail["hint"].(string), "--list "+tc.list) {
+			t.Fatalf("unexpected diagnostic: %v", detail)
+		}
+	}
+	if data, err := os.ReadFile(config); err != nil || string(data) != settings {
+		t.Fatalf("configuration changed: %q, %v", data, err)
 	}
 }

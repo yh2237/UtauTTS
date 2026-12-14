@@ -164,7 +164,7 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 		t.Skip("uses Windows .bat fake tools; Go unit tests cover cross-platform logic")
 	}
 	dir := t.TempDir()
-	srcWAV := filepath.Join(dir, "src.wav")
+	srcWAV := filepath.Join(dir, "あ 原音.wav")
 	data := make([]int16, 44100/4)
 	for i := range data {
 		data[i] = int16(12000 * math.Sin(2*math.Pi*220*float64(i)/44100))
@@ -177,7 +177,16 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(fakeResampler), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(fakeResampler, []byte("@echo off\r\ncopy /Y %1 %2 >nul\r\n"), 0o755); err != nil {
+	frq := strings.TrimSuffix(srcWAV, ".wav") + "_wav.frq"
+	if err := os.WriteFile(frq, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	batch := "@echo off\r\n" +
+		"if not exist \"%~dpn1_wav.frq\" exit /b 1\r\n" +
+		"echo changed >\"%~dpn1_wav.frq\"\r\n" +
+		"echo analysis >\"%~1.llsm\"\r\n" +
+		"copy /Y %1 %2 >nul\r\n"
+	if err := os.WriteFile(fakeResampler, []byte(batch), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -215,6 +224,12 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 		if stereo.Channels != 2 || len(stereo.Data) == 0 || len(stereo.Data)%2 != 0 {
 			t.Fatalf("panned %s render = %d channels, %d samples", wavtool, stereo.Channels, len(stereo.Data))
 		}
+	}
+	if data, err := os.ReadFile(frq); err != nil || string(data) != "original" {
+		t.Fatalf("original FRQ changed: %q %v", data, err)
+	}
+	if data, err := os.ReadFile(srcWAV + ".llsm"); err != nil || strings.TrimSpace(string(data)) != "analysis" {
+		t.Fatalf("missing analysis: %q %v", data, err)
 	}
 	logged, err := os.ReadFile(wavtoolLog)
 	if err != nil {
@@ -470,5 +485,31 @@ func TestWavtoolInputsAreStagedPerNote(t *testing.T) {
 		"@set temp=\"" + staged[1].inputWAV + "\"\r\n"
 	if string(batch) != want {
 		t.Fatalf("temp.bat = %q, want %q", batch, want)
+	}
+}
+
+func TestAmbiguousToolReportsSelectableIDs(t *testing.T) {
+	tools := []Tool{{ID: "one/tool.exe"}, {ID: "two/tool.exe"}}
+	_, err := matchTool(tools, "tool", "resampler")
+	if err == nil || !strings.Contains(err.Error(), tools[0].ID) || !strings.Contains(err.Error(), tools[1].ID) {
+		t.Fatalf("ambiguous tool: %v", err)
+	}
+	got, err := matchTool(tools, "two\\tool.exe", "resampler")
+	if err != nil || got.ID != tools[1].ID {
+		t.Fatalf("selected %q: %v", got.ID, err)
+	}
+}
+
+func TestClassicLeadingBeyondOffset(t *testing.T) {
+	offset, consonant, cutoff, leading := resamplerTiming(10, 40, -120, 30, 30, 0.5)
+	if offset != 0 || consonant != 50 || cutoff != -130 || leading != 20 {
+		t.Fatalf("timing = %v %v %v %v", offset, consonant, cutoff, leading)
+	}
+	wave := make([]float64, 100)
+	wave[0] = 0.5
+	points := []base.EnvelopePoint{{XMS: -30}, {XMS: -25, Y: 1}, {XMS: 0, Y: 1}, {XMS: 10, Y: 1}, {XMS: 15}}
+	got := mixSegments([]mixSegment{{wave: wave, skipMS: leading - 30, envelope: points}}, 1000, 50, false)
+	if len(got) != 50 || got[10] != 0.5 {
+		t.Fatalf("shifted audio = %v", got)
 	}
 }

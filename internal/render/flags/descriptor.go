@@ -11,19 +11,20 @@ const (
 )
 
 type Descriptor struct {
-	Flag      string   `json:"flag"`
-	Name      string   `json:"name"`
-	Abbr      string   `json:"abbr,omitempty"`
-	Group     string   `json:"group,omitempty"`
-	Type      string   `json:"type"` // numerical, toggle, options
-	Min       float64  `json:"min"`
-	Max       float64  `json:"max"`
-	Default   float64  `json:"default"`
-	Options   []string `json:"options,omitempty"`
-	Aliases   []string `json:"aliases,omitempty"`
-	Scope     string   `json:"scope,omitempty"` // frame (既定), phrase
-	IsPrimary bool     `json:"primary,omitempty"`
-	Source    string   `json:"source,omitempty"` // builtin, manifest, profile, moreconfig, fallback
+	SkipOutputIfDefault bool     `json:"skip_output_if_default,omitempty"`
+	Flag                string   `json:"flag"`
+	Name                string   `json:"name"`
+	Abbr                string   `json:"abbr,omitempty"`
+	Group               string   `json:"group,omitempty"`
+	Type                string   `json:"type"` // numerical, toggle, options
+	Min                 float64  `json:"min"`
+	Max                 float64  `json:"max"`
+	Default             float64  `json:"default"`
+	Options             []string `json:"options,omitempty"`
+	Aliases             []string `json:"aliases,omitempty"`
+	Scope               string   `json:"scope,omitempty"` // frame (既定), phrase
+	IsPrimary           bool     `json:"primary,omitempty"`
+	Source              string   `json:"source,omitempty"` // builtin, manifest, profile, moreconfig, fallback
 }
 
 func Numerical(flag, name, abbr, group string, minV, maxV, defV float64, source string) Descriptor {

@@ -28,6 +28,20 @@ type Renderer interface {
 	Render(*plan.Plan, Config) (*wav.PCM, error)
 }
 
+type ToolError struct {
+	Kind string
+	ID   string
+	Err  error
+}
+
+func (e *ToolError) Error() string {
+	if e.ID == "" {
+		return e.Err.Error()
+	}
+	return fmt.Sprintf("%s %q: %v", e.Kind, e.ID, e.Err)
+}
+func (e *ToolError) Unwrap() error { return e.Err }
+
 type Tool struct {
 	ID          string             `json:"id"`
 	DisplayName string             `json:"display_name"`

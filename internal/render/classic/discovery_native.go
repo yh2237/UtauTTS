@@ -150,17 +150,14 @@ func isToolExecutable(path string, entry fs.DirEntry) bool {
 	if runtime.GOOS == "windows" {
 		return ext == ".exe" || ext == ".bat"
 	}
-	if ext == ".sh" {
-		return true
-	}
-	if ext != "" {
+	if ext != ".sh" && ext != "" {
 		return false
 	}
 	info, err := entry.Info()
 	if err != nil {
 		return false
 	}
-	return info.Mode()&0o111 != 0
+	return info.Mode().IsRegular() && info.Mode()&0o111 != 0
 }
 
 func uniqueDirectories(directories []string) []string {

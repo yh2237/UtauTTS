@@ -69,7 +69,7 @@ func mixSegmentChannels(segments []mixSegment, sampleRate int, minFrames int, ph
 
 	for i, seg := range segments {
 		positions[i] = msToFramesSigned(seg.positionMS, sampleRate)
-		skips[i] = base.MsToFrames(seg.skipMS, sampleRate)
+		skips[i] = msToFramesSigned(seg.skipMS, sampleRate)
 	}
 
 	if phaseComp {
@@ -92,7 +92,12 @@ func mixSegmentChannels(segments []mixSegment, sampleRate int, minFrames int, ph
 
 	totalFrames := minFrames
 	for i, seg := range segments {
-		end := positions[i] + corrections[i] + len(seg.wave) - skips[i]
+		length := len(seg.wave) - skips[i]
+		if points := seg.envelope; len(points) == 5 && points[4].Y == 0 {
+			span := (points[4].XMS - points[0].XMS + seg.skipMS) * float64(sampleRate) / 1000
+			length = min(length, int(math.Floor(span))+1-skips[i])
+		}
+		end := positions[i] + corrections[i] + length
 		if end > totalFrames {
 			totalFrames = end
 		}
@@ -112,7 +117,7 @@ func mixSegmentChannels(segments []mixSegment, sampleRate int, minFrames int, ph
 				channelGains[channel] = seg.gains[channel]
 			}
 		}
-		for src := skip; src < len(seg.wave); src++ {
+		for src := max(0, skip); src < len(seg.wave); src++ {
 			dst := pos + src - skip
 			if dst < 0 || dst >= totalFrames {
 				continue

@@ -13,6 +13,7 @@ type (
 	Registry       = base.Registry
 	RendererInfo   = base.RendererInfo
 	RenderSettings = base.RenderSettings
+	ToolError      = base.ToolError
 	Tool           = base.Tool
 	ToolCatalog    = base.ToolCatalog
 	FlagDescriptor = flags.Descriptor

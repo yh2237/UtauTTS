@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 
+	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/synth"
 )
 
@@ -77,7 +78,12 @@ func cliErrorHint(err error) string {
 	if errors.As(err, &classified) && classified.hint != "" {
 		return classified.hint
 	}
-	return defaultHints[cliErrorCode(err)]
+	code := cliErrorCode(err)
+	var tool *render.ToolError
+	if code == "synthesis_error" && errors.As(err, &tool) {
+		return "check the " + tool.Kind + " installation and settings; run utautts-cli --list " + tool.Kind + "s to see available tools"
+	}
+	return defaultHints[code]
 }
 
 var defaultHints = map[string]string{

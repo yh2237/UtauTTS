@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/pan"
 	"github.com/yh2237/UtauTTS/internal/plan"
@@ -52,6 +53,34 @@ func isMoresamplerPlaceholder(path string) bool {
 	return bytes.HasPrefix(head[:n], []byte("This is a dummy file"))
 }
 
+const moreCompatibilityHint = "use moresampler as the wavtool too, or set resampler-compatibility on in moreconfig.txt"
+
+func checkResamplerCompatibility(path, wavtoolKind string) error {
+	name := filepath.Base(path)
+	if wavtoolKind == "external" || !strings.EqualFold(strings.TrimSuffix(name, filepath.Ext(name)), "moresampler") {
+		return nil
+	}
+	data, err := os.ReadFile(filepath.Join(filepath.Dir(path), "moreconfig.txt"))
+	if err != nil {
+		return nil
+	}
+	disabled := false
+	for _, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || fields[0] != "resampler-compatibility" {
+			continue
+		}
+		if fields[1] != "off" {
+			return nil
+		}
+		disabled = true
+	}
+	if disabled {
+		return errors.New("resampler-compatibility is off and the built-in wavtool requires WAV input; " + moreCompatibilityHint)
+	}
+	return nil
+}
+
 func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
 	if synthesisPlan == nil || len(synthesisPlan.Units) == 0 {
 		return nil, errors.New("empty synthesis plan")
@@ -77,13 +106,20 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 
 	resamplerTool, err := r.resampler(cfg)
 	if err != nil {
-		return nil, err
+		return nil, &base.ToolError{Kind: "resampler", Err: err}
 	}
 	resamplerPath := resamplerTool.Path
 	resamplerDescs := resamplerTool.Flags
+	manifest := loadOpenUtauManifest(resamplerPath)
+	if manifest.ExpressionFilter {
+		resamplerDescs = manifest.descriptors()
+	}
 	wavtoolKind, wavtoolPath, err := r.wavtool(cfg)
 	if err != nil {
-		return nil, err
+		return nil, &base.ToolError{Kind: "wavtool", Err: err}
+	}
+	if err := checkResamplerCompatibility(resamplerPath, wavtoolKind); err != nil {
+		return nil, &base.ToolError{Kind: "resampler", ID: resamplerTool.ID, Err: err}
 	}
 
 	velocity := 100
@@ -207,14 +243,10 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		}
 		envelopePoints = sanitizeClassicEnvelope(envelopePoints)
 
-		pitchLeadingMS := unit.PreutteranceMS * stretchRatio
-		if base.IsVCVUnit(*unit) {
-			pitchLeadingMS = effTiming.PreutteranceMS * stretchRatio
-		}
+		offset, consonant, cutoff, pitchLeadingMS := resamplerTiming(unit.OffsetMS, effTiming.ConsonantMS, unit.CutoffMS, unit.PreutteranceMS, phoneTiming.Preutter, stretchRatio)
 		skipOverMS := pitchLeadingMS - phoneTiming.Preutter
-		skipMS := math.Max(0, skipOverMS)
 		durationCorrection := phoneTiming.Preutter - phoneTiming.TailIntrude + phoneTiming.TailOverlap
-		requiredMS := math.Max(unit.DurationMS+durationCorrection+skipOverMS, effTiming.ConsonantMS)
+		requiredMS := math.Max(unit.DurationMS+durationCorrection+skipOverMS, consonant)
 		requiredMS = math.Ceil(requiredMS/50.0+0.5) * 50.0
 
 		unitPitch := sourcePitches[i]
@@ -255,11 +287,11 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 				output:      outputPath,
 				tone:        tone,
 				velocity:    velocity,
-				flags:       effectiveFlags,
-				offsetMS:    unit.OffsetMS,
+				flags:       manifest.filterFlags(effectiveFlags, resamplerDescs),
+				offsetMS:    offset,
 				requiredMS:  requiredMS,
-				consonantMS: effTiming.ConsonantMS,
-				cutoffMS:    unit.CutoffMS,
+				consonantMS: consonant,
+				cutoffMS:    cutoff,
 				volume:      volume,
 				modulation:  modulation,
 				tempo:       tempo,
@@ -270,7 +302,7 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 			unitIndex:          i,
 			alias:              unit.Alias,
 			positionMS:         unit.NoteStartMS - phoneTiming.Preutter + leadingMS,
-			skipMS:             skipMS,
+			skipMS:             skipOverMS,
 			durationMS:         unit.DurationMS,
 			durationCorrection: durationCorrection,
 			overlapMS:          phoneTiming.Overlap,
@@ -284,9 +316,9 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		return nil, errors.New("classic renderer has no voiced units to render")
 	}
 
-	outputPaths, release, err := runResamplerJobs(cfg.Context, resamplerPath, jobs)
+	outputPaths, release, err := runResamplerJobs(cfg.Context, resamplerPath, jobs, manifest.Files)
 	if err != nil {
-		return nil, err
+		return nil, &base.ToolError{Kind: "resampler", ID: resamplerTool.ID, Err: err}
 	}
 	defer release()
 
@@ -307,10 +339,16 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 				overlapMS:          item.overlapMS,
 			}
 		}
+		var pcm *wav.PCM
 		if panned {
-			return runExternalWavtoolStereo(cfg.Context, wavtoolPath, tempDir, extItems, pans)
+			pcm, err = runExternalWavtoolStereo(cfg.Context, wavtoolPath, tempDir, extItems, pans)
+		} else {
+			pcm, err = runExternalWavtoolSequence(cfg.Context, wavtoolPath, filepath.Join(tempDir, "phrase.wav"), extItems)
 		}
-		return runExternalWavtoolSequence(cfg.Context, wavtoolPath, filepath.Join(tempDir, "phrase.wav"), extItems)
+		if err != nil {
+			return nil, &base.ToolError{Kind: "wavtool", ID: filepath.Base(wavtoolPath), Err: err}
+		}
+		return pcm, nil
 	}
 
 	segments := make([]mixSegment, 0, len(prepared))
@@ -319,9 +357,9 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		pcm, readErr := wav.ReadFile(outputPaths[i])
 		if readErr != nil {
 			if isMoresamplerPlaceholder(outputPaths[i]) {
-				return nil, fmt.Errorf("read resampled unit %q: moresampler wrote LLSM data instead of WAV; use moresampler as the wavtool too, or set resampler-compatibility on in moreconfig.txt", item.alias)
+				readErr = errors.New("moresampler wrote LLSM data instead of WAV; " + moreCompatibilityHint)
 			}
-			return nil, fmt.Errorf("read resampled unit %q: %w", item.alias, readErr)
+			return nil, &base.ToolError{Kind: "resampler", ID: resamplerTool.ID, Err: fmt.Errorf("read resampled unit %q: %w", item.alias, readErr)}
 		}
 		pcm = base.ToMono(pcm)
 		if sampleRate == 0 {
@@ -354,4 +392,13 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 	minFrames := base.MsToFrames(synthesisPlan.DurationMS+cfg.ReleaseMS+leadingMS, sampleRate)
 	mixed := mixSegmentChannels(segments, sampleRate, minFrames, wavtoolKind == base.WavtoolConvergence, channels)
 	return &wav.PCM{SampleRate: sampleRate, Channels: channels, Data: base.FloatPCM(mixed)}, nil
+}
+
+func resamplerTiming(offset, consonant, cutoff, preutter, leading, stretch float64) (float64, float64, float64, float64) {
+	pulled := math.RoundToEven((leading/stretch-preutter)*1000) / 1000
+	pulled = clampFloat(pulled, 0, math.Max(0, offset))
+	if cutoff < 0 {
+		cutoff -= pulled
+	}
+	return offset - pulled, consonant + pulled, cutoff, (preutter + pulled) * stretch
 }

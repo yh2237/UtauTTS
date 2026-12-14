@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/render/flags"
@@ -13,27 +14,24 @@ import (
 )
 
 type openUtauExpression struct {
-	Name         string   `yaml:"name"`
-	Abbr         string   `yaml:"abbr"`
-	Type         string   `yaml:"type"`
-	Min          float64  `yaml:"min"`
-	Max          float64  `yaml:"max"`
-	DefaultValue float64  `yaml:"default_value"`
-	IsFlag       bool     `yaml:"is_flag"`
-	Flag         string   `yaml:"flag"`
-	Options      []string `yaml:"options"`
+	SkipOutputIfDefault bool     `yaml:"skip_output_if_default"`
+	Name                string   `yaml:"name"`
+	Abbr                string   `yaml:"abbr"`
+	Type                string   `yaml:"type"`
+	Min                 float64  `yaml:"min"`
+	Max                 float64  `yaml:"max"`
+	DefaultValue        float64  `yaml:"default_value"`
+	IsFlag              bool     `yaml:"is_flag"`
+	Flag                string   `yaml:"flag"`
+	Options             []string `yaml:"options"`
 }
 
-// discoverResamplerFlagsは次の3段でリサンプラーのフラグ一覧を自動認識する：
-// 1. 実行ファイルと同名・同フォルダの OpenUtau 互換 .yaml（.yml）
-// 2. 定番リサンプラーの内蔵プロファイル（ファイル名判別）
-// 3. 未知リサンプラー向けの基本フォールバック
-// moresamplerでは同フォルダのmoreconfig.txtにあるmeta-flag-Nも追加する。
 func discoverResamplerFlags(executablePath string) ([]flags.Descriptor, string) {
 	var result []flags.Descriptor
 	source := ""
 
-	if loaded, ok := loadOpenUtauManifest(executablePath); ok {
+	manifest := loadOpenUtauManifest(executablePath)
+	if loaded := manifest.descriptors(); len(loaded) > 0 || manifest.ExpressionFilter {
 		result = loaded
 		source = "manifest"
 	} else if profile, ok := builtinProfile(executablePath); ok {
@@ -44,7 +42,7 @@ func discoverResamplerFlags(executablePath string) ([]flags.Descriptor, string) 
 		source = "fallback"
 	}
 
-	if strings.Contains(strings.ToLower(filepath.Base(executablePath)), "moresampler") {
+	if !manifest.ExpressionFilter && strings.Contains(strings.ToLower(filepath.Base(executablePath)), "moresampler") {
 		if meta := loadMoreconfigMetaFlags(filepath.Join(filepath.Dir(executablePath), "moreconfig.txt")); len(meta) > 0 {
 			seen := make(map[string]bool, len(result))
 			for _, d := range result {
@@ -61,52 +59,57 @@ func discoverResamplerFlags(executablePath string) ([]flags.Descriptor, string) 
 	return result, source
 }
 
-// loadOpenUtauManifestは実行ファイルの横にある<basename>.yaml（または.yml）を読む。
-// OpenUtauのExeResampler.LoadManifest（Path.ChangeExtension(FilePath, ".yaml")）と同じ配置規則。
-func loadOpenUtauManifest(executablePath string) ([]flags.Descriptor, bool) {
-	stem := strings.TrimSuffix(executablePath, filepath.Ext(executablePath))
-	candidates := []string{stem + ".yaml", stem + ".yml"}
-	var data []byte
-	for _, candidate := range candidates {
-		raw, err := os.ReadFile(candidate)
-		if err == nil {
-			data = raw
+type resamplerManifest struct {
+	Expressions      yaml.Node `yaml:"expressions"`
+	ExpressionFilter bool      `yaml:"expression_filter"`
+	Files            []string  `yaml:"files"`
+}
+
+func loadOpenUtauManifest(path string) resamplerManifest {
+	stem := strings.TrimSuffix(path, filepath.Ext(path))
+	for _, ext := range []string{".yaml", ".yml"} {
+		data, err := os.ReadFile(stem + ext)
+		if err != nil {
+			continue
+		}
+		var doc yaml.Node
+		if yaml.Unmarshal(data, &doc) != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
 			break
 		}
-	}
-	if len(data) == 0 {
-		return nil, false
-	}
-
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil || len(doc.Content) == 0 {
-		return nil, false
-	}
-	root := doc.Content[0]
-	if root.Kind != yaml.MappingNode {
-		return nil, false
-	}
-	var exprNode *yaml.Node
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		if strings.EqualFold(root.Content[i].Value, "expressions") {
-			exprNode = root.Content[i+1]
-			break
+		root := doc.Content[0]
+		for i := 0; i < len(root.Content); i += 2 {
+			root.Content[i].Value = strings.ToLower(root.Content[i].Value)
 		}
+		var m resamplerManifest
+		if root.Decode(&m) == nil {
+			return m
+		}
+		break
 	}
-	if exprNode == nil || exprNode.Kind != yaml.MappingNode {
-		return nil, false
-	}
+	return resamplerManifest{}
+}
 
+func (m resamplerManifest) descriptors() []flags.Descriptor {
+	exprNode := m.Expressions
+	if exprNode.Kind != yaml.MappingNode {
+		return nil
+	}
+	seenAbbr := map[string]bool{}
 	var descriptors []flags.Descriptor
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(exprNode.Content); i += 2 {
-		key := strings.TrimSpace(exprNode.Content[i].Value)
+		key := strings.ToLower(strings.TrimSpace(exprNode.Content[i].Value))
+		if seenAbbr[key] {
+			continue
+		}
+		seenAbbr[key] = true
 		var exp openUtauExpression
 		if err := exprNode.Content[i+1].Decode(&exp); err != nil {
 			continue
 		}
 		flagKey := strings.TrimSpace(exp.Flag)
-		if !exp.IsFlag && flagKey == "" {
+		options := strings.EqualFold(exp.Type, "options") || len(exp.Options) > 0
+		if strings.EqualFold(exp.Type, "curve") || (options && !exp.IsFlag) || (!options && flagKey == "") {
 			continue
 		}
 		// OpenUtauは選択肢の式で選んだ文字列そのものをフラグにする。名前は選択肢から取る。
@@ -136,27 +139,27 @@ func loadOpenUtauManifest(executablePath string) ([]flags.Descriptor, bool) {
 			abbr = key
 		}
 		kind := "numerical"
-		if strings.EqualFold(exp.Type, "options") || len(exp.Options) > 0 {
+		if options {
 			kind = "options"
-		} else if exp.Min == 0 && exp.Max == 0 {
+		} else if exp.Type == "" && exp.Min == 0 && exp.Max == 0 {
 			kind = "toggle"
 		}
 		descriptors = append(descriptors, flags.Descriptor{
-			Flag:    flagKey,
-			Name:    name,
-			Abbr:    abbr,
-			Type:    kind,
-			Min:     exp.Min,
-			Max:     exp.Max,
-			Default: exp.DefaultValue,
-			Options: append([]string(nil), exp.Options...),
-			Source:  "manifest",
+			Flag:                flagKey,
+			SkipOutputIfDefault: exp.SkipOutputIfDefault && kind == "numerical",
+			Name:                name,
+			Abbr:                abbr,
+			Type:                kind,
+			Min:                 exp.Min,
+			Max:                 exp.Max,
+			Default:             exp.DefaultValue,
+			Options:             append([]string(nil), exp.Options...),
+			Source:              "manifest",
 		})
 	}
-	return descriptors, len(descriptors) > 0
+	return descriptors
 }
 
-// loadMoreconfigMetaFlagsはmoreconfig.txtの「meta-flag-N ...」定義を読み取る。
 func loadMoreconfigMetaFlags(path string) []flags.Descriptor {
 	file, err := os.Open(path)
 	if err != nil {
@@ -192,4 +195,30 @@ func loadMoreconfigMetaFlags(path string) []flags.Descriptor {
 		})
 	}
 	return result
+}
+
+func (m resamplerManifest) filterFlags(raw string, descriptors []flags.Descriptor) string {
+	if raw == "" || (!m.ExpressionFilter && !slices.ContainsFunc(descriptors, func(d flags.Descriptor) bool { return d.SkipOutputIfDefault })) {
+		return raw
+	}
+	parsed := flags.ParseWithDescriptors(raw, descriptors)
+	var result strings.Builder
+	for _, entry := range parsed.Entries {
+		emit := !m.ExpressionFilter
+		for _, d := range descriptors {
+			if d.Type == "options" {
+				if !slices.Contains(d.Options, entry.String()) {
+					continue
+				}
+			} else if !slices.Contains(d.Keys(), entry.Key) {
+				continue
+			}
+			emit = !(d.SkipOutputIfDefault && entry.HasValue && entry.Value == int(d.Default))
+			break
+		}
+		if emit {
+			result.WriteString(entry.String())
+		}
+	}
+	return result.String()
 }
