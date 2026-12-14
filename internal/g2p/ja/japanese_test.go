@@ -66,3 +66,11 @@ func TestAnalyzeIgnoresTextWithoutLetters(t *testing.T) {
 		t.Fatalf("utterance = %#v, err = %v", utterance, err)
 	}
 }
+
+func TestReadingCorrectionsRespectContextAndDictionary(t *testing.T) {
+	text := "緑黄色野菜、黄色の花、糸が解る、よく解る、延々と"
+	got := ApplyDictionaryForAnalysis(text, map[string]string{"延々": "のびのび"})
+	if got != "緑黄色野菜、キイロの花、糸が解る、よくワカル、ノビノビと" {
+		t.Fatal(got)
+	}
+}

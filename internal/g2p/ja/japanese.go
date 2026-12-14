@@ -1,6 +1,7 @@
 package ja
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -97,14 +98,28 @@ func ApplyDictionary(text string, dictionary map[string]string) string {
 // ApplyDictionaryForAnalysisは、辞書の読みを助詞として再解釈されにくいカタカナで本文へ埋め込む。
 func ApplyDictionaryForAnalysis(text string, dictionary map[string]string) string {
 	replacements := dictionaryReplacements(dictionary)
-	if text == "" || len(replacements) == 0 {
-		return text
+	if len(replacements) == 0 {
+		return correctReadings(text)
 	}
-	converted := make(map[string]string, len(replacements))
-	for _, item := range replacements {
-		converted[item.surface] = normalizeDictionaryReading(item.reading)
+	var result strings.Builder
+	for _, segment := range splitDictionary(text, replacements) {
+		if segment.matched {
+			result.WriteString(normalizeDictionaryReading(segment.reading))
+		} else {
+			result.WriteString(correctReadings(segment.text))
+		}
 	}
-	return ApplyDictionary(text, converted)
+	return result.String()
+}
+
+var yellowNoun = regexp.MustCompile(`(^|[^\p{Han}])黄色([はがをにのとでやも、。！？]|$)`)
+var readingCorrections = strings.NewReplacer("延々", "エンエン", "よく解る", "よくワカル")
+
+func correctReadings(text string) string {
+	if strings.Contains(text, "黄色") {
+		text = yellowNoun.ReplaceAllString(text, "${1}キイロ${2}")
+	}
+	return readingCorrections.Replace(text)
 }
 
 func normalizeDictionaryReading(reading string) string {
