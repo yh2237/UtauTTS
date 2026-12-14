@@ -1,47 +1,13 @@
 package openutau
 
 import (
+	"encoding/json"
 	"math"
-
 	"strings"
 	"testing"
 
-	"github.com/yh2237/UtauTTS/internal/render/flags"
-
 	"gopkg.in/yaml.v3"
 )
-
-func TestToneToMIDI(t *testing.T) {
-	cases := []struct {
-		tone string
-		want int
-		err  bool
-	}{
-		{"C4", 60, false},
-		{"B3", 59, false},
-		{"F#5", 78, false},
-		{"Bb3", 58, false},
-		{"60", 60, false},
-		{"", 0, true},
-		{"H4", 0, true},
-	}
-	for _, tc := range cases {
-		got, err := ToneToMIDI(tc.tone)
-		if tc.err {
-			if err == nil {
-				t.Errorf("ToneToMIDI(%q) expected error, got %d", tc.tone, got)
-			}
-			continue
-		}
-		if err != nil {
-			t.Errorf("ToneToMIDI(%q) unexpected error: %v", tc.tone, err)
-			continue
-		}
-		if got != tc.want {
-			t.Errorf("ToneToMIDI(%q) = %d, want %d", tc.tone, got, tc.want)
-		}
-	}
-}
 
 func TestParseUtauTTSProject(t *testing.T) {
 	data := []byte(`{
@@ -471,13 +437,9 @@ func TestExportUSTXUsesAutomaticMoraTiming(t *testing.T) {
 func TestExportUSTXPortableNotes(t *testing.T) {
 	u, r := renditionUtterance()
 	u.VoicebankID = "group/足立レイ"
-	u.Color = "Soft"
-	u.Renderer = "classic"
-	u.Resampler = "custom.exe"
-	u.Wavtool = "custom-tool"
-	u.FlagEntries = flags.Parse("g-5B60")
-	pos := 0
-	u.PhonemeOverrides = []UtauTTSPhonemeOverride{{Position: &pos, Role: "mora", FlagEntries: flags.Parse("H15")}}
+	if err := json.Unmarshal([]byte(`{"color":"Soft","renderer":"classic","resampler":"custom.exe","wavtool":"custom-tool","flag_entries":[{"name":"g"}],"phoneme_overrides":[{"position":0,"role":"mora"}]}`), &u); err != nil {
+		t.Fatal(err)
+	}
 	volume := 75.0
 	r.Morae[0].Volume = &volume
 	data, err := ExportUSTX(&UtauTTSProject{Utterances: []UtauTTSUtterance{u}}, ExportOptions{Renditions: []*Rendition{r}})

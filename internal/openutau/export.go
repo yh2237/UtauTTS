@@ -6,12 +6,11 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/midi"
 	"github.com/yh2237/UtauTTS/internal/prosody"
-	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"github.com/yh2237/UtauTTS/internal/tts"
 	"gopkg.in/yaml.v3"
 )
@@ -19,16 +18,6 @@ import (
 // 1発話を1パート、音源ごとに1トラック、モーラごとに1ノートへ対応付ける。
 
 const utauTTSProjectFormat = "utautts-project"
-
-// UtauTTSPhonemeOverrideはユニット1つの上書き。Positionはモーラの番号、Roleはmora・transition・ending。
-// UnitIndexは旧形式で、合成計画のユニット配列の番号。
-type UtauTTSPhonemeOverride struct {
-	UnitIndex   *int          `json:"unit_index,omitempty"`
-	Position    *int          `json:"position,omitempty"`
-	Role        string        `json:"role,omitempty"`
-	Ordinal     int           `json:"ordinal,omitempty"`
-	FlagEntries []flags.Entry `json:"flag_entries,omitempty"`
-}
 
 type UtauTTSProject struct {
 	Format        string             `json:"format"`
@@ -39,36 +28,30 @@ type UtauTTSProject struct {
 }
 
 type UtauTTSUtterance struct {
-	Text                 string                   `json:"text"`
-	VoicebankID          string                   `json:"voicebank_id"`
-	Language             string                   `json:"language,omitempty"`
-	Phonemizer           string                   `json:"phonemizer,omitempty"`
-	Method               string                   `json:"method,omitempty"`
-	ModelID              string                   `json:"model_id,omitempty"`
-	Renderer             string                   `json:"renderer,omitempty"`
-	Resampler            string                   `json:"resampler,omitempty"`
-	Wavtool              string                   `json:"wavtool,omitempty"`
-	FlagEntries          []flags.Entry            `json:"flag_entries,omitempty"`
-	PhonemeOverrides     []UtauTTSPhonemeOverride `json:"phoneme_overrides,omitempty"`
-	AliasPolicy          string                   `json:"alias_policy,omitempty"`
-	Tone                 string                   `json:"tone"`
-	Color                string                   `json:"color,omitempty"`
-	MoraDurationMS       float64                  `json:"mora_duration_ms"`
-	PauseDurationMS      float64                  `json:"pause_duration_ms"`
-	Intonation           float64                  `json:"intonation"`
-	ApplyPitch           bool                     `json:"apply_pitch"`
-	PitchPoints          []float64                `json:"pitch_points,omitempty"`
-	PitchFrames          []float64                `json:"pitch_frames,omitempty"`
-	MoraDurationsMS      []float64                `json:"mora_durations_ms,omitempty"`
-	MoraPositionsMS      []float64                `json:"mora_positions_ms,omitempty"`
-	AutomaticPitchPoints []float64                `json:"automatic_pitch_points,omitempty"`
-	AutomaticFramePitch  []float64                `json:"automatic_frame_pitch,omitempty"`
-	AutomaticFrameMS     float64                  `json:"automatic_frame_ms,omitempty"`
-	AutomaticMoraDurMS   []float64                `json:"automatic_mora_durations_ms,omitempty"`
-	AutomaticMoraPosMS   []float64                `json:"automatic_mora_positions_ms,omitempty"`
-	ManualPitchEdited    bool                     `json:"manual_pitch_edited"`
-	ManualMoraDurEdited  bool                     `json:"manual_mora_duration_edited"`
-	AnalysisCache        UtauTTSAnalysisCache     `json:"analysis_cache"`
+	Text                 string               `json:"text"`
+	VoicebankID          string               `json:"voicebank_id"`
+	Language             string               `json:"language,omitempty"`
+	Phonemizer           string               `json:"phonemizer,omitempty"`
+	Method               string               `json:"method,omitempty"`
+	ModelID              string               `json:"model_id,omitempty"`
+	AliasPolicy          string               `json:"alias_policy,omitempty"`
+	Tone                 string               `json:"tone"`
+	MoraDurationMS       float64              `json:"mora_duration_ms"`
+	PauseDurationMS      float64              `json:"pause_duration_ms"`
+	Intonation           float64              `json:"intonation"`
+	ApplyPitch           bool                 `json:"apply_pitch"`
+	PitchPoints          []float64            `json:"pitch_points,omitempty"`
+	PitchFrames          []float64            `json:"pitch_frames,omitempty"`
+	MoraDurationsMS      []float64            `json:"mora_durations_ms,omitempty"`
+	MoraPositionsMS      []float64            `json:"mora_positions_ms,omitempty"`
+	AutomaticPitchPoints []float64            `json:"automatic_pitch_points,omitempty"`
+	AutomaticFramePitch  []float64            `json:"automatic_frame_pitch,omitempty"`
+	AutomaticFrameMS     float64              `json:"automatic_frame_ms,omitempty"`
+	AutomaticMoraDurMS   []float64            `json:"automatic_mora_durations_ms,omitempty"`
+	AutomaticMoraPosMS   []float64            `json:"automatic_mora_positions_ms,omitempty"`
+	ManualPitchEdited    bool                 `json:"manual_pitch_edited"`
+	ManualMoraDurEdited  bool                 `json:"manual_mora_duration_edited"`
+	AnalysisCache        UtauTTSAnalysisCache `json:"analysis_cache"`
 }
 
 type UtauTTSAnalysisCache struct {
@@ -109,9 +92,9 @@ func ParseUtauTTSProject(data []byte) (*UtauTTSProject, error) {
 			return nil, fmt.Errorf("utterance %d: missing voicebank_id", index)
 		}
 		if utterance.Tone == "" {
-			utterance.Tone = "C4"
+			utterance.Tone = midi.DefaultTone
 		}
-		if _, err := ToneToMIDI(utterance.Tone); err != nil {
+		if _, err := midi.Parse(utterance.Tone); err != nil {
 			return nil, fmt.Errorf("utterance %d: tone %q: %w", index, utterance.Tone, err)
 		}
 	}
@@ -328,9 +311,9 @@ func roundThousandth(value float64) float64 {
 func projectPitch(utterance UtauTTSUtterance, curve *FrameCurve) ([]prosody.MoraTiming, func(ms float64) float64, error) {
 	toneName := utterance.Tone
 	if strings.TrimSpace(toneName) == "" {
-		toneName = "C4"
+		toneName = midi.DefaultTone
 	}
-	tone, err := ToneToMIDI(toneName)
+	tone, err := midi.Parse(toneName)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -476,46 +459,6 @@ func exportLyric(mora UtauTTSMora, notes []USTXNote) string {
 		}
 	}
 	return "+"
-}
-
-func ToneToMIDI(tone string) (int, error) {
-	tone = strings.TrimSpace(tone)
-	if number, err := strconv.Atoi(tone); err == nil {
-		if number < 0 || number > 127 {
-			return 0, fmt.Errorf("midi note %d out of range", number)
-		}
-		return number, nil
-	}
-	if len(tone) < 2 {
-		return 0, fmt.Errorf("expected note name like C4")
-	}
-	letter := strings.ToUpper(tone[:1])
-	semitone, ok := midiSemitones[letter]
-	if !ok {
-		return 0, fmt.Errorf("unknown note letter %q", letter)
-	}
-	rest := tone[1:]
-	switch {
-	case strings.HasPrefix(rest, "#"):
-		semitone++
-		rest = rest[1:]
-	case strings.HasPrefix(rest, "b"):
-		semitone--
-		rest = rest[1:]
-	}
-	octave, err := strconv.Atoi(rest)
-	if err != nil {
-		return 0, fmt.Errorf("invalid octave in %q", tone)
-	}
-	midi := (octave+1)*12 + semitone
-	if midi < 0 || midi > 127 {
-		return 0, fmt.Errorf("note %q out of MIDI range", tone)
-	}
-	return midi, nil
-}
-
-var midiSemitones = map[string]int{
-	"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11,
 }
 
 const ustxResolution = 480
