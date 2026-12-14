@@ -107,6 +107,8 @@ Item {
         id: settingRowComponent
         RowLayout {
             id: settingRow
+            enabled: !modelData.renderers || !modelData.renderers.length
+                     || modelData.renderers.indexOf(root.pendingDefaultRenderer || "world") >= 0
             required property var modelData
             Layout.fillWidth: true
             property string settingType: String(settingRow.modelData.type || "integer")

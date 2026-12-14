@@ -11,12 +11,13 @@ type Setting struct {
 	Type  string `json:"type"` // integer, number, boolean, enum, string
 	Group string `json:"group,omitempty"`
 	// Defaultはnumber・integerならfloat64、booleanならbool、enum・stringならstring。
-	Default any      `json:"default,omitempty"`
-	Min     *float64 `json:"min,omitempty"`
-	Max     *float64 `json:"max,omitempty"`
-	Step    *float64 `json:"step,omitempty"`
-	Label   string   `json:"label,omitempty"`
-	Options []Option `json:"options,omitempty"`
+	Default   any      `json:"default,omitempty"`
+	Min       *float64 `json:"min,omitempty"`
+	Max       *float64 `json:"max,omitempty"`
+	Step      *float64 `json:"step,omitempty"`
+	Label     string   `json:"label,omitempty"`
+	Options   []Option `json:"options,omitempty"`
+	Renderers []string `json:"renderers,omitempty"`
 	// Methodsは設定が効く方式。空は全方式。
 	Methods []string `json:"methods,omitempty"`
 	// Languagesは設定が効く言語（正規化済みの言語コード）。空は全言語。
@@ -39,8 +40,8 @@ var Table = []Setting{
 	{ID: "boundary_tone", Type: "boolean", Group: "correction", Default: true, Label: "settings.boundaryTone", Languages: []string{"ja"}},
 	{ID: "stretch_adapt", Type: "boolean", Group: "correction", Default: true, Label: "settings.stretchAdapt", Languages: []string{"ja"}},
 	{ID: "pause_context", Type: "boolean", Group: "correction", Default: true, Label: "settings.pauseContext"},
-	{ID: "timing_warp", Type: "boolean", Group: "correction", Default: true, Label: "settings.timingWarp", Methods: []string{waveform}},
-	{ID: "microprosody", Type: "boolean", Group: "prosody", Default: true, Label: "settings.microprosody", Methods: []string{waveform}, Languages: []string{"ja"}},
+	{ID: "timing_warp", Type: "boolean", Group: "correction", Default: true, Label: "settings.timingWarp", Renderers: []string{"world"}, Methods: []string{waveform}},
+	{ID: "microprosody", Type: "boolean", Group: "prosody", Default: true, Label: "settings.microprosody", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"ja"}},
 	// GUIに出さない設定。強度の0は既定1.0として扱う。
 	{ID: "context_duration", Type: "boolean", Default: false, Hidden: true, Languages: []string{"ja"}},
 	{ID: "context_duration_strength", Type: "number", Default: 1.0, Hidden: true},
