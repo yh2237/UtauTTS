@@ -108,32 +108,34 @@ func TestConvergencePreventsOppositePhaseCancellation(t *testing.T) {
 		// 重なり時刻でwaveAと厳密に逆位相（180度ズレ）になるよう生成する。
 		waveB[i] = 0.5 * math.Sin(2*math.Pi*f0*float64(i+posBSamples)/sr+math.Pi)
 	}
-	envA := []base.EnvelopePoint{{XMS: 0, Y: 0}, {XMS: 5, Y: 1}, {XMS: 5, Y: 1}, {XMS: 80, Y: 1}, {XMS: 110, Y: 0}}
-	envB := []base.EnvelopePoint{{XMS: -30, Y: 0}, {XMS: 0, Y: 1}, {XMS: 0, Y: 1}, {XMS: 80, Y: 1}, {XMS: 110, Y: 0}}
-	segments := []mixSegment{
-		{positionMS: 0, skipMS: 0, wave: waveA, envelope: envA, f0Hz: f0},
-		{positionMS: 80, skipMS: 0, wave: waveB, envelope: envB, f0Hz: f0},
-	}
-
-	simple := mixSegments(segments, sr, base.MsToFrames(200, sr), false)
-	conv := mixSegments(segments, sr, base.MsToFrames(200, sr), true)
-
-	rms := func(buf []float64, startMS, endMS float64) float64 {
-		s, e := base.MsToFrames(startMS, sr), base.MsToFrames(endMS, sr)
-		sum := 0.0
-		for i := s; i < e && i < len(buf); i++ {
-			sum += buf[i] * buf[i]
+	for _, overlap := range []float64{10, 30} {
+		envA := []base.EnvelopePoint{{XMS: 0, Y: 0}, {XMS: 5, Y: 1}, {XMS: 5, Y: 1}, {XMS: 80, Y: 1}, {XMS: 80 + overlap, Y: 0}}
+		envB := []base.EnvelopePoint{{XMS: -overlap, Y: 0}, {XMS: 0, Y: 1}, {XMS: 0, Y: 1}, {XMS: 80, Y: 1}, {XMS: 110, Y: 0}}
+		segments := []mixSegment{
+			{positionMS: 0, skipMS: 0, wave: waveA, envelope: envA, f0Hz: f0},
+			{positionMS: 80, skipMS: 0, wave: waveB, envelope: envB, f0Hz: f0},
 		}
-		return math.Sqrt(sum / float64(max(1, e-s)))
-	}
-	simpleRMS := rms(simple, 90, 100)
-	convRMS := rms(conv, 90, 100)
-	bodyRMS := rms(conv, 30, 50)
-	if !(convRMS > simpleRMS*2.0) {
-		t.Fatalf("convergence did not fix opposite-phase dip: simpleRMS=%.4f convRMS=%.4f bodyRMS=%.4f", simpleRMS, convRMS, bodyRMS)
-	}
-	if convRMS < bodyRMS*0.8 {
-		t.Fatalf("convergence overlap RMS too low: convRMS=%.4f vs bodyRMS=%.4f", convRMS, bodyRMS)
+
+		simple := mixSegments(segments, sr, base.MsToFrames(200, sr), false)
+		conv := mixSegments(segments, sr, base.MsToFrames(200, sr), true)
+
+		rms := func(buf []float64, startMS, endMS float64) float64 {
+			s, e := base.MsToFrames(startMS, sr), base.MsToFrames(endMS, sr)
+			sum := 0.0
+			for i := s; i < e && i < len(buf); i++ {
+				sum += buf[i] * buf[i]
+			}
+			return math.Sqrt(sum / float64(max(1, e-s)))
+		}
+		simpleRMS := rms(simple, 80+overlap/3, 80+2*overlap/3)
+		convRMS := rms(conv, 80+overlap/3, 80+2*overlap/3)
+		bodyRMS := rms(conv, 30, 50)
+		if !(convRMS > simpleRMS*2.0) {
+			t.Fatalf("convergence did not fix opposite-phase dip: simpleRMS=%.4f convRMS=%.4f bodyRMS=%.4f", simpleRMS, convRMS, bodyRMS)
+		}
+		if convRMS < bodyRMS*0.8 {
+			t.Fatalf("convergence overlap RMS too low: convRMS=%.4f vs bodyRMS=%.4f", convRMS, bodyRMS)
+		}
 	}
 }
 

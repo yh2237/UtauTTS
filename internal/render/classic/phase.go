@@ -88,6 +88,7 @@ func mixSegmentChannels(segments []mixSegment, sampleRate int, minFrames int, ph
 				headUnCorr[i] = u
 			}
 		}
+		segments = alignCrossfades(segments, corrections, sampleRate)
 	}
 
 	totalFrames := minFrames
@@ -146,6 +147,33 @@ func mixSegmentChannels(segments []mixSegment, sampleRate int, minFrames int, ph
 	return mix
 }
 
+func alignCrossfades(segments []mixSegment, corrections []int, rate int) []mixSegment {
+	out := append([]mixSegment(nil), segments...)
+	for i := 1; i < len(out); i++ {
+		delta := float64(corrections[i]-corrections[i-1]) * 1000 / float64(rate)
+		a, b := out[i-1].envelope, out[i].envelope
+		if delta == 0 || len(a) != 5 || len(b) != 5 {
+			continue
+		}
+		start := out[i].positionMS - out[i-1].positionMS
+		end := a[4].XMS - a[0].XMS
+		if math.Abs(a[3].XMS-a[0].XMS-start) > 1e-6 || math.Abs(b[1].XMS-b[0].XMS-(end-start)) > 1e-6 {
+			continue
+		}
+		if end-start-delta < 2 || a[3].XMS+delta < a[1].XMS || b[1].XMS-delta > b[3].XMS {
+			continue
+		}
+		a = append([]base.EnvelopePoint(nil), a...)
+		b = append([]base.EnvelopePoint(nil), b...)
+		a[3].XMS += delta
+		a[2].XMS = math.Min(a[2].XMS, a[3].XMS)
+		b[1].XMS -= delta
+		b[2].XMS = math.Max(b[2].XMS, b[1].XMS)
+		out[i-1].envelope, out[i].envelope = a, b
+	}
+	return out
+}
+
 // alignBoundaryPhaseは2つの重なるセグメントの境界中央で正規化相互相関を取り、
 // ±半周期以内の最適な整数サンプルシフトと最大相関係数を返す。
 func alignBoundaryPhase(
@@ -188,14 +216,15 @@ func alignBoundaryPhase(
 	if prevBase < 0 || prevBase+winLen > len(prev.wave) {
 		return 0, 1
 	}
-	if currBase-maxLag < 0 || currBase+winLen+maxLag > len(curr.wave) {
-		availLeft := currBase
-		availRight := len(curr.wave) - (currBase + winLen)
-		maxLag = min(maxLag, min(availLeft, availRight))
-		if maxLag < 1 {
-			return 0, 1
-		}
+	maxLag = min(maxLag, winLen/2)
+	left := max(0, maxLag-currBase)
+	right := max(0, currBase+winLen+maxLag-len(curr.wave))
+	if winLen-left-right < 32 {
+		return 0, 1
 	}
+	prevBase += left
+	currBase += left
+	winLen -= left + right
 
 	prevEnergy := 0.0
 	for k := 0; k < winLen; k++ {
