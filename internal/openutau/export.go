@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -129,11 +127,8 @@ type ExportOptions struct {
 	Renditions []*Rendition
 	// Curvesは保存済みの自動曲線がない発話に使うフレーム輪郭。
 	// どちらもなければモーラ単位の値を使う。
-	Curves          []FrameCurve
-	FlagDescriptors func(renderer, resampler string) []flags.Descriptor
+	Curves []FrameCurve
 }
-
-const defaultPhonemizer = "OpenUtau.Core.DefaultPhonemizer"
 
 // FrameCurveはFrameMS間隔のフレーム単位ピッチ輪郭(cent)。
 type FrameCurve struct {
@@ -182,7 +177,7 @@ func ExportUSTX(project *UtauTTSProject, opts ExportOptions) ([]byte, error) {
 		ExpSelectors:   []string{"dyn", "pitd", "clr", "eng", "vel", "vol", "atk", "dec", "gen", "bre"},
 	}
 
-	trackByKey := make(map[string]int)
+	trackByVoicebank := make(map[string]int)
 	nextPartPosition := 0
 	for utteranceIndex, utterance := range project.Utterances {
 		// 参照照合の音は原音をつなぐOpenUtauでは再現できないので書き出さない。
@@ -193,44 +188,13 @@ func ExportUSTX(project *UtauTTSProject, opts ExportOptions) ([]byte, error) {
 		if utteranceIndex < len(opts.Renditions) {
 			rendition = opts.Renditions[utteranceIndex]
 		}
-		phonemizer := defaultPhonemizer
-		if rendition != nil && rendition.Phonemizer != "" {
-			phonemizer = rendition.Phonemizer
-		}
-		var descriptors []flags.Descriptor
-		if opts.FlagDescriptors != nil {
-			descriptors = opts.FlagDescriptors(utterance.Renderer, utterance.Resampler)
-		}
-
-		// OpenUtauはレンダラーとツールと音素化をトラックに持つので、それらと音源が同じカードを1トラックにまとめる。
-		classicTools := strings.EqualFold(utterance.Renderer, "classic")
-		var settings *USTXRendererSettings
-		if classicTools {
-			settings = &USTXRendererSettings{
-				Renderer:  "CLASSIC",
-				Resampler: filepath.FromSlash(utterance.Resampler),
-				Wavtool:   filepath.FromSlash(utterance.Wavtool),
-			}
-		}
-		trackKey := utterance.VoicebankID + "\x00" + phonemizer
-		if settings != nil {
-			trackKey += "\x00" + settings.Resampler + "\x00" + settings.Wavtool
-		}
-		trackIndex, ok := trackByKey[trackKey]
+		trackIndex, ok := trackByVoicebank[utterance.VoicebankID]
 		if !ok {
 			trackIndex = len(document.Tracks)
-			trackByKey[trackKey] = trackIndex
-			document.Tracks = append(document.Tracks, USTXTrack{
-				TrackName:        utterance.VoicebankID,
-				Singer:           utterance.VoicebankID,
-				Phonemizer:       phonemizer,
-				TrackColor:       "Blue",
-				VoiceColors:      []string{""},
-				RendererSettings: settings,
-			})
+			trackByVoicebank[utterance.VoicebankID] = trackIndex
+			document.Tracks = append(document.Tracks, USTXTrack{TrackName: fmt.Sprintf("Track %d", trackIndex+1), TrackColor: "Blue"})
 		}
-
-		part, err := utteranceToVoicePart(utterance, rendition, descriptors, document.Expressions, trackIndex, ticksPerMS, utteranceCurve(utterance, opts.Curves, utteranceIndex))
+		part, err := utteranceToVoicePart(utterance, rendition, trackIndex, ticksPerMS, utteranceCurve(utterance, opts.Curves, utteranceIndex))
 		if err != nil {
 			return nil, fmt.Errorf("utterance %q: %w", utterance.Text, err)
 		}
@@ -278,7 +242,7 @@ func hasVoicedMora(utterance UtauTTSUtterance) bool {
 	return false
 }
 
-func utteranceToVoicePart(utterance UtauTTSUtterance, rendition *Rendition, descriptors []flags.Descriptor, expressions map[string]USTXExpr, trackIndex int, ticksPerMS float64, curve *FrameCurve) (USTXVoicePart, error) {
+func utteranceToVoicePart(utterance UtauTTSUtterance, rendition *Rendition, trackIndex int, ticksPerMS float64, curve *FrameCurve) (USTXVoicePart, error) {
 	part := USTXVoicePart{
 		Name:     firstLine(utterance.Text),
 		Comment:  utterance.AnalysisCache.Reading,
@@ -323,16 +287,6 @@ func utteranceToVoicePart(utterance UtauTTSUtterance, rendition *Rendition, desc
 	}
 	baked := bakeNotes(spans, ticksPerMS, func(tick float64) float64 { return centsAt(tick / ticksPerMS) })
 
-	baseFlags := flags.FlagSet{Entries: utterance.FlagEntries}.String()
-	// ノートに付けられるのはモーラのユニットのフラグだけ。
-	unitFlagsByPosition := make(map[int]string, len(utterance.PhonemeOverrides))
-	for _, ov := range utterance.PhonemeOverrides {
-		if ov.Position == nil || (ov.Role != "" && ov.Role != "mora") || len(ov.FlagEntries) == 0 {
-			continue
-		}
-		unitFlagsByPosition[*ov.Position] = flags.FlagSet{Entries: ov.FlagEntries}.String()
-	}
-
 	for i, span := range spans {
 		index := moraIndices[i]
 		baked := baked[i]
@@ -345,7 +299,7 @@ func utteranceToVoicePart(utterance UtauTTSUtterance, rendition *Rendition, desc
 				Shape: point.shape,
 			}
 		}
-		noteFlags := flags.MergeUnit(descriptors, baseFlags, unitFlagsByPosition[index])
+
 		note := USTXNote{
 			Position: span.start,
 			Duration: span.end - span.start,
@@ -356,17 +310,10 @@ func utteranceToVoicePart(utterance UtauTTSUtterance, rendition *Rendition, desc
 				Data:      pitchData,
 				SnapFirst: baked.snapFirst,
 			},
-			PhonemeExpressions: buildNoteFlagExpressions(noteFlags, descriptors, expressions),
 		}
 		if rendition != nil {
-			mora := rendition.Morae[index]
-			if mora.Volume != nil {
-				note.PhonemeExpressions = append(note.PhonemeExpressions, USTXPhonemeExpression{Index: 0, Abbr: "vol", Value: *mora.Volume})
-			}
-			if mora.PreutterDelta != nil || mora.OverlapDelta != nil {
-				note.PhonemeOverrides = append(note.PhonemeOverrides, USTXPhonemeOverride{
-					Index: 0, PreutterDelta: mora.PreutterDelta, OverlapDelta: mora.OverlapDelta,
-				})
+			if volume := rendition.Morae[index].Volume; volume != nil {
+				note.PhonemeExpressions = []USTXPhonemeExpression{{Index: 0, Abbr: "vol", Value: *volume}}
 			}
 		}
 		part.Notes = append(part.Notes, note)
@@ -676,22 +623,12 @@ func (e USTXExpr) MarshalYAML() (any, error) {
 }
 
 type USTXTrack struct {
-	TrackName        string                `yaml:"track_name,omitempty"`
-	TrackColor       string                `yaml:"track_color,omitempty"`
-	VoiceColors      []string              `yaml:"voice_color_names,omitempty"`
-	Singer           string                `yaml:"singer,omitempty"`
-	Phonemizer       string                `yaml:"phonemizer,omitempty"`
-	RendererSettings *USTXRendererSettings `yaml:"renderer_settings,omitempty"`
-	Mute             bool                  `yaml:"mute"`
-	Solo             bool                  `yaml:"solo"`
-	Volume           float64               `yaml:"volume"`
-	TrackExps        []any                 `yaml:"track_expressions,omitempty"`
-}
-
-type USTXRendererSettings struct {
-	Renderer  string `yaml:"renderer,omitempty"`
-	Resampler string `yaml:"resampler,omitempty"`
-	Wavtool   string `yaml:"wavtool,omitempty"`
+	TrackName  string  `yaml:"track_name,omitempty"`
+	TrackColor string  `yaml:"track_color,omitempty"`
+	Mute       bool    `yaml:"mute"`
+	Solo       bool    `yaml:"solo"`
+	Volume     float64 `yaml:"volume"`
+	TrackExps  []any   `yaml:"track_expressions,omitempty"`
 }
 
 type USTXVoicePart struct {
@@ -704,14 +641,13 @@ type USTXVoicePart struct {
 }
 
 type USTXNote struct {
-	Position           int         `yaml:"position"`
-	Duration           int         `yaml:"duration"`
-	Tone               int         `yaml:"tone"`
-	Lyric              string      `yaml:"lyric"`
-	Pitch              USTXPitch   `yaml:"pitch,omitempty"`
-	Vibrato            USTXVibrato `yaml:"vibrato,omitempty"`
-	PhonemeExpressions []any       `yaml:"phoneme_expressions,omitempty"`
-	PhonemeOverrides   []any       `yaml:"phoneme_overrides,omitempty"`
+	Position           int                     `yaml:"position"`
+	Duration           int                     `yaml:"duration"`
+	Tone               int                     `yaml:"tone"`
+	Lyric              string                  `yaml:"lyric"`
+	Pitch              USTXPitch               `yaml:"pitch,omitempty"`
+	Vibrato            USTXVibrato             `yaml:"vibrato,omitempty"`
+	PhonemeExpressions []USTXPhonemeExpression `yaml:"phoneme_expressions,omitempty"`
 }
 
 type USTXPitch struct {
@@ -739,107 +675,6 @@ type USTXPhonemeExpression struct {
 	Index int     `yaml:"index"`
 	Abbr  string  `yaml:"abbr"`
 	Value float64 `yaml:"value"`
-}
-
-type USTXPhonemeOverride struct {
-	Index         int      `yaml:"index"`
-	PreutterDelta *float64 `yaml:"preutter_delta,omitempty"`
-	OverlapDelta  *float64 `yaml:"overlap_delta,omitempty"`
-}
-
-func buildNoteFlagExpressions(rawFlags string, descriptors []flags.Descriptor, expressions map[string]USTXExpr) []any {
-	// 同じフラグが2度あれば後を使う（UTAUの解釈と同じ）。
-	set := flags.MergeSets(descriptors, flags.ParseWithDescriptors(rawFlags, descriptors))
-	var out []any
-	for _, entry := range set.Entries {
-		abbr, value, ok := ensureUSTXFlagExpression(expressions, entry, descriptors)
-		if !ok {
-			continue
-		}
-		out = append(out, USTXPhonemeExpression{Index: 0, Abbr: abbr, Value: value})
-	}
-	return out
-}
-
-func ensureUSTXFlagExpression(expressions map[string]USTXExpr, entry flags.Entry, descriptors []flags.Descriptor) (string, float64, bool) {
-	if entry.Key == "" {
-		return "", 0, false
-	}
-	// OpenUtauの既定の式はg・B・Hを数値で持つ。
-	if entry.HasValue {
-		switch entry.Key {
-		case "g":
-			return "gen", float64(entry.Value), true
-		case "B":
-			return "bre", float64(entry.Value), true
-		case "H":
-			return "lpf", float64(entry.Value), true
-		}
-	}
-	text := entry.String()
-	for abbr, expr := range expressions {
-		if !expr.IsFlag {
-			continue
-		}
-		if expr.Type == "Options" {
-			if index := slices.Index(expr.Options, text); index > 0 {
-				return abbr, float64(index), true
-			}
-		}
-		if expr.Type == "Numerical" && expr.Flag == entry.Key && entry.HasValue {
-			return abbr, float64(entry.Value), true
-		}
-	}
-	var desc *flags.Descriptor
-	for i := range descriptors {
-		if slices.Contains(descriptors[i].Keys(), entry.Key) {
-			desc = &descriptors[i]
-			break
-		}
-	}
-	abbr := strings.ToLower(entry.Key)
-	if desc != nil && desc.Abbr != "" {
-		abbr = strings.ToLower(desc.Abbr)
-	}
-	for {
-		if _, clash := expressions[abbr]; !clash {
-			break
-		}
-		abbr = "f_" + abbr
-	}
-	name := entry.Key
-	if desc != nil && desc.Name != "" {
-		name = desc.Name
-	}
-	if desc != nil && desc.Type == "options" {
-		if index := slices.Index(desc.Options, text); index >= 0 {
-			expressions[abbr] = USTXExpr{
-				Name: name, Abbr: abbr, Type: "Options", Min: 0, Max: float64(len(desc.Options) - 1),
-				DefaultValue: float64(max(0, slices.Index(desc.Options, ""))),
-				IsFlag:       true, Options: append([]string(nil), desc.Options...),
-			}
-			return abbr, float64(index), true
-		}
-	}
-	// 値のないフラグは、OpenUtauでは空と自身の2択のOptionsで表す。
-	if !entry.HasValue {
-		expressions[abbr] = USTXExpr{
-			Name: name, Abbr: abbr, Type: "Options", Min: 0, Max: 1, DefaultValue: 0,
-			IsFlag: true, Options: []string{"", entry.Key},
-		}
-		return abbr, 1, true
-	}
-	expr := USTXExpr{
-		Name: name, Abbr: abbr, Type: "Numerical", Min: -100, Max: 100,
-		IsFlag: true, Flag: entry.Key, SkipOutputIfDefault: true,
-	}
-	if desc != nil && desc.Type == "numerical" {
-		expr.Min, expr.Max, expr.DefaultValue = desc.Min, desc.Max, desc.Default
-	}
-	expr.Min = math.Min(expr.Min, float64(entry.Value))
-	expr.Max = math.Max(expr.Max, float64(entry.Value))
-	expressions[abbr] = expr
-	return abbr, float64(entry.Value), true
 }
 
 func defaultUSTXExpressions() map[string]USTXExpr {

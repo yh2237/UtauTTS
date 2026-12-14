@@ -111,7 +111,7 @@ func renditionUtterance() (UtauTTSUtterance, *Rendition) {
 	for ms := -100.0; ms <= 1500; ms += 10 {
 		contour.Cents = append(contour.Cents, speechContour(ms))
 	}
-	rendition := &Rendition{Phonemizer: "OpenUtau.Plugin.Builtin.JapaneseVCVPhonemizer", Pitch: contour}
+	rendition := &Rendition{Pitch: contour}
 	start := 0.0
 	for _, duration := range durations {
 		rendition.Morae = append(rendition.Morae, RenditionMora{StartMS: start, DurationMS: duration})
@@ -188,52 +188,6 @@ func TestExportUSTXRenditionHandsOffAtCrossing(t *testing.T) {
 		t.Fatalf("second note must start from the first note's pitch at the crossing: %+v snap=%v", second, notes[1].Pitch.SnapFirst)
 	}
 	assertReconstruction(t, notes, contour.At, 12, 2)
-}
-
-func TestExportUSTXRenditionAdjustments(t *testing.T) {
-	utterance, rendition := renditionUtterance()
-	volume, preutter, overlap := 70.0, 12.5, -5.0
-	rendition.Morae[2].Volume = &volume
-	rendition.Morae[2].PreutterDelta = &preutter
-	rendition.Morae[3].OverlapDelta = &overlap
-	other := utterance
-	otherRendition := *rendition
-	otherRendition.Phonemizer = "OpenUtau.Plugin.Builtin.JapaneseCVVCPhonemizer"
-	data, err := ExportUSTX(&UtauTTSProject{Utterances: []UtauTTSUtterance{utterance, other}},
-		ExportOptions{Renditions: []*Rendition{rendition, &otherRendition}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var got struct {
-		Tracks []struct {
-			Phonemizer string `yaml:"phonemizer"`
-		} `yaml:"tracks"`
-		VoiceParts []struct {
-			Notes []struct {
-				PhonemeExpressions []USTXPhonemeExpression `yaml:"phoneme_expressions"`
-				PhonemeOverrides   []USTXPhonemeOverride   `yaml:"phoneme_overrides"`
-			} `yaml:"notes"`
-		} `yaml:"voice_parts"`
-	}
-	if err := yaml.Unmarshal(data, &got); err != nil {
-		t.Fatal(err)
-	}
-	if len(got.Tracks) != 2 || got.Tracks[0].Phonemizer != rendition.Phonemizer || got.Tracks[1].Phonemizer != otherRendition.Phonemizer {
-		t.Fatalf("tracks = %+v, want one track per phonemizer", got.Tracks)
-	}
-	notes := got.VoiceParts[0].Notes
-	if len(notes[2].PhonemeExpressions) != 1 || notes[2].PhonemeExpressions[0] != (USTXPhonemeExpression{Index: 0, Abbr: "vol", Value: 70}) {
-		t.Fatalf("volume = %+v", notes[2].PhonemeExpressions)
-	}
-	if len(notes[2].PhonemeOverrides) != 1 || *notes[2].PhonemeOverrides[0].PreutterDelta != 12.5 || notes[2].PhonemeOverrides[0].OverlapDelta != nil {
-		t.Fatalf("preutterance override = %+v", notes[2].PhonemeOverrides)
-	}
-	if len(notes[3].PhonemeOverrides) != 1 || *notes[3].PhonemeOverrides[0].OverlapDelta != -5 {
-		t.Fatalf("overlap override = %+v", notes[3].PhonemeOverrides)
-	}
-	if len(notes[1].PhonemeOverrides) != 0 || len(notes[1].PhonemeExpressions) != 0 {
-		t.Fatalf("unadjusted note = %+v", notes[1])
-	}
 }
 
 func TestExportUSTXRejectsMismatchedRendition(t *testing.T) {

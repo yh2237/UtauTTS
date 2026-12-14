@@ -114,7 +114,7 @@ func TestExportUstxUsesSynthesisRequests(t *testing.T) {
 	if err := yaml.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Tracks) != 2 || got.Tracks[0].Phonemizer != "OpenUtau.Plugin.Builtin.JapaneseVCVPhonemizer" || got.Tracks[1].Phonemizer != "OpenUtau.Core.DefaultPhonemizer" {
+	if len(got.Tracks) != 1 || got.Tracks[0].TrackName != "Track 1" {
 		t.Fatalf("tracks = %+v", got.Tracks)
 	}
 	notes := got.VoiceParts[0].Notes

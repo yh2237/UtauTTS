@@ -3,33 +3,19 @@ package synth
 import (
 	"context"
 	"math"
-	"path/filepath"
-	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/openutau"
-	"github.com/yh2237/UtauTTS/internal/oto"
 	"github.com/yh2237/UtauTTS/internal/plan"
-	"github.com/yh2237/UtauTTS/internal/render"
-	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"github.com/yh2237/UtauTTS/internal/tts"
-	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
 // USTXFromSynthesisは、合成した1発話からUSTXを作る。
-func USTXFromSynthesis(resolved ResolvedRequest, result *Result, voicebankID string) ([]byte, error) {
+func USTXFromSynthesis(resolved ResolvedRequest, result *Result) ([]byte, error) {
 	cfg := resolved.Config
-	project := projectFromPlan(cfg, result.Plan, voicebankID)
-	opts := openutau.ExportOptions{
-		FlagDescriptors: func(renderer, resampler string) []render.FlagDescriptor {
-			return render.FlagDescriptors(render.Config{
-				RenderSettings: render.RenderSettings{Renderer: renderer, Resampler: resampler},
-				Renderers:      cfg.Renderers,
-				Classic:        cfg.Classic,
-			})
-		},
-	}
-	if rendition := renditionFromResult(result.Result, cfg.UnitOverrides); rendition != nil && len(rendition.Morae) == len(project.Utterances[0].AnalysisCache.Morae) {
+	project := projectFromPlan(cfg, result.Plan)
+	var opts openutau.ExportOptions
+	if rendition := renditionFromResult(result.Result); rendition != nil && len(rendition.Morae) == len(project.Utterances[0].AnalysisCache.Morae) {
 		opts.Renditions = []*openutau.Rendition{rendition}
 	} else {
 		opts.Curves = synthesisCurves(cfg)
@@ -56,7 +42,7 @@ func (s *Service) ExportUSTX(ctx context.Context, project *openutau.UtauTTSProje
 		if err != nil {
 			continue
 		}
-		rendition := renditionFromResult(result.Result, request.UnitOverrides)
+		rendition := renditionFromResult(result.Result)
 		if rendition == nil {
 			continue
 		}
@@ -68,18 +54,12 @@ func (s *Service) ExportUSTX(ctx context.Context, project *openutau.UtauTTSProje
 		renditions[index] = rendition
 	}
 	return openutau.ExportUSTX(project, openutau.ExportOptions{
-		Renditions:      renditions,
-		Curves:          s.completeProject(ctx, project, renditions),
-		FlagDescriptors: s.FlagDescriptors,
+		Renditions: renditions,
+		Curves:     s.completeProject(ctx, project, renditions),
 	})
 }
 
-const (
-	openUtauVCVPhonemizer  = "OpenUtau.Plugin.Builtin.JapaneseVCVPhonemizer"
-	openUtauCVVCPhonemizer = "OpenUtau.Plugin.Builtin.JapaneseCVVCPhonemizer"
-)
-
-func renditionFromResult(result *tts.Result, overrides []plan.UnitOverride) *openutau.Rendition {
+func renditionFromResult(result *tts.Result) *openutau.Rendition {
 	if result == nil || result.Plan == nil || result.RenderReport == nil || result.RenderReport.TargetF0 == nil {
 		return nil
 	}
@@ -88,9 +68,9 @@ func renditionFromResult(result *tts.Result, overrides []plan.UnitOverride) *ope
 		return nil
 	}
 	rendition := &openutau.Rendition{
-		Phonemizer: ustxPhonemizer(result.Plan, result.Voicebank),
-		Pitch:      openutau.Contour{StartMS: target.StartMS, FrameMS: target.FrameMS, Cents: make([]float64, len(target.Hz))},
-		Morae:      make([]openutau.RenditionMora, len(result.MoraDurationsMS)),
+
+		Pitch: openutau.Contour{StartMS: target.StartMS, FrameMS: target.FrameMS, Cents: make([]float64, len(target.Hz))},
+		Morae: make([]openutau.RenditionMora, len(result.MoraDurationsMS)),
 	}
 	previous := 6000.0
 	for index, hz := range target.Hz {
@@ -103,87 +83,18 @@ func renditionFromResult(result *tts.Result, overrides []plan.UnitOverride) *ope
 		// MoraPositionsMSはモーラの中央の時刻。
 		rendition.Morae[index] = openutau.RenditionMora{StartMS: result.MoraPositionsMS[index] - duration/2, DurationMS: duration}
 	}
-	for unitIndex, unit := range result.Plan.Units {
+	for _, unit := range result.Plan.Units {
 		if unit.Silent || unit.Role != "mora" || unit.Position < 0 || unit.Position >= len(rendition.Morae) {
 			continue
 		}
 		mora := &rendition.Morae[unit.Position]
+
 		if unit.ResamplerVolumeOverride {
 			volume := float64(unit.ResamplerVolume)
 			mora.Volume = &volume
 		}
-		override, ok := moraUnitOverride(overrides, unitIndex, unit.Position)
-		if !ok {
-			continue
-		}
-		entry, ok := otoEntry(result.Voicebank, unit)
-		if !ok {
-			continue
-		}
-		if override.PreutteranceMS != nil {
-			delta := *override.PreutteranceMS - entry.Preutterance
-			mora.PreutterDelta = &delta
-		}
-		if override.OverlapMS != nil {
-			delta := *override.OverlapMS - entry.Overlap
-			mora.OverlapDelta = &delta
-		}
 	}
 	return rendition
-}
-
-func moraUnitOverride(overrides []plan.UnitOverride, unitIndex, position int) (plan.UnitOverride, bool) {
-	for _, override := range overrides {
-		if override.Position == nil {
-			if override.Index == unitIndex {
-				return override, true
-			}
-			continue
-		}
-		if *override.Position == position && override.TargetRole() == "mora" && override.Ordinal == 0 {
-			return override, true
-		}
-	}
-	return plan.UnitOverride{}, false
-}
-
-func otoEntry(bank *voicebank.Bank, unit plan.Unit) (oto.Entry, bool) {
-	if bank == nil {
-		return oto.Entry{}, false
-	}
-	for _, entry := range bank.Entries[unit.Alias] {
-		if entry.OtoPath == unit.OtoPath && entry.Line == unit.OtoLine {
-			return entry, true
-		}
-	}
-	return oto.Entry{}, false
-}
-
-// ustxPhonemizerは、OpenUtauで同じ種類の原音を選ぶ音素化を返す。
-func ustxPhonemizer(p *plan.Plan, bank *voicebank.Bank) string {
-	if p.Language != "" && p.Language != linguistics.LanguageJapanese {
-		return ""
-	}
-	if bank != nil && strings.Contains(strings.ToLower(bank.DefaultPhonemizer), "japanese") {
-		return bank.DefaultPhonemizer
-	}
-	vcv, transitions := 0, 0
-	for _, unit := range p.Units {
-		switch {
-		case unit.Silent:
-		case unit.Role == "transition":
-			transitions++
-		case unit.Role == "mora" && voicebank.IsContextVCVAlias(unit.Alias):
-			vcv++
-		}
-	}
-	switch {
-	case vcv > 0:
-		return openUtauVCVPhonemizer
-	case transitions > 0:
-		return openUtauCVVCPhonemizer
-	}
-	return ""
 }
 
 // completeProjectは、読みのない発話に解析結果を入れ、抑揚の曲線を返す。
@@ -253,15 +164,10 @@ func synthesisCurves(cfg tts.Config) []openutau.FrameCurve {
 	return curves
 }
 
-func projectFromPlan(cfg tts.Config, p *plan.Plan, voicebankID string) *openutau.UtauTTSProject {
-	descriptors := render.FlagDescriptors(render.Config{RenderSettings: cfg.RenderSettings, Renderers: cfg.Renderers, Classic: cfg.Classic})
+func projectFromPlan(cfg tts.Config, p *plan.Plan) *openutau.UtauTTSProject {
+
 	utterance := openutau.UtauTTSUtterance{
 		Text:            cfg.Text,
-		VoicebankID:     voicebankID,
-		Renderer:        cfg.Renderer,
-		Resampler:       toolName(cfg.Resampler, cfg.Classic.ResamplerPath),
-		Wavtool:         toolName(cfg.Wavtool, cfg.Classic.WavtoolPath),
-		FlagEntries:     flags.ParseWithDescriptors(cfg.Flags, descriptors).Entries,
 		Tone:            p.Tone,
 		MoraDurationMS:  cfg.MoraDurationMS,
 		PauseDurationMS: cfg.PauseDurationMS,
@@ -289,14 +195,6 @@ func projectFromPlan(cfg tts.Config, p *plan.Plan, voicebankID string) *openutau
 		positionsMS[unit.Position] = unit.NoteStartMS
 		if unit.DurationMS > 0 {
 			durationsMS[unit.Position] = unit.DurationMS
-		}
-		if unit.Flags != "" {
-			position := unit.Position
-			utterance.PhonemeOverrides = append(utterance.PhonemeOverrides, openutau.UtauTTSPhonemeOverride{
-				Position:    &position,
-				Role:        unit.Role,
-				FlagEntries: flags.ParseWithDescriptors(unit.Flags, descriptors).Entries,
-			})
 		}
 	}
 	utterance.AutomaticPitchPoints = cents
@@ -340,11 +238,4 @@ func projectMorae(morae []linguistics.Mora) []openutau.UtauTTSMora {
 		}
 	}
 	return result
-}
-
-func toolName(id, path string) string {
-	if id != "" || path == "" {
-		return id
-	}
-	return filepath.Base(path)
 }

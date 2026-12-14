@@ -118,9 +118,6 @@ func TestCLIWritesUSTXFromSynthesis(t *testing.T) {
 	if err := yaml.Unmarshal(data, &project); err != nil {
 		t.Fatal(err)
 	}
-	if project.Tracks[0].Phonemizer != "OpenUtau.Plugin.Builtin.JapaneseVCVPhonemizer" {
-		t.Fatalf("phonemizer = %q", project.Tracks[0].Phonemizer)
-	}
 	notes := project.VoiceParts[0].Notes
 	if len(notes) != 2 || notes[0].Tone != 64 || notes[1].Tone != 64 || !notes[1].Pitch.SnapFirst {
 		t.Fatalf("notes = %+v", notes)

@@ -30,18 +30,14 @@ func (c Contour) At(tMS float64) float64 {
 }
 
 type Rendition struct {
-	Phonemizer string
-	Pitch      Contour
-	Morae      []RenditionMora
+	Pitch Contour
+	Morae []RenditionMora
 }
 
-// RenditionMoraのPreutterDeltaとOverlapDeltaは原音設定の値からの差（ms）。
 type RenditionMora struct {
-	StartMS       float64
-	DurationMS    float64
-	Volume        *float64
-	PreutterDelta *float64
-	OverlapDelta  *float64
+	StartMS    float64
+	DurationMS float64
+	Volume     *float64
 }
 
 // 以下はOpenUtauの「Bake Pitch」（OpenUtau.Core/Editing/NoteBatchEdits.cs）に合わせる。

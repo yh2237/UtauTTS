@@ -465,7 +465,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 		}
 	}
 	if ustxOut != "" {
-		data, err := synth.USTXFromSynthesis(resolvedSynthesis, output, filepath.Base(filepath.Clean(voicebankPath)))
+		data, err := synth.USTXFromSynthesis(resolvedSynthesis, output)
 		if err := contextError(ctx); err != nil {
 			return cliFailure("synthesis_error", err)
 		}
