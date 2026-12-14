@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -655,4 +656,44 @@ func TestResolveVCVPreferPolicy(t *testing.T) {
 	if got[0].Kind != AliasCV || got[1].Kind != AliasCV {
 		t.Fatalf("broken VCV fallback = %#v", got)
 	}
+}
+
+func TestMetadataOnlyKeepsPreferredAlias(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "formants.wav")
+	if err := os.WriteFile(path, []byte(`{"formants":[440]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	pcm := filepath.Join(dir, "cv.wav")
+	data := make([]int16, 11025)
+	for i := range data {
+		data[i] = int16(9000 * math.Sin(float64(i)/32))
+	}
+	if err := wavfile.Write(pcm, &wav.PCM{SampleRate: 44100, Channels: 1, Data: data}); err != nil {
+		t.Fatal(err)
+	}
+	bank := &Bank{Root: dir, Entries: map[string][]oto.Entry{
+		"- あ": {{Alias: "- あ", Filename: path, OtoPath: filepath.Join(dir, "oto.ini")}},
+		"あ":   {{Alias: "あ", Filename: pcm}},
+	}}
+	morae, err := linguistics.ParseKana("あ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(metadataOnly bool, want string) {
+		t.Helper()
+		got, err := bank.ResolveWithConfig(morae, ResolveConfig{MetadataOnly: metadataOnly, AliasPolicy: AliasPolicyVCVPrefer})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got[0].Alias != want {
+			t.Fatalf("metadataOnly=%t: got %q, want %q", metadataOnly, got[0].Alias, want)
+		}
+	}
+	check(true, "- あ")
+	check(false, "あ")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	check(true, "あ")
 }

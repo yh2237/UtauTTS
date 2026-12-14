@@ -34,6 +34,7 @@ type Config struct {
 	Tone               string
 	Color              string
 	AliasPolicy        voicebank.AliasPolicy
+	MetadataOnly       bool
 	// 日本語の全モーラで原音プロファイルを取得する。
 	StretchAdapt bool
 }
@@ -271,7 +272,7 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 		// 接続・破裂音保護・伸縮補正で使う原音だけ解析する。
 		needsProfile := result.SingleCV || isVCV || stopPhone(mora.Consonant) ||
 			(cfg.StretchAdapt && japaneseSpeechMora(mora))
-		if needsProfile && mora.Vowel != "" && mora.Vowel != "cl" && !mainUnit.Silent {
+		if !cfg.MetadataOnly && needsProfile && mora.Vowel != "" && mora.Vowel != "cl" && !mainUnit.Silent {
 			profile := bank.CalibrateSpeech(selection.Entry)
 			mainUnit.SpeechProfile = &profile
 		}
@@ -291,7 +292,7 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 				if len(selectedEnding.CodaPhones) > 0 {
 					endingUnit.CodaPhones = append([]string(nil), selectedEnding.CodaPhones...)
 				}
-				if containsStopPhone(endingUnit.CodaPhones) && !endingUnit.Silent {
+				if !cfg.MetadataOnly && containsStopPhone(endingUnit.CodaPhones) && !endingUnit.Silent {
 					profile := bank.CalibrateSpeech(selection.Endings[index].Entry)
 					endingUnit.SpeechProfile = &profile
 				}

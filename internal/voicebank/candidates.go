@@ -31,13 +31,13 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 		if strictSubbank {
 			affixedCandidates := affixCandidatesWithFallback(candidateSpecs, affix, false)
 			affixedTransitions := affixCandidatesWithFallback(transitionSpecs, affix, false)
-			if hasUsableCandidateEntries(b, affixedCandidates) {
+			if c.hasUsableCandidateEntries(affixedCandidates) {
 				candidateSpecs = affixedCandidates
 			} else {
 				// 専用oto配下に接辞なしaliasを置くOpenUtau音源へフォールバックする。
 				candidateSpecs = affixCandidatesWithFallback(candidateSpecs, affix, true)
 			}
-			if hasUsableCandidateEntries(b, affixedTransitions) {
+			if c.hasUsableCandidateEntries(affixedTransitions) {
 				transitionSpecs = affixedTransitions
 			} else {
 				transitionSpecs = affixCandidatesWithFallback(transitionSpecs, affix, true)
@@ -50,7 +50,7 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 			endingSpecs[index] = affixCandidatesWithFallback(endingSpecs[index], affix, true)
 		}
 	}
-	if !explicitCandidates && previousVowel == "cl" && !hasUsableCandidateEntries(b, candidateSpecs) {
+	if !explicitCandidates && previousVowel == "cl" && !c.hasUsableCandidateEntries(candidateSpecs) {
 		// 促音後は無音から始まるため、単独音がなければ語頭形を使う。
 		headSpecs := aliasCandidatesWithPolicy(mora.Text, "", true, policy)
 		if hasAffix {
@@ -59,7 +59,7 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 		candidateSpecs = headSpecs
 	}
 	if !explicitCandidates {
-		candidateSpecs = preferOriginalKanaCandidates(b, candidateSpecs)
+		candidateSpecs = c.preferOriginalKanaCandidates(candidateSpecs)
 	}
 	endings := c.endingPlan(aliases, endingSpecs)
 	allSpecs := append(append([]aliasCandidate{}, candidateSpecs...), transitionSpecs...)
@@ -179,7 +179,7 @@ type positionBuilder struct {
 func (p *positionBuilder) validatedEntries(alias string, entries []oto.Entry) []validatedEntry {
 	valid := make([]validatedEntry, 0, len(entries))
 	for _, entry := range entries {
-		validation := p.context.bank.validateEntry(entry)
+		validation := p.context.validateEntry(entry)
 		if validation.Status == "unusable" {
 			p.rejections = append(p.rejections, CandidateRejection{Alias: alias, Source: entry.Filename, Reason: validation.Reason})
 			continue
@@ -296,10 +296,10 @@ func steadyVowelEntry(entry oto.Entry, alias string) (oto.Entry, bool) {
 	return derived, true
 }
 
-func hasUsableCandidateEntries(bank *Bank, candidates []aliasCandidate) bool {
+func (c candidateContext) hasUsableCandidateEntries(candidates []aliasCandidate) bool {
 	for _, candidate := range candidates {
-		for _, entry := range bank.Entries[candidate.name] {
-			if bank.validateEntry(entry).Status != "unusable" {
+		for _, entry := range c.bank.Entries[candidate.name] {
+			if c.validateEntry(entry).Status != "unusable" {
 				return true
 			}
 		}
@@ -344,14 +344,14 @@ func explicitMainAliasCandidates(names, kinds []string, fallback string) []alias
 	return result
 }
 
-func preferOriginalKanaCandidates(bank *Bank, candidates []aliasCandidate) []aliasCandidate {
+func (c candidateContext) preferOriginalKanaCandidates(candidates []aliasCandidate) []aliasCandidate {
 	originals := make([]aliasCandidate, 0, len(candidates))
 	for _, candidate := range candidates {
 		if !candidate.equivalent {
 			originals = append(originals, candidate)
 		}
 	}
-	if !hasUsableCandidateEntries(bank, originals) {
+	if !c.hasUsableCandidateEntries(originals) {
 		return candidates
 	}
 

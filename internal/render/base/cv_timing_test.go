@@ -106,11 +106,11 @@ func TestSingleCVWorldOverlap(t *testing.T) {
 	t.Run("keeps onset fade controlled", func(t *testing.T) {
 		p := &plan.Plan{SingleCV: true, Morae: []linguistics.Mora{{Consonant: "k", Vowel: "a"}}}
 		unit := plan.Unit{Position: 0, PreutteranceMS: 126, OverlapMS: 80}
-		if got := SingleCVWorldOverlapMS(p, unit, 84); got != 18 {
+		if got := SingleCVOverlapMS(p, unit, 84); got != 18 {
 			t.Fatalf("world overlap = %.3f, want 18", got)
 		}
 		unit.OverlapMS = 0
-		if got := SingleCVWorldOverlapMS(p, unit, 84); got != 0 {
+		if got := SingleCVOverlapMS(p, unit, 84); got != 0 {
 			t.Fatalf("zero overlap changed to %.3f", got)
 		}
 	})
@@ -118,13 +118,13 @@ func TestSingleCVWorldOverlap(t *testing.T) {
 		p := &plan.Plan{SingleCV: true, Morae: []linguistics.Mora{
 			{Vowel: "a"}, {Vowel: "a"}, {Vowel: "i"}, {Consonant: "k", Vowel: "a"},
 		}}
-		if got := SingleCVWorldOverlapMS(p, plan.Unit{Position: 1}, 0); got != SingleCVSameVowelOverlapMS {
+		if got := SingleCVOverlapMS(p, plan.Unit{Position: 1}, 0); got != SingleCVSameVowelOverlapMS {
 			t.Fatalf("same-vowel overlap = %.3f, want %.3f", got, SingleCVSameVowelOverlapMS)
 		}
-		if got := SingleCVWorldOverlapMS(p, plan.Unit{Position: 2}, 0); got != SingleCVDefaultVowelOverlapMS {
+		if got := SingleCVOverlapMS(p, plan.Unit{Position: 2}, 0); got != SingleCVDefaultVowelOverlapMS {
 			t.Fatalf("vowel overlap = %.3f, want %.3f", got, SingleCVDefaultVowelOverlapMS)
 		}
-		if got := SingleCVWorldOverlapMS(p, plan.Unit{Position: 3}, 0); got != 0 {
+		if got := SingleCVOverlapMS(p, plan.Unit{Position: 3}, 0); got != 0 {
 			t.Fatalf("consonant onset overlap = %.3f, want 0", got)
 		}
 	})

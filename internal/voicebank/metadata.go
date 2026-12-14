@@ -86,6 +86,8 @@ func findRootFile(root, name string, snapshot ...[]os.DirEntry) string {
 	return ""
 }
 
+const DefaultTone = "C4"
+
 func (b *Bank) AffixForTone(tone string) (Affix, bool) {
 	affix, _, ok := b.AffixForToneAndColor(tone, "")
 	return affix, ok
@@ -94,7 +96,7 @@ func (b *Bank) AffixForTone(tone string) (Affix, bool) {
 func (b *Bank) AffixForToneAndColor(tone, color string) (Affix, Subbank, bool) {
 	tone = strings.ToUpper(strings.TrimSpace(tone))
 	if tone == "" {
-		tone = "C4"
+		tone = DefaultTone
 	}
 	if len(b.Subbanks) > 0 {
 		if subbank, ok := selectSubbank(b.Subbanks, tone, color); ok {

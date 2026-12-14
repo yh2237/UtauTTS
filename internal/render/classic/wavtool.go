@@ -16,6 +16,8 @@ import (
 )
 
 type externalWavtoolItem struct {
+	resampler          string
+	args               resamplerArgs
 	alias              string
 	inputWAV           string
 	positionMS         float64
@@ -159,15 +161,35 @@ func stageWavtoolInputs(dir string, items []externalWavtoolItem) ([]externalWavt
 	return staged, nil
 }
 
-// writeWavtoolBatchは、UTAUのtemp.batと同じ形でノートの一覧を出力の横に置く。
-// moresamplerはこれを読み、最後のノートで合成してWAVを書く。
 func writeWavtoolBatch(runner toolRunner, outputWAV string, items []externalWavtoolItem) error {
 	var b strings.Builder
-	b.WriteString("@set output=\"" + runner.path(outputWAV) + "\"\r\n")
-	for _, item := range items {
-		b.WriteString("@set temp=\"" + runner.path(item.inputWAV) + "\"\r\n")
+	set := func(key, value string) {
+		fmt.Fprintf(&b, "@set %s=%s\r\n", key, value)
 	}
-	return os.WriteFile(filepath.Join(filepath.Dir(outputWAV), "temp.bat"), []byte(b.String()), 0o600)
+	quoted := func(value string) string {
+		value = strings.NewReplacer("%", "%%", "\r", "", "\n", "", "\"", "").Replace(value)
+		return "\"" + value + "\""
+	}
+	if len(items) > 0 {
+		set("tempo", formatUtauNumber(items[0].tempo))
+	}
+	set("samples", "44100")
+	set("cachedir", quoted(runner.path(filepath.Dir(outputWAV))))
+	set("tool", quoted(runner.path(runner.executable)))
+	set("output", quoted(runner.path(outputWAV)))
+	for _, item := range items {
+		args := item.args.commandLine()
+		set("resamp", quoted(runner.path(item.resampler)))
+		set("params", strings.Join(args[9:], " "))
+		set("flag", quoted(item.args.flags))
+		if len(item.envelope) == 5 {
+			set("env", strings.Join(wavtoolEnvelope(item.envelope, item.overlapMS), " "))
+		}
+		set("stp", formatUtauNumber(item.skipMS))
+		set("vel", args[3])
+		set("temp", quoted(runner.path(item.inputWAV)))
+	}
+	return os.WriteFile(filepath.Join(filepath.Dir(outputWAV), "temp.bat"), []byte(b.String()), 0600)
 }
 
 func invokeExternalWavtoolRest(ctx context.Context, runner toolRunner, output string, gapMS, tempo float64) error {
@@ -182,9 +204,15 @@ func invokeExternalWavtool(ctx context.Context, runner toolRunner, output, input
 	if len(points) != 5 {
 		return fmt.Errorf("wavtool envelope needs 5 points; got %d", len(points))
 	}
+	args := []string{output, input, formatUtauNumber(skipMS), duration}
+	args = append(args, wavtoolEnvelope(points, overlapMS)...)
+	_, err := runner.run(ctx, 5*time.Minute, filepath.Dir(output), args)
+	return err
+}
+
+func wavtoolEnvelope(points []base.EnvelopePoint, overlapMS float64) []string {
 	percent := func(value float64) string { return formatUtauNumber(value * 100.0) }
-	args := []string{
-		output, input, formatUtauNumber(skipMS), duration,
+	return []string{
 		"0",
 		formatUtauNumber(points[1].XMS - points[0].XMS),
 		formatUtauNumber(points[4].XMS - points[3].XMS),
@@ -192,8 +220,6 @@ func invokeExternalWavtool(ctx context.Context, runner toolRunner, output, input
 		formatUtauNumber(overlapMS), "0",
 		formatUtauNumber(points[2].XMS - points[1].XMS), percent(points[2].Y),
 	}
-	_, err := runner.run(ctx, 5*time.Minute, filepath.Dir(output), args)
-	return err
 }
 
 func finalizeExternalWavtoolOutput(output string) error {

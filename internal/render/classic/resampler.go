@@ -17,6 +17,7 @@ import (
 
 // resamplerArgsはUTAU標準13引数のリサンプラー呼び出しパラメータ。
 type resamplerArgs struct {
+	sourceID    sourceID
 	input       string
 	output      string
 	tone        int
@@ -53,6 +54,7 @@ func (a resamplerArgs) commandLine() []string {
 func (a resamplerArgs) cacheKey() string {
 	return strings.Join([]string{
 		a.input,
+		a.sourceID.stem(),
 		midiToneName(a.tone),
 		strconv.Itoa(a.velocity),
 		a.flags,
@@ -73,7 +75,7 @@ type resamplerJob struct {
 }
 
 // releaseを呼ぶまで、それらのWAVはキャッシュの掃除で消えない。
-func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resamplerJob, files []string) (outputs []string, release func(), err error) {
+func runResamplerJobs(ctx context.Context, resamplerPath, tempDir string, jobs []resamplerJob, files []string) (outputs []string, release func(), err error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -114,7 +116,6 @@ func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resample
 			outputs[i] = cachedPath
 			continue
 		}
-		outputs[i] = job.args.output
 		uniqueJobs = append(uniqueJobs, pendingJob{index: i, diskKey: diskKey})
 	}
 	if len(uniqueJobs) == 0 {
@@ -126,7 +127,7 @@ func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resample
 		return outputs, release, nil
 	}
 
-	runner, err := newToolRunner(ctx, resamplerPath, filepath.Dir(jobs[uniqueJobs[0].index].args.output))
+	runner, err := newToolRunner(ctx, resamplerPath, tempDir)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -165,6 +166,7 @@ func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resample
 					return
 				}
 				job := jobs[item.index]
+				job.args.output = filepath.Join(tempDir, fmt.Sprintf("job-%04d", item.index), fmt.Sprintf("res-%08x-%s.wav", job.args.sourceID.singer, item.diskKey[:16]))
 				if err := stageResamplerInput(runCtx, runner, job.args, files); err != nil {
 					errMu.Lock()
 					if firstErr == nil {

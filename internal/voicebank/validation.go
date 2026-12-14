@@ -61,7 +61,20 @@ type cachedEntryValidation struct {
 	ModTime int64
 }
 
-func inspectEntryWAV(entry oto.Entry) EntryValidation {
+func (c candidateContext) validateEntry(entry oto.Entry) EntryValidation {
+	if !c.metadataOnly {
+		return c.bank.validateEntry(entry)
+	}
+	if invalid := invalidSource(entry); invalid.Status != "" {
+		return invalid
+	}
+	if info, err := os.Stat(entry.Filename); err != nil || !info.Mode().IsRegular() {
+		return EntryValidation{Status: "unusable", Reason: "missing-source"}
+	}
+	return EntryValidation{Status: "unknown"}
+}
+
+func invalidSource(entry oto.Entry) EntryValidation {
 	if strings.TrimSpace(entry.Filename) == "" {
 		return EntryValidation{Status: "unusable", Reason: "missing-source"}
 	}
@@ -72,6 +85,13 @@ func inspectEntryWAV(entry oto.Entry) EntryValidation {
 		if math.IsNaN(value) || math.IsInf(value, 0) {
 			return EntryValidation{Status: "unusable", Reason: "oto-non-finite-" + name}
 		}
+	}
+	return EntryValidation{}
+}
+
+func inspectEntryWAV(entry oto.Entry) EntryValidation {
+	if invalid := invalidSource(entry); invalid.Status != "" {
+		return invalid
 	}
 	pcm, mono, err := sourceaudio.ReadMono(filepath.Clean(entry.Filename))
 	if err != nil {

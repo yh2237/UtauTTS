@@ -18,15 +18,34 @@ var analysisSuffixes = []string{
 	".wav.frc", ".wav.pmk", ".wav.vs4ufrq", ".rudb", ".sc.npz", ".sc", "_wav.sc", "_hnsep", ".hifi.npz",
 }
 
+type sourceID struct {
+	singer, set, file uint32
+}
+
+func newSourceID(bank, oto, input string) sourceID {
+	set := ""
+	if bank != "" && oto != "" {
+		if rel, err := filepath.Rel(bank, filepath.Dir(oto)); err == nil && rel != "." {
+			set = rel
+		}
+	}
+	hash := func(s string) uint32 { return xxh32([]byte(s)) }
+	return sourceID{hash(filepath.Base(bank)), hash(set), hash(input)}
+}
+
+func (id sourceID) stem() string {
+	return fmt.Sprintf("src-%08x-%08x-%08x", id.singer, id.set, id.file)
+}
+
 func stageResamplerInput(ctx context.Context, runner toolRunner, args resamplerArgs, files []string) error {
-	dir, err := os.MkdirTemp(filepath.Dir(args.output), "src-")
-	if err != nil {
+	dir := filepath.Dir(args.output)
+	if err := os.Mkdir(dir, 0700); err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
+
 	input := args.input
 	stem := strings.TrimSuffix(input, filepath.Ext(input))
-	tmpStem := filepath.Join(dir, "src")
+	tmpStem := filepath.Join(dir, args.sourceID.stem())
 	args.input = tmpStem + ".wav"
 	if err := copyFileAtomic(input, args.input); err != nil {
 		return fmt.Errorf("copy source %q: %w", input, err)

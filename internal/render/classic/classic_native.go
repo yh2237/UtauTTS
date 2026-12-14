@@ -16,6 +16,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/render/flags"
+	"github.com/yh2237/UtauTTS/internal/voicebank"
 	"github.com/yh2237/audiodsp/wav"
 )
 
@@ -142,11 +143,20 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 	}
 
 	phoneUnits := base.NormalizedPhoneTimingUnits(synthesisPlan, cfg.ReleaseMS)
+	if synthesisPlan.SingleCV && !cfg.Classic.VelocitySet {
+		for i, unit := range phoneUnits {
+			original := synthesisPlan.Units[i]
+			if !hasCVOnset(synthesisPlan, original) || original.PreutteranceMS <= unit.PreutteranceMS {
+				continue
+			}
+			ratio := unit.PreutteranceMS / original.PreutteranceMS
+			phoneUnits[i].OverlapMS = math.Min(unit.OverlapMS, base.SingleCVOverlapMS(synthesisPlan, original, original.PreutteranceMS)*ratio)
+		}
+	}
 	phoneTimings, phraseStartMS := base.OpenUtauPhoneTimingsWithCoda(phoneUnits, cfg.CVVCTiming, true)
 	leadingMS := base.LimitLeadingPreutterance(math.Max(0, -phraseStartMS), cfg.LeadingPreutteranceMS)
 	synthesisPlan.LeadingMarginMS = leadingMS
 
-	cache := base.NewSourceCache()
 	timings := make([]base.EffectiveTiming, len(synthesisPlan.Units))
 	for i := range synthesisPlan.Units {
 		unit := &synthesisPlan.Units[i]
@@ -166,23 +176,22 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		unit.IntonationFactor = 1
 	}
 
-	sourcePitches, _, err := base.MeasureWorldPitches(synthesisPlan, &cache)
-	if err != nil {
-		return nil, err
+	reference, ok := voicebank.ToneFrequency(synthesisPlan.Tone)
+	if !ok {
+		reference, _ = voicebank.ToneFrequency(voicebank.DefaultTone)
 	}
-	intonation := base.IdentityFactors(len(synthesisPlan.Units))
+	tone := max(0, min(127, int(math.Round(69+12*math.Log2(reference/440.0)))))
+	pitches := make([]float64, len(synthesisPlan.Units))
+	for i := range pitches {
+		pitches[i] = reference
+	}
+	factors := base.IdentityFactors(len(pitches))
 	if cfg.ApplyPitch {
-		intonation = base.AnalyzeIntonationFromPitches(synthesisPlan, timings, sourcePitches, cfg.IntonationStrength)
+		factors = base.AnalyzeIntonationFromPitches(synthesisPlan, timings, pitches, cfg.IntonationStrength)
 	}
-	reference := base.MedianFloat(base.NonzeroFloats(sourcePitches))
-	if reference <= 0 {
-		reference = 220
-	}
-	factors := append([]float64(nil), intonation...)
-	base.ApplyTonePitch(synthesisPlan, factors, reference)
 	unitPitch := base.NewUnitPitch(synthesisPlan, cfg.ApplyPitch)
 	targetAt := func(timeMS float64) float64 {
-		return base.F0AtTime(synthesisPlan, sourcePitches, factors, reference, timeMS) *
+		return base.F0AtTime(synthesisPlan, pitches, factors, reference, timeMS) *
 			unitPitch.FactorAt(timeMS) * base.PitchCurveFactorAt(cfg.PitchCurve, timeMS)
 	}
 
@@ -190,7 +199,7 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 	curveStartMS := -leadingMS
 	frames := max(2, int(math.Ceil((synthesisPlan.DurationMS+cfg.ReleaseMS+leadingMS)/frameMS))+2)
 	if cfg.PitchBase != nil {
-		*cfg.PitchBase = base.PitchBaseTrack(synthesisPlan, sourcePitches, factors, reference, curveStartMS, frameMS, frames)
+		*cfg.PitchBase = base.PitchBaseTrack(synthesisPlan, pitches, factors, reference, curveStartMS, frameMS, frames)
 	}
 	if cfg.TargetF0 != nil {
 		hz := make([]float64, frames)
@@ -223,7 +232,6 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 	var prepared []preparedUnit
 	panned := false
 	pitchIntervalMS := utauPitchIntervalMS(tempo)
-	stretchRatio := math.Pow(2, 1-float64(velocity)*0.01)
 
 	for i := range synthesisPlan.Units {
 		unit := &synthesisPlan.Units[i]
@@ -243,17 +251,17 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		}
 		envelopePoints = sanitizeClassicEnvelope(envelopePoints)
 
+		unitVelocity := velocity
+		if !cfg.Classic.VelocitySet {
+			unitVelocity = autoVelocity(synthesisPlan, *unit, phoneTiming.Preutter)
+		}
+		stretchRatio := math.Exp2(1 - float64(unitVelocity)/100)
 		offset, consonant, cutoff, pitchLeadingMS := resamplerTiming(unit.OffsetMS, effTiming.ConsonantMS, unit.CutoffMS, unit.PreutteranceMS, phoneTiming.Preutter, stretchRatio)
 		skipOverMS := pitchLeadingMS - phoneTiming.Preutter
 		durationCorrection := phoneTiming.Preutter - phoneTiming.TailIntrude + phoneTiming.TailOverlap
 		requiredMS := math.Max(unit.DurationMS+durationCorrection+skipOverMS, consonant)
 		requiredMS = math.Ceil(requiredMS/50.0+0.5) * 50.0
 
-		unitPitch := sourcePitches[i]
-		if unitPitch <= 0 {
-			unitPitch = reference
-		}
-		tone := max(0, min(127, int(math.Round(69+12*math.Log2(unitPitch/440.0)))))
 		pitchLengthMS := envelopePoints[4].XMS + pitchLeadingMS
 		pitchCount := max(1, int(math.Ceil(pitchLengthMS/pitchIntervalMS)))
 		pitchValues := make([]int, pitchCount)
@@ -274,19 +282,18 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 			volume = int(math.Round(float64(volume) * cfg.CVVCTransitionGain))
 		}
 		unit.ResamplerVolume = volume
-		unit.SourceF0Hz = sourcePitches[i]
+		unit.SourceF0Hz = 0
 		targetF0 := targetAt(unit.NoteStartMS)
 		unit.TargetF0Hz = targetF0
-		unit.IntonationFactor = intonation[i]
+		unit.IntonationFactor = factors[i]
 
-		outputPath := filepath.Join(tempDir, fmt.Sprintf("unit-%04d.wav", i))
 		jobs = append(jobs, resamplerJob{
 			alias: unit.Alias,
 			args: resamplerArgs{
+				sourceID:    newSourceID(synthesisPlan.Voicebank, unit.OtoPath, unit.Source),
 				input:       unit.Source,
-				output:      outputPath,
 				tone:        tone,
-				velocity:    velocity,
+				velocity:    unitVelocity,
 				flags:       manifest.filterFlags(effectiveFlags, resamplerDescs),
 				offsetMS:    offset,
 				requiredMS:  requiredMS,
@@ -316,7 +323,7 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		return nil, errors.New("classic renderer has no voiced units to render")
 	}
 
-	outputPaths, release, err := runResamplerJobs(cfg.Context, resamplerPath, jobs, manifest.Files)
+	outputPaths, release, err := runResamplerJobs(cfg.Context, resamplerPath, tempDir, jobs, manifest.Files)
 	if err != nil {
 		return nil, &base.ToolError{Kind: "resampler", ID: resamplerTool.ID, Err: err}
 	}
@@ -330,6 +337,8 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 			extItems[i] = externalWavtoolItem{
 				alias:              item.alias,
 				inputWAV:           outputPaths[i],
+				resampler:          resamplerPath,
+				args:               jobs[i].args,
 				positionMS:         item.positionMS,
 				skipMS:             item.skipMS,
 				durationMS:         item.durationMS,
@@ -401,4 +410,15 @@ func resamplerTiming(offset, consonant, cutoff, preutter, leading, stretch float
 		cutoff -= pulled
 	}
 	return offset - pulled, consonant + pulled, cutoff, (preutter + pulled) * stretch
+}
+
+func hasCVOnset(p *plan.Plan, unit plan.Unit) bool {
+	return p.SingleCV && !unit.Silent && unit.Role == "mora" && !base.IsVCVUnit(unit) && base.SingleCVOnset(p, unit) != ""
+}
+
+func autoVelocity(p *plan.Plan, unit plan.Unit, leading float64) int {
+	if leading <= 0 || unit.PreutteranceMS <= leading || !hasCVOnset(p, unit) {
+		return 100
+	}
+	return min(200, 100+int(math.Floor(100*math.Log2(unit.PreutteranceMS/leading))))
 }

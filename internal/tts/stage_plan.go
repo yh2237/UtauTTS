@@ -6,6 +6,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
+	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
@@ -47,6 +48,7 @@ func buildSynthesisPlan(cfg Config, profile languageProfile, bank *voicebank.Ban
 		AliasPolicy:          cfg.AliasPolicy,
 		Tone:                 cfg.Tone,
 		Color:                cfg.Color,
+		MetadataOnly:         cfg.Renderer == render.RendererClassic,
 		StretchAdapt:         stretchAdapt,
 	})
 	if err != nil {

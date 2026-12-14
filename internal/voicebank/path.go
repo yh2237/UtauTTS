@@ -14,12 +14,9 @@ type pathState struct {
 	joinScore float64
 }
 
-func selectBestPaths(layers [][]Selection, extractor *connection.Extractor) []Selection {
+func selectBestPaths(layers [][]Selection, cache *connection.Extractor) []Selection {
 	result := make([]Selection, 0, len(layers))
-	cache := extractor
-	if cache == nil {
-		cache = connection.NewExtractor()
-	}
+
 	for start := 0; start < len(layers); {
 		for start < len(layers) && len(layers[start]) == 0 {
 			start++
@@ -117,11 +114,14 @@ func candidateScores(selection Selection, cache *connection.Extractor, includeJo
 }
 
 func joinScore(previous, current oto.Entry, cache *connection.Extractor) float64 {
+	if cache == nil {
+		return sourceGroupContinuityScore(previous, current)
+	}
 	return cache.ScoreEntries(previous, current) + sourceGroupContinuityScore(previous, current)
 }
 
 func speechContextJoinScore(previous, current oto.Entry, language string, context bool, cache *connection.Extractor) float64 {
-	if context && language == linguistics.LanguageChinese {
+	if cache != nil && context && language == linguistics.LanguageChinese {
 		return cache.ScoreSpeechContext(previous, current) + sourceGroupContinuityScore(previous, current)
 	}
 	return joinScore(previous, current, cache)

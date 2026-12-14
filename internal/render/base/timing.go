@@ -370,7 +370,7 @@ func singleCVOnsetFadeInMS(synthesisPlan *plan.Plan, unit plan.Unit) float64 {
 	}
 }
 
-func SingleCVWorldOverlapMS(synthesisPlan *plan.Plan, unit plan.Unit, preutteranceMS float64) float64 {
+func SingleCVOverlapMS(synthesisPlan *plan.Plan, unit plan.Unit, preutteranceMS float64) float64 {
 	overlap := math.Max(0, unit.OverlapMS)
 	overlap = math.Min(overlap, singleCVOnsetFadeInMS(synthesisPlan, unit))
 	if singleCVVowelBoundaryWithoutOnset(synthesisPlan, unit) {

@@ -52,10 +52,11 @@ const (
 )
 
 type ResolveConfig struct {
-	Tone        string
-	Color       string
-	AliasPolicy AliasPolicy
-	Aliases     []AliasHints
+	MetadataOnly bool
+	Tone         string
+	Color        string
+	AliasPolicy  AliasPolicy
+	Aliases      []AliasHints
 }
 
 type MissingAliasError struct {
@@ -89,19 +90,25 @@ func (b *Bank) ResolveWithConfig(morae []linguistics.Mora, cfg ResolveConfig) ([
 	if !policy.valid() {
 		return nil, fmt.Errorf("unknown alias policy %q", policy)
 	}
-	layers, err := b.candidateLayersDiagnostic(morae, cfg.Aliases, cfg.Tone, cfg.Color, policy, nil)
+	layers, err := b.candidateLayersDiagnostic(morae, cfg, policy, nil)
 	if err != nil {
 		return nil, err
 	}
-	if b.extractor == nil {
-		b.extractor = connection.NewExtractor()
+	return selectBestPaths(layers, b.joinExtractor(cfg)), nil
+}
+
+func (b *Bank) joinExtractor(cfg ResolveConfig) *connection.Extractor {
+	if cfg.MetadataOnly {
+		return nil
 	}
-	extractor := b.extractor
-	return selectBestPaths(layers, extractor), nil
+	if b.extractor == nil {
+		return connection.NewExtractor()
+	}
+	return b.extractor
 }
 
 func (b *Bank) candidateLayersWithPolicy(morae []linguistics.Mora, tone, color string, policy AliasPolicy) ([][]Selection, error) {
-	return b.candidateLayersDiagnostic(morae, nil, tone, color, policy, nil)
+	return b.candidateLayersDiagnostic(morae, ResolveConfig{Tone: tone, Color: color}, policy, nil)
 }
 
 func aliasesAt(aliases []AliasHints, position int) *AliasHints {
@@ -111,12 +118,13 @@ func aliasesAt(aliases []AliasHints, position int) *AliasHints {
 	return &aliases[position]
 }
 
-func (b *Bank) candidateLayersDiagnostic(morae []linguistics.Mora, aliases []AliasHints, tone, color string, policy AliasPolicy, missing *[]MissingAliasError) ([][]Selection, error) {
+func (b *Bank) candidateLayersDiagnostic(morae []linguistics.Mora, cfg ResolveConfig, policy AliasPolicy, missing *[]MissingAliasError) ([][]Selection, error) {
+	tone, color, aliases := cfg.Tone, cfg.Color, cfg.Aliases
 	layers := make([][]Selection, 0, len(morae))
 	affix, subbank, hasAffix := b.AffixForToneAndColor(tone, color)
 	requestedTone := strings.ToUpper(strings.TrimSpace(tone))
 	if requestedTone == "" {
-		requestedTone = "C4"
+		requestedTone = DefaultTone
 	}
 	resolvedTone := requestedTone
 	if subbank.Tone != "" {
@@ -126,7 +134,7 @@ func (b *Bank) candidateLayersDiagnostic(morae []linguistics.Mora, aliases []Ali
 		return nil, fmt.Errorf("voicebank color %q has no subbank for tone %q", color, tone)
 	}
 	search := candidateContext{
-		bank: b, policy: policy, affix: affix, hasAffix: hasAffix, subbank: subbank,
+		metadataOnly: cfg.MetadataOnly, bank: b, policy: policy, affix: affix, hasAffix: hasAffix, subbank: subbank,
 		requestedTone: requestedTone, resolvedTone: resolvedTone,
 	}
 	previousVowel := ""
@@ -156,6 +164,7 @@ func (b *Bank) candidateLayersDiagnostic(morae []linguistics.Mora, aliases []Ali
 }
 
 type candidateContext struct {
+	metadataOnly  bool
 	bank          *Bank
 	policy        AliasPolicy
 	affix         Affix

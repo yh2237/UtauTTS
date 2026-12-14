@@ -88,16 +88,13 @@ func (b *Bank) AuditLatticeWithConfig(morae []linguistics.Mora, cfg ResolveConfi
 	if !policy.valid() {
 		return nil, fmt.Errorf("unknown alias policy %q", policy)
 	}
-	layers, err := b.candidateLayersDiagnostic(morae, cfg.Aliases, cfg.Tone, cfg.Color, policy, nil)
+	layers, err := b.candidateLayersDiagnostic(morae, cfg, policy, nil)
 	if err != nil {
 		return nil, err
 	}
-	if b.extractor == nil {
-		b.extractor = connection.NewExtractor()
-	}
-	extractor := b.extractor
-	selectedByPosition := selectionsByPosition(selectBestPaths(layers, extractor))
-	cache := extractor
+	cache := b.joinExtractor(cfg)
+	selectedByPosition := selectionsByPosition(selectBestPaths(layers, cache))
+
 	pitchCache := map[candidatePitchKey]candidatePitch{}
 	result := &LatticeAudit{Tone: cfg.Tone, Color: cfg.Color}
 	for layerIndex, layer := range layers {
@@ -135,7 +132,10 @@ func (b *Bank) AuditLatticeWithConfig(morae []linguistics.Mora, cfg ResolveConfi
 			}
 			minimum = min(minimum, candidate.TargetScore)
 			maximum = max(maximum, candidate.TargetScore)
-			measuredPitch := measureCandidateF0(candidate.Entry, pitchCache)
+			var measuredPitch candidatePitch
+			if !cfg.MetadataOnly {
+				measuredPitch = measureCandidateF0(candidate.Entry, pitchCache)
+			}
 			if candidate.Entry.Filename != "" {
 				result.PitchCandidates++
 			}
@@ -242,7 +242,7 @@ type incomingScore struct {
 func bestIncoming(previous []Selection, current oto.Entry, cache *connection.Extractor) incomingScore {
 	best := incomingScore{score: -1e100}
 	for _, candidate := range previous {
-		score := cache.ScoreEntries(candidate.Entry, current) + sourceGroupContinuityScore(candidate.Entry, current)
+		score := joinScore(candidate.Entry, current, cache)
 		if score > best.score {
 			best = incomingScore{score: score, handcrafted: score}
 		}

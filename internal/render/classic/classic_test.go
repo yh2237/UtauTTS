@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/wavfile"
@@ -165,11 +166,15 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 	}
 	dir := t.TempDir()
 	srcWAV := filepath.Join(dir, "あ 原音.wav")
+	payload := `{"formants":[440,880]}`
+	if err := os.WriteFile(srcWAV, []byte(payload), 0600); err != nil {
+		t.Fatal(err)
+	}
 	data := make([]int16, 44100/4)
 	for i := range data {
 		data[i] = int16(12000 * math.Sin(2*math.Pi*220*float64(i)/44100))
 	}
-	if err := wavfile.Write(srcWAV, &wav.PCM{SampleRate: 44100, Channels: 1, Data: data}); err != nil {
+	if err := wavfile.Write(filepath.Join(dir, "output.wav"), &wav.PCM{SampleRate: 44100, Channels: 1, Data: data}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -181,11 +186,17 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 	if err := os.WriteFile(frq, []byte("original"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(dir, "expected.wav"), []byte(payload), 0600); err != nil {
+		t.Fatal(err)
+	}
 	batch := "@echo off\r\n" +
+		"if not \"%~dp1\"==\"%~dp2\" exit /b 1\r\n" +
+		"if not \"%~3\"==\"C4\" exit /b 1\r\n" +
 		"if not exist \"%~dpn1_wav.frq\" exit /b 1\r\n" +
 		"echo changed >\"%~dpn1_wav.frq\"\r\n" +
 		"echo analysis >\"%~1.llsm\"\r\n" +
-		"copy /Y %1 %2 >nul\r\n"
+		"fc /b %1 \"%~dp0..\\expected.wav\" >nul || exit /b 1\r\n" +
+		"copy /Y \"%~dp0..\\output.wav\" %2 >nul\r\n"
 	if err := os.WriteFile(fakeResampler, []byte(batch), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +283,7 @@ func TestClassicUnitPitchHoldsAcrossTheMora(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := &plan.Plan{
-		DurationMS: 300,
+		Tone: "A4", DurationMS: 300,
 		Units: []plan.Unit{
 			{Position: 0, Role: "mora", Alias: "a", Source: srcWAV, NoteStartMS: 0, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, PitchFactor: 1},
 			{Position: 1, Role: "mora", Alias: "i", Source: srcWAV, NoteStartMS: 100, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, PitchFactor: 2},
@@ -288,6 +299,9 @@ func TestClassicUnitPitchHoldsAcrossTheMora(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if p.Units[0].SourceF0Hz != 0 || math.Abs(pitchBase.Hz[0]-440) > 0.01 {
+		t.Fatalf("source F0=%v, base=%v", p.Units[0].SourceF0Hz, pitchBase.Hz[0])
 	}
 	ratioAt := func(timeMS float64) float64 {
 		frame := int(math.Round((timeMS - target.StartMS) / target.FrameMS))
@@ -480,11 +494,11 @@ func TestWavtoolInputsAreStagedPerNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "@set output=\"" + output + "\"\r\n" +
-		"@set temp=\"" + staged[0].inputWAV + "\"\r\n" +
-		"@set temp=\"" + staged[1].inputWAV + "\"\r\n"
-	if string(batch) != want {
-		t.Fatalf("temp.bat = %q, want %q", batch, want)
+	lines := string(batch)
+	first := strings.Index(lines, "@set temp=\""+staged[0].inputWAV+"\"")
+	second := strings.Index(lines, "@set temp=\""+staged[1].inputWAV+"\"")
+	if !strings.Contains(lines, "@set output=\""+output+"\"") || first < 0 || second <= first || strings.Count(lines, "@set temp=") != 2 {
+		t.Fatalf("unexpected note order in temp.bat: %q", batch)
 	}
 }
 
@@ -511,5 +525,21 @@ func TestClassicLeadingBeyondOffset(t *testing.T) {
 	got := mixSegments([]mixSegment{{wave: wave, skipMS: leading - 30, envelope: points}}, 1000, 50, false)
 	if len(got) != 50 || got[10] != 0.5 {
 		t.Fatalf("shifted audio = %v", got)
+	}
+}
+
+func TestShortCVKeepsConsonantAttack(t *testing.T) {
+	p := &plan.Plan{SingleCV: true, Morae: []linguistics.Mora{{Consonant: "sh"}}}
+	u := plan.Unit{Role: "mora", Alias: "し", PreutteranceMS: 121.081}
+	const leading = 60
+	v := autoVelocity(p, u, leading)
+	_, _, _, start := resamplerTiming(0, 145, 0, u.PreutteranceMS, leading, math.Exp2(1-float64(v)/100))
+	if skip := start - leading; skip < 0 || skip > 1 {
+		t.Fatalf("し: skipped %.3f ms at velocity %d", skip, v)
+	}
+	p.Morae[0].Consonant = ""
+	u.Alias = "い"
+	if v := autoVelocity(p, u, leading); v != 100 {
+		t.Fatalf("い: velocity %d", v)
 	}
 }

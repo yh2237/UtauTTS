@@ -45,7 +45,8 @@ func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*
 	}
 	traceMark(&start, "prosody")
 	selections, err := bank.ResolveWithConfig(morae, voicebank.ResolveConfig{
-		Tone: cfg.Tone, Color: cfg.Color, AliasPolicy: cfg.AliasPolicy, Aliases: aliases,
+		MetadataOnly: cfg.Renderer == render.RendererClassic,
+		Tone:         cfg.Tone, Color: cfg.Color, AliasPolicy: cfg.AliasPolicy, Aliases: aliases,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("resolve voicebank units: %w", err)

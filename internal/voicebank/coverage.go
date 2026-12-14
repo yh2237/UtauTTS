@@ -29,7 +29,7 @@ func (b *Bank) AuditCoverageWithConfig(morae []linguistics.Mora, cfg ResolveConf
 		return nil, fmt.Errorf("unknown alias policy %q", policy)
 	}
 	result := &Coverage{CandidateCounts: make([]int, len(morae)), Missing: []MissingAliasError{}}
-	layers, err := b.candidateLayersDiagnostic(morae, cfg.Aliases, cfg.Tone, cfg.Color, policy, &result.Missing)
+	layers, err := b.candidateLayersDiagnostic(morae, cfg, policy, &result.Missing)
 	if err != nil {
 		return nil, err
 	}

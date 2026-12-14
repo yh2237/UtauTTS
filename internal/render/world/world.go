@@ -149,7 +149,7 @@ func prepareWorldTiming(synthesisPlan *plan.Plan, cfg base.Config) worldTimingRe
 			if phoneUnits[index].Silent || phoneUnits[index].Role != "mora" {
 				continue
 			}
-			phoneUnits[index].OverlapMS = base.SingleCVWorldOverlapMS(synthesisPlan, phoneUnits[index], phoneUnits[index].PreutteranceMS)
+			phoneUnits[index].OverlapMS = base.SingleCVOverlapMS(synthesisPlan, phoneUnits[index], phoneUnits[index].PreutteranceMS)
 			if singleCVLegato(synthesisPlan, phoneUnits[index]) {
 				legato := math.Min(singleCVLegatoMS, phoneUnits[index].PreutteranceMS)
 				phoneUnits[index].PreutteranceMS = legato
