@@ -18,7 +18,7 @@ var analysisSuffixes = []string{
 	".wav.frc", ".wav.pmk", ".wav.vs4ufrq", ".rudb", ".sc.npz", ".sc", "_wav.sc", "_hnsep", ".hifi.npz",
 }
 
-func stageResamplerInput(ctx context.Context, executable string, args resamplerArgs, files []string) error {
+func stageResamplerInput(ctx context.Context, runner toolRunner, args resamplerArgs, files []string) error {
 	dir, err := os.MkdirTemp(filepath.Dir(args.output), "src-")
 	if err != nil {
 		return err
@@ -45,7 +45,7 @@ func stageResamplerInput(ctx context.Context, executable string, args resamplerA
 			return fmt.Errorf("copy analysis %q: %w", stem+suffix, err)
 		}
 	}
-	if err := invokeResampler(ctx, executable, args); err != nil {
+	if err := invokeResampler(ctx, runner, args); err != nil {
 		return err
 	}
 	for _, suffix := range missing {

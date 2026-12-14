@@ -473,7 +473,7 @@ func TestWavtoolInputsAreStagedPerNote(t *testing.T) {
 		}
 	}
 	output := filepath.Join(work, "phrase.wav")
-	if err := writeWavtoolBatch(output, staged); err != nil {
+	if err := writeWavtoolBatch(toolRunner{}, output, staged); err != nil {
 		t.Fatal(err)
 	}
 	batch, err := os.ReadFile(filepath.Join(work, "temp.bat"))

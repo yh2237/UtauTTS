@@ -35,7 +35,12 @@ func runExternalWavtoolSequence(ctx context.Context, wavtoolPath, outputWAV stri
 	if err != nil {
 		return nil, err
 	}
-	if err := writeWavtoolBatch(outputWAV, items); err != nil {
+	runner, err := newToolRunner(ctx, wavtoolPath, filepath.Dir(outputWAV))
+	if err != nil {
+		return nil, err
+	}
+	defer runner.close()
+	if err := writeWavtoolBatch(runner, outputWAV, items); err != nil {
 		return nil, err
 	}
 	headMS, rests := wavtoolRests(items)
@@ -44,7 +49,7 @@ func runExternalWavtoolSequence(ctx context.Context, wavtoolPath, outputWAV stri
 			return nil, err
 		}
 		if rests[i] > 0 {
-			if err := invokeExternalWavtoolRest(ctx, wavtoolPath, outputWAV, rests[i], item.tempo); err != nil {
+			if err := invokeExternalWavtoolRest(ctx, runner, outputWAV, rests[i], item.tempo); err != nil {
 				return nil, fmt.Errorf("wavtool rest before %q: %w", item.alias, err)
 			}
 		}
@@ -54,7 +59,7 @@ func runExternalWavtoolSequence(ctx context.Context, wavtoolPath, outputWAV stri
 			duration += "+"
 		}
 		duration += formatUtauNumber(item.durationCorrection)
-		if err := invokeExternalWavtool(ctx, wavtoolPath, outputWAV, item.inputWAV, item.skipMS, duration, item.envelope, item.overlapMS); err != nil {
+		if err := invokeExternalWavtool(ctx, runner, outputWAV, item.inputWAV, item.skipMS, duration, item.envelope, item.overlapMS); err != nil {
 			return nil, fmt.Errorf("wavtool unit %q: %w", item.alias, err)
 		}
 	}
@@ -156,23 +161,24 @@ func stageWavtoolInputs(dir string, items []externalWavtoolItem) ([]externalWavt
 
 // writeWavtoolBatchは、UTAUのtemp.batと同じ形でノートの一覧を出力の横に置く。
 // moresamplerはこれを読み、最後のノートで合成してWAVを書く。
-func writeWavtoolBatch(outputWAV string, items []externalWavtoolItem) error {
+func writeWavtoolBatch(runner toolRunner, outputWAV string, items []externalWavtoolItem) error {
 	var b strings.Builder
-	b.WriteString("@set output=\"" + outputWAV + "\"\r\n")
+	b.WriteString("@set output=\"" + runner.path(outputWAV) + "\"\r\n")
 	for _, item := range items {
-		b.WriteString("@set temp=\"" + item.inputWAV + "\"\r\n")
+		b.WriteString("@set temp=\"" + runner.path(item.inputWAV) + "\"\r\n")
 	}
 	return os.WriteFile(filepath.Join(filepath.Dir(outputWAV), "temp.bat"), []byte(b.String()), 0o600)
 }
 
-func invokeExternalWavtoolRest(ctx context.Context, executable, output string, gapMS, tempo float64) error {
+func invokeExternalWavtoolRest(ctx context.Context, runner toolRunner, output string, gapMS, tempo float64) error {
 	durationTicks := gapMS * tempo * 480.0 / 60000.0
 	duration := formatUtauNumber(durationTicks) + "@" + formatUtauNumber(tempo) + "+0"
 	args := []string{output, "R", "0", duration, "0", "0", "0", "0", "0", "0", "0", "0", "0", "0", "0"}
-	return execWavtool(ctx, executable, args)
+	_, err := runner.run(ctx, 5*time.Minute, filepath.Dir(output), args)
+	return err
 }
 
-func invokeExternalWavtool(ctx context.Context, executable, output, input string, skipMS float64, duration string, points []base.EnvelopePoint, overlapMS float64) error {
+func invokeExternalWavtool(ctx context.Context, runner toolRunner, output, input string, skipMS float64, duration string, points []base.EnvelopePoint, overlapMS float64) error {
 	if len(points) != 5 {
 		return fmt.Errorf("wavtool envelope needs 5 points; got %d", len(points))
 	}
@@ -186,25 +192,8 @@ func invokeExternalWavtool(ctx context.Context, executable, output, input string
 		formatUtauNumber(overlapMS), "0",
 		formatUtauNumber(points[2].XMS - points[1].XMS), percent(points[2].Y),
 	}
-	return execWavtool(ctx, executable, args)
-}
-
-func execWavtool(ctx context.Context, executable string, args []string) error {
-	cmdCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
-	cmd, err := toolCommand(cmdCtx, executable, filepath.Dir(args[0]), args)
-	if err != nil {
-		return err
-	}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		detail := strings.TrimSpace(string(out))
-		if detail != "" {
-			return fmt.Errorf("%w: %s", err, detail)
-		}
-		return err
-	}
-	return nil
+	_, err := runner.run(ctx, 5*time.Minute, filepath.Dir(output), args)
+	return err
 }
 
 func finalizeExternalWavtoolOutput(output string) error {

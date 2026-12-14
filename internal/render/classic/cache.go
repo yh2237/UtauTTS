@@ -130,6 +130,9 @@ func (c *cacheKeys) relatedStamps(resamplerPath, input string) []string {
 func (c *cacheKeys) key(resamplerPath string, args resamplerArgs) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "v3\x00%s\x00%s\x00%s", fileDigest(resamplerPath), fileDigest(args.input), args.cacheKey())
+	if windowsTool(resamplerPath) {
+		fmt.Fprintf(h, "\x00wine:%s\x00%s", os.Getenv("UTAUTTS_WINE"), os.Getenv("WINEPREFIX"))
+	}
 	for _, stamp := range c.relatedStamps(resamplerPath, args.input) {
 		fmt.Fprintf(h, "\x00%s", stamp)
 	}

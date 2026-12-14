@@ -150,6 +150,10 @@ func isToolExecutable(path string, entry fs.DirEntry) bool {
 	if runtime.GOOS == "windows" {
 		return ext == ".exe" || ext == ".bat"
 	}
+	if windowsTool(path) {
+		_, err := wineLauncher()
+		return err == nil
+	}
 	if ext != ".sh" && ext != "" {
 		return false
 	}

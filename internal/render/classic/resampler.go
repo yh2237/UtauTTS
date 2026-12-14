@@ -126,6 +126,11 @@ func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resample
 		return outputs, release, nil
 	}
 
+	runner, err := newToolRunner(ctx, resamplerPath, filepath.Dir(jobs[uniqueJobs[0].index].args.output))
+	if err != nil {
+		return nil, nil, err
+	}
+	defer runner.close()
 	workers := runtime.NumCPU()
 	if workers > 6 {
 		workers = 6
@@ -160,7 +165,7 @@ func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resample
 					return
 				}
 				job := jobs[item.index]
-				if err := stageResamplerInput(runCtx, resamplerPath, job.args, files); err != nil {
+				if err := stageResamplerInput(runCtx, runner, job.args, files); err != nil {
 					errMu.Lock()
 					if firstErr == nil {
 						firstErr = fmt.Errorf("resample unit %q: %w", job.alias, err)
@@ -188,23 +193,13 @@ func runResamplerJobs(ctx context.Context, resamplerPath string, jobs []resample
 	return outputs, release, nil
 }
 
-func invokeResampler(ctx context.Context, executable string, args resamplerArgs) error {
-	cmdCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
-	cmd, err := toolCommand(cmdCtx, executable, filepath.Dir(executable), args.commandLine())
+func invokeResampler(ctx context.Context, runner toolRunner, args resamplerArgs) error {
+	detail, err := runner.run(ctx, 2*time.Minute, filepath.Dir(runner.executable), args.commandLine())
 	if err != nil {
-		return err
-	}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		detail := strings.TrimSpace(string(out))
-		if detail != "" {
-			return fmt.Errorf("%w: %s", err, detail)
-		}
 		return err
 	}
 	if info, statErr := os.Stat(args.output); statErr != nil || info.IsDir() || info.Size() == 0 {
-		detail := strings.TrimSpace(string(out))
+
 		if detail != "" {
 			return fmt.Errorf("resampler did not produce output WAV: %s", detail)
 		}
