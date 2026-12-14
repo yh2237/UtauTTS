@@ -50,10 +50,15 @@ qt_add_executable(utautts
     src/platform/platform.h
 )
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set(utautts_media_sources src/platform/media_devices.cpp src/platform/media_audiosink.cpp)
+else()
+    set(utautts_media_sources src/platform/media_devices.cpp src/platform/media_native.cpp)
+endif()
 if(EMSCRIPTEN)
     target_sources(utautts PRIVATE src/platform/engine_wasm.cpp src/platform/media_wasm.cpp)
 else()
-    target_sources(utautts PRIVATE src/platform/engine_native.cpp src/platform/media_native.cpp)
+    target_sources(utautts PRIVATE src/platform/engine_native.cpp ${utautts_media_sources})
 endif()
 target_sources(utautts PRIVATE src/platform/media_register.cpp src/platform/platform.cpp)
 
@@ -397,7 +402,7 @@ if(UTAUTTS_BUILD_QML_TESTS AND NOT EMSCRIPTEN)
     qt_add_executable(utautts_qmltests
         tests/quicktest.cpp
         src/platform/media.h
-        src/platform/media_native.cpp
+        ${utautts_media_sources}
         src/platform/media_register.cpp
         src/platform/platform.h
         src/platform/platform.cpp

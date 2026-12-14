@@ -6,8 +6,6 @@
 #include <QVariantList>
 #include <memory>
 
-// デスクトップはQtMultimedia、wasmはHTML Audioを使う。
-
 class MediaOutput : public QObject {
     Q_OBJECT
     Q_PROPERTY(qreal volume READ volume WRITE setVolume NOTIFY volumeChanged)
@@ -24,7 +22,6 @@ public:
     QVariant device() const;
     void setDevice(const QVariant &value);
 
-    // デスクトップでは QAudioOutput*、wasm では nullptr を返す。
     void *nativeHandle() const;
 
 signals:
@@ -68,7 +65,6 @@ class MediaPlayer : public QObject {
 public:
     enum PlaybackState { StoppedState = 0, PlayingState = 1, PausedState = 2 };
     Q_ENUM(PlaybackState)
-    // 値は QMediaPlayer::MediaStatus と同じにする。デスクトップ版はその値をそのまま返す。
     enum MediaStatus {
         NoMedia = 0,
         LoadingMedia = 1,

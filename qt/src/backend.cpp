@@ -575,6 +575,7 @@ Backend::Backend(QObject *parent)
         settings.sync();
     }
     runStartupMigrations();
+#ifndef Q_OS_LINUX
     if (m_ffmpegPath.isEmpty()) {
         m_ffmpegPath = detectFfmpegPath();
         if (!m_ffmpegPath.isEmpty()) {
@@ -584,6 +585,7 @@ Backend::Backend(QObject *parent)
         }
     }
     configureFfmpegPath(m_ffmpegPath);
+#endif
 }
 
 void Backend::runStartupMigrations() {

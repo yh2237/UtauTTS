@@ -586,7 +586,7 @@ Item {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            visible: Platform.hasExternalTools
+                            visible: Platform.hasFfmpegBackend
                             Label {
                                 Layout.fillWidth: true
                                 text: root.translator.tr("settings.ffmpegPath")

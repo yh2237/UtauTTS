@@ -10,6 +10,7 @@ class Platform : public QObject {
     Q_PROPERTY(bool isMobile READ isMobile NOTIFY layoutChanged)
     Q_PROPERTY(bool hasNativeFileDialog READ hasNativeFileDialog CONSTANT)
     Q_PROPERTY(bool hasExternalTools READ hasExternalTools CONSTANT)
+    Q_PROPERTY(bool hasFfmpegBackend READ hasFfmpegBackend CONSTANT)
     Q_PROPERTY(QString name READ name NOTIFY layoutChanged)
 public:
     explicit Platform(QObject *parent = nullptr);
@@ -19,6 +20,7 @@ public:
     bool isMobile() const;
     bool hasNativeFileDialog() const;
     bool hasExternalTools() const;
+    bool hasFfmpegBackend() const;
     QString name() const;
     Q_INVOKABLE void updateViewportWidth(qreal width);
     // セルフテストが、デスクトップ版でモバイルの画面を撮るのに使う。

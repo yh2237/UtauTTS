@@ -92,6 +92,14 @@ bool Platform::hasExternalTools() const {
     return isDesktop();
 }
 
+bool Platform::hasFfmpegBackend() const {
+#ifdef Q_OS_LINUX
+    return false;
+#else
+    return isDesktop();
+#endif
+}
+
 QString Platform::name() const {
     if (!isWeb())
         return QStringLiteral("desktop");
