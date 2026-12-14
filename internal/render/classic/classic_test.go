@@ -62,15 +62,15 @@ func TestDiscoverToolsFindsResamplersAndWavtools(t *testing.T) {
 	}
 
 	renderer := New([]string{root})
-	resolved, err := renderer.resampler(base.Config{RenderSettings: base.RenderSettings{Resampler: "moresampler"}})
+	resolved, err := renderer.resampler(base.ClassicConfig{Resampler: "moresampler"})
 	if err != nil || resolved.Path != resPath {
 		t.Fatalf("resampler = %q, %v; want %q", resolved.Path, err, resPath)
 	}
-	kind, resolvedWT, err := renderer.wavtool(base.Config{RenderSettings: base.RenderSettings{Wavtool: "wavtool4vcv"}})
+	kind, resolvedWT, err := renderer.wavtool(base.ClassicConfig{Wavtool: "wavtool4vcv"})
 	if err != nil || kind != "external" || resolvedWT != wtPath {
 		t.Fatalf("wavtool = %q, %q, %v", kind, resolvedWT, err)
 	}
-	first, err := renderer.resampler(base.Config{})
+	first, err := renderer.resampler(base.ClassicConfig{})
 	if err != nil || first.ID != catalog.Resamplers[0].ID {
 		t.Fatalf("empty resampler = %+v, %v; want the first one", first, err)
 	}
@@ -226,7 +226,7 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 	panned := plan.Clone(p)
 	panned.Units[0].Pan, panned.Units[1].Pan = -100, 100
 	for _, wavtool := range []string{base.WavtoolConvergence, "fakewt.bat"} {
-		stereo, err := renderer.Render(plan.Clone(panned), base.Config{
+		stereo, err := base.RenderPlan(renderer, plan.Clone(panned), base.Config{
 			RenderSettings: base.RenderSettings{Renderer: base.RendererClassic, Resampler: "fake.bat", Wavtool: wavtool},
 		})
 		if err != nil {
@@ -291,7 +291,7 @@ func TestClassicUnitPitchHoldsAcrossTheMora(t *testing.T) {
 		},
 	}
 	target, pitchBase := &base.F0Track{}, &base.F0Track{}
-	_, err := New([]string{dir}).Render(p, base.Config{
+	_, err := base.RenderPlan(New([]string{dir}), p, base.Config{
 		RenderSettings: base.RenderSettings{Renderer: base.RendererClassic, Resampler: "fake.bat", Wavtool: base.WavtoolConvergence},
 		ApplyPitch:     true,
 		TargetF0:       target,
@@ -384,7 +384,7 @@ func TestClassicResamplerDiskCacheAndLeadingRest(t *testing.T) {
 
 	// 先頭位置 40ms > 1ms のため外部WavtoolにRが入る。
 	p1 := plan.Clone(p)
-	if _, err := renderer.Render(p1, cfg); err != nil {
+	if _, err := base.RenderPlan(renderer, p1, cfg); err != nil {
 		t.Fatalf("first render failed: %v", err)
 	}
 	if p1.Units[0].Flags != "" || p1.Units[1].Flags != "Mt+20" {
@@ -418,7 +418,7 @@ func TestClassicResamplerDiskCacheAndLeadingRest(t *testing.T) {
 		t.Fatalf("expected leading R rest in wavtool calls, got %v", wtCalls)
 	}
 
-	if _, err := renderer.Render(plan.Clone(p), cfg); err != nil {
+	if _, err := base.RenderPlan(renderer, plan.Clone(p), cfg); err != nil {
 		t.Fatalf("second render failed: %v", err)
 	}
 	if calls := countCalls(); calls != 2 {
@@ -427,7 +427,7 @@ func TestClassicResamplerDiskCacheAndLeadingRest(t *testing.T) {
 
 	p3 := plan.Clone(p)
 	p3.Units[1].Flags = "Mt+35"
-	if _, err := renderer.Render(p3, cfg); err != nil {
+	if _, err := base.RenderPlan(renderer, p3, cfg); err != nil {
 		t.Fatalf("third render failed: %v", err)
 	}
 	if calls := countCalls(); calls != 3 {
@@ -532,14 +532,14 @@ func TestShortCVKeepsConsonantAttack(t *testing.T) {
 	p := &plan.Plan{SingleCV: true, Morae: []linguistics.Mora{{Consonant: "sh"}}}
 	u := plan.Unit{Role: "mora", Alias: "し", PreutteranceMS: 121.081}
 	const leading = 60
-	v := autoVelocity(p, u, leading)
+	v := autoVelocity(u.PreutteranceMS, leading, base.HasCVOnset(p, u))
 	_, _, _, start := resamplerTiming(0, 145, 0, u.PreutteranceMS, leading, math.Exp2(1-float64(v)/100))
 	if skip := start - leading; skip < 0 || skip > 1 {
 		t.Fatalf("し: skipped %.3f ms at velocity %d", skip, v)
 	}
 	p.Morae[0].Consonant = ""
 	u.Alias = "い"
-	if v := autoVelocity(p, u, leading); v != 100 {
+	if v := autoVelocity(u.PreutteranceMS, leading, base.HasCVOnset(p, u)); v != 100 {
 		t.Fatalf("い: velocity %d", v)
 	}
 }

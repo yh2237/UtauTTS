@@ -1,0 +1,169 @@
+package base
+
+import (
+	"math"
+
+	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/voicebank"
+	"github.com/yh2237/UtauTTS/internal/worldrender"
+)
+
+type ClassicPhrase struct {
+	*RenderPhrase
+	Voicebank  string
+	Tone       int
+	TargetAt   func(float64) float64
+	Processing []ClassicPhone
+}
+
+type ClassicPhone struct {
+	OtoPath    string
+	HasOnset   bool
+	TargetF0Hz float64
+}
+
+func prepareClassic(p *plan.Plan, cfg Config) *ClassicPhrase {
+	common := preparePhrase(p, cfg, classicTiming{})
+	reference, ok := voicebank.ToneFrequency(p.Tone)
+	if !ok {
+		reference, _ = voicebank.ToneFrequency(voicebank.DefaultTone)
+	}
+	pitches := make([]float64, len(common.Phones))
+	for i := range pitches {
+		pitches[i] = reference
+	}
+	pitch := common.preparePitch(p, cfg, pitches)
+	pitch.reference = reference
+	phrase := &ClassicPhrase{RenderPhrase: common, Voicebank: p.Voicebank,
+		Tone:     max(0, min(127, int(math.Round(69+12*math.Log2(reference/440))))),
+		TargetAt: pitch.at, Processing: make([]ClassicPhone, len(common.Phones))}
+	for i := range common.Phones {
+		phone, u := &common.Phones[i], &p.Units[i]
+		if phone.Silent {
+			continue
+		}
+		hz := pitch.at(phone.NoteStartMS)
+		phrase.Processing[i] = ClassicPhone{OtoPath: u.OtoPath, HasOnset: HasCVOnset(p, *u), TargetF0Hz: hz}
+		volume := 100.0
+		if u.EnergyFactor > 0 {
+			volume = math.Round(min(200, max(1, u.EnergyFactor*100)))
+		}
+		phone.Volume = math.Round(phoneVolume(u, volume, p.CVVCTransitionGain))
+		u.ResamplerVolume = int(phone.Volume)
+		u.SourceF0Hz = 0
+		u.TargetF0Hz = hz
+	}
+	phrase.prepareTracks(cfg, pitch)
+	return phrase
+}
+
+func prepareWorld(p *plan.Plan, cfg Config) (*WorldPhrase, error) {
+	processing := make(worldTiming, len(p.Units))
+	common := preparePhrase(p, cfg, processing)
+	cache := NewSourceCache()
+	pitches, rate, err := MeasureWorldPitches(p, &cache)
+	if err != nil {
+		return nil, err
+	}
+	pitch := common.preparePitch(p, cfg, pitches)
+	pitch.reference = MedianFloat(NonzeroFloats(pitches))
+	if pitch.reference <= 0 {
+		pitch.reference = 220
+	}
+	ApplyTonePitch(p, pitch.factors, pitch.reference)
+	phrase := &WorldPhrase{RenderPhrase: common, Processing: processing, SampleRate: rate, Cache: &cache}
+	for i := range common.Phones {
+		phone, u := &common.Phones[i], &p.Units[i]
+		if phone.Silent {
+			continue
+		}
+		phone.Volume = phoneVolume(u, 100, p.CVVCTransitionGain)
+		u.SourceF0Hz = pitches[i]
+		hz := pitches[i]
+		if hz <= 0 {
+			hz = pitch.reference
+		}
+		u.TargetF0Hz = hz * pitch.factors[i] * pitch.edits.FactorAt(phone.NoteStartMS+phone.DurationMS/2) * PitchCurveFactorAt(cfg.PitchCurve, phone.NoteStartMS)
+	}
+	phrase.prepareTracks(p, cfg, pitch)
+	planner := worldPlanner{plan: p, timing: phrase, cfg: cfg}
+	planner.prepare()
+	return phrase, nil
+}
+
+func (r *RenderPhrase) preparePitch(p *plan.Plan, cfg Config, pitches []float64) phrasePitch {
+	factors := IdentityFactors(len(r.Phones))
+	if cfg.ApplyPitch {
+		factors = AnalyzeIntonationFromPitches(p, r.Phones, pitches, cfg.IntonationStrength)
+	}
+	for i := range r.Phones {
+		if !r.Phones[i].Silent {
+			p.Units[i].IntonationFactor = factors[i]
+		}
+	}
+	return phrasePitch{phones: r.Phones, pitches: pitches, factors: factors, edits: NewUnitPitch(p, cfg.ApplyPitch), curve: cfg.PitchCurve}
+}
+
+func phoneVolume(u *plan.Unit, volume, gain float64) float64 {
+	if u.ResamplerVolumeOverride {
+		volume = float64(u.ResamplerVolume)
+	}
+	if u.Role == "transition" {
+		volume *= gain
+	}
+	return volume
+}
+
+type phrasePitch struct {
+	phones           []RenderPhone
+	pitches, factors []float64
+	reference        float64
+	edits            *UnitPitch
+	curve            *PitchCurve
+}
+
+func (pitch phrasePitch) at(ms float64) float64 {
+	hz := F0AtTime(pitch.phones, pitch.pitches, pitch.factors, pitch.reference, ms)
+	return hz * pitch.edits.FactorAt(ms) * PitchCurveFactorAt(pitch.curve, ms)
+}
+
+func (r *ClassicPhrase) prepareTracks(cfg Config, pitch phrasePitch) {
+	if cfg.PitchBase == nil && cfg.TargetF0 == nil {
+		return
+	}
+	start := -r.LeadingMS
+	const frame = 10.0
+	count := max(2, int(math.Ceil(r.OutputDurationMS/frame))+2)
+	if cfg.PitchBase != nil {
+		*cfg.PitchBase = PitchBaseTrack(pitch.phones, pitch.pitches, pitch.factors, pitch.reference, start, frame, count)
+	}
+	if cfg.TargetF0 != nil {
+		hz := make([]float64, count)
+		for i := range hz {
+			hz[i] = pitch.at(start + float64(i)*frame)
+		}
+		*cfg.TargetF0 = F0Track{StartMS: start, FrameMS: frame, Hz: hz}
+	}
+}
+
+func (r *WorldPhrase) prepareTracks(p *plan.Plan, cfg Config, pitch phrasePitch) {
+	start := -r.LeadingMS
+	const frame = worldrender.FramePeriodMS
+	count := max(2, int(math.Ceil(r.OutputDurationMS/frame))+2)
+	track := PitchBaseTrack(pitch.phones, pitch.pitches, pitch.factors, pitch.reference, start, frame, count)
+	if cfg.PitchBase != nil {
+		*cfg.PitchBase = track
+		track.Hz = append([]float64(nil), track.Hz...)
+	}
+	for i := range track.Hz {
+		ms := start + float64(i)*frame
+		track.Hz[i] *= pitch.edits.FactorAt(ms) * PitchCurveFactorAt(pitch.curve, ms)
+	}
+	if cfg.ApplyPitch && cfg.World.Microprosody {
+		applyMicroprosody(p, track.Hz, start, frame)
+	}
+	r.F0 = track
+	if cfg.TargetF0 != nil {
+		*cfg.TargetF0 = track
+	}
+}

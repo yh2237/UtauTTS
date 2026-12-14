@@ -1,14 +1,12 @@
-package world
+package base
 
 import (
 	"math"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
-	"github.com/yh2237/UtauTTS/internal/render/base"
 )
 
-// 必須の語末子音は音源のエイリアスではなく発音解析結果で判定する。
 func worldCodaReleaseEligible(p *plan.Plan, u plan.Unit) bool {
 	if len(u.CodaPhones) == 0 {
 		return false
@@ -16,7 +14,7 @@ func worldCodaReleaseEligible(p *plan.Plan, u plan.Unit) bool {
 	return p.Phonemizer == linguistics.PhonemizerChinese && u.Role == "mora"
 }
 
-func codaReleaseEnvelope(u plan.Unit, points []base.EnvelopePoint, fadeOut float64) ([]base.EnvelopePoint, float64) {
+func codaReleaseEnvelope(u plan.Unit, points []EnvelopePoint, fadeOut float64) ([]EnvelopePoint, float64) {
 	if len(u.CodaPhones) == 0 || u.DurationMS <= 0 {
 		return points, fadeOut
 	}
@@ -24,7 +22,7 @@ func codaReleaseEnvelope(u plan.Unit, points []base.EnvelopePoint, fadeOut float
 	if len(points) != 5 {
 		return points, fadeOut
 	}
-	result := append([]base.EnvelopePoint(nil), points...)
+	result := append([]EnvelopePoint(nil), points...)
 	result[3].XMS = math.Max(result[2].XMS, result[4].XMS-fadeOut)
 	return result, fadeOut
 }
@@ -44,9 +42,8 @@ const (
 	stopTransientVCVFloor      = .7
 )
 
-// 総長を保ち、測定した解放長と閉鎖の最低長を確保する。
 func codaClosureReleaseSplit(u plan.Unit) (float64, float64, bool) {
-	if !base.CodaReleaseStop(u) || u.DurationMS < codaSplitMinDurationMS {
+	if !CodaReleaseStop(u) || u.DurationMS < codaSplitMinDurationMS {
 		return 0, 0, false
 	}
 	release := codaReleaseDefaultMS
@@ -62,7 +59,7 @@ func codaClosureReleaseSplit(u plan.Unit) (float64, float64, bool) {
 	return closure, release, true
 }
 
-func worldCodaReleaseSplit(p *plan.Plan, u plan.Unit, options base.WorldOptions) (float64, float64, bool) {
+func worldCodaReleaseSplit(p *plan.Plan, u plan.Unit, options WorldOptions) (float64, float64, bool) {
 	if !worldCodaReleaseEligible(p, u) || !worldStopProtection(p, u, options) {
 		return 0, 0, false
 	}

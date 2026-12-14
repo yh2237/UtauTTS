@@ -1,44 +1,6 @@
 package world
 
-import (
-	"testing"
-
-	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauTTS/internal/plan"
-)
-
-func legatoPlan() *plan.Plan {
-	return &plan.Plan{
-		Language: "ja", SingleCV: true,
-		Morae: []linguistics.Mora{
-			{Text: "よ", Consonant: "y", Vowel: "o"}, {Text: "い", Vowel: "i"}, {Text: "、", Pause: true}, {Text: "い", Vowel: "i"}, {Text: "か", Consonant: "k", Vowel: "a"},
-		},
-	}
-}
-
-func TestSingleCVLegatoOnlyForVowelAfterVoicedMora(t *testing.T) {
-	synthesisPlan := legatoPlan()
-	cases := []struct {
-		name string
-		unit plan.Unit
-		want bool
-	}{
-		{"vowel after voiced mora", plan.Unit{Role: "mora", Position: 1, AliasKind: "CV"}, true},
-		{"vowel after pause", plan.Unit{Role: "mora", Position: 3, AliasKind: "CV"}, false},
-		{"consonant mora", plan.Unit{Role: "mora", Position: 4, AliasKind: "CV"}, false},
-		{"recorded vowel transition", plan.Unit{Role: "mora", Position: 1, AliasKind: "VCV"}, false},
-		{"silent unit", plan.Unit{Role: "mora", Position: 1, AliasKind: "CV", Silent: true}, false},
-	}
-	for _, c := range cases {
-		if got := singleCVLegato(synthesisPlan, c.unit); got != c.want {
-			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
-		}
-	}
-	synthesisPlan.SingleCV = false
-	if singleCVLegato(synthesisPlan, cases[0].unit) {
-		t.Error("continuous-voicebank plan used the single-CV legato join")
-	}
-}
+import "testing"
 
 func TestSingleCVLegatoAnchorsSkipTheVowelOnset(t *testing.T) {
 	anchors := singleCVLegatoAnchors(100, 60, 200, 900)

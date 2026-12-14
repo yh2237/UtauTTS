@@ -1,4 +1,4 @@
-package world
+package base
 
 import (
 	"math"
@@ -12,7 +12,6 @@ const microprosodyStartMS = -20.0
 
 // つくよみちゃんコーパスとみんなで作るJSUT BASIC5000_0001-0600から測定したF0補正(cent)。
 // MFA整列・WORLD 5ms、150ms移動中央値からの残差を平均し、母音連続の平均を引いた値。
-// WORLDで失われる子音前後の微細な音高変化を補う。
 var microprosodyTemplates = map[string][]float64{
 	"voiceless_stop":      {-7, 52, 62, 37, 12, -1, -8},
 	"voiceless_fricative": {-28, -1, 21, 21, 3, -11, -10},

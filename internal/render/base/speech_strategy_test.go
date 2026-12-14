@@ -1,4 +1,4 @@
-package world
+package base
 
 import (
 	"testing"
@@ -44,14 +44,10 @@ func TestResolveWorldSpeechStrategy(t *testing.T) {
 		{"chinese syllable uses utau placement", &plan.Plan{Language: "zh", PhoneTimingSource: "multilingual-speech-score-v1",
 			Units: []plan.Unit{{Position: 0, Role: "mora"}}}, false, 0, false, false, false,
 			worldSpeechStrategy{}},
-		{"single CV legato", &plan.Plan{SingleCV: true, Language: "ja",
-			Morae: []linguistics.Mora{{Vowel: "a"}, {Vowel: "a"}},
-			Units: []plan.Unit{{Position: 0, Role: "mora"}, {Position: 1, Role: "mora"}}}, false, 1, false, true, false,
-			worldSpeechStrategy{singleCV: true, singleCVLegato: true}},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
-			builder := worldUnitBuilder{plan: test.plan, legacyMix: test.legacyMix}
+			builder := worldPlanner{plan: test.plan, legacyMix: test.legacyMix}
 			got := builder.resolveWorldSpeechStrategy(test.index, test.coda, test.singleCV, test.vcv)
 			if got != test.want {
 				t.Fatalf("strategy = %+v, want %+v", got, test.want)

@@ -66,8 +66,8 @@ func renderMutable(synthesisPlan *plan.Plan, cfg Config) (*wav.PCM, error) {
 	if err != nil {
 		return nil, err
 	}
-	applyEffectiveUnitFlags(synthesisPlan, cfg.Flags, renderer.FlagDescriptors(cfg))
-	return renderer.Render(synthesisPlan, cfg)
+	applyEffectiveUnitFlags(synthesisPlan, cfg.Flags, base.RendererFlags(renderer, cfg))
+	return base.RenderPlan(renderer, synthesisPlan, cfg)
 }
 
 // applyEffectiveUnitFlagsは発話のフラグにユニットの上書きを重ね、unit.Flagsは変えずにunit.EffectiveFlagsへ入れる。

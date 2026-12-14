@@ -24,6 +24,8 @@ type Renderer struct {
 	catalog     *ToolCatalog
 }
 
+var _ base.ClassicRenderer = (*Renderer)(nil)
+
 // Newはdirectories配下のresamplers/・wavtools/を探すレンダラーを作る。空なら既定の場所を探す。
 func New(directories []string) *Renderer {
 	return &Renderer{directories: append([]string(nil), directories...)}
@@ -47,7 +49,7 @@ func (r *Renderer) RefreshTools() {
 	r.mu.Unlock()
 }
 
-func (r *Renderer) FlagDescriptors(cfg base.Config) []flags.Descriptor {
+func (r *Renderer) FlagDescriptors(cfg base.ClassicConfig) []flags.Descriptor {
 	tool, err := r.resampler(cfg)
 	if err != nil {
 		return nil
@@ -56,7 +58,7 @@ func (r *Renderer) FlagDescriptors(cfg base.Config) []flags.Descriptor {
 }
 
 // resamplerは空のIDに最初のリサンプラーを使う。
-func (r *Renderer) resampler(cfg base.Config) (Tool, error) {
+func (r *Renderer) resampler(cfg base.ClassicConfig) (Tool, error) {
 	if explicit := strings.TrimSpace(cfg.Classic.ResamplerPath); explicit != "" {
 		path, err := explicitToolPath(explicit)
 		if err != nil {
@@ -78,7 +80,7 @@ func (r *Renderer) resampler(cfg base.Config) (Tool, error) {
 }
 
 // wavtoolはkindにconvergence・simple・externalのどれかを返す。空のIDはconvergence。
-func (r *Renderer) wavtool(cfg base.Config) (kind string, path string, err error) {
+func (r *Renderer) wavtool(cfg base.ClassicConfig) (kind string, path string, err error) {
 	if explicit := strings.TrimSpace(cfg.Classic.WavtoolPath); explicit != "" {
 		path, err := explicitToolPath(explicit)
 		if err != nil {

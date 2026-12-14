@@ -4,40 +4,38 @@ import (
 	"math"
 	"testing"
 
-	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
 
 func TestBuildWorldFrameFlagsCoversPreutteranceAndOverlap(t *testing.T) {
-	p := &plan.Plan{
-		Units: []plan.Unit{
+	p := &base.WorldPhrase{F0: base.F0Track{Hz: make([]float64, 50)}, RenderPhrase: &base.RenderPhrase{Flags: "g0",
+		Phones: []base.RenderPhone{
 			{
-				Alias:                   "あ",
-				NoteStartMS:             0,
-				DurationMS:              120,
-				EffectivePreutteranceMS: 0,
-				EffectiveOverlapMS:      0,
-				Flags:                   "",
-				EffectiveFlags:          "g0",
+				Alias:          "あ",
+				NoteStartMS:    0,
+				DurationMS:     120,
+				Timing:         base.EffectiveTiming{PreutteranceMS: 0, OverlapMS: 0},
+				Flags:          "",
+				EffectiveFlags: "g0",
 			},
 			{
-				Alias:                   "か",
-				NoteStartMS:             120,
-				DurationMS:              120,
-				EffectivePreutteranceMS: 60,
-				EffectiveOverlapMS:      20,
-				Flags:                   "b+40VO0",
-				EffectiveFlags:          "g0b+40VO0",
+				Alias:          "か",
+				NoteStartMS:    120,
+				DurationMS:     120,
+				Timing:         base.EffectiveTiming{PreutteranceMS: 60, OverlapMS: 20},
+				Flags:          "b+40VO0",
+				EffectiveFlags: "g0b+40VO0",
 			},
 		},
-	}
+	}}
 
-	frames := buildWorldFrameFlags(p, "g0", 0, 50)
+	frames := buildWorldFrameFlags(p)
 	if len(frames) != 50 {
 		t.Fatalf("got %d frames, want 50", len(frames))
 	}
-	if p.Units[0].Flags != "" || p.Units[1].Flags != "b+40VO0" {
-		t.Fatalf("unit.Flags mutated: %q, %q", p.Units[0].Flags, p.Units[1].Flags)
+	if p.Phones[0].Flags != "" || p.Phones[1].Flags != "b+40VO0" {
+		t.Fatalf("unit.Flags mutated: %q, %q", p.Phones[0].Flags, p.Phones[1].Flags)
 	}
 
 	// 40ms（frame 4, worldFrameMS=10ms）は「あ」の中なので中立。

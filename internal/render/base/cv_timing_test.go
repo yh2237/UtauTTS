@@ -90,12 +90,12 @@ func TestNormalizeVCVTimingRepairsBrokenBoundaries(t *testing.T) {
 	}
 }
 
-func TestNormalizedPhoneTimingUnitsKeepValidVCVAnchors(t *testing.T) {
+func TestRenderPhraseKeepsValidVCVAnchors(t *testing.T) {
 	p := &plan.Plan{Units: []plan.Unit{{Role: "mora", AliasKind: "VCV", DurationMS: 140,
 		PreutteranceMS: 210, OverlapMS: 70, ConsonantMS: 360}}}
-	units := NormalizedPhoneTimingUnits(p, 20)
-	if len(units) != 1 || units[0].PreutteranceMS != 210 || units[0].ConsonantMS != 360 {
-		t.Fatalf("normalized phone units = %+v", units)
+	phone := preparePhrase(p, Config{ReleaseMS: 20}, classicTiming{}).Phones[0]
+	if phone.Placement.Preutter != 210 || phone.Timing.ConsonantMS != 360 {
+		t.Fatalf("VCV timing = %+v", phone)
 	}
 	if p.Units[0].PreutteranceMS != 210 || p.Units[0].ConsonantMS != 360 {
 		t.Fatalf("source plan was mutated: %+v", p.Units[0])
@@ -141,5 +141,60 @@ func TestNormalizeLongVCVCompressesAndKeepsVowelTail(t *testing.T) {
 	}
 	if got.ConsonantMS >= got.PreutteranceMS+unit.DurationMS+20-(20+49) {
 		t.Fatalf("consonant %.3f leaves no guaranteed vowel tail", got.ConsonantMS)
+	}
+}
+
+func TestSpeechSourceOnsetUsesReliableNearbyLandmark(t *testing.T) {
+	unit := plan.Unit{PreutteranceMS: 60, SpeechProfile: &voicebank.SpeechProfile{VoicingStartMS: 68, VoicingConfidence: .9, TransitionConfidence: .8}}
+	if got := unit.SpeechProfile.OnsetMS(unit.PreutteranceMS); got != 68 {
+		t.Fatalf("source onset=%v", got)
+	}
+	unit.SpeechProfile.VoicingStartMS = 100
+	if got := unit.SpeechProfile.OnsetMS(unit.PreutteranceMS); got != 60 {
+		t.Fatalf("distant source onset=%v", got)
+	}
+	unit.SpeechProfile.VoicingStartMS = 65
+	unit.SpeechProfile.TransitionConfidence = .2
+	if got := unit.SpeechProfile.OnsetMS(unit.PreutteranceMS); got != 60 {
+		t.Fatalf("uncertain source onset=%v", got)
+	}
+}
+
+func legatoPlan() *plan.Plan {
+	return &plan.Plan{
+		Language: "ja", SingleCV: true,
+		Morae: []linguistics.Mora{
+			{Text: "よ", Consonant: "y", Vowel: "o"}, {Text: "い", Vowel: "i"}, {Text: "、", Pause: true}, {Text: "い", Vowel: "i"}, {Text: "か", Consonant: "k", Vowel: "a"},
+		},
+	}
+}
+
+func TestSingleCVLegatoOnlyForVowelAfterVoicedMora(t *testing.T) {
+	synthesisPlan := legatoPlan()
+	cases := []struct {
+		name string
+		unit plan.Unit
+		want bool
+	}{
+		{"vowel after voiced mora", plan.Unit{Role: "mora", Position: 1, AliasKind: "CV"}, true},
+		{"vowel after pause", plan.Unit{Role: "mora", Position: 3, AliasKind: "CV"}, false},
+		{"consonant mora", plan.Unit{Role: "mora", Position: 4, AliasKind: "CV"}, false},
+		{"recorded vowel transition", plan.Unit{Role: "mora", Position: 1, AliasKind: "VCV"}, false},
+		{"silent unit", plan.Unit{Role: "mora", Position: 1, AliasKind: "CV", Silent: true}, false},
+	}
+	for _, c := range cases {
+		synthesisPlan.Units = []plan.Unit{c.unit}
+		proc := make(worldTiming, len(synthesisPlan.Units))
+		preparePhrase(synthesisPlan, Config{}, proc)
+		if got := proc[0].Legato; got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+	synthesisPlan.SingleCV = false
+	synthesisPlan.Units = []plan.Unit{cases[0].unit}
+	proc := make(worldTiming, len(synthesisPlan.Units))
+	preparePhrase(synthesisPlan, Config{}, proc)
+	if proc[0].Legato {
+		t.Error("continuous-voicebank plan used the single-CV legato join")
 	}
 }

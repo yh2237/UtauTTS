@@ -312,3 +312,11 @@ func measureCodaBurst(samples []float64, sampleRate int, preMS float64) (float64
 	}
 	return burstMS, confidence
 }
+
+func (profile *SpeechProfile) OnsetMS(preutterance float64) float64 {
+	if profile == nil || profile.VoicingConfidence < .65 || profile.TransitionConfidence < .65 ||
+		profile.VoicingStartMS <= 0 || math.Abs(profile.VoicingStartMS-preutterance) > 25 {
+		return preutterance
+	}
+	return profile.VoicingStartMS
+}

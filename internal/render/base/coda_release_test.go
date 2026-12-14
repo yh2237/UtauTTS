@@ -1,4 +1,4 @@
-package world
+package base
 
 import (
 	"math"
@@ -6,7 +6,6 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
-	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
@@ -30,7 +29,7 @@ func TestMainCodaFadeScope(t *testing.T) {
 
 func TestCodaReleaseEnvelopeKeepsConsonantAudible(t *testing.T) {
 	u := plan.Unit{DurationMS: 30, CodaPhones: []string{"d"}}
-	points := []base.EnvelopePoint{{XMS: -30}, {XMS: -20}, {XMS: 0}, {XMS: 0}, {XMS: 30}}
+	points := []EnvelopePoint{{XMS: -30}, {XMS: -20}, {XMS: 0}, {XMS: 0}, {XMS: 30}}
 	got, fade := codaReleaseEnvelope(u, points, 30)
 	if fade != 5 || got[3].XMS != 25 || got[4].XMS != 30 {
 		t.Fatalf("fade=%v points=%#v", fade, got)

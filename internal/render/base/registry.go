@@ -24,8 +24,29 @@ type RendererInfo struct {
 type Renderer interface {
 	ID() string
 	Info() RendererInfo
-	FlagDescriptors(Config) []flags.Descriptor
-	Render(*plan.Plan, Config) (*wav.PCM, error)
+}
+
+type ClassicRenderer interface {
+	Renderer
+	FlagDescriptors(ClassicConfig) []flags.Descriptor
+	Render(*ClassicPhrase, ClassicConfig) (*wav.PCM, error)
+}
+
+type WorldRenderer interface {
+	Renderer
+	FlagDescriptors() []flags.Descriptor
+	Render(*WorldPhrase, WorldConfig) (*WorldOutput, error)
+}
+
+func RendererFlags(renderer Renderer, cfg Config) []flags.Descriptor {
+	switch v := renderer.(type) {
+	case ClassicRenderer:
+		return v.FlagDescriptors(cfg.classicConfig())
+	case WorldRenderer:
+		return v.FlagDescriptors()
+	default:
+		return nil
+	}
 }
 
 type ToolError struct {

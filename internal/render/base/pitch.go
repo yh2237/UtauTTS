@@ -29,12 +29,12 @@ func ApplyTonePitch(synthesisPlan *plan.Plan, factors []float64, reference float
 }
 
 // F0AtTimeは時刻に対応する目標F0を返す。原音ピッチへ係数を掛け、境界の間は対数線形でつなぐ。
-func F0AtTime(synthesisPlan *plan.Plan, pitches, factors []float64, reference, timeMS float64) float64 {
-	if synthesisPlan == nil || len(pitches) == 0 || len(factors) == 0 {
+func F0AtTime(phones []RenderPhone, pitches, factors []float64, reference, timeMS float64) float64 {
+	if len(phones) == 0 || len(pitches) == 0 || len(factors) == 0 {
 		return reference
 	}
 	index := 0
-	for index+1 < len(synthesisPlan.Units) && synthesisPlan.Units[index+1].NoteStartMS <= timeMS {
+	for index+1 < len(phones) && phones[index+1].NoteStartMS <= timeMS {
 		index++
 	}
 	if index >= len(pitches) {
@@ -48,9 +48,9 @@ func F0AtTime(synthesisPlan *plan.Plan, pitches, factors []float64, reference, t
 		return value * factors[position]
 	}
 	value := target(index)
-	if index+1 < len(pitches) && index+1 < len(synthesisPlan.Units) {
-		left := synthesisPlan.Units[index].NoteStartMS
-		right := synthesisPlan.Units[index+1].NoteStartMS
+	if index+1 < len(pitches) && index+1 < len(phones) {
+		left := phones[index].NoteStartMS
+		right := phones[index+1].NoteStartMS
 		if right > left {
 			progress := math.Max(0, math.Min(1, (timeMS-left)/(right-left)))
 			value = math.Exp(math.Log(value)*(1-progress) + math.Log(target(index+1))*progress)
@@ -60,10 +60,10 @@ func F0AtTime(synthesisPlan *plan.Plan, pitches, factors []float64, reference, t
 }
 
 // PitchBaseTrackは、PITと編集画面の音程の曲線を掛ける前の目標F0を返す。
-func PitchBaseTrack(synthesisPlan *plan.Plan, pitches, factors []float64, reference, startMS, frameMS float64, frames int) F0Track {
+func PitchBaseTrack(phones []RenderPhone, pitches, factors []float64, reference, startMS, frameMS float64, frames int) F0Track {
 	hz := make([]float64, max(0, frames))
 	for frame := range hz {
-		hz[frame] = F0AtTime(synthesisPlan, pitches, factors, reference, startMS+float64(frame)*frameMS)
+		hz[frame] = F0AtTime(phones, pitches, factors, reference, startMS+float64(frame)*frameMS)
 	}
 	return F0Track{StartMS: startMS, FrameMS: frameMS, Hz: hz}
 }
@@ -213,7 +213,7 @@ func NonzeroFloats(values []float64) []float64 {
 	return result
 }
 
-func AnalyzeIntonationFromPitches(synthesisPlan *plan.Plan, timings []EffectiveTiming, pitches []float64, strength float64) []float64 {
+func AnalyzeIntonationFromPitches(synthesisPlan *plan.Plan, phones []RenderPhone, pitches []float64, strength float64) []float64 {
 	factors := IdentityFactors(len(synthesisPlan.Units))
 	strength = math.Max(0, math.Min(MaxIntonationStrength, strength))
 	if strength == 0 {
@@ -287,8 +287,8 @@ func AnalyzeIntonationFromPitches(synthesisPlan *plan.Plan, timings []EffectiveT
 			unit.SourceF0Hz = pitches[i]
 			if pitches[i] > 0 {
 				effectiveStrength := strength
-				if timings[i].Scale < 1 {
-					effectiveStrength *= math.Max(0.25, timings[i].Scale)
+				if phones[i].Timing.Scale < 1 {
+					effectiveStrength *= math.Max(0.25, phones[i].Timing.Scale)
 				}
 				factor := math.Pow(target/pitches[i], effectiveStrength)
 				maxShift := 0.08 * math.Max(1, strength)

@@ -151,37 +151,6 @@ func NormalizePlanTiming(synthesisPlan *plan.Plan, unit plan.Unit, releaseMS flo
 	return timing
 }
 
-// 波形と同じ補正値を句のタイミングにも使う。
-func NormalizedPhoneTimingUnits(synthesisPlan *plan.Plan, releaseMS float64) []plan.Unit {
-	if synthesisPlan == nil {
-		return nil
-	}
-	needsCopy := synthesisPlan.SingleCV
-	if !needsCopy {
-		for _, unit := range synthesisPlan.Units {
-			if IsVCVUnit(unit) {
-				needsCopy = true
-				break
-			}
-		}
-	}
-	if !needsCopy {
-		return synthesisPlan.Units
-	}
-	result := append([]plan.Unit(nil), synthesisPlan.Units...)
-	for index := range result {
-		unit := result[index]
-		if unit.Silent || unit.Role != "mora" || (!synthesisPlan.SingleCV && !IsVCVUnit(unit)) {
-			continue
-		}
-		timing := NormalizePlanTiming(synthesisPlan, unit, releaseMS)
-		result[index].PreutteranceMS = timing.PreutteranceMS
-		result[index].OverlapMS = timing.OverlapMS
-		result[index].ConsonantMS = timing.ConsonantMS
-	}
-	return result
-}
-
 func IsVCVUnit(unit plan.Unit) bool {
 	return strings.EqualFold(strings.TrimSpace(unit.AliasKind), "VCV")
 }

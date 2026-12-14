@@ -41,7 +41,7 @@ func FlagDescriptors(cfg Config) []flags.Descriptor {
 	if err != nil {
 		return nil
 	}
-	return renderer.FlagDescriptors(cfg)
+	return base.RendererFlags(renderer, cfg)
 }
 
 // ParseFlagsはレンダラーとリサンプラーのフラグ名で文字列を区切る。

@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/wavfile"
 	"github.com/yh2237/audiodsp/wav"
@@ -17,9 +16,12 @@ func TestNormalizeWorldSourcesWritesOncePerSource(t *testing.T) {
 		t.Fatal(err)
 	}
 	output := t.TempDir()
-	synthesisPlan := &plan.Plan{Units: []plan.Unit{{Source: source}, {Source: source}, {Source: "missing", Silent: true}}}
 	cache := base.NewSourceCache()
-	normalized, err := normalizeWorldSources(synthesisPlan, &cache, 44100, output)
+	phrase := &base.WorldPhrase{RenderPhrase: &base.RenderPhrase{
+		Phones: []base.RenderPhone{{Path: source}, {Path: source}, {Path: "missing", Silent: true}}},
+		Cache: &cache, SampleRate: 44100,
+	}
+	normalized, err := normalizeWorldSources(phrase, output)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +33,8 @@ func TestNormalizeWorldSourcesWritesOncePerSource(t *testing.T) {
 	if err != nil || pcm.SampleRate != 44100 || len(pcm.Data) != 4410 {
 		t.Fatalf("pcm=%v, err=%v", pcm, err)
 	}
-	unchanged, err := normalizeWorldSources(synthesisPlan, &cache, 16000, t.TempDir())
+	phrase.SampleRate = 16000
+	unchanged, err := normalizeWorldSources(phrase, t.TempDir())
 	if err != nil || len(unchanged) != 0 {
 		t.Fatalf("same-rate sources=%v, err=%v", unchanged, err)
 	}

@@ -22,6 +22,21 @@ type RenderSettings struct {
 	Flags     string `json:"flags,omitempty"`
 }
 
+type ClassicConfig struct {
+	Context            context.Context
+	Resampler, Wavtool string
+	Classic            ClassicOptions
+}
+
+type WorldConfig struct {
+	Context         context.Context
+	WorldEnginePath string
+}
+
+func (cfg Config) classicConfig() ClassicConfig {
+	return ClassicConfig{Context: cfg.Context, Resampler: cfg.Resampler, Wavtool: cfg.Wavtool, Classic: cfg.Classic}
+}
+
 type Config struct {
 	RenderSettings
 	// Renderersがnilなら既定のレジストリを使う。

@@ -14,10 +14,9 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/midi"
 	"github.com/yh2237/UtauTTS/internal/pan"
-	"github.com/yh2237/UtauTTS/internal/plan"
+
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/render/flags"
-	"github.com/yh2237/UtauTTS/internal/voicebank"
 	"github.com/yh2237/audiodsp/wav"
 )
 
@@ -34,10 +33,6 @@ func (r *Renderer) Info() base.RendererInfo {
 		info.Reason = "no resampler found in resamplers/"
 	}
 	return info
-}
-
-func (r *Renderer) Render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
-	return r.render(synthesisPlan, cfg)
 }
 
 func resamplerFlags(path string) ([]flags.Descriptor, string) {
@@ -83,17 +78,7 @@ func checkResamplerCompatibility(path, wavtoolKind string) error {
 	return nil
 }
 
-func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
-	if synthesisPlan == nil || len(synthesisPlan.Units) == 0 {
-		return nil, errors.New("empty synthesis plan")
-	}
-	if err := base.ContextError(cfg.Context); err != nil {
-		return nil, err
-	}
-	if err := plan.ValidateCVVC(synthesisPlan.CVVCTiming, synthesisPlan.CVVCTransitionGain); err != nil {
-		return nil, err
-	}
-
+func (r *Renderer) Render(phrase *base.ClassicPhrase, cfg base.ClassicConfig) (*wav.PCM, error) {
 	resamplerTool, err := r.resampler(cfg)
 	if err != nil {
 		return nil, &base.ToolError{Kind: "resampler", Err: err}
@@ -113,73 +98,7 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 	}
 
 	const tempo = 120
-	phoneUnits := base.NormalizedPhoneTimingUnits(synthesisPlan, cfg.ReleaseMS)
-	if synthesisPlan.SingleCV {
-		for i, unit := range phoneUnits {
-			original := synthesisPlan.Units[i]
-			if !hasCVOnset(synthesisPlan, original) || original.PreutteranceMS <= unit.PreutteranceMS {
-				continue
-			}
-			ratio := unit.PreutteranceMS / original.PreutteranceMS
-			phoneUnits[i].OverlapMS = math.Min(unit.OverlapMS, base.SingleCVOverlapMS(synthesisPlan, original, original.PreutteranceMS)*ratio)
-		}
-	}
-	phoneTimings, phraseStartMS := base.OpenUtauPhoneTimingsWithCoda(phoneUnits, synthesisPlan.CVVCTiming, true)
-	leadingMS := base.LimitLeadingPreutterance(math.Max(0, -phraseStartMS), cfg.LeadingPreutteranceMS)
-	synthesisPlan.LeadingMarginMS = leadingMS
-
-	timings := make([]base.EffectiveTiming, len(synthesisPlan.Units))
-	for i := range synthesisPlan.Units {
-		unit := &synthesisPlan.Units[i]
-		timings[i] = base.NormalizePlanTiming(synthesisPlan, *unit, cfg.ReleaseMS)
-		if !unit.Silent {
-			timings[i].PreutteranceMS = phoneTimings[i].Preutter
-			timings[i].OverlapMS = phoneTimings[i].Overlap
-			if unit.Role != "mora" || !base.IsVCVUnit(*unit) {
-				timings[i].ConsonantMS = unit.ConsonantMS
-				timings[i].Scale = 1
-			}
-		}
-		unit.TimingScale = timings[i].Scale
-		unit.EffectivePreutteranceMS = timings[i].PreutteranceMS
-		unit.EffectiveConsonantMS = timings[i].ConsonantMS
-		unit.EffectiveOverlapMS = timings[i].OverlapMS
-		unit.IntonationFactor = 1
-	}
-
-	reference, ok := voicebank.ToneFrequency(synthesisPlan.Tone)
-	if !ok {
-		reference, _ = voicebank.ToneFrequency(voicebank.DefaultTone)
-	}
-	tone := max(0, min(127, int(math.Round(69+12*math.Log2(reference/440.0)))))
-	pitches := make([]float64, len(synthesisPlan.Units))
-	for i := range pitches {
-		pitches[i] = reference
-	}
-	factors := base.IdentityFactors(len(pitches))
-	if cfg.ApplyPitch {
-		factors = base.AnalyzeIntonationFromPitches(synthesisPlan, timings, pitches, cfg.IntonationStrength)
-	}
-	unitPitch := base.NewUnitPitch(synthesisPlan, cfg.ApplyPitch)
-	targetAt := func(timeMS float64) float64 {
-		return base.F0AtTime(synthesisPlan, pitches, factors, reference, timeMS) *
-			unitPitch.FactorAt(timeMS) * base.PitchCurveFactorAt(cfg.PitchCurve, timeMS)
-	}
-
-	const frameMS = 10.0
-	curveStartMS := -leadingMS
-	frames := max(2, int(math.Ceil((synthesisPlan.DurationMS+cfg.ReleaseMS+leadingMS)/frameMS))+2)
-	if cfg.PitchBase != nil {
-		*cfg.PitchBase = base.PitchBaseTrack(synthesisPlan, pitches, factors, reference, curveStartMS, frameMS, frames)
-	}
-	if cfg.TargetF0 != nil {
-		hz := make([]float64, frames)
-		for f := 0; f < frames; f++ {
-			hz[f] = targetAt(curveStartMS + float64(f)*frameMS)
-		}
-		*cfg.TargetF0 = base.F0Track{StartMS: curveStartMS, FrameMS: frameMS, Hz: hz}
-	}
-
+	tone := phrase.Tone
 	tempDir, err := os.MkdirTemp("", "utautts-classic-")
 	if err != nil {
 		return nil, err
@@ -204,62 +123,42 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 	panned := false
 	pitchIntervalMS := utauPitchIntervalMS(tempo)
 
-	for i := range synthesisPlan.Units {
-		unit := &synthesisPlan.Units[i]
-		if unit.Silent {
+	for i := range phrase.Phones {
+		phone := &phrase.Phones[i]
+		if phone.Silent {
 			continue
 		}
-		phoneTiming := phoneTimings[i]
-		effTiming := timings[i]
-		effectiveFlags := unit.EffectiveFlags
-		if effectiveFlags == "" && (cfg.Flags != "" || unit.Flags != "") {
-			effectiveFlags = flags.MergeUnit(resamplerDescs, cfg.Flags, unit.Flags)
+		phoneTiming := phone.Placement
+		effTiming := phone.Timing
+		effectiveFlags := phone.EffectiveFlags
+		if effectiveFlags == "" && (phrase.Flags != "" || phone.Flags != "") {
+			effectiveFlags = flags.MergeUnit(resamplerDescs, phrase.Flags, phone.Flags)
 		}
 
-		envelopePoints := base.OpenUtauEnvelopeFromTiming(*unit, phoneTiming)
-		if synthesisPlan.CVVCPreBoundaryFade && unit.Role == "transition" {
-			envelopePoints = base.CVVCPreBoundaryEnvelope(envelopePoints, phoneTiming)
-		}
-		envelopePoints = sanitizeClassicEnvelope(envelopePoints)
+		envelopePoints := sanitizeClassicEnvelope(phone.Envelope)
 
-		unitVelocity := autoVelocity(synthesisPlan, *unit, phoneTiming.Preutter)
+		unitVelocity := autoVelocity(phone.Input.PreutteranceMS, phoneTiming.Preutter, phrase.Processing[i].HasOnset)
 		stretchRatio := math.Exp2(1 - float64(unitVelocity)/100)
-		offset, consonant, cutoff, pitchLeadingMS := resamplerTiming(unit.OffsetMS, effTiming.ConsonantMS, unit.CutoffMS, unit.PreutteranceMS, phoneTiming.Preutter, stretchRatio)
+		offset, consonant, cutoff, pitchLeadingMS := resamplerTiming(phone.Input.OffsetMS, effTiming.ConsonantMS, phone.Input.CutoffMS, phone.Input.PreutteranceMS, phoneTiming.Preutter, stretchRatio)
 		skipOverMS := pitchLeadingMS - phoneTiming.Preutter
 		durationCorrection := phoneTiming.Preutter - phoneTiming.TailIntrude + phoneTiming.TailOverlap
-		requiredMS := math.Max(unit.DurationMS+durationCorrection+skipOverMS, consonant)
+		requiredMS := math.Max(phone.DurationMS+durationCorrection+skipOverMS, consonant)
 		requiredMS = math.Ceil(requiredMS/50.0+0.5) * 50.0
 
 		pitchLengthMS := envelopePoints[4].XMS + pitchLeadingMS
 		pitchCount := max(1, int(math.Ceil(pitchLengthMS/pitchIntervalMS)))
 		pitchValues := make([]int, pitchCount)
-		pitchStartMS := unit.NoteStartMS - pitchLeadingMS
+		pitchStartMS := phone.NoteStartMS - pitchLeadingMS
 		for pIdx := range pitchValues {
 			timeMS := pitchStartMS + float64(pIdx)*pitchIntervalMS
-			pitchValues[pIdx] = int(math.Round(1200 * math.Log2(targetAt(timeMS)/midi.Frequency(tone))))
+			pitchValues[pIdx] = int(math.Round(1200 * math.Log2(phrase.TargetAt(timeMS)/midi.Frequency(tone))))
 		}
-
-		volume := 100
-		if unit.EnergyFactor > 0 {
-			volume = int(math.Round(clampFloat(unit.EnergyFactor*100.0, 1, 200)))
-		}
-		if unit.ResamplerVolumeOverride {
-			volume = unit.ResamplerVolume
-		}
-		if unit.Role == "transition" {
-			volume = int(math.Round(float64(volume) * synthesisPlan.CVVCTransitionGain))
-		}
-		unit.ResamplerVolume = volume
-		unit.SourceF0Hz = 0
-		targetF0 := targetAt(unit.NoteStartMS)
-		unit.TargetF0Hz = targetF0
-		unit.IntonationFactor = factors[i]
 
 		jobs = append(jobs, resamplerJob{
-			alias: unit.Alias,
+			alias: phone.Alias,
 			args: resamplerArgs{
-				sourceID:    newSourceID(synthesisPlan.Voicebank, unit.OtoPath, unit.Source),
-				input:       unit.Source,
+				sourceID:    newSourceID(phrase.Voicebank, phrase.Processing[i].OtoPath, phone.Path),
+				input:       phone.Path,
 				tone:        tone,
 				velocity:    unitVelocity,
 				flags:       manifest.filterFlags(effectiveFlags, resamplerDescs),
@@ -267,7 +166,7 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 				requiredMS:  requiredMS,
 				consonantMS: consonant,
 				cutoffMS:    cutoff,
-				volume:      volume,
+				volume:      int(phone.Volume),
 				modulation:  0,
 				tempo:       tempo,
 				pitches:     pitchValues,
@@ -275,17 +174,17 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 		})
 		prepared = append(prepared, preparedUnit{
 			unitIndex:          i,
-			alias:              unit.Alias,
-			positionMS:         unit.NoteStartMS - phoneTiming.Preutter + leadingMS,
+			alias:              phone.Alias,
+			positionMS:         phone.PositionMS,
 			skipMS:             skipOverMS,
-			durationMS:         unit.DurationMS,
+			durationMS:         phone.DurationMS,
 			durationCorrection: durationCorrection,
 			overlapMS:          phoneTiming.Overlap,
 			envelope:           envelopePoints,
-			targetF0Hz:         targetF0,
-			pan:                float64(unit.Pan),
+			targetF0Hz:         phrase.Processing[i].TargetF0Hz,
+			pan:                float64(phone.Pan),
 		})
-		panned = panned || unit.Pan != 0
+		panned = panned || phone.Pan != 0
 	}
 	if len(jobs) == 0 {
 		return nil, errors.New("classic renderer has no voiced units to render")
@@ -366,7 +265,7 @@ func (r *Renderer) render(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, 
 	if panned {
 		channels = 2
 	}
-	minFrames := base.MsToFrames(synthesisPlan.DurationMS+cfg.ReleaseMS+leadingMS, sampleRate)
+	minFrames := base.MsToFrames(phrase.OutputDurationMS, sampleRate)
 	mixed := mixSegmentChannels(segments, sampleRate, minFrames, wavtoolKind == base.WavtoolConvergence, channels)
 	return &wav.PCM{SampleRate: sampleRate, Channels: channels, Data: base.FloatPCM(mixed)}, nil
 }
@@ -380,13 +279,9 @@ func resamplerTiming(offset, consonant, cutoff, preutter, leading, stretch float
 	return offset - pulled, consonant + pulled, cutoff, (preutter + pulled) * stretch
 }
 
-func hasCVOnset(p *plan.Plan, unit plan.Unit) bool {
-	return p.SingleCV && !unit.Silent && unit.Role == "mora" && !base.IsVCVUnit(unit) && base.SingleCVOnset(p, unit) != ""
-}
-
-func autoVelocity(p *plan.Plan, unit plan.Unit, leading float64) int {
-	if leading <= 0 || unit.PreutteranceMS <= leading || !hasCVOnset(p, unit) {
+func autoVelocity(preutterance, leading float64, hasOnset bool) int {
+	if leading <= 0 || preutterance <= leading || !hasOnset {
 		return 100
 	}
-	return min(200, 100+int(math.Floor(100*math.Log2(unit.PreutteranceMS/leading))))
+	return min(200, 100+int(math.Floor(100*math.Log2(preutterance/leading))))
 }

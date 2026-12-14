@@ -3,7 +3,7 @@ package world
 import (
 	"math"
 
-	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
@@ -15,22 +15,23 @@ type unitFlagSpan struct {
 	flags     worldrender.FrameFlags
 }
 
-func buildWorldFrameFlags(synthesisPlan *plan.Plan, utteranceFlags string, leadingMS float64, frameCount int) []worldrender.FrameFlags {
-	if synthesisPlan == nil || frameCount <= 0 {
+func buildWorldFrameFlags(phrase *base.WorldPhrase) []worldrender.FrameFlags {
+	if phrase == nil || len(phrase.F0.Hz) == 0 {
 		return nil
 	}
+	frameCount := len(phrase.F0.Hz)
 	descriptors := worldDescriptorsCache
-	spans := make([]unitFlagSpan, 0, len(synthesisPlan.Units))
+	spans := make([]unitFlagSpan, 0, len(phrase.Phones))
 	allNeutral := true
 	allSame := true
-	for i := range synthesisPlan.Units {
-		unit := &synthesisPlan.Units[i]
+	for i := range phrase.Phones {
+		unit := &phrase.Phones[i]
 		if unit.Silent {
 			continue
 		}
 		effective := unit.EffectiveFlags
-		if effective == "" && (utteranceFlags != "" || unit.Flags != "") {
-			effective = flags.MergeUnit(descriptors, utteranceFlags, unit.Flags)
+		if effective == "" && (phrase.Flags != "" || unit.Flags != "") {
+			effective = flags.MergeUnit(descriptors, phrase.Flags, unit.Flags)
 		}
 		ff := parseFrames(flags.ParseWithDescriptors(effective, descriptors))
 		if !ff.IsNeutral() {
@@ -40,9 +41,9 @@ func buildWorldFrameFlags(synthesisPlan *plan.Plan, utteranceFlags string, leadi
 			allSame = false
 		}
 		spans = append(spans, unitFlagSpan{
-			startMS:   unit.NoteStartMS - unit.EffectivePreutteranceMS,
+			startMS:   unit.NoteStartMS - unit.Timing.PreutteranceMS,
 			endMS:     unit.NoteStartMS + unit.DurationMS,
-			overlapMS: math.Max(0, unit.EffectiveOverlapMS),
+			overlapMS: math.Max(0, unit.Timing.OverlapMS),
 			flags:     ff,
 		})
 	}
@@ -53,7 +54,7 @@ func buildWorldFrameFlags(synthesisPlan *plan.Plan, utteranceFlags string, leadi
 		return []worldrender.FrameFlags{spans[0].flags}
 	}
 	result := make([]worldrender.FrameFlags, frameCount)
-	curveStartMS := -leadingMS
+	curveStartMS := -phrase.LeadingMS
 	for frame := 0; frame < frameCount; frame++ {
 		timeMS := curveStartMS + float64(frame)*worldFrameMS
 		result[frame] = sampleUnitFlagsAtTime(spans, timeMS)
