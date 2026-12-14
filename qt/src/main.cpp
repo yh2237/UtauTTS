@@ -362,6 +362,11 @@ int main(int argc, char *argv[]) {
     qputenv("DESKTOP_SESSION", "default");
     qputenv("KDE_FULL_SESSION", "");
 #endif
+#if defined(Q_OS_LINUX) && !defined(UTAUTTS_WASM)
+    const QByteArray imModule = qgetenv("QT_IM_MODULE");
+    if (!qEnvironmentVariableIsSet("QT_IM_MODULES") && !imModule.isEmpty() && imModule != "none")
+        qputenv("QT_IM_MODULES", imModule + ";wayland;ibus");
+#endif
     QQuickStyle::setStyle(QStringLiteral("UtauTTSStyle"));
     registerMediaTypes();
     registerPlatformSingleton();
