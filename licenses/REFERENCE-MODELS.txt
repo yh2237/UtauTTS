@@ -4,10 +4,12 @@ Reference models (models/reference)
 For reference matching, UtauTTS reads sentences in English, Spanish, and
 Portuguese with Kokoro-82M, compares the speech with the
 voicebank recordings through WavLM features, and synthesizes the output
-from the voicebank frames only. The following files are redistributed
-unmodified. Kokoro-82M and the misaki lexicon are licensed under
-the Apache License, Version 2.0 (licenses/APACHE-2.0.txt). WavLM is licensed
-under the MIT License (licenses/WAVLM-MIT.txt).
+from the voicebank frames only. Kokoro-82M and the misaki lexicon are
+redistributed unmodified. WavLM is converted to safetensors, and the layers
+after the sixth, which UtauTTS does not use, are removed. Kokoro-82M and the
+misaki lexicon are licensed under the Apache License, Version 2.0
+(licenses/APACHE-2.0.txt). WavLM is licensed under the MIT License
+(licenses/WAVLM-MIT.txt).
 
 Kokoro-82M
   Files: kokoro-v1_0.pth, config.json, af_heart.pt (voices/af_heart.pt),

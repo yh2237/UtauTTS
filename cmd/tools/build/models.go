@@ -137,6 +137,11 @@ func cmdModels(root string, args []string) error {
 			return fmt.Errorf("WavLM conversion failed (Python with torch, numpy, and safetensors is required): %w", err)
 		}
 	}
+	if removed, err := pruneSafetensors(safetensorsPath, unusedWavLMTensor); err != nil {
+		return fmt.Errorf("pruning WavLM layers: %w", err)
+	} else if removed > 0 {
+		fmt.Printf("Removed %d tensors of WavLM layers after layer %d\n", removed, wavlmUsedLayers)
+	}
 
 	fmt.Printf("Reference models ready: %s\n", absDst)
 	return nil

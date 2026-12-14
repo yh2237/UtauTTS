@@ -454,7 +454,8 @@ retime the voicebank output; no corpus audio or predicted envelope is rendered.
 
 Reference matching uses Kokoro-82M, Kokoro-82M-v1.1-zh and the misaki
 English lexicon from models/reference, redistributed unmodified under the Apache License 2.0, and
-WavLM base+ (microsoft/wavlm-base-plus), redistributed under the MIT License;
+WavLM base+ (microsoft/wavlm-base-plus) without the layers after the sixth,
+redistributed under the MIT License;
 see licenses/REFERENCE-MODELS.txt, licenses/CHINESE-REFERENCE-MODEL.txt and
 licenses/WAVLM-MIT.txt. The web version serves these models converted to ONNX
 by tools/web-reference/export.py (Kokoro split into duration, prosody and
