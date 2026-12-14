@@ -89,13 +89,16 @@ Source: https://github.com/yh2237/utauio
 audiodsp
 ========
 
-UtauTTS uses github.com/yh2237/audiodsp v0.6.0 for pitch estimation,
+UtauTTS uses github.com/yh2237/audiodsp v0.6.1 for pitch estimation,
 WSOLA time stretching, linear interpolation, log-frequency amplitudes,
-correlation, PCM/IEEE float WAV reading, and 16-bit PCM WAV writing.
-The library was extracted from UtauTTS and is distributed under the
-MIT License, Copyright (c) 2026 yh. It has no external module dependencies.
-Its license text is identical to utauio's and is included once as
-licenses/Go/github_com_yh2237_utauio-v0.4.1-LICENSE.txt.
+correlation, PCM/IEEE float WAV reading, and 16-bit PCM WAV writing, and its
+github.com/yh2237/audiodsp/audio v0.6.1 module to decode source audio that
+is not WAV. The library was extracted from UtauTTS and is distributed under
+the MIT License, Copyright (c) 2026 yh. Its license text is identical to
+utauio's and is included once as
+licenses/Go/github_com_yh2237_utauio-v0.4.1-LICENSE.txt. The audio module
+depends on go-audio, go-mp3, oggvorbis, vorbis, flac and gopus; their
+licenses are included under licenses/Go in every release package.
 
 Source: https://github.com/yh2237/audiodsp
 

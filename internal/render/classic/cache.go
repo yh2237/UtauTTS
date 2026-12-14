@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -129,6 +130,9 @@ func (c *cacheKeys) relatedStamps(resamplerPath, input string) []string {
 
 func (c *cacheKeys) key(resamplerPath string, args resamplerArgs) string {
 	h := sha256.New()
+	if !strings.EqualFold(filepath.Ext(args.input), ".wav") {
+		io.WriteString(h, "audiodsp/audio-v1\x00")
+	}
 	fmt.Fprintf(h, "v3\x00%s\x00%s\x00%s", fileDigest(resamplerPath), fileDigest(args.input), args.cacheKey())
 	if windowsTool(resamplerPath) {
 		fmt.Fprintf(h, "\x00wine:%s\x00%s", os.Getenv("UTAUTTS_WINE"), os.Getenv("WINEPREFIX"))

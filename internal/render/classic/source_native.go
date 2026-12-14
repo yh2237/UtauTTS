@@ -11,6 +11,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/yh2237/audiodsp/audio"
+	"github.com/yh2237/audiodsp/wav"
 )
 
 var analysisSuffixes = []string{
@@ -47,8 +50,8 @@ func stageResamplerInput(ctx context.Context, runner toolRunner, args resamplerA
 	stem := strings.TrimSuffix(input, filepath.Ext(input))
 	tmpStem := filepath.Join(dir, args.sourceID.stem())
 	args.input = tmpStem + ".wav"
-	if err := copyFileAtomic(input, args.input); err != nil {
-		return fmt.Errorf("copy source %q: %w", input, err)
+	if err := prepareSourceWAV(ctx, input, args.input); err != nil {
+		return fmt.Errorf("prepare source %q: %w", input, err)
 	}
 	var missing []string
 	for _, suffix := range slices.Concat(analysisSuffixes, files) {
@@ -92,4 +95,16 @@ func publishAnalysis(src, dst string) {
 	if closeErr := tmp.Close(); err == nil && closeErr == nil && n == info.Size() {
 		_ = os.Link(tmp.Name(), dst)
 	}
+}
+
+func prepareSourceWAV(ctx context.Context, src, dst string) error {
+	ext := strings.ToLower(filepath.Ext(src))
+	if ext == ".wav" {
+		return copyFileAtomic(src, dst)
+	}
+	pcm, err := audio.ReadFileContext(ctx, src)
+	if err != nil {
+		return err
+	}
+	return wav.WriteFile(dst, pcm)
 }

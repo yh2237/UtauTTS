@@ -9,3 +9,13 @@ gopkg.in/yaml.v3
 github.com/yh2237/gograd
 github.com/ebitengine/purego
 github.com/yh2237/UtauIDX
+github.com/go-audio/aiff
+github.com/go-audio/audio
+github.com/hajimehoshi/go-mp3
+github.com/icza/bitio
+github.com/jfreymuth/oggvorbis
+github.com/jfreymuth/vorbis
+github.com/mewkiz/flac
+github.com/mewkiz/pkg
+github.com/thesyncim/gopus
+github.com/yh2237/audiodsp/audio
