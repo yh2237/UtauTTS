@@ -353,14 +353,14 @@ external Qt Multimedia backend configured by the user. The macOS GUI addendum
 applies to the macOS GUI package.
 
 
-Linux GUI and system Qt
-=======================
+Linux GUI addendum
+==================
 
-The Linux GUI links dynamically to Qt 6 supplied by the host system. Qt 6 and
-the FFmpeg backend are host components with their own license, source, and
-relinking information. Reference license texts for the Windows and macOS GUI
-packages: licenses/Qt. Runtime prerequisite: a compatible Qt package from the
-distribution.
+The Linux GUI package additionally bundles dynamically linked Qt 6 libraries,
+plugins, and QML modules, and the ICU libraries distributed with Qt.
+Package-specific license, source-offer, relinking, and attribution notices:
+licenses/Qt, licenses/ICU, and THIRD_PARTY_NOTICES-LINUX-GUI.txt. FFmpeg is not
+bundled or used. The Linux GUI addendum applies to the Linux GUI package.
 
 
 Go runtime and standard library

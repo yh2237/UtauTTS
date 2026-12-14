@@ -1,0 +1,46 @@
+UtauTTS Linux GUI third-party addendum
+======================================
+
+This file supplements THIRD_PARTY_NOTICES.txt in the Linux GUI package. It
+applies only to the Qt libraries, plugins, and QML modules and the ICU
+libraries bundled with that package.
+
+
+Qt 6
+====
+
+The desktop GUI uses dynamically linked Qt 6 modules, including Qt Core,
+Qt GUI, Qt QML, Qt Quick, Qt Quick Controls, Qt Multimedia, and Qt Wayland
+Client.
+The open-source Qt modules used by this application are distributed under the
+GNU Lesser General Public License version 3. Users may replace the dynamically
+linked Qt libraries in lib/ with compatible modified versions, subject to the
+applicable license terms and ABI compatibility.
+
+License and source information:
+https://www.qt.io/licensing/
+https://code.qt.io/cgit/qt/
+
+The LGPLv3 text, the GNU GPLv3 text it incorporates, written source offer,
+replacement/relinking instructions, and Qt SBOM manifest are included under
+licenses/Qt. Raw SBOM JSON location: build audit output.
+
+
+ICU
+===
+
+The Qt libraries in lib/ use the ICU 73 libraries (libicuuc, libicui18n, and
+libicudata) distributed with the Qt binary packages.
+
+Copyright (C) 2016 and later Unicode, Inc. and others.
+License: Unicode, Inc. License Agreement - Data Files and Software, and the
+third-party terms included in the ICU license file.
+Package notice: licenses/ICU/LICENSE.txt.
+Source: https://github.com/unicode-org/icu/releases/tag/release-73-2
+
+
+Audio playback
+==============
+
+The Linux GUI does not bundle or use FFmpeg. It reads the synthesized WAV files
+itself and plays them through the Qt Multimedia audio output.

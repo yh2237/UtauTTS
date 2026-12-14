@@ -95,7 +95,7 @@ var (
 	}
 
 	qtFFmpegPattern = regexp.MustCompile(`(?i)^(lib)?(ffmpeg|avcodec|avformat|avutil|swresample|swscale).*|ffmpegmediaplugin`)
-	qtSVGPattern    = regexp.MustCompile(`(?i)^(Qt6?Svg(Widgets)?|(lib)?qsvg(icon)?)\.(dll|dylib|so(\.\d+)*)$|^(Qt6?Svg(Widgets)?)$`)
+	qtSVGPattern    = regexp.MustCompile(`(?i)^(lib)?(Qt6?Svg(Widgets)?|qsvg(icon)?)\.(dll|dylib|so(\.\d+)*)$|^(Qt6?Svg(Widgets)?)$`)
 )
 
 func isPrunedQtFile(name string) bool {
@@ -104,7 +104,7 @@ func isPrunedQtFile(name string) bool {
 	}
 	lower := strings.ToLower(name)
 	for _, token := range []string{"fluentwinui3", "imagine", "material", "universal", "windowsstyleimpl"} {
-		if strings.Contains(lower, token) && (strings.HasSuffix(lower, ".dll") || strings.HasSuffix(lower, ".dylib")) {
+		if strings.Contains(lower, token) && (strings.HasSuffix(lower, ".dll") || strings.HasSuffix(lower, ".dylib") || strings.HasSuffix(lower, ".so") || strings.Contains(lower, ".so.")) {
 			return true
 		}
 	}

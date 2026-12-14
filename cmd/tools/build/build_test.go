@@ -126,7 +126,7 @@ func TestValidateReadelfOutput(t *testing.T) {
 	}
 }
 
-func TestCollectQtLicensesWindowsAndMacOS(t *testing.T) {
+func TestCollectQtLicenses(t *testing.T) {
 	root := t.TempDir()
 	write := func(p, body string) {
 		t.Helper()
@@ -140,12 +140,13 @@ func TestCollectQtLicensesWindowsAndMacOS(t *testing.T) {
 
 	write(filepath.Join(root, "licenses", "Qt", "LGPL-3.0.txt"), "LGPL3")
 	write(filepath.Join(root, "licenses", "Qt", "GPL-3.0.txt"), "GPL3")
+	write(filepath.Join(root, "licenses", "ICU", "LICENSE.txt"), "ICU")
 
 	qtBase := filepath.Join(root, "sdk")
 	qtRoot := filepath.Join(qtBase, "6.8.3", "mingw_64")
 	write(filepath.Join(qtRoot, "lib", "cmake", "Qt6", "Qt6Config.cmake"),
 		"QT_VERSION_MAJOR 6\nQT_VERSION_MINOR 8\nQT_VERSION_PATCH 3\n")
-	for _, mod := range []string{"qtbase", "qtdeclarative", "qtmultimedia"} {
+	for _, mod := range []string{"qtbase", "qtdeclarative", "qtmultimedia", "qtwayland"} {
 		write(filepath.Join(qtRoot, "sbom", mod+"-6.8.3.spdx.json"), `{"spdxVersion":"SPDX-2.3","name":"`+mod+`-6.8.3","packages":[]}`)
 	}
 	for _, rel := range []string{
@@ -156,15 +157,25 @@ func TestCollectQtLicensesWindowsAndMacOS(t *testing.T) {
 		write(filepath.Join(qtBase, "Tools", "mingw1310_64", "licenses", filepath.FromSlash(rel)), rel)
 	}
 
-	for _, platform := range []string{"windows", "macos"} {
+	for _, platform := range []string{"windows", "macos", "linux"} {
 		pkgDir := filepath.Join(root, "pkg-"+platform)
 		auditDir := filepath.Join(root, "audit-"+platform)
-		scanDir := filepath.Join(pkgDir, "app")
-		if platform == "macos" {
+		var scanDir string
+		var scanRoots []string
+		switch platform {
+		case "windows":
+			scanDir = filepath.Join(pkgDir, "app")
+			scanRoots = []string{scanDir}
+		case "macos":
 			scanDir = filepath.Join(pkgDir, "UtauTTS.app")
+			scanRoots = []string{scanDir}
+		case "linux":
+			scanDir = filepath.Join(pkgDir, "plugins")
+			write(filepath.Join(pkgDir, "lib", "libQt6Core.so.6"), "ok")
 		}
 		write(filepath.Join(scanDir, "Qt6Core.dll"), "ok")
 		write(filepath.Join(pkgDir, "licenses", "Qt", "LGPL-2.1.txt"), "stale")
+		write(filepath.Join(pkgDir, "licenses", "Qt", "FFmpeg-OPTIONAL.txt"), "stale")
 		write(filepath.Join(pkgDir, "licenses", "Qt", "sbom", "old.json"), "stale")
 
 		if err := collectQtLicenses(qtLicenseOptions{
@@ -172,21 +183,32 @@ func TestCollectQtLicensesWindowsAndMacOS(t *testing.T) {
 			PackageRoot: pkgDir,
 			Platform:    platform,
 			QtRoot:      qtRoot,
-			ScanRoot:    scanDir,
+			ScanRoots:   scanRoots,
 			AuditDir:    auditDir,
 		}); err != nil {
 			t.Fatalf("collectQtLicenses(%s) failed: %v", platform, err)
 		}
 
-		for _, req := range []string{
+		required := []string{
 			"licenses/Qt/LGPL-3.0.txt",
 			"licenses/Qt/GPL-3.0.txt",
 			"licenses/Qt/Qt-SOURCE-OFFER.txt",
 			"licenses/Qt/Qt-RELINK-INSTRUCTIONS.txt",
 			"licenses/Qt/Qt-THIRD-PARTY-ATTRIBUTIONS.txt",
-			"licenses/Qt/FFmpeg-OPTIONAL.txt",
 			"licenses/Qt/Qt-SBOM-MANIFEST.txt",
-		} {
+		}
+		if platform == "linux" {
+			required = append(required, "licenses/ICU/LICENSE.txt")
+			if fileExists(filepath.Join(pkgDir, "licenses", "Qt", "FFmpeg-OPTIONAL.txt")) {
+				t.Errorf("linux: FFmpeg-OPTIONAL.txt should not be written")
+			}
+			if !fileExists(filepath.Join(auditDir, "qtwayland-6.8.3.spdx.json")) {
+				t.Errorf("linux: qtwayland SBOM was not copied to the audit directory")
+			}
+		} else {
+			required = append(required, "licenses/Qt/FFmpeg-OPTIONAL.txt")
+		}
+		for _, req := range required {
 			if !fileExists(filepath.Join(pkgDir, filepath.FromSlash(req))) {
 				t.Errorf("%s: missing %s", platform, req)
 			}
@@ -209,7 +231,7 @@ func TestCollectQtLicensesWindowsAndMacOS(t *testing.T) {
 			PackageRoot: pkgDir,
 			Platform:    platform,
 			QtRoot:      qtRoot,
-			ScanRoot:    scanDir,
+			ScanRoots:   scanRoots,
 			AuditDir:    auditDir,
 		}); err == nil {
 			t.Errorf("%s: expected error when bundled FFmpeg file is present", platform)

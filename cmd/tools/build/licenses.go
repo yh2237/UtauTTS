@@ -21,18 +21,18 @@ var (
 type qtLicenseOptions struct {
 	Root        string
 	PackageRoot string
-	Platform    string // "windows" or "macos"
+	Platform    string
 	QtRoot      string
-	ScanRoot    string
+	ScanRoots   []string
 	AuditDir    string
 }
 
 func cmdLicenses(root string, args []string) error {
 	fs := flag.NewFlagSet("licenses", flag.ContinueOnError)
 	packageRoot := fs.String("package-root", "", "Package root directory")
-	variant := fs.String("variant", "windows-gui", "Target variant: windows-gui, windows-server, linux, macos-gui, macos-server")
-	qtRoot := fs.String("qt-root", "", "Qt SDK root directory (required for macos-gui, auto-detected for windows-gui)")
-	appPath := fs.String("app-path", "", "Path to scan for bundled FFmpeg files (defaults to app/ on Windows, UtauTTS.app on macOS)")
+	variant := fs.String("variant", "windows-gui", "Target variant: windows-gui, windows-server, linux, linux-gui, macos-gui, macos-server")
+	qtRoot := fs.String("qt-root", "", "Qt SDK root directory (required for macos-gui and linux-gui, auto-detected for windows-gui)")
+	appPath := fs.String("app-path", "", "Path to scan for bundled FFmpeg files (defaults to app/ on Windows, UtauTTS.app on macOS, lib/, plugins/, and qml/ on Linux)")
 	auditDir := fs.String("audit-dir", "", "Directory to store raw Qt SPDX SBOM files")
 	goCmd := fs.String("go", "go", "Go executable path")
 	if err := fs.Parse(args); err != nil {
@@ -59,7 +59,25 @@ func cmdLicenses(root string, args []string) error {
 			PackageRoot: absPkg,
 			Platform:    "windows",
 			QtRoot:      *qtRoot,
-			ScanRoot:    scan,
+			ScanRoots:   []string{scan},
+			AuditDir:    *auditDir,
+		}); err != nil {
+			return err
+		}
+	case "linux-gui":
+		if err := stageCommonLicenses(root, *goCmd, nil, absPkg); err != nil {
+			return err
+		}
+		scans := linuxQtScanRoots(absPkg)
+		if *appPath != "" {
+			scans = []string{*appPath}
+		}
+		if err := collectQtLicenses(qtLicenseOptions{
+			Root:        root,
+			PackageRoot: absPkg,
+			Platform:    "linux",
+			QtRoot:      *qtRoot,
+			ScanRoots:   scans,
 			AuditDir:    *auditDir,
 		}); err != nil {
 			return err
@@ -77,7 +95,7 @@ func cmdLicenses(root string, args []string) error {
 			PackageRoot: absPkg,
 			Platform:    "macos",
 			QtRoot:      *qtRoot,
-			ScanRoot:    scan,
+			ScanRoots:   []string{scan},
 			AuditDir:    *auditDir,
 		}); err != nil {
 			return err
@@ -87,7 +105,7 @@ func cmdLicenses(root string, args []string) error {
 			return err
 		}
 	default:
-		return fmt.Errorf("unknown variant %q (expected windows-gui, windows-server, linux, macos-gui, or macos-server)", *variant)
+		return fmt.Errorf("unknown variant %q (expected windows-gui, windows-server, linux, linux-gui, macos-gui, or macos-server)", *variant)
 	}
 	fmt.Printf("Collected third-party licenses for %s at %s\n", *variant, filepath.Join(absPkg, "licenses"))
 	return nil
@@ -241,7 +259,7 @@ func findQtLGPLText(searchRoots ...string) string {
 }
 
 func collectQtLicenses(opts qtLicenseOptions) error {
-	if opts.Platform != "windows" && opts.Platform != "macos" {
+	if opts.Platform != "windows" && opts.Platform != "macos" && opts.Platform != "linux" {
 		return fmt.Errorf("unsupported Qt license platform %q", opts.Platform)
 	}
 	qtRoot := opts.QtRoot
@@ -253,7 +271,7 @@ func collectQtLicenses(opts qtLicenseOptions) error {
 				return fmt.Errorf("Qt license collection requires the Qt kit used for the GUI build: %w", err)
 			}
 		} else {
-			return fmt.Errorf("qt-root is required for macOS Qt license collection")
+			return fmt.Errorf("qt-root is required for %s Qt license collection", opts.Platform)
 		}
 	}
 	absQtRoot, err := filepath.Abs(qtRoot)
@@ -314,6 +332,9 @@ func collectQtLicenses(opts qtLicenseOptions) error {
 		fmt.Sprintf("qtdeclarative-%s.spdx.json", qtVersion),
 		fmt.Sprintf("qtmultimedia-%s.spdx.json", qtVersion),
 	}
+	if opts.Platform == "linux" {
+		sbomNames = append(sbomNames, fmt.Sprintf("qtwayland-%s.spdx.json", qtVersion))
+	}
 	var manifest strings.Builder
 	fmt.Fprintf(&manifest, "Qt SBOM files for Qt %s\n", qtVersion)
 	manifest.WriteString("=================================\n\n")
@@ -334,17 +355,24 @@ func collectQtLicenses(opts qtLicenseOptions) error {
 		fmt.Fprintf(&manifest, "%s\n  SHA-256: %s\n", sbomName, strings.ToUpper(hash))
 	}
 
-	scanRoot := opts.ScanRoot
-	if scanRoot == "" {
-		if opts.Platform == "windows" {
-			scanRoot = filepath.Join(opts.PackageRoot, "app")
-		} else {
-			scanRoot = filepath.Join(opts.PackageRoot, "UtauTTS.app")
+	scanRoots := opts.ScanRoots
+	if len(scanRoots) == 0 {
+		switch opts.Platform {
+		case "windows":
+			scanRoots = []string{filepath.Join(opts.PackageRoot, "app")}
+		case "macos":
+			scanRoots = []string{filepath.Join(opts.PackageRoot, "UtauTTS.app")}
+		case "linux":
+			scanRoots = linuxQtScanRoots(opts.PackageRoot)
 		}
 	}
-	ffmpegFiles, err := findBundledFFmpegFiles(scanRoot)
-	if err != nil {
-		return err
+	var ffmpegFiles []string
+	for _, scanRoot := range scanRoots {
+		found, err := findBundledFFmpegFiles(scanRoot)
+		if err != nil {
+			return err
+		}
+		ffmpegFiles = append(ffmpegFiles, found...)
 	}
 	if len(ffmpegFiles) > 0 {
 		return fmt.Errorf("FFmpeg files must not be bundled: %s", strings.Join(ffmpegFiles, ", "))
@@ -374,6 +402,10 @@ func collectQtLicenses(opts qtLicenseOptions) error {
 		return err
 	}
 
+	deployedModules := "The deployed modules include Qt Core, Qt GUI, Qt QML, Qt Quick, Qt Quick\nControls, Qt Multimedia, and Qt Concurrent."
+	if opts.Platform == "linux" {
+		deployedModules = "The deployed modules are the libQt6 libraries in lib/ and the plugins and QML\nmodules in plugins/ and qml/."
+	}
 	sourceOffer := fmt.Sprintf(`Qt source offer
 ===============
 
@@ -394,16 +426,38 @@ Qt source locations:
 https://download.qt.io/official_releases/qt/%s/%s/submodules/
 https://code.qt.io/cgit/qt/qt5.git/tag/?h=v%s
 
-The deployed modules include Qt Core, Qt GUI, Qt QML, Qt Quick, Qt Quick
-Controls, Qt Multimedia, and Qt Concurrent. This offer covers the exact Qt
+%s This offer covers the exact Qt
 version used by this package, not an arbitrary later version.
-`, qtVersion, qtVersion, qtDocSeries, qtVersion, qtVersion)
+`, qtVersion, qtVersion, qtDocSeries, qtVersion, qtVersion, deployedModules)
 	if err := os.WriteFile(filepath.Join(qtLicenseRoot, "Qt-SOURCE-OFFER.txt"), []byte(sourceOffer), 0o644); err != nil {
 		return err
 	}
 
 	var relink string
-	if opts.Platform == "windows" {
+	switch opts.Platform {
+	case "linux":
+		relink = `Qt replacement and relinking information
+==========================================
+
+The GUI links dynamically to the Qt shared libraries distributed under lib/,
+with Qt plugins under plugins/ and Qt QML modules under qml/. An end user may
+replace those files with compatible modified LGPL-covered Qt builds, subject to
+Qt's license terms and ABI compatibility. The GUI and the plugins find lib/
+through RUNPATH entries relative to their own location.
+
+To rebuild the application against a modified Qt build:
+
+1. Obtain the UtauTTS source for the same release.
+2. Set QT_ROOT to a Qt kit containing lib/cmake/Qt6/Qt6Config.cmake.
+3. Run ` + "`go run ./cmd/tools/build linux`" + ` as described in docs/building.md.
+4. Replace the files under lib/, plugins/, and qml/ in the resulting package
+   with compatible modified Qt files.
+
+The corresponding Qt source offer, LGPLv3 and GPLv3 texts, and third-party attribution
+information are included beside this file. Raw Qt SBOM JSON files are kept in
+build/license-audit/Qt/linux during the build.
+`
+	case "windows":
 		relink = `Qt replacement and relinking information
 ==========================================
 
@@ -423,7 +477,7 @@ The corresponding Qt source offer, LGPLv3 and GPLv3 texts, and third-party attri
 information are included beside this file. Raw Qt SBOM JSON files are kept in
 build/license-audit/Qt/windows during the build.
 `
-	} else {
+	default:
 		relink = `Qt replacement and relinking information
 ==========================================
 
@@ -468,6 +522,10 @@ The LGPLv3 and GPLv3 texts are included beside this file.
 		return err
 	}
 
+	if opts.Platform == "linux" {
+		return copyLinuxICULicense(opts.Root, licenseRoot)
+	}
+
 	ffmpegOptional := fmt.Sprintf(`Optional FFmpeg runtime
 =======================
 
@@ -496,6 +554,26 @@ https://ffmpeg.org/legal.html
 		}
 	}
 	return nil
+}
+
+func linuxQtScanRoots(packageRoot string) []string {
+	return []string{
+		filepath.Join(packageRoot, "lib"),
+		filepath.Join(packageRoot, "plugins"),
+		filepath.Join(packageRoot, "qml"),
+	}
+}
+
+func copyLinuxICULicense(root, licenseRoot string) error {
+	src := filepath.Join(root, "licenses", "ICU", "LICENSE.txt")
+	if !fileExists(src) {
+		return fmt.Errorf("required ICU license file was not found: %s", src)
+	}
+	dst := filepath.Join(licenseRoot, "ICU", "LICENSE.txt")
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return err
+	}
+	return copyFile(src, dst)
 }
 
 func copyWindowsMinGWLicenses(toolsRoot, licenseRoot string) error {

@@ -5,7 +5,7 @@ root_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=linux-environment.sh
 source "${root_dir}/tools/linux-environment.sh"
 utautts_load_linux_env "${root_dir}"
-utautts_configure_qt_environment
+unset LD_LIBRARY_PATH QT_PLUGIN_PATH QT_QPA_PLATFORM_PLUGIN_PATH QML2_IMPORT_PATH QML_IMPORT_PATH
 
 python_command="$(utautts_resolve_python "${root_dir}" || true)"
 go_command="$(utautts_resolve_go "${root_dir}" || true)"
@@ -63,6 +63,7 @@ done
 gui_root="${temporary_root}/gui"
 server_root="${temporary_root}/server"
 mkdir -p "${gui_root}" "${server_root}"
+gui_root="$(cd "${gui_root}" && pwd -P)"
 unzip -q "${gui_zip}" -d "${gui_root}"
 unzip -q "${server_zip}" -d "${server_root}"
 (cd "${root_dir}" && "${go_command}" run ./cmd/tools/build check-relocations "${gui_root}/utautts")
@@ -81,6 +82,21 @@ for required in \
   "${gui_root}/LICENSE" \
   "${gui_root}/LICENSE-SCOPE.md" \
   "${gui_root}/THIRD_PARTY_NOTICES.txt" \
+  "${gui_root}/THIRD_PARTY_NOTICES-LINUX-GUI.txt" \
+  "${gui_root}/licenses/Qt/LGPL-3.0.txt" \
+  "${gui_root}/licenses/Qt/GPL-3.0.txt" \
+  "${gui_root}/licenses/Qt/Qt-SOURCE-OFFER.txt" \
+  "${gui_root}/licenses/Qt/Qt-RELINK-INSTRUCTIONS.txt" \
+  "${gui_root}/licenses/Qt/Qt-THIRD-PARTY-ATTRIBUTIONS.txt" \
+  "${gui_root}/licenses/Qt/Qt-SBOM-MANIFEST.txt" \
+  "${gui_root}/licenses/ICU/LICENSE.txt" \
+  "${gui_root}/lib/libQt6Core.so.6" \
+  "${gui_root}/lib/libQt6Quick.so.6" \
+  "${gui_root}/lib/libQt6Multimedia.so.6" \
+  "${gui_root}/plugins/platforms/libqxcb.so" \
+  "${gui_root}/plugins/platforms/libqwayland-egl.so" \
+  "${gui_root}/plugins/platforms/libqoffscreen.so" \
+  "${gui_root}/qml/QtQuick/Controls/Fusion/qmldir" \
   "${gui_root}/docs/README.md" \
   "${gui_root}/docs/installation.md" \
   "${gui_root}/docs/building.md" \
@@ -101,8 +117,45 @@ for required in \
   "${server_root}/runtime/utautts-world-engine.so"; do
   [ -f "${required}" ] || fail "required package file is missing: ${required}"
 done
-grep -q 'system Qt' "${gui_root}/THIRD_PARTY_NOTICES.txt" \
+grep -q 'Linux GUI addendum' "${gui_root}/THIRD_PARTY_NOTICES.txt" \
   || fail 'Linux GUI Qt notice is missing from the package notice'
+compgen -G "${gui_root}/lib/libicuuc.so.*" >/dev/null || fail 'ICU libraries are missing from lib/'
+[ ! -e "${server_root}/THIRD_PARTY_NOTICES-LINUX-GUI.txt" ] \
+  || fail 'server package contains the Linux GUI third-party addendum'
+[ ! -e "${server_root}/lib" ] || fail 'server package contains Qt libraries'
+for removed_license in FFmpeg-OPTIONAL.txt LGPL-2.1.txt; do
+  [ ! -e "${gui_root}/licenses/Qt/${removed_license}" ] \
+    || fail "Linux GUI package contains ${removed_license}"
+done
+bundled_ffmpeg="$(find "${gui_root}" -type f \( -iname '*ffmpeg*' -o -iname 'libavcodec*' -o -iname 'libavformat*' \
+  -o -iname 'libavutil*' -o -iname 'libswresample*' -o -iname 'libswscale*' \) -print)"
+[ -z "${bundled_ffmpeg}" ] || fail "FFmpeg files must not be bundled: ${bundled_ffmpeg}"
+[ ! -e "${gui_root}/plugins/multimedia" ] || fail 'Qt Multimedia backend plugins must not be bundled'
+symlinks="$(find "${gui_root}" -type l -print)"
+[ -z "${symlinks}" ] || fail "the updater cannot extract symbolic links: ${symlinks}"
+gui_runpath="$(readelf -d "${gui_root}/utautts" | sed -n 's/.*(RUNPATH).*\[\(.*\)\]/\1/p')"
+[ "${gui_runpath}" = '$ORIGIN:$ORIGIN/lib' ] || fail "unexpected GUI RUNPATH: ${gui_runpath}"
+elf_files=("${gui_root}/utautts")
+while IFS= read -r candidate; do
+  elf_files+=("${candidate}")
+done < <(find "${gui_root}/lib" "${gui_root}/plugins" "${gui_root}/qml" -type f -name '*.so*' -print | sort)
+for elf_file in "${elf_files[@]}"; do
+  absolute_runpath="$(readelf -d "${elf_file}" | awk '/\(R(UN)?PATH\)/ && /\[\/|:\//')"
+  [ -z "${absolute_runpath}" ] || fail "RUNPATH points outside the package: ${elf_file}"
+  ldd_output="$(ldd "${elf_file}")"
+  if grep -q 'not found' <<<"${ldd_output}"; then
+    echo "${ldd_output}" >&2
+    fail "unresolved shared-library dependencies: ${elf_file}"
+  fi
+  while read -r library arrow resolved _; do
+    case "${library}" in libQt6*|libicu*) ;; *) continue ;; esac
+    [ "${arrow}" = '=>' ] || continue
+    case "$(realpath -m "${resolved}")" in
+      "${gui_root}/lib/"*) ;;
+      *) echo "${ldd_output}" >&2; fail "Qt or ICU is resolved outside the package: ${elf_file}" ;;
+    esac
+  done <<<"${ldd_output}"
+done
 for package_root in "${gui_root}" "${server_root}"; do
   (cd "${root_dir}" && "${go_command}" run ./cmd/tools/build verify-go-licenses \
     --package-dir "${package_root}" \
@@ -170,11 +223,6 @@ for packaged_tool in "${gui_root}/tools/"*; do
     *) fail "GUI release package contains an unexpected tool: ${packaged_tool}" ;;
   esac
 done
-if ldd "${gui_root}/utautts" | grep -q 'not found'; then
-  ldd "${gui_root}/utautts" >&2
-  fail 'GUI has unresolved shared-library dependencies'
-fi
-
 voicebank="$(find "${gui_root}/voice" -mindepth 1 -maxdepth 1 -type d -print -quit)"
 [ -n "${voicebank}" ] || fail 'GUI package contains no bundled voicebank'
 work_dir="${temporary_root}/work"
@@ -197,12 +245,17 @@ fi
 
 (
   cd "${gui_root}"
-  QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+  LD_DEBUG=libs LD_DEBUG_OUTPUT="${work_dir}/gui-ld" QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
     timeout 60 ./utautts --startup-check >"${work_dir}/gui-startup.log" 2>&1
 ) || {
   cat "${work_dir}/gui-startup.log" >&2 || true
   fail 'packaged Linux GUI failed the startup check'
 }
+loaded_libraries="$(cat "${work_dir}"/gui-ld.* | awk '/calling init: / { print $NF }' | sort -u)"
+grep -qxF "${gui_root}/plugins/platforms/libqoffscreen.so" <<<"${loaded_libraries}" \
+  || fail 'the GUI did not load the bundled Qt platform plugin'
+loaded_outside="$(awk -v root="${gui_root}/" '/(libQt6|libicu|\/plugins\/|\/qml\/)/ && index($0, root) != 1' <<<"${loaded_libraries}")"
+[ -z "${loaded_outside}" ] || fail "Qt was loaded from outside the package: ${loaded_outside}"
 
 smoke_text='こんにちは'
 "${gui_root}/tools/utautts-cli" --voicebank "${voicebank}" --text "${smoke_text}" \

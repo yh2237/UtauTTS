@@ -191,6 +191,14 @@ QVariantList legalDocuments() {
                                      {"text", macOSGuiAddendum}});
     }
 #endif
+#if defined(Q_OS_LINUX) && !defined(UTAUTTS_WASM)
+    const QString linuxGuiAddendum =
+        readTextResource(":/legal/THIRD_PARTY_NOTICES-LINUX-GUI.txt");
+    if (!linuxGuiAddendum.isEmpty()) {
+        documents.append(QVariantMap{{"name", "Linux GUI third-party addendum"},
+                                     {"text", linuxGuiAddendum}});
+    }
+#endif
     return documents;
 }
 

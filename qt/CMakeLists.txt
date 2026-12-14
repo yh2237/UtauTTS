@@ -95,7 +95,7 @@ elseif(EMSCRIPTEN)
     add_dependencies(utautts copy_wasm_host)
 else()
     set_target_properties(utautts PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/app")
-    set_target_properties(utautts PROPERTIES BUILD_RPATH "$ORIGIN;${UTAUTTS_NATIVE_DIR}" INSTALL_RPATH "$ORIGIN")
+    set_target_properties(utautts PROPERTIES BUILD_RPATH "$ORIGIN;${UTAUTTS_NATIVE_DIR}" INSTALL_RPATH "$ORIGIN;$ORIGIN/lib")
 endif()
 
 set_source_files_properties(qml/UnitOverrides.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
@@ -312,6 +312,15 @@ if(APPLE)
     )
     list(APPEND legal_files
         "${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES-MACOS-GUI.txt"
+    )
+endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES-LINUX-GUI.txt"
+        PROPERTIES QT_RESOURCE_ALIAS "THIRD_PARTY_NOTICES-LINUX-GUI.txt"
+    )
+    list(APPEND legal_files
+        "${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES-LINUX-GUI.txt"
     )
 endif()
 qt_add_resources(utautts "legal"

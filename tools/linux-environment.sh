@@ -63,68 +63,15 @@ utautts_resolve_python() {
   printf '%s\n' "${candidate}"
 }
 
-utautts_prepend_colon_path() {
-  local variable_name="$1"
-  local value="$2"
-  local current_value="${!variable_name:-}"
-  [ -d "${value}" ] || return 0
-  if [ -n "${current_value}" ]; then
-    printf -v "${variable_name}" '%s:%s' "${value}" "${current_value}"
-  else
-    printf -v "${variable_name}" '%s' "${value}"
-  fi
-  export "${variable_name}"
+utautts_qt_install_root() {
+  local user_data_dir="${XDG_DATA_HOME:-${HOME}/.local/share}"
+  printf '%s\n' "${user_data_dir}/utautts/qt"
 }
 
-utautts_configure_qt_environment() {
-  [ -n "${QT_ROOT:-}" ] || return 0
-
-  local directory
-  for directory in \
-    "${QT_ROOT}/bin" \
-    "${QT_ROOT}/usr/bin" \
-    "${QT_ROOT}/usr/lib/qt6/bin" \
-    "${QT_ROOT}/usr/lib/qt6/libexec"; do
-    if [ -d "${directory}" ]; then
-      case ":${PATH}:" in
-        *":${directory}:"*) ;;
-        *) PATH="${directory}:${PATH}" ;;
-      esac
-    fi
-  done
-  export PATH
-
-  for directory in \
-    "${QT_ROOT}/lib" \
-    "${QT_ROOT}/lib/x86_64-linux-gnu" \
-    "${QT_ROOT}/usr/lib" \
-    "${QT_ROOT}/usr/lib/x86_64-linux-gnu"; do
-    utautts_prepend_colon_path LD_LIBRARY_PATH "${directory}"
-  done
-
-  for directory in \
-    "${QT_ROOT}/plugins" \
-    "${QT_ROOT}/lib/plugins" \
-    "${QT_ROOT}/usr/lib/qt6/plugins" \
-    "${QT_ROOT}/usr/lib/x86_64-linux-gnu/qt6/plugins"; do
-    utautts_prepend_colon_path QT_PLUGIN_PATH "${directory}"
-  done
-
-  for directory in \
-    "${QT_ROOT}/qml" \
-    "${QT_ROOT}/lib/qml" \
-    "${QT_ROOT}/usr/lib/qt6/qml" \
-    "${QT_ROOT}/usr/lib/x86_64-linux-gnu/qt6/qml"; do
-    utautts_prepend_colon_path QML2_IMPORT_PATH "${directory}"
-  done
-
-  for directory in \
-    "${QT_ROOT}/lib/pkgconfig" \
-    "${QT_ROOT}/lib/x86_64-linux-gnu/pkgconfig" \
-    "${QT_ROOT}/usr/lib/pkgconfig" \
-    "${QT_ROOT}/usr/lib/x86_64-linux-gnu/pkgconfig" \
-    "${QT_ROOT}/share/pkgconfig" \
-    "${QT_ROOT}/usr/share/pkgconfig"; do
-    utautts_prepend_colon_path PKG_CONFIG_PATH "${directory}"
-  done
-}
+utautts_linux_gui_runtime_packages=(
+  libdbus-1-3 libegl1 libfontconfig1 libgl1 libglx0 libgssapi-krb5-2 libopengl0 libpulse0
+  libwayland-client0 libwayland-cursor0 libwayland-egl1 libx11-xcb1
+  libxcb1 libxcb-cursor0 libxcb-glx0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0
+  libxcb-render0 libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 libxcb-xkb1
+  libxkbcommon0 libxkbcommon-x11-0
+)

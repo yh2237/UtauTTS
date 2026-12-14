@@ -271,22 +271,70 @@ func loadDotEnv(root string) {
 	}
 }
 
-func findLinuxQtConfigDir(qtRoot string) string {
-	if qtRoot == "" {
-		return ""
+func resetCMakeCacheForQt(buildDir, qtCMakeDir string) error {
+	data, err := os.ReadFile(filepath.Join(buildDir, "CMakeCache.txt"))
+	if os.IsNotExist(err) {
+		return nil
 	}
-	for _, rel := range []string{
-		"lib/cmake/Qt6",
-		"lib/x86_64-linux-gnu/cmake/Qt6",
-		"usr/lib/cmake/Qt6",
-		"usr/lib/x86_64-linux-gnu/cmake/Qt6",
-	} {
-		dir := filepath.Join(qtRoot, filepath.FromSlash(rel))
-		if fileExists(filepath.Join(dir, "Qt6Config.cmake")) {
-			return dir
+	if err != nil {
+		return err
+	}
+	if !cmakeCacheUsesOtherQt(string(data), qtCMakeDir) {
+		return nil
+	}
+	fmt.Printf("Qt kit changed; removing the CMake cache in %s\n", buildDir)
+	if err := os.Remove(filepath.Join(buildDir, "CMakeCache.txt")); err != nil {
+		return err
+	}
+	return os.RemoveAll(filepath.Join(buildDir, "CMakeFiles"))
+}
+
+func cmakeCacheUsesOtherQt(cache, qtCMakeDir string) bool {
+	prefix := filepath.ToSlash(filepath.Clean(qtCMakeDir)) + "/"
+	for line := range strings.SplitSeq(cache, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "Qt6") {
+			continue
+		}
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		name, _, _ := strings.Cut(key, ":")
+		if !strings.HasSuffix(name, "_DIR") || value == "" || strings.HasSuffix(value, "-NOTFOUND") {
+			continue
+		}
+		if !strings.HasPrefix(filepath.ToSlash(filepath.Clean(value)), prefix) {
+			return true
 		}
 	}
-	return ""
+	return false
+}
+
+func resolveLinuxQtRoot() (string, error) {
+	configured := os.Getenv("QT_ROOT")
+	if configured == "" {
+		dataDir := os.Getenv("XDG_DATA_HOME")
+		if dataDir == "" {
+			if home, err := os.UserHomeDir(); err == nil {
+				dataDir = filepath.Join(home, ".local", "share")
+			}
+		}
+		if dataDir != "" {
+			configured = findVersionedKit(filepath.Join(dataDir, "utautts", "qt"), "gcc_64", "lib/cmake/Qt6/Qt6Config.cmake")
+		}
+	}
+	if configured == "" {
+		return "", fmt.Errorf("the Qt kit was not found; run tools/setup-linux.sh or set QT_ROOT to a gcc_64 Qt kit")
+	}
+	abs, err := filepath.Abs(configured)
+	if err != nil {
+		return "", err
+	}
+	if !fileExists(filepath.Join(abs, "lib", "cmake", "Qt6", "Qt6Config.cmake")) || !fileExists(filepath.Join(abs, "lib", "libQt6Core.so.6")) {
+		return "", fmt.Errorf("QT_ROOT=%s is not a gcc_64 Qt kit; the Linux package bundles Qt and cannot use the distribution's Qt", abs)
+	}
+	return abs, nil
 }
 
 func cmdWin(root string, args []string) error {
@@ -410,7 +458,7 @@ func cmdWin(root string, args []string) error {
 		Root:        root,
 		PackageRoot: guiDir,
 		Platform:    "windows",
-		ScanRoot:    filepath.Join(guiDir, "app"),
+		ScanRoots:   []string{filepath.Join(guiDir, "app")},
 		AuditDir:    qtAuditRoot,
 	}); err != nil {
 		return fmt.Errorf("GUI Qt license collection failed: %w", err)
@@ -555,15 +603,12 @@ func cmdLinux(root string, args []string) error {
 		"GOCACHE":     goCache,
 		"GOMODCACHE":  goModCache,
 	}
-	var qtCmakeArgs []string
-	if qtRoot := os.Getenv("QT_ROOT"); qtRoot != "" {
-		cfgDir := findLinuxQtConfigDir(qtRoot)
-		if cfgDir == "" {
-			return fmt.Errorf("Qt6Config.cmake was not found below QT_ROOT=%s", qtRoot)
-		}
-		qtCmakeArgs = append(qtCmakeArgs, "-DQt6_DIR="+cfgDir, "-DCMAKE_PREFIX_PATH="+qtRoot+";"+filepath.Join(qtRoot, "usr"))
-		envMap["PATH"] = prependPath(filepath.Join(qtRoot, "bin"), filepath.Join(qtRoot, "usr", "bin"))
+	qtRoot, err := resolveLinuxQtRoot()
+	if err != nil {
+		return err
 	}
+	qtCmakeArgs := []string{"-DQt6_DIR=" + filepath.Join(qtRoot, "lib", "cmake", "Qt6"), "-DCMAKE_PREFIX_PATH=" + qtRoot}
+	envMap["PATH"] = prependPath(filepath.Join(qtRoot, "bin"))
 	env := withEnv(envMap)
 
 	if opts.SkipTests {
@@ -601,6 +646,9 @@ func cmdLinux(root string, args []string) error {
 		return err
 	}
 	qtBuildDir := filepath.Join(root, "build", "qt-linux")
+	if err := resetCMakeCacheForQt(qtBuildDir, filepath.Join(qtRoot, "lib", "cmake")); err != nil {
+		return err
+	}
 	cmakeArgs := append([]string{
 		"-S", filepath.Join(root, "qt"),
 		"-B", qtBuildDir,
@@ -614,7 +662,14 @@ func cmdLinux(root string, args []string) error {
 	if err := runCmd(root, env, cmakeBin, "--build", qtBuildDir, "--config", "Release"); err != nil {
 		return err
 	}
-	qtBin := filepath.Join(qtBuildDir, "app", "utautts")
+	qtInstallDir := filepath.Join(root, "build", "qt-linux-install")
+	if err := os.RemoveAll(qtInstallDir); err != nil {
+		return err
+	}
+	if err := runCmd(root, env, cmakeBin, "--install", qtBuildDir, "--prefix", qtInstallDir); err != nil {
+		return err
+	}
+	qtBin := filepath.Join(qtInstallDir, "utautts")
 	if err := checkLinuxRelocations(qtBin); err != nil {
 		return err
 	}
@@ -622,6 +677,17 @@ func cmdLinux(root string, args []string) error {
 		return err
 	}
 	if err := copyFile(nativeSo, filepath.Join(guiDir, "libutautts_native.so")); err != nil {
+		return err
+	}
+
+	timer.step("Deploy Qt")
+	if err := deployLinuxQt(linuxQtDeployOptions{
+		QtRoot:     qtRoot,
+		QMLRoots:   []string{filepath.Join(root, "qt", "qml"), filepath.Join(root, "qt", "style")},
+		ImportDirs: []string{qtBuildDir},
+		GUIDir:     guiDir,
+		GUIBinary:  filepath.Join(guiDir, "utautts"),
+	}); err != nil {
 		return err
 	}
 
@@ -643,13 +709,21 @@ func cmdLinux(root string, args []string) error {
 	if err := stageBundledVoicebank(root, guiDir, serverDir); err != nil {
 		return err
 	}
-	if err := stageDocsAndLegal(root, guiDir, serverDir, ""); err != nil {
+	if err := stageDocsAndLegal(root, guiDir, serverDir, "THIRD_PARTY_NOTICES-LINUX-GUI.txt"); err != nil {
 		return err
 	}
 	for _, pkgDir := range []string{guiDir, serverDir} {
 		if err := stageCommonLicenses(root, "go", env, pkgDir); err != nil {
 			return err
 		}
+	}
+	if err := collectQtLicenses(qtLicenseOptions{
+		Root:        root,
+		PackageRoot: guiDir,
+		Platform:    "linux",
+		QtRoot:      qtRoot,
+	}); err != nil {
+		return err
 	}
 
 	for _, p := range []string{
@@ -960,7 +1034,7 @@ func cmdMacOS(root string, args []string) error {
 		PackageRoot: guiDir,
 		Platform:    "macos",
 		QtRoot:      qtRoot,
-		ScanRoot:    appPath,
+		ScanRoots:   []string{appPath},
 		AuditDir:    qtAuditRoot,
 	}); err != nil {
 		return err
