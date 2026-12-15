@@ -66,7 +66,7 @@ func predictMorae(cfg Config, profile languageProfile, model *prosody.Model, mor
 		if model.RequiresExternalFeatures() && len(features) != len(morae) {
 			return nil, fmt.Errorf("prosody model %d/%s requires %d mora-level accent feature frames, got %d", model.Version, model.Mode, len(morae), len(features))
 		}
-		predictions = model.PredictWithFeatures(morae, features)
+		predictions = model.PredictMorae(morae, features, finalPhraseIsQuestion(cfg.Text))
 		if cfg.ProsodyPitchOnly {
 			for i := range predictions {
 				predictions[i].DurationMS = 0

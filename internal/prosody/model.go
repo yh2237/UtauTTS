@@ -28,13 +28,14 @@ type Model struct {
 	// F0HeadPitchOffsetCentsはF0ヘッドの自動ピッチ曲線へ足す高さ（セント）。
 	F0HeadPitchOffsetCents float64 `json:"-"`
 	// F0HeadBaseBlendは基準モデルの抑揚曲線を混ぜる重み。
-	F0HeadBaseBlend float64          `json:"-"`
-	Version         int              `json:"version"`
-	FeatureVersion  int              `json:"feature_version"`
-	Mode            string           `json:"mode"`
-	FramePitch      *FramePitchModel `json:"frame_pitch,omitempty"`
-	Metrics         Metrics          `json:"metrics"`
-	Training        TrainingInfo     `json:"training"`
+	F0HeadBaseBlend float64            `json:"-"`
+	Version         int                `json:"version"`
+	FeatureVersion  int                `json:"feature_version"`
+	Mode            string             `json:"mode"`
+	FramePitch      *FramePitchModel   `json:"frame_pitch,omitempty"`
+	MoraDuration    *MoraDurationModel `json:"mora_duration,omitempty"`
+	Metrics         Metrics            `json:"metrics"`
+	Training        TrainingInfo       `json:"training"`
 }
 
 type ModelProvenance struct {
@@ -100,10 +101,31 @@ func (m *Model) Predict(morae []linguistics.Mora) []Prediction {
 	return m.PredictWithFeatures(morae, nil)
 }
 
-func (m *Model) PredictWithFeatures(morae []linguistics.Mora, _ []FeatureFrame) []Prediction {
+func (m *Model) PredictWithFeatures(morae []linguistics.Mora, features []FeatureFrame) []Prediction {
+	return m.PredictMorae(morae, features, false)
+}
+
+func (m *Model) HasMoraDuration() bool {
+	return m != nil && m.MoraDuration != nil
+}
+
+func (m *Model) PredictMorae(morae []linguistics.Mora, features []FeatureFrame, question bool) []Prediction {
 	result := make([]Prediction, len(morae))
 	for i := range result {
 		result[i] = Prediction{DurationFactor: 1, PitchFactor: 1, EnergyFactor: 1}
+	}
+	if m == nil || m.MoraDuration == nil {
+		return result
+	}
+	input := DurationInputFromMorae(morae, features, question)
+	factors := m.MoraDuration.Predict(input)
+	if len(factors) != len(result) {
+		return result
+	}
+	for i, factor := range factors {
+		if factor > 0 && !math.IsNaN(factor) && !math.IsInf(factor, 0) {
+			result[i].DurationFactor = factor
+		}
 	}
 	return result
 }

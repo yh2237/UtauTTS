@@ -27,6 +27,9 @@ func (japaneseProfile) PhoneTiming(cfg Config, morae []linguistics.Mora, singleC
 func (japaneseProfile) Predict([]linguistics.Mora) []prosody.Prediction { return nil }
 
 func (japaneseProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) []prosody.Prediction {
+	if model != nil && model.HasMoraDuration() {
+		return predictions
+	}
 	return applyJapaneseSpeechRhythm(cfg, morae, predictions, features)
 }
 

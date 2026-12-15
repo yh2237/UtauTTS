@@ -82,6 +82,8 @@ type f0HeadManifest struct {
 	BaseModelData json.RawMessage `json:"base_model_data"`
 	// F0HeadはF0（とエネルギー）ヘッドを持つ時間伸縮系モデルのsafetensors（JSONではbase64）。
 	F0Head []byte `json:"f0_head"`
+	// MoraDurationは任意の学習済みモーラ長ヘッド。
+	MoraDuration *MoraDurationModel `json:"mora_duration,omitempty"`
 	// UseEnergyはエネルギーヘッドでモーラの音量を変えるか。未指定は使う。
 	UseEnergy *bool `json:"use_energy"`
 	// BaseBlendは基準モデルの抑揚曲線を混ぜる重み（0〜1）。0はF0ヘッドだけを使う。
@@ -119,6 +121,12 @@ func loadF0HeadModel(path string, head f0HeadManifest) (*Model, error) {
 	model.License, model.LicenseNotices, model.Provenance = head.License, head.LicenseNotices, head.Provenance
 	model.Language, model.DefaultPriority = head.Language, head.DefaultPriority
 	model.F0Head = tcn
+	if head.MoraDuration != nil {
+		if err := head.MoraDuration.Validate(); err != nil {
+			return nil, fmt.Errorf("validate mora duration head: %w", err)
+		}
+		model.MoraDuration = head.MoraDuration
+	}
 	model.F0HeadEnergy = head.UseEnergy == nil || *head.UseEnergy
 	if head.BaseBlend < 0 || head.BaseBlend > 1 {
 		return nil, fmt.Errorf("base_blend must be between 0 and 1, got %v", head.BaseBlend)
@@ -140,7 +148,7 @@ func ParseModel(data []byte) (*Model, error) {
 	if !frame {
 		return nil, fmt.Errorf("unsupported prosody model version %d/feature %d mode %q", model.Version, model.FeatureVersion, model.Mode)
 	}
-	allowedHeads := []string{"frame_pitch"}
+	allowedHeads := []string{"frame_pitch", "mora_duration"}
 	for _, head := range model.heads() {
 		if head.present && !containsString(allowedHeads, head.name) {
 			return nil, fmt.Errorf("prosody model head %q is not supported by mode %q", head.name, model.Mode)
@@ -150,6 +158,11 @@ func ParseModel(data []byte) (*Model, error) {
 		return nil, fmt.Errorf("invalid frame pitch model: %w", err)
 	}
 	model.FramePitch.validated = true
+	if model.MoraDuration != nil {
+		if err := model.MoraDuration.Validate(); err != nil {
+			return nil, fmt.Errorf("invalid mora duration model: %w", err)
+		}
+	}
 	return &model, nil
 }
 
@@ -175,6 +188,7 @@ type modelHead struct {
 func (m *Model) heads() []modelHead {
 	return []modelHead{
 		{"frame_pitch", m.FramePitch != nil},
+		{"mora_duration", m.MoraDuration != nil},
 	}
 }
 
