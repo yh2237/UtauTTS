@@ -31,7 +31,10 @@ var errWorldStreamUnavailable = errors.New("WORLD streaming synthesis is unavail
 
 // OpenStreamは逐次合成を始める。bufferSizeサンプルずつ取り出す。
 func (w *World) OpenStream(sampleRate int, frameMS float64, fftSize, bufferSize int) (*WorldStream, error) {
-	if sampleRate <= 0 || sampleRate > maxWorldInt32 || fftSize <= 0 || fftSize > maxWorldInt32 ||
+	if err := validateWorldSampleRate(sampleRate); err != nil {
+		return nil, err
+	}
+	if fftSize <= 0 || fftSize > maxWorldInt32 ||
 		bufferSize <= 0 || bufferSize > maxWorldInt32 {
 		return nil, fmt.Errorf("invalid WORLD stream shape: rate=%d fft=%d buffer=%d", sampleRate, fftSize, bufferSize)
 	}
@@ -72,8 +75,8 @@ func (s *WorldStream) Close() { s.stream.close() }
 
 // F0はHarvestのF0だけを求める。Analyzeよりスペクトルの分だけ速い。
 func (w *World) F0(samples []float64, sampleRate int, frameMS float64) ([]float64, error) {
-	if sampleRate <= 0 || sampleRate > maxWorldInt32 {
-		return nil, fmt.Errorf("WORLD sample rate is out of range: %d", sampleRate)
+	if err := validateWorldSampleRate(sampleRate); err != nil {
+		return nil, err
 	}
 	if len(samples) > maxWorldInt32 {
 		return nil, fmt.Errorf("WORLD sample count is out of range: %d", len(samples))

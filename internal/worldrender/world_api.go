@@ -24,8 +24,8 @@ func (w *World) Close() error { return w.engine.Close() }
 
 // Analyzeはharvest・CheapTrick・D4Cの結果を返す。spectrumとaperiodicityはフレームごとにfftSize/2+1個並ぶ。
 func (w *World) Analyze(samples []float64, sampleRate int, frameMS, d4cThreshold float64) (f0, spectrum, aperiodicity []float64, fftSize int, err error) {
-	if sampleRate <= 0 || sampleRate > maxWorldInt32 {
-		return nil, nil, nil, 0, fmt.Errorf("WORLD sample rate is out of range: %d", sampleRate)
+	if err := validateWorldSampleRate(sampleRate); err != nil {
+		return nil, nil, nil, 0, err
 	}
 	if len(samples) > maxWorldInt32 {
 		return nil, nil, nil, 0, fmt.Errorf("WORLD sample count is out of range: %d", len(samples))

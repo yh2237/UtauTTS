@@ -123,11 +123,26 @@ func worldSynthesisLengthAt(frames, sampleRate int, frameMS float64) int {
 	return length
 }
 
+const (
+	minWorldSampleRate = 8000
+	maxWorldSampleRate = 192000
+)
+
+func validateWorldSampleRate(sampleRate int) error {
+	if sampleRate < minWorldSampleRate || sampleRate > maxWorldSampleRate {
+		return fmt.Errorf("WORLD sample rate %d is outside %d..%d", sampleRate, minWorldSampleRate, maxWorldSampleRate)
+	}
+	return nil
+}
+
 // worldSynthesisLengthはネイティブのsynthesis_lengthと同じ式で出力長を求める。
 // 範囲外は0ではなくエラーにする。int変換のあふれをmakeのpanicにしないため。
 func worldSynthesisLength(frames, sampleRate int, frameMS float64) (int, error) {
-	if frames < 2 || frames > maxWorldInt32 || sampleRate <= 0 || sampleRate > maxWorldInt32 {
+	if frames < 2 || frames > maxWorldInt32 {
 		return 0, fmt.Errorf("invalid WORLD synthesis shape or sample rate")
+	}
+	if err := validateWorldSampleRate(sampleRate); err != nil {
+		return 0, err
 	}
 	if math.IsNaN(frameMS) || math.IsInf(frameMS, 0) || frameMS <= 0 {
 		return 0, fmt.Errorf("invalid WORLD frame period: %v", frameMS)
@@ -155,8 +170,8 @@ func validateWorldSynthesis(features worldFeatures, sampleRate int) error {
 	if err := validateWorldFeatures(features); err != nil {
 		return err
 	}
-	if sampleRate <= 0 || sampleRate > maxWorldInt32 {
-		return fmt.Errorf("WORLD sample rate is out of range: %d", sampleRate)
+	if err := validateWorldSampleRate(sampleRate); err != nil {
+		return err
 	}
 	frameMS := features.FramePeriodMS
 	if math.IsNaN(frameMS) || math.IsInf(frameMS, 0) {

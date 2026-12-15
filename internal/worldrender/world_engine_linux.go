@@ -71,6 +71,9 @@ func (engine *linuxWorldEngine) Analyze(samples []float64, sampleRate int, input
 }
 
 func (engine *linuxWorldEngine) AnalyzeWith(samples []float64, sampleRate int, inputF0 []float64, frameMS, d4cThreshold float64) (worldFeatures, error) {
+	if err := validateWorldSampleRate(sampleRate); err != nil {
+		return worldFeatures{}, err
+	}
 	errorBuffer := make([]byte, 512)
 	shape := C.WorldShape{sample_count: C.int(len(samples)), sample_rate: C.int(sampleRate), frame_period_ms: C.double(frameMS)}
 	if C.world_shape(engine.pointer, &shape, (*C.char)(unsafe.Pointer(&errorBuffer[0])), C.int(len(errorBuffer))) == 0 {

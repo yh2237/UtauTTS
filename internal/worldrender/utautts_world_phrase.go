@@ -586,6 +586,9 @@ func parallelWorldWork(tasks, workers int, work func(int)) {
 }
 
 func analyzeWorldUnit(engine worldEngine, item Unit, samples []float64, sampleRate int) (worldFeatures, float64, error) {
+	if err := validateWorldSampleRate(sampleRate); err != nil {
+		return worldFeatures{}, 0, err
+	}
 	hopSize := int(math.Round(worldFramePeriodMS * float64(sampleRate) / 1000))
 	if hopSize <= 0 {
 		return worldFeatures{}, 0, fmt.Errorf("WORLD unit sample rate %d is too low", sampleRate)

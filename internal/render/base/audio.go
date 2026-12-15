@@ -163,10 +163,14 @@ func floatPCM(data []float64) []int16 {
 }
 
 func msToFrames(ms float64, sampleRate int) int {
-	if ms <= 0 {
+	if ms <= 0 || math.IsNaN(ms) {
 		return 0
 	}
-	return int(math.Round(ms * float64(sampleRate) / 1000))
+	frames := ms * float64(sampleRate) / 1000
+	if math.IsInf(frames, 0) || frames >= float64(math.MaxInt32) {
+		return math.MaxInt32
+	}
+	return int(math.Round(frames))
 }
 
 func MsToFrames(ms float64, sampleRate int) int { return msToFrames(ms, sampleRate) }

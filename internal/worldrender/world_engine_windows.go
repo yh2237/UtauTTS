@@ -99,6 +99,9 @@ func (engine *windowsWorldEngine) Analyze(samples []float64, sampleRate int, inp
 }
 
 func (engine *windowsWorldEngine) AnalyzeWith(samples []float64, sampleRate int, inputF0 []float64, frameMS, d4cThreshold float64) (worldFeatures, error) {
+	if err := validateWorldSampleRate(sampleRate); err != nil {
+		return worldFeatures{}, err
+	}
 	if d4cThreshold != 0 && engine.analyzeD4C == nil {
 		return worldFeatures{}, fmt.Errorf("WORLD engine export UtauTTSWorldAnalyzeD4C is missing")
 	}
