@@ -96,10 +96,12 @@ QString sanitizeLanguageCode(const QString &code) {
 }
 
 QString normalizeAliasPolicySetting(const QString &value) {
-    const QString normalized = value.trimmed().toLower();
+    QString normalized = value.trimmed().toLower();
+    if (normalized == QLatin1String("cvvc-enhanced"))
+        normalized = QStringLiteral("cvvc-prefer");
     const QStringList supported{
-        QStringLiteral("auto"), QStringLiteral("cvvc-enhanced"),
-        QStringLiteral("vcv-prefer"), QStringLiteral("cvvc-prefer"), QStringLiteral("cv-only"),
+        QStringLiteral("auto"), QStringLiteral("vcv-prefer"),
+        QStringLiteral("cvvc-prefer"), QStringLiteral("cv-only"),
     };
     return supported.contains(normalized) ? normalized : QStringLiteral("auto");
 }

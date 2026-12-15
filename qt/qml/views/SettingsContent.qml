@@ -885,7 +885,6 @@ Item {
                                 Layout.preferredWidth: Theme.fieldWidthLarge
                                 model: [
                                     { id: "auto", display_name: root.translator.tr("main.aliasPolicy.auto") },
-                                    { id: "cvvc-enhanced", display_name: root.translator.tr("main.aliasPolicy.cvvcEnhanced") },
                                     { id: "vcv-prefer", display_name: root.translator.tr("main.aliasPolicy.vcvPrefer") },
                                     { id: "cvvc-prefer", display_name: root.translator.tr("main.aliasPolicy.cvvcPrefer") },
                                     { id: "cv-only", display_name: root.translator.tr("main.aliasPolicy.cvOnly") }

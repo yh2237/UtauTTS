@@ -108,8 +108,10 @@ QtObject {
     }
 
     function normalizeAliasPolicy(value) {
-        const policy = String(value || "auto");
-        return ["auto", "cvvc-enhanced", "vcv-prefer", "cvvc-prefer", "cv-only"].indexOf(policy) >= 0 ? policy : "auto";
+        let policy = String(value || "auto");
+        if (policy === "cvvc-enhanced")
+            policy = "cvvc-prefer";
+        return ["auto", "vcv-prefer", "cvvc-prefer", "cv-only"].indexOf(policy) >= 0 ? policy : "auto";
     }
 
     function rendererOptions() {
