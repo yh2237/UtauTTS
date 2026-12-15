@@ -54,7 +54,6 @@ const (
 type Config struct {
 	VoiceDir                           string
 	OpenJTalkPath, OpenJTalkDictionary string
-	UniG2PModelPath                    string
 	ModelDirectories                   []string
 	ToolDirectories                    []string
 	// MaxConcurrentSynthesisは同時に実行する合成と読み解析の上限。0なら既定値。
@@ -122,7 +121,6 @@ func New(config Config) (*Server, error) {
 	}
 	runtime, err := synth.NewRuntime(synth.RuntimeConfig{
 		OpenJTalkPath: config.OpenJTalkPath, OpenJTalkDictionary: config.OpenJTalkDictionary,
-		UniG2PModelPath:  config.UniG2PModelPath,
 		ModelDirectories: config.ModelDirectories,
 		ToolDirectories:  config.ToolDirectories,
 	}, apiVoicebankResolver{library: srv.voiceLibrary})

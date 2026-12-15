@@ -6,7 +6,7 @@ import "fmt"
 var requestTransportFlags = map[string]bool{
 	"request": true, "json": true, "version": true, "timeout": true,
 	"voicebank": true, "model-dir": true,
-	"openjtalk-engine": true, "openjtalk-dictionary": true, "unig2p-model": true,
+	"openjtalk-engine": true, "openjtalk-dictionary": true,
 	"out": true, "plan-out": true, "ustx-out": true,
 	"write-text": true, "write-lab": true, "text-encoding": true,
 }

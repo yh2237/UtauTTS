@@ -299,15 +299,11 @@ QByteArray nativeConfigJSON() {
 #endif
     const QString openJTalkPath = QDir(runtime).filePath(openJTalkName);
     const QString openJTalkDictionary = QDir(runtime).filePath("open_jtalk_dic_utf_8-1.11");
-    const QString unig2pModel = QDir(runtime).filePath("unig2p-v0.1.0");
     if (QFileInfo(openJTalkPath).isFile()) {
         config.insert("openjtalk_path", openJTalkPath);
     }
     if (QFileInfo(openJTalkDictionary).isDir()) {
         config.insert("openjtalk_dictionary", openJTalkDictionary);
-    }
-    if (QFileInfo(unig2pModel).isDir()) {
-        config.insert("unig2p_model_path", unig2pModel);
     }
     return QJsonDocument(config).toJson(QJsonDocument::Compact);
 }

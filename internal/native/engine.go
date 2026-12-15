@@ -25,7 +25,6 @@ type Config struct {
 	VoiceDir            string   `json:"voice_dir"`
 	OpenJTalkPath       string   `json:"openjtalk_path"`
 	OpenJTalkDictionary string   `json:"openjtalk_dictionary"`
-	UniG2PModelPath     string   `json:"unig2p_model_path"`
 	ModelDirectories    []string `json:"model_directories,omitempty"`
 	ToolDirectories     []string `json:"tool_directories,omitempty"`
 }
@@ -50,7 +49,6 @@ func New(config Config) (*Engine, error) {
 	engine.ctx, engine.cancel = context.WithCancel(context.Background())
 	runtime, err := synth.NewRuntime(synth.RuntimeConfig{
 		OpenJTalkPath: config.OpenJTalkPath, OpenJTalkDictionary: config.OpenJTalkDictionary,
-		UniG2PModelPath:  config.UniG2PModelPath,
 		ModelDirectories: config.ModelDirectories,
 		ToolDirectories:  config.ToolDirectories,
 	}, nativeVoicebankResolver{library: engine.voicebanks})

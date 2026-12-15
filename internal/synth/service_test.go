@@ -14,7 +14,7 @@ import (
 type testVoicebankResolver struct{ path string }
 
 func TestDefaultRequestResolvesSynthesisSettings(t *testing.T) {
-	service := NewService(&plugin.Catalog{}, "", "", "", testVoicebankResolver{path: "voicebank"})
+	service := NewService(&plugin.Catalog{}, "", "", testVoicebankResolver{path: "voicebank"})
 	request := DefaultRequest()
 	request.Method = tts.MethodWaveformSynthesis
 	request.Language = "ja"
@@ -56,7 +56,7 @@ func (resolver testVoicebankResolver) Resolve(string) (string, bool) {
 }
 
 func TestResolveSynthesisUsesDirectVoicebankPathAndNormalizesKana(t *testing.T) {
-	service := NewService(&plugin.Catalog{}, "", "", "", nil)
+	service := NewService(&plugin.Catalog{}, "", "", nil)
 	resolved, err := service.ResolveSynthesis(Request{
 		VoicebankPath: "voicebank", Kana: "あ", Method: tts.MethodWaveformSynthesis, Language: "ja",
 		ReleaseMS: 20, ReleaseSet: true,
@@ -202,7 +202,7 @@ func TestSettleDefaultsClearsInapplicableSettings(t *testing.T) {
 }
 
 func TestConfigUsesExplicitModelPath(t *testing.T) {
-	service := NewService(&plugin.Catalog{}, "", "", "", nil)
+	service := NewService(&plugin.Catalog{}, "", "", nil)
 	cfg, _, err := service.config(Request{
 		ModelID: "not-in-catalog", ModelPath: "out/working-model.json",
 		Method: tts.MethodWaveformSynthesis, Language: "ja",

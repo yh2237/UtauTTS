@@ -17,7 +17,7 @@ import (
 var doctorFlags = map[string]bool{
 	"doctor": true, "json": true, "version": true, "voicebank": true,
 	"prosody": true, "model-dir": true,
-	"openjtalk-engine": true, "openjtalk-dictionary": true, "unig2p-model": true,
+	"openjtalk-engine": true, "openjtalk-dictionary": true,
 }
 
 type cliDoctorReport struct {

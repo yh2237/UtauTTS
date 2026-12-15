@@ -16,7 +16,7 @@ var usageGroups = []struct {
 	{"common", []string{"json", "version", "timeout", "help"}},
 	{"input", []string{"text", "reading", "text-file", "reading-file", "request", "language", "phonemizer", "dictionary", "method"}},
 	{"output", []string{"out", "plan-out", "ustx-out", "write-text", "write-lab", "text-encoding"}},
-	{"voicebank", []string{"voicebank", "tone", "color", "alias-policy", "openjtalk-engine", "openjtalk-dictionary", "unig2p-model"}},
+	{"voicebank", []string{"voicebank", "tone", "color", "alias-policy", "openjtalk-engine", "openjtalk-dictionary"}},
 	{"renderer", []string{"renderer", "resampler", "wavtool", "flags"}},
 	{"prosody", []string{
 		"prosody", "model-dir", "apply-pitch", "intonation-strength",

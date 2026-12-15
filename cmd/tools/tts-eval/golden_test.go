@@ -33,7 +33,7 @@ func TestSelectionPlanGolden(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bankDir, "oto.ini"), []byte("a.wav=か,0,40,0,60,30\na.wav=さ,0,50,0,70,35\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	service := synth.NewService(&plugin.Catalog{}, "", "", "", nil)
+	service := synth.NewService(&plugin.Catalog{}, "", "", nil)
 	request := synth.Request{
 		Reading: "かさ", VoicebankPath: bankDir, Tone: "C4",
 		Method:         tts.MethodWaveformSynthesis,

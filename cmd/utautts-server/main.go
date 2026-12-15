@@ -48,7 +48,6 @@ func run() (runErr error) {
 	flag.StringVar(&config.VoiceDir, "voice-dir", "voice", "directory containing voicebanks")
 	flag.StringVar(&config.OpenJTalkPath, "openjtalk-engine", "", "path to the Open JTalk engine library")
 	flag.StringVar(&config.OpenJTalkDictionary, "openjtalk-dictionary", "", "path to Open JTalk dictionary")
-	flag.StringVar(&config.UniG2PModelPath, "unig2p-model", "", "path to the UniG2P model directory (default: runtime/unig2p-v0.1.0)")
 	flag.IntVar(&config.MaxConcurrentSynthesis, "max-concurrent-synthesis", 4, "concurrent synthesis and analysis limit")
 	flag.IntVar(&config.MaxConcurrentBatches, "max-concurrent-batches", 2, "concurrent batch limit")
 	flag.DurationVar(&config.QueueTimeout, "queue-timeout", 30*time.Second, "how long a request waits for a free slot before 429; negative waits until the client disconnects")

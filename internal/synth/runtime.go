@@ -11,7 +11,6 @@ import (
 type RuntimeConfig struct {
 	OpenJTalkPath       string
 	OpenJTalkDictionary string
-	UniG2PModelPath     string
 	ModelDirectories    []string
 	ToolDirectories     []string
 }
@@ -25,7 +24,7 @@ type Runtime struct {
 func NewRuntime(config RuntimeConfig, voicebanks VoicebankResolver) (*Runtime, error) {
 	catalog := plugin.DiscoverWithDefaults(config.ModelDirectories)
 	scope := lifecycle.New()
-	service := NewService(catalog, config.OpenJTalkPath, config.OpenJTalkDictionary, config.UniG2PModelPath, voicebanks)
+	service := NewService(catalog, config.OpenJTalkPath, config.OpenJTalkDictionary, voicebanks)
 	service.renderers = render.NewRegistry(config.ToolDirectories)
 	service.scope = scope
 	return &Runtime{Catalog: catalog, Service: service, scope: scope}, nil
