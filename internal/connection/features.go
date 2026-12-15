@@ -3,6 +3,7 @@ package connection
 import (
 	"math"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"unicode"
@@ -208,7 +209,14 @@ func SameSource(left, right string) bool {
 	}
 	leftAbs, leftErr := filepath.Abs(left)
 	rightAbs, rightErr := filepath.Abs(right)
-	return leftErr == nil && rightErr == nil && filepath.Clean(leftAbs) == filepath.Clean(rightAbs)
+	if leftErr != nil || rightErr != nil {
+		return false
+	}
+	leftPath, rightPath := filepath.Clean(leftAbs), filepath.Clean(rightAbs)
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(leftPath, rightPath)
+	}
+	return leftPath == rightPath
 }
 
 func isFinite(value float64) bool {
