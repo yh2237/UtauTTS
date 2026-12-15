@@ -45,7 +45,11 @@ func (engine *windowsEngine) close() {
 }
 
 func (engine *windowsEngine) load(dictionary string) error {
-	path, err := syscall.BytePtrFromString(mecabPath(dictionary))
+	converted, err := mecabPath(dictionary)
+	if err != nil {
+		return err
+	}
+	path, err := syscall.BytePtrFromString(converted)
 	if err != nil {
 		return err
 	}
@@ -93,7 +97,7 @@ func (engine *windowsEngine) err() error {
 }
 
 // MeCabは辞書をANSIのAPIで開くので、パスをANSIのコードページへ直す。直せない文字があれば短い名前を試す。
-func mecabPath(path string) string {
+func mecabPath(path string) (string, error) {
 	ascii := true
 	for _, character := range path {
 		if character > 0x7f {
@@ -102,15 +106,17 @@ func mecabPath(path string) string {
 		}
 	}
 	if ascii {
-		return path
+		return path, nil
 	}
 	if converted, ok := ansiString(path); ok {
-		return converted
+		return converted, nil
 	}
-	if converted, ok := ansiString(shortPath(path)); ok {
-		return converted
+	if short, ok := shortPath(path); ok {
+		if converted, ok := ansiString(short); ok {
+			return converted, nil
+		}
 	}
-	return path
+	return "", fmt.Errorf("Open JTalk dictionary path %q cannot be represented in the ANSI code page or as an 8.3 short path", path)
 }
 
 var wideCharToMultiByte = syscall.NewLazyDLL("kernel32.dll").NewProc("WideCharToMultiByte")
@@ -134,15 +140,15 @@ func ansiString(text string) (string, bool) {
 	return string(buffer[:written-1]), true
 }
 
-func shortPath(path string) string {
+func shortPath(path string) (string, bool) {
 	long, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
-		return path
+		return "", false
 	}
 	buffer := make([]uint16, syscall.MAX_LONG_PATH)
 	length, err := syscall.GetShortPathName(long, &buffer[0], uint32(len(buffer)))
 	if err != nil || length == 0 || int(length) > len(buffer) {
-		return path
+		return "", false
 	}
-	return syscall.UTF16ToString(buffer[:length])
+	return syscall.UTF16ToString(buffer[:length]), true
 }
