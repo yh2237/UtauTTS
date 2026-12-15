@@ -13,7 +13,7 @@ import (
 var catalogFlags = map[string]bool{
 	"list": true, "json": true, "version": true, "voicebank": true,
 	"model-dir":        true,
-	"openjtalk-engine": true, "openjtalk-dictionary": true,
+	"openjtalk-engine": true, "openjtalk-dictionary": true, "unig2p-model": true,
 }
 
 var catalogKinds = []string{"voicebanks", "models", "renderers", "resamplers", "wavtools"}

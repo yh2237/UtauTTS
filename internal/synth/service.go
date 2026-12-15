@@ -197,6 +197,7 @@ type Service struct {
 	catalog             *plugin.Catalog
 	openJTalkPath       string
 	openJTalkDictionary string
+	unig2pModelPath     string
 	renderers           *render.Registry
 	voicebanks          VoicebankResolver
 	scope               *lifecycle.Scope
@@ -242,12 +243,13 @@ func (s *Service) FlagDescriptors(renderer, resampler string) []render.FlagDescr
 	})
 }
 
-func NewService(catalog *plugin.Catalog, openJTalkPath, openJTalkDictionary string, voicebanks VoicebankResolver) *Service {
+func NewService(catalog *plugin.Catalog, openJTalkPath, openJTalkDictionary, unig2pModelPath string, voicebanks VoicebankResolver) *Service {
 	return &Service{
 		catalog:       catalog,
 		openJTalkPath: openJTalkPath, openJTalkDictionary: openJTalkDictionary,
-		renderers:  render.DefaultRegistry(),
-		voicebanks: voicebanks,
+		unig2pModelPath: unig2pModelPath,
+		renderers:       render.DefaultRegistry(),
+		voicebanks:      voicebanks,
 	}
 }
 
@@ -361,9 +363,11 @@ func (s *Service) AnalyzeContext(ctx context.Context, request Request) (*tts.Pro
 	return tts.Analyze(tts.Config{
 		Context: ctx, Text: request.Text, Reading: request.Reading,
 		Language: request.Language, Phonemizer: request.Phonemizer,
-		VoicebankPath: voicebankPath,
-		Dictionary:    dictionary, OpenJTalkPath: s.openJTalkPath,
+		VoicebankPath:           voicebankPath,
+		Dictionary:              dictionary,
+		OpenJTalkPath:           s.openJTalkPath,
 		OpenJTalkDictionaryPath: s.openJTalkDictionary,
+		UniG2PModelPath:         s.unig2pModelPath,
 	})
 }
 
@@ -435,6 +439,7 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		ApplyPitch:              request.ApplyPitch,
 		OpenJTalkPath:           s.openJTalkPath,
 		OpenJTalkDictionaryPath: s.openJTalkDictionary,
+		UniG2PModelPath:         s.unig2pModelPath,
 		CVVCTiming:              request.CVVCTiming,
 		CVVCTransitionGainSet:   request.CVVCTransitionGainSet,
 		CVVCTransitionGain:      request.CVVCTransitionGain,

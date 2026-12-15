@@ -79,6 +79,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 		prosodyPitchOnly        bool
 		openJTalkPath           string
 		openJTalkDictionaryPath string
+		unig2pModelPath         string
 		pitchContourPath        string
 		pitchContourCase        string
 		applyPitch              bool
@@ -147,6 +148,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	flag.BoolVar(&prosodyPitchOnly, "prosody-pitch-only", false, "apply only learned pitch and keep fixed duration/energy")
 	flag.StringVar(&openJTalkPath, "openjtalk-engine", "", "path to the Open JTalk engine library (default: runtime directory)")
 	flag.StringVar(&openJTalkDictionaryPath, "openjtalk-dictionary", "", "path to the Open JTalk dictionary (default: runtime directory)")
+	flag.StringVar(&unig2pModelPath, "unig2p-model", "", "path to the UniG2P model directory (default: runtime/unig2p-v0.1.0)")
 	flag.StringVar(&pitchContourPath, "pitch-contours", "", "per-case JSON with pitch_factors for each mora")
 	flag.StringVar(&pitchContourCase, "pitch-case", "", "case ID in --pitch-contours")
 	flag.BoolVar(&applyPitch, "apply-pitch", synth.DefaultApplyPitch, "apply the pitch curve")
@@ -214,6 +216,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	}
 	runtimeConfig := synth.RuntimeConfig{
 		OpenJTalkPath: openJTalkPath, OpenJTalkDictionary: openJTalkDictionaryPath,
+		UniG2PModelPath:  unig2pModelPath,
 		ModelDirectories: modelDirectories,
 	}
 	if doctor {
