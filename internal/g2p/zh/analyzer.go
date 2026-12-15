@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"unicode"
 
 	"github.com/yh2237/UtauTTS/internal/g2p"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -23,7 +22,7 @@ func (analyzer) Normalize(text string) string {
 	return Normalize(text)
 }
 
-func (analyzer) Analyze(ctx context.Context, input g2p.Input) (linguistics.Utterance, error) {
+func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utterance, error) {
 	phonemizer := strings.ToLower(strings.TrimSpace(input.Phonemizer))
 	if phonemizer == "" {
 		phonemizer = linguistics.PhonemizerChinese
@@ -31,71 +30,12 @@ func (analyzer) Analyze(ctx context.Context, input g2p.Input) (linguistics.Utter
 	if phonemizer != linguistics.PhonemizerChinese {
 		return linguistics.Utterance{}, fmt.Errorf("unsupported phonemizer %q for language %q", phonemizer, linguistics.LanguageChinese)
 	}
-	if strings.TrimSpace(input.Reading) == "" {
-		predicted, used, err := g2p.PredictUniG2P(ctx, input, "zh", "pinyin", uniG2POverrides(input.Dictionary))
-		if err != nil {
-			return linguistics.Utterance{}, fmt.Errorf("convert text to Pinyin: %w", err)
-		}
-		if used {
-			reading := formatUniG2PPinyinReading(predicted)
-			utterance, err := ParseReading(input.Text, reading)
-			if err != nil {
-				return linguistics.Utterance{}, err
-			}
-			utterance.Phonemizer = phonemizer
-			return utterance, nil
-		}
-	}
 	utterance, err := Parse(input.Text, input.Reading, input.Dictionary)
 	if err != nil {
 		return linguistics.Utterance{}, err
 	}
 	utterance.Phonemizer = phonemizer
 	return utterance, nil
-}
-
-func uniG2POverrides(dictionary map[string]string) []g2p.OverrideRule {
-	if len(dictionary) == 0 {
-		return nil
-	}
-	rules := make([]g2p.OverrideRule, 0, len(dictionary))
-	for surface, reading := range dictionary {
-		surface = strings.TrimSpace(surface)
-		reading = strings.TrimSpace(reading)
-		if surface == "" || reading == "" {
-			continue
-		}
-		rules = append(rules, g2p.OverrideRule{Surface: surface, Reading: reading})
-	}
-	return rules
-}
-
-func formatUniG2PPinyinReading(reading string) string {
-	fields := strings.Fields(reading)
-	for i, field := range fields {
-		if isPauseField(field) {
-			fields[i] = "|"
-		}
-	}
-	return strings.Join(fields, " ")
-}
-
-func isPauseField(field string) bool {
-	hasPunctuation := false
-	for _, r := range field {
-		if unicode.IsLetter(r) || unicode.IsNumber(r) {
-			return false
-		}
-		if unicode.IsPunct(r) || unicode.IsSymbol(r) {
-			hasPunctuation = true
-		}
-	}
-	return hasPunctuation
-}
-
-// ParseReadingは既存語彙で推論せず、明示されたPinyin読みだけから中間表現を組み立てる。
-func ParseReading(text, reading string) (linguistics.Utterance, error) {
-	return parseSyllables(text, strings.Fields(reading), nil)
 }
 
 // Parseは中国語の文またはPinyin読みから共通中間表現を組み立てる。
@@ -129,10 +69,7 @@ func Parse(text, reading string, dictionary map[string]string) (linguistics.Utte
 			}
 		}
 	}
-	return parseSyllables(text, syllables, tokens)
-}
 
-func parseSyllables(text string, syllables []string, tokens []chineseToken) (linguistics.Utterance, error) {
 	var morae []linguistics.Mora
 	for syllableIndex, raw := range syllables {
 		if raw == "|" {

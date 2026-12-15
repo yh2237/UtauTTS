@@ -9,7 +9,6 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/yh2237/UtauTTS/internal/g2p"
 	"github.com/yh2237/UtauTTS/internal/lifecycle"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/openjtalk"
@@ -282,7 +281,6 @@ func analyzeOpenJTalkCached(ctx context.Context, text string, cfg openjtalk.Conf
 func ClearCaches() {
 	synthesisCache.clear()
 	render.ClearWAVCache()
-	g2p.ClearUniG2PModels()
 }
 
 func (cache *synthesisCacheState) clear() {

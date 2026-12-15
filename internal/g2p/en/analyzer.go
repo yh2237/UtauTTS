@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"unicode"
 
 	"github.com/yh2237/UtauTTS/internal/g2p"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -28,122 +27,12 @@ func (analyzer) Phonemizers() []string {
 }
 func (analyzer) Normalize(text string) string { return Normalize(text) }
 
-func (analyzer) Analyze(ctx context.Context, input g2p.Input) (linguistics.Utterance, error) {
+func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utterance, error) {
 	phonemizer := strings.ToLower(strings.TrimSpace(input.Phonemizer))
 	if phonemizer == "" {
 		phonemizer = linguistics.PhonemizerEnglish
 	}
-	if strings.TrimSpace(input.Reading) == "" {
-		predicted, used, err := g2p.PredictUniG2P(ctx, input, "en", "arpabet", uniG2POverrides(input.Dictionary))
-		if err != nil {
-			return linguistics.Utterance{}, fmt.Errorf("convert text to ARPAbet: %w", err)
-		}
-		if used {
-			reading, err := formatUniG2PEnglishReading(predicted)
-			if err != nil {
-				return linguistics.Utterance{}, err
-			}
-			return ParsePronunciation(phonemizer, input.Text, reading)
-		}
-	}
 	return Parse(phonemizer, input.Text, input.Reading, input.Dictionary)
-}
-
-func uniG2POverrides(dictionary map[string]string) []g2p.OverrideRule {
-	if len(dictionary) == 0 {
-		return nil
-	}
-	rules := make([]g2p.OverrideRule, 0, len(dictionary))
-	for surface, reading := range dictionary {
-		surface = strings.TrimSpace(surface)
-		reading = strings.TrimSpace(reading)
-		if surface == "" || reading == "" {
-			continue
-		}
-		rules = append(rules, g2p.OverrideRule{Surface: surface, Reading: reading})
-	}
-	return rules
-}
-
-func formatUniG2PEnglishReading(reading string) (string, error) {
-	var parts []string
-	var current []string
-	flush := func() {
-		if len(current) > 0 {
-			parts = append(parts, strings.Join(current, " "))
-			current = nil
-		}
-	}
-	for _, token := range strings.Fields(reading) {
-		if token == "/" {
-			flush()
-			continue
-		}
-		if isUniG2PPauseToken(token) {
-			flush()
-			if len(parts) > 0 && parts[len(parts)-1] != "SP" {
-				parts = append(parts, "SP")
-			}
-			continue
-		}
-		if strings.EqualFold(token, "KH") {
-			token = "CH"
-		}
-		current = append(current, token)
-	}
-	flush()
-	if len(parts) == 0 {
-		return "", fmt.Errorf("ARPAbet reading is empty")
-	}
-	return strings.Join(parts, " | "), nil
-}
-
-func isUniG2PPauseToken(token string) bool {
-	hasPunctuation := false
-	for _, r := range token {
-		if unicode.IsLetter(r) || unicode.IsNumber(r) {
-			return false
-		}
-		if unicode.IsPunct(r) || unicode.IsSymbol(r) {
-			hasPunctuation = true
-		}
-	}
-	return hasPunctuation
-}
-
-// ParsePronunciationはUniG2Pなどが生成した既存のARPAbet読みを既存語彙で作り直さず解析する。
-func ParsePronunciation(phonemizer, text, pronunciation string) (linguistics.Utterance, error) {
-	phonemizer = strings.ToLower(strings.TrimSpace(phonemizer))
-	if phonemizer == "" {
-		phonemizer = linguistics.PhonemizerEnglish
-	}
-	pronunciation = strings.TrimSpace(pronunciation)
-	parsedWords, err := parseExplicitReading(pronunciation)
-	if err != nil {
-		return linguistics.Utterance{}, err
-	}
-	var morae []linguistics.Mora
-	switch phonemizer {
-	case linguistics.PhonemizerEnglish:
-		morae, err = buildPhoneMorae(parsedWords, false)
-	case linguistics.PhonemizerEnglishCV:
-		morae, err = buildPhoneMorae(parsedWords, true)
-	case linguistics.PhonemizerEnglishDelta, linguistics.PhonemizerEnglishVCCV:
-		morae, err = buildSyllableMorae(parsedWords)
-	default:
-		return linguistics.Utterance{}, fmt.Errorf("unsupported phonemizer %q for language %q", phonemizer, linguistics.LanguageEnglish)
-	}
-	if err != nil {
-		return linguistics.Utterance{}, err
-	}
-	return linguistics.Utterance{
-		Language:   linguistics.LanguageEnglish,
-		Phonemizer: phonemizer,
-		Text:       text,
-		Reading:    pronunciation,
-		Words:      Words(text),
-		Morae:      morae,
-	}, nil
 }
 
 // Parseは英語の文またはARPAbet読みを指定された発音形式の粒度（音素単位／音節単位）で解析する。

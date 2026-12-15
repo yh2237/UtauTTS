@@ -37,10 +37,6 @@ github.com/yh2237/audiodsp/audio v0.6.1 h1:OTTmOM+1t3A/NccfZxBeEhHoO++TtaCBkYFpQ
 github.com/yh2237/audiodsp/audio v0.6.1/go.mod h1:CasKyeJP8vEqXk4ZjNt5s7juRPbSwFh8qwRdwIedz5Y=
 github.com/yh2237/gograd v1.9.0 h1:JCsdkrQDw9Gfdb3qOFZgQeQsr+eprKFnamufDNIwjdQ=
 github.com/yh2237/gograd v1.9.0/go.mod h1:ACNZET0YGHhzQfw+ixcf5h2bd72MS6P+dl27MSlO61c=
-github.com/yh2237/gograd v1.9.1-0.20261207082649-a9097b1d72a9 h1:qR03cNarZp1GP1+9D7eC6F1dvg89+GWBjXakv1NIJUc=
-github.com/yh2237/gograd v1.9.1-0.20261207082649-a9097b1d72a9/go.mod h1:A1pI4+4getS6AUxp8CGs8R/KiylolTBoMKfmcCir/uo=
-github.com/yh2237/unig2p-go v0.1.0 h1:VmDBnrDshUlwdNgDAeAxVpnSIPj4J+O4z18NE/9eWkY=
-github.com/yh2237/unig2p-go v0.1.0/go.mod h1:FwTyqdPDC2T1alNsDEzlQgiiiOIv2NhG+6NRjAE5UgU=
 github.com/yh2237/utauio v0.4.1 h1:OtN5MWoHVpXOcvM/Ww9raaoEJYjZWuHkjyTSdEq39+Q=
 github.com/yh2237/utauio v0.4.1/go.mod h1:I+illiKoP6S8iUC4iF15Y6ynXUbBTquYEPW3S8jDpZY=
 github.com/yuin/goldmark v1.4.13/go.mod h1:6yULJ656Px+3vBD8DxQVa3kxgyrAnzto9xy5taEt/CY=
