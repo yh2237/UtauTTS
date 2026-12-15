@@ -9,6 +9,34 @@ import (
 	"github.com/yh2237/UtauTTS/internal/synth"
 )
 
+func TestServerCloseWaitsForJobs(t *testing.T) {
+	server := mustNewServer(t, Config{VoiceDir: t.TempDir()})
+	started, release := make(chan struct{}), make(chan struct{})
+	server.jobsWG.Add(1)
+	go func() {
+		defer server.jobsWG.Done()
+		close(started)
+		<-release
+	}()
+	<-started
+	closed := make(chan error, 1)
+	go func() { closed <- server.Close() }()
+	select {
+	case err := <-closed:
+		t.Fatalf("Close returned before a job finished: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	select {
+	case err := <-closed:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Close did not return after the job finished")
+	}
+}
+
 func TestExpiredSynthesisJobIsNotServed(t *testing.T) {
 	for _, suffix := range []string{"", "/audio"} {
 		t.Run(suffix, func(t *testing.T) {

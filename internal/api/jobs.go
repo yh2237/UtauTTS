@@ -208,7 +208,11 @@ func (s *Server) handleCreateSynthesisJob(w http.ResponseWriter, r *http.Request
 		writeAPIError(w, http.StatusTooManyRequests, fmt.Errorf("at most %d synthesis jobs are kept; retry after the finished ones expire", maxSynthesisJobs))
 		return
 	}
-	go s.runSynthesisJob(id, request)
+	s.jobsWG.Add(1)
+	go func() {
+		defer s.jobsWG.Done()
+		s.runSynthesisJob(id, request)
+	}()
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"job_id": id, "status": jobQueued, "status_url": "/api/synthesize/jobs/" + id,
 	})

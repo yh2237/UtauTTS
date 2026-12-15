@@ -90,6 +90,7 @@ type Server struct {
 	batchWaiting     atomic.Int64
 	queueTimeout     time.Duration
 	jobs             *jobStore
+	jobsWG           sync.WaitGroup
 	jobCtx           context.Context
 	jobCancel        context.CancelFunc
 	voiceLibrary     *voicebank.Library
@@ -151,6 +152,7 @@ func (s *Server) Close() error {
 	if s.jobCancel != nil {
 		s.jobCancel()
 	}
+	s.jobsWG.Wait()
 	return s.runtime.Close()
 }
 
