@@ -7,10 +7,8 @@ import (
 	"github.com/yh2237/UtauTTS/internal/synth"
 )
 
-// Applyは編集・評価設定を保ち、通常入力を加える。CLI・HTTPの休止長0は既定値扱いのまま。
 func Apply(request utautts.Request, input synth.Request) synth.Request {
 	input = synth.ApplyCommonOptions(input, synth.CommonOptions(request.Options))
-	input.PauseDurationSet = false
 	input.Text, input.Reading = request.Text, request.Reading
 	input.Language, input.Phonemizer = request.Language, request.Phonemizer
 	input.VoicebankID, input.ModelID = request.VoicebankID, request.ModelID
