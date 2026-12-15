@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yh2237/audiodsp/wav"
 )
 
 const (
@@ -163,7 +165,10 @@ func lookupResamplerCache(cacheDir, key string) (string, bool) {
 	}
 	path := filepath.Join(cacheDir, key+".wav")
 	info, err := os.Stat(path)
-	if err != nil || info.IsDir() || info.Size() == 0 {
+	if err != nil || info.IsDir() || info.Size() == 0 || !usableCacheWAV(path) {
+		if err == nil {
+			_ = os.Remove(path)
+		}
 		return "", false
 	}
 	now := time.Now()
@@ -171,10 +176,18 @@ func lookupResamplerCache(cacheDir, key string) (string, bool) {
 	return path, true
 }
 
+func usableCacheWAV(path string) bool {
+	pcm, err := wav.ReadFile(path)
+	return err == nil && pcm != nil && pcm.SampleRate > 0 && pcm.Channels > 0 && len(pcm.Data) > 0
+}
+
 // storeResamplerCacheは一時出力WAVをキャッシュディレクトリへ原子的配置する。
 // moresamplerの.llsm.tmpのように出力WAVの横に置かれたファイルも同じ名前で保存する。
 func storeResamplerCache(cacheDir, key, tempOutput string) string {
 	if cacheDir == "" || key == "" {
+		return tempOutput
+	}
+	if !usableCacheWAV(tempOutput) {
 		return tempOutput
 	}
 	if err := os.MkdirAll(cacheDir, 0o755); err != nil {

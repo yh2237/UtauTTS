@@ -45,6 +45,31 @@ func TestBatchResamplerDoesNotRunInjectedCommand(t *testing.T) {
 	}
 }
 
+func TestBatchToolRunsFromPathWithSpaces(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("cmd.exe only")
+	}
+	dir := t.TempDir()
+	tool := filepath.Join(dir, "fake tool.bat")
+	if err := os.WriteFile(tool, []byte("@exit /b 0\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runner := toolRunner{executable: tool}
+	if _, err := runner.run(context.Background(), 10*time.Second, dir, []string{"input.wav", "output.wav"}); err != nil {
+		t.Fatalf("batch tool with spaces: %v", err)
+	}
+}
+
+func TestBoundedOutputTruncatesLargeOutput(t *testing.T) {
+	output := &boundedOutput{max: 8}
+	if _, err := output.Write([]byte("0123456789abcdef")); err != nil {
+		t.Fatal(err)
+	}
+	if got := output.String(); got != "01234567\n[output truncated]" {
+		t.Fatalf("output = %q", got)
+	}
+}
+
 func TestWineWavtoolPaths(t *testing.T) {
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("Wine host required")

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -141,8 +142,10 @@ func (r toolRunner) run(ctx context.Context, timeout time.Duration, dir string, 
 	if err != nil {
 		return "", err
 	}
-	out, err := cmd.CombinedOutput()
-	detail := strings.TrimSpace(string(out))
+	output := &boundedOutput{max: 64 << 10}
+	cmd.Stdout, cmd.Stderr = output, output
+	err = cmd.Run()
+	detail := strings.TrimSpace(output.String())
 	if ctx.Err() != nil {
 		return detail, ctx.Err()
 	}
@@ -152,14 +155,80 @@ func (r toolRunner) run(ctx context.Context, timeout time.Duration, dir string, 
 	return detail, err
 }
 
+type boundedOutput struct {
+	mu        sync.Mutex
+	builder   strings.Builder
+	max       int
+	truncated bool
+}
+
+func (b *boundedOutput) Write(data []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if remaining := b.max - b.builder.Len(); remaining > 0 {
+		if len(data) > remaining {
+			b.builder.Write(data[:remaining])
+			b.truncated = true
+		} else {
+			b.builder.Write(data)
+		}
+	} else if len(data) > 0 {
+		b.truncated = true
+	}
+	return len(data), nil
+}
+
+func (b *boundedOutput) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.truncated {
+		return b.builder.String() + "\n[output truncated]"
+	}
+	return b.builder.String()
+}
+
 func toolCommand(ctx context.Context, executable, dir string, args []string) (*exec.Cmd, error) {
 	if err := checkBatchArgs(executable, args); err != nil {
 		return nil, err
+	}
+	if runtime.GOOS == "windows" && isBatchFile(executable) {
+		return batchCommand(ctx, executable, dir, args)
 	}
 	cmd := exec.CommandContext(ctx, executable, args...)
 	cmd.Dir = dir
 	cmd.WaitDelay = 5 * time.Second
 	configureCommand(cmd)
+	return cmd, nil
+}
+
+func isBatchFile(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".bat", ".cmd":
+		return true
+	default:
+		return false
+	}
+}
+
+// batchCommandは、.bat/.cmdのパスに空白があってもcmd.exeで起動できるようにする。
+func batchCommand(ctx context.Context, executable, dir string, args []string) (*exec.Cmd, error) {
+	if strings.ContainsAny(executable, "\"&|<>^%\r\n") {
+		return nil, fmt.Errorf("batch file path %q contains characters cmd.exe interprets", executable)
+	}
+	line := `cmd.exe /d /s /c ""` + executable + `"`
+	for _, arg := range args {
+		if arg == "" || strings.ContainsAny(arg, " \t()") {
+			line += ` "` + arg + `"`
+		} else {
+			line += ` ` + arg
+		}
+	}
+	line += `"`
+	cmd := exec.CommandContext(ctx, "cmd.exe")
+	cmd.Dir = dir
+	cmd.WaitDelay = 5 * time.Second
+	configureCommand(cmd)
+	applyBatchCommandLine(cmd, line)
 	return cmd, nil
 }
 

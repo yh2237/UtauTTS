@@ -441,7 +441,7 @@ func TestResamplerCacheKeepsSidecarFiles(t *testing.T) {
 	dir := t.TempDir()
 	cacheDir := filepath.Join(dir, "cache")
 	output := filepath.Join(dir, "unit-0000.wav")
-	if err := os.WriteFile(output, []byte("placeholder"), 0o600); err != nil {
+	if err := wavfile.Write(output, &wav.PCM{SampleRate: 44100, Channels: 1, Data: make([]int16, 441)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(output+".llsm.tmp", []byte("llsm"), 0o600); err != nil {
