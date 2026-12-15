@@ -153,6 +153,9 @@ func Analyze(cfg Config) (*ProsodyPreview, error) {
 	if err != nil {
 		return nil, fmt.Errorf("phonemize: %w", err)
 	}
+	if len(utterance.Morae) == 0 {
+		return nil, fmt.Errorf("no pronounceable morae in the input")
+	}
 	return &ProsodyPreview{
 		Reading: utterance.Reading,
 		Morae:   append([]linguistics.Mora(nil), utterance.Morae...),
@@ -277,6 +280,9 @@ func Synthesize(cfg Config) (*Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("phonemize: %w", err)
 	}
+	if len(utterance.Morae) == 0 {
+		return nil, fmt.Errorf("no pronounceable morae in the input")
+	}
 	method, err := lookupMethod(cfg.Method)
 	if err != nil {
 		return nil, err
@@ -341,6 +347,9 @@ func PredictProsody(cfg Config) (*ProsodyPreview, error) {
 	utterance, err := resolvePronunciation(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("phonemize: %w", err)
+	}
+	if len(utterance.Morae) == 0 {
+		return nil, fmt.Errorf("no pronounceable morae in the input")
 	}
 	method, err := lookupMethod(cfg.Method)
 	if err != nil {

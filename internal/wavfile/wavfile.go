@@ -23,9 +23,9 @@ func Write(path string, pcm *wav.PCM) error {
 	})
 }
 
-// Bytesは、サンプルレートかチャンネル数が不正ならnilを返す。
+// Bytesは、サンプルレート・チャンネル数・PCMが不正ならnilを返す。
 func Bytes(pcm *wav.PCM) []byte {
-	if err := validate(pcm); err != nil {
+	if err := validate(pcm); err != nil || len(pcm.Data) == 0 {
 		return nil
 	}
 	data, err := wav.Bytes(pcm)

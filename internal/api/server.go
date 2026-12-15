@@ -20,6 +20,7 @@ import (
 	utautts "github.com/yh2237/UtauTTS"
 	"github.com/yh2237/UtauTTS/internal/appinfo"
 	"github.com/yh2237/UtauTTS/internal/entryinput"
+	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/synth"
@@ -408,6 +409,9 @@ func (s *Server) synthesizeAdmitted(ctx context.Context, request SynthesisReques
 		}
 		return nil, contextErrorStatus(err, http.StatusUnprocessableEntity), err
 	}
+	if result == nil || result.Audio == nil || len(result.Audio.Data) == 0 {
+		return nil, http.StatusUnprocessableEntity, errors.New("synthesis produced empty audio")
+	}
 	return result, http.StatusOK, nil
 }
 
@@ -437,13 +441,30 @@ func validateSynthesisRequest(request SynthesisRequest) (int, error) {
 		value float64
 		max   float64
 	}{
-		{"mora_duration_ms", request.MoraDurationMS, 1000},
-		{"pause_duration_ms", request.PauseDurationMS, 3000},
-		{"leading_preutterance_ms", request.LeadingPreutteranceMS, 1000},
+		{"mora_duration_ms", request.MoraDurationMS, tts.MaxMoraDurationMS},
+		{"pause_duration_ms", request.PauseDurationMS, tts.MaxPauseDurationMS},
+		{"leading_preutterance_ms", request.LeadingPreutteranceMS, tts.MaxLeadingPreutteranceMS},
+		{"release_ms", request.ReleaseMS, tts.MaxReleaseMS},
 	} {
 		if duration.value < 0 || duration.value > duration.max {
 			return http.StatusBadRequest, invalidInput(duration.field, fmt.Sprintf("0..%g", duration.max), fmt.Sprintf("%s must be between 0 and %g", duration.field, duration.max))
 		}
+	}
+	for _, strength := range []struct {
+		field string
+		value float64
+	}{
+		{"context_duration_strength", request.ContextDurationStrength},
+		{"boundary_tone_strength", request.BoundaryToneStrength},
+		{"stretch_adapt_strength", request.StretchAdaptStrength},
+		{"pause_context_strength", request.PauseContextStrength},
+	} {
+		if strength.value < 0 || strength.value > tts.MaxCorrectionStrength {
+			return http.StatusBadRequest, invalidInput(strength.field, fmt.Sprintf("0..%d", tts.MaxCorrectionStrength), fmt.Sprintf("%s must be between 0 and %d", strength.field, tts.MaxCorrectionStrength))
+		}
+	}
+	if err := plan.ValidateUnitOverrides(request.UnitOverrides); err != nil {
+		return http.StatusBadRequest, invalidInput("unit_overrides", "valid timing and level values", err.Error())
 	}
 	if len(request.MoraDurationsMS) > maxTextRunes {
 		return http.StatusRequestEntityTooLarge, invalidInput("mora_durations_ms", fmt.Sprintf("at most %d values", maxTextRunes), "mora duration settings contain too many values")

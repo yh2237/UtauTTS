@@ -290,7 +290,43 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 		cursor += duration
 	}
 	result.DurationMS = cursor
+	if err := ValidatePlanDuration(result); err != nil {
+		return nil, err
+	}
 	return result, nil
+}
+
+const MaxPlanDurationMS = 600000
+
+// ValidatePlanDurationは、合成計画の長さと各原音の配置が上限に収まるか確かめる。
+func ValidatePlanDuration(p *Plan) error {
+	if p == nil {
+		return fmt.Errorf("synthesis plan is empty")
+	}
+	audible := false
+	for _, unit := range p.Units {
+		if !unit.Silent {
+			audible = true
+			break
+		}
+	}
+	if !audible {
+		return fmt.Errorf("synthesis plan has no audible units")
+	}
+	limit := p.DurationMS
+	if math.IsNaN(limit) || math.IsInf(limit, 0) || limit < 0 || limit > MaxPlanDurationMS {
+		return fmt.Errorf("synthesis duration is outside the supported range: %v ms", p.DurationMS)
+	}
+	for _, unit := range p.Units {
+		end := unit.NoteStartMS + unit.DurationMS + math.Max(0, unit.PreutteranceMS) + math.Max(0, unit.OverlapMS)
+		if math.IsNaN(end) || math.IsInf(end, 0) || end < 0 || end > MaxPlanDurationMS {
+			return fmt.Errorf("unit at position %d ends outside the supported range: %v ms", unit.Position, end)
+		}
+		if math.IsNaN(unit.DurationMS) || unit.DurationMS < 0 {
+			return fmt.Errorf("unit at position %d has an invalid duration", unit.Position)
+		}
+	}
+	return nil
 }
 
 func phoneSpansForMora(mora linguistics.Mora, duration float64, weights [][]float64, position int) ([]float64, error) {

@@ -440,6 +440,15 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		CVVCPreBoundaryFade:     request.CVVCPreBoundaryFade,
 	}
 	diagnostics := resolveSettings(request, &cfg)
+	if !request.ReleaseSet {
+		cfg.ReleaseMS = 0
+	}
+	if err := tts.ValidateConfig(cfg); err != nil {
+		return tts.Config{}, nil, err
+	}
+	if err := plan.ValidateUnitOverrides(cfg.UnitOverrides); err != nil {
+		return tts.Config{}, nil, err
+	}
 	voicebankPath := request.VoicebankPath
 	if voicebankPath == "" && s.voicebanks != nil && (requireVoicebank || request.VoicebankID != "") {
 		if path, ok := s.voicebanks.Resolve(request.VoicebankID); ok {

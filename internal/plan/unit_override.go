@@ -126,20 +126,35 @@ func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
 	return nil
 }
 
+const (
+	maxOverrideTimingMS    = 600000
+	maxOverridePlacementMS = 10000
+)
+
 func validateUnitOverride(override UnitOverride) error {
-	if override.OffsetMS != nil && !finite(*override.OffsetMS) {
-		return fmt.Errorf("offset_ms must be finite")
+	switch override.TargetRole() {
+	case "mora", "transition", "ending":
+	default:
+		return fmt.Errorf("unknown role %q", override.Role)
 	}
-	if override.CutoffMS != nil && !finite(*override.CutoffMS) {
-		return fmt.Errorf("cutoff_ms must be finite")
+	if override.Ordinal < 0 {
+		return fmt.Errorf("ordinal must be non-negative")
+	}
+	for name, value := range map[string]*float64{
+		"offset_ms": override.OffsetMS,
+		"cutoff_ms": override.CutoffMS,
+	} {
+		if value != nil && (!finite(*value) || math.Abs(*value) > maxOverrideTimingMS) {
+			return fmt.Errorf("%s must be finite and within +/-%d", name, maxOverrideTimingMS)
+		}
 	}
 	for name, value := range map[string]*float64{
 		"consonant_ms":    override.ConsonantMS,
 		"preutterance_ms": override.PreutteranceMS,
 		"overlap_ms":      override.OverlapMS,
 	} {
-		if value != nil && (!finite(*value) || *value < 0) {
-			return fmt.Errorf("%s must be finite and non-negative", name)
+		if value != nil && (!finite(*value) || *value < 0 || *value > maxOverridePlacementMS) {
+			return fmt.Errorf("%s must be between 0 and %d", name, maxOverridePlacementMS)
 		}
 	}
 	for name, value := range map[string]*float64{
@@ -166,4 +181,14 @@ func validateUnitOverride(override UnitOverride) error {
 
 func finite(value float64) bool {
 	return !math.IsNaN(value) && !math.IsInf(value, 0)
+}
+
+// ValidateUnitOverridesは、原音単位の編集値が使える範囲かを、合成計画を作る前に確かめる。
+func ValidateUnitOverrides(overrides []UnitOverride) error {
+	for index, override := range overrides {
+		if err := validateUnitOverride(override); err != nil {
+			return fmt.Errorf("unit override %d: %w", index, err)
+		}
+	}
+	return nil
 }

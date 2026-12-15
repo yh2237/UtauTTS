@@ -68,6 +68,7 @@ func applyJapaneseContextDuration(cfg Config, morae []linguistics.Mora, features
 	if strength <= 0 {
 		return predictions
 	}
+	strength = min(strength, MaxCorrectionStrength)
 	if len(morae) == 0 {
 		return predictions
 	}

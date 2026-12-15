@@ -107,7 +107,7 @@ func (s *Service) completeProject(ctx context.Context, project *openutau.UtauTTS
 			continue
 		}
 		needsAnalysis := len(utterance.AnalysisCache.Morae) == 0
-		needsCurve := utterance.ModelID != "" && len(utterance.AutomaticFramePitch) == 0
+		needsCurve := utterance.ApplyPitch && utterance.Intonation > 0 && utterance.ModelID != "" && len(utterance.AutomaticFramePitch) == 0
 		if !needsAnalysis && !needsCurve {
 			continue
 		}
@@ -149,12 +149,8 @@ func (s *Service) completeProject(ctx context.Context, project *openutau.UtauTTS
 
 func synthesisCurves(cfg tts.Config) []openutau.FrameCurve {
 	curves := make([]openutau.FrameCurve, 1)
-	if cfg.ProsodyModelPath == "" {
+	if cfg.ProsodyModelPath == "" || !cfg.ApplyPitch || cfg.IntonationStrength <= 0 {
 		return curves
-	}
-	cfg.ApplyPitch = true
-	if cfg.IntonationStrength <= 0 {
-		cfg.IntonationStrength = 1
 	}
 	preview, err := tts.PredictProsody(cfg)
 	if err != nil || preview == nil || preview.FramePitchCurve == nil {

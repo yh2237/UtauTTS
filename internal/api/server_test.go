@@ -141,11 +141,11 @@ func newWaveformTestServer(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	wavPath := filepath.Join(bank, "a.wav")
-	samples := make([]int16, 400)
+	samples := make([]int16, 8000)
 	for i := range samples {
 		samples[i] = 8000
 	}
-	if err := wavfile.Write(wavPath, &wav.PCM{SampleRate: 1000, Channels: 1, Data: samples}); err != nil {
+	if err := wavfile.Write(wavPath, &wav.PCM{SampleRate: 8000, Channels: 1, Data: samples}); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(bank, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {

@@ -20,9 +20,7 @@ var usageGroups = []struct {
 	{"renderer", []string{"renderer", "resampler", "wavtool", "flags"}},
 	{"prosody", []string{
 		"prosody", "model-dir", "apply-pitch", "intonation-strength",
-		"manual-pitch",
-		"context-duration", "context-duration-strength", "boundary-tone", "boundary-tone-strength",
-		"stretch-adapt", "stretch-adapt-strength", "pause-context", "pause-context-strength",
+		"manual-pitch", "boundary-tone", "stretch-adapt", "pause-context",
 		"microprosody", "timing-warp",
 	}},
 	{"timing", []string{

@@ -57,6 +57,12 @@ func buildSynthesisPlan(cfg Config, profile languageProfile, bank *voicebank.Ban
 	if err := plan.ApplyUnitOverrides(synthesisPlan.Units, cfg.UnitOverrides); err != nil {
 		return nil, false, fmt.Errorf("apply unit overrides: %w", err)
 	}
+	if err := plan.ValidatePlanDuration(synthesisPlan); err != nil {
+		return nil, false, fmt.Errorf("validate synthesis plan: %w", err)
+	}
+	if synthesisPlan.DurationMS+cfg.ReleaseMS+cfg.LeadingPreutteranceMS > MaxOutputDurationMS {
+		return nil, false, fmt.Errorf("synthesis duration exceeds %d ms", MaxOutputDurationMS)
+	}
 	synthesisPlan.Text = cfg.Text
 	synthesisPlan.Language = language
 	synthesisPlan.Phonemizer = phonemizer
