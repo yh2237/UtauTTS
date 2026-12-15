@@ -51,6 +51,7 @@ func runFrontend(ctx context.Context, text string, cfg Config) (*Analysis, error
 	}
 	if engine.dictionary != dictionary {
 		if err := engine.library.load(dictionary); err != nil {
+			engine.dictionary = ""
 			return nil, fmt.Errorf("load Open JTalk dictionary %q: %w", dictionary, err)
 		}
 		engine.dictionary = dictionary

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 
@@ -136,8 +137,10 @@ func SetStage(stage string) {
 }
 
 func Shared(models Models, cacheDir string) *Service {
-	key := strings.Join([]string{models.KokoroWeights, models.WavLM, models.Espeak, models.EspeakConfig,
-		models.EspeakPreprocessor, models.Whisper, models.WhisperConfig, strings.Join(models.ExternalEncoders, ","), cacheDir}, "\x00")
+	key := strings.Join([]string{models.KokoroWeights, models.KokoroConfig, models.KokoroVoice,
+		models.ZhWeights, models.ZhConfig, models.ZhVoice, sharedVoicesKey(models.SharedVoices),
+		models.WavLM, models.Espeak, models.EspeakConfig, models.EspeakPreprocessor,
+		models.Whisper, models.WhisperConfig, strings.Join(models.ExternalEncoders, ","), cacheDir}, "\x00")
 	sharedMu.Lock()
 	defer sharedMu.Unlock()
 	if service, ok := sharedServices[key]; ok {
@@ -148,6 +151,22 @@ func Shared(models Models, cacheDir string) *Service {
 	return service
 }
 
+func sharedVoicesKey(voices map[string]string) string {
+	keys := make([]string, 0, len(voices))
+	for key := range voices {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var builder strings.Builder
+	for _, key := range keys {
+		builder.WriteString(key)
+		builder.WriteByte('=')
+		builder.WriteString(voices[key])
+		builder.WriteByte('\x00')
+	}
+	return builder.String()
+}
+
 func CloseAll() error {
 	sharedMu.Lock()
 	services := sharedServices
@@ -156,6 +175,7 @@ func CloseAll() error {
 
 	var indexes []*idxservice.Service
 	var worlds []*worldrender.World
+	var engines []*Engine
 	for _, service := range services {
 		service.mu.Lock()
 		for _, idxsvc := range service.idxServices {
@@ -163,6 +183,10 @@ func CloseAll() error {
 		}
 		for _, world := range service.worlds {
 			worlds = append(worlds, world)
+		}
+		if service.engine != nil {
+			engines = append(engines, service.engine)
+			service.engine = nil
 		}
 		service.idxServices = nil
 		service.worlds = nil
@@ -176,6 +200,9 @@ func CloseAll() error {
 	}
 	for _, world := range worlds {
 		err = errors.Join(err, world.Close())
+	}
+	for _, engine := range engines {
+		err = errors.Join(err, engine.Close())
 	}
 	return err
 }

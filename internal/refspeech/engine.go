@@ -296,6 +296,15 @@ func (e *Engine) Speak(id string, idx *index.Index, world index.World, pieces []
 	return e.SpeakReference(idx, world, reference, options)
 }
 
+func (e *Engine) Close() error {
+	if e == nil || e.registry == nil {
+		return nil
+	}
+	registry := e.registry
+	e.registry = nil
+	return registry.Close()
+}
+
 func (e *Engine) convertService(world index.World) (*idxservice.Service, error) {
 	if world == nil {
 		return nil, errors.New("reference synthesis needs an index and WORLD engine")
