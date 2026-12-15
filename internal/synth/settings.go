@@ -91,9 +91,22 @@ func settleDefaults(language string, cfg *tts.Config) {
 			*strength.value = settings.Number(strength.id)
 		}
 	}
-	microprosody, _ := settings.Lookup("microprosody")
-	if !microprosody.AppliesToLanguage(linguistics.NormalizeLanguage(language)) {
-		cfg.World.Microprosody = false
+	normalized := linguistics.NormalizeLanguage(language)
+	for _, target := range []struct {
+		id    string
+		value *bool
+	}{
+		{"boundary_tone", &cfg.BoundaryTone},
+		{"stretch_adapt", &cfg.StretchAdapt},
+		{"context_duration", &cfg.ContextDuration},
+		{"pause_context", &cfg.PauseContext},
+		{"timing_warp", &cfg.World.TimingWarp},
+		{"microprosody", &cfg.World.Microprosody},
+	} {
+		setting, ok := settings.Lookup(target.id)
+		if ok && !setting.AppliesTo(cfg.Method, cfg.Renderer, normalized) {
+			*target.value = false
+		}
 	}
 }
 
@@ -102,6 +115,11 @@ func applySettingsMap(values map[string]json.RawMessage, cfg *tts.Config) []rend
 	var diagnostics []render.RenderDiagnostic
 	ignore := func(message string) {
 		diagnostics = append(diagnostics, render.RenderDiagnostic{Severity: "warning", Code: "setting-ignored", Message: message})
+	}
+	language := linguistics.NormalizeLanguage(cfg.Language)
+	renderer := cfg.Renderer
+	if renderer == "" {
+		renderer = "world"
 	}
 	for _, id := range slices.Sorted(maps.Keys(values)) {
 		setting, known := settings.Lookup(id)
@@ -112,6 +130,18 @@ func applySettingsMap(values map[string]json.RawMessage, cfg *tts.Config) []rend
 		value, err := setting.Decode(values[id])
 		if err != nil {
 			ignore(err.Error())
+			continue
+		}
+		if !setting.AppliesToMethod(cfg.Method) {
+			ignore(fmt.Sprintf("setting %q does not apply to method %q and was ignored", id, cfg.Method))
+			continue
+		}
+		if !setting.AppliesToRenderer(cfg.Renderer) {
+			ignore(fmt.Sprintf("setting %q does not apply to renderer %q and was ignored", id, renderer))
+			continue
+		}
+		if !setting.AppliesToLanguage(language) {
+			ignore(fmt.Sprintf("setting %q does not apply to language %q and was ignored", id, language))
 			continue
 		}
 		settingTargets[id].apply(value, cfg)

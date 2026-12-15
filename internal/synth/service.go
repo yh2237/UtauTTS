@@ -406,6 +406,7 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 	reading := request.Reading
 	cfg := tts.Config{
 		PauseDurationSet:        request.PauseDurationSet,
+		Method:                  request.Method,
 		Text:                    request.Text,
 		Reading:                 reading,
 		Language:                request.Language,
@@ -464,7 +465,6 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		}
 	}
 	cfg.VoicebankPath = voicebankPath
-	cfg.Method = request.Method
 	cfg.ReferenceDir = s.referenceDir()
 	// 見つからなければ空のまま渡し、WORLDを使うときに知らせる。
 	cfg.WorldEnginePath, _ = worldrender.ResolveEnginePath()

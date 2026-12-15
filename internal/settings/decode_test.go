@@ -27,3 +27,21 @@ func TestDecodeChecksTypeAndRange(t *testing.T) {
 		t.Error("enum accepted an unknown option")
 	}
 }
+
+func TestSettingApplicability(t *testing.T) {
+	microprosody, _ := Lookup("microprosody")
+	if !microprosody.AppliesTo("waveform-synthesis", "", "ja") ||
+		microprosody.AppliesTo("reference-matching", "world", "ja") ||
+		microprosody.AppliesTo("waveform-synthesis", "classic", "ja") ||
+		microprosody.AppliesTo("waveform-synthesis", "world", "en") {
+		t.Fatal("microprosody applicability is wrong")
+	}
+	timingWarp, _ := Lookup("timing_warp")
+	if !timingWarp.AppliesTo("waveform-synthesis", "world", "en") || timingWarp.AppliesTo("waveform-synthesis", "classic", "ja") {
+		t.Fatal("timing_warp applicability is wrong")
+	}
+	boundaryTone, _ := Lookup("boundary_tone")
+	if boundaryTone.AppliesTo("reference-matching", "world", "ja") || !boundaryTone.AppliesTo("waveform-synthesis", "", "ja") {
+		t.Fatal("boundary_tone applicability is wrong")
+	}
+}
