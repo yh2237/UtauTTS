@@ -74,6 +74,12 @@ func (c candidateContext) validateEntry(entry oto.Entry) EntryValidation {
 	return EntryValidation{Status: "unknown"}
 }
 
+const (
+	maxOtoValueMS       = 1e9
+	minSourceSampleRate = 8000
+	maxSourceSampleRate = 192000
+)
+
 func invalidSource(entry oto.Entry) EntryValidation {
 	if strings.TrimSpace(entry.Filename) == "" {
 		return EntryValidation{Status: "unusable", Reason: "missing-source"}
@@ -84,6 +90,9 @@ func invalidSource(entry oto.Entry) EntryValidation {
 	} {
 		if math.IsNaN(value) || math.IsInf(value, 0) {
 			return EntryValidation{Status: "unusable", Reason: "oto-non-finite-" + name}
+		}
+		if value < -maxOtoValueMS || value > maxOtoValueMS {
+			return EntryValidation{Status: "unusable", Reason: "oto-out-of-range-" + name}
 		}
 	}
 	return EntryValidation{}
@@ -96,6 +105,9 @@ func inspectEntryWAV(entry oto.Entry) EntryValidation {
 	pcm, mono, err := sourceaudio.ReadMono(filepath.Clean(entry.Filename))
 	if err != nil {
 		return EntryValidation{Status: "unusable", Reason: fmt.Sprintf("wav-read: %v", err)}
+	}
+	if pcm.SampleRate < minSourceSampleRate || pcm.SampleRate > maxSourceSampleRate {
+		return EntryValidation{Status: "unusable", Reason: fmt.Sprintf("wav-sample-rate: %d", pcm.SampleRate)}
 	}
 	start, end, err := sourceaudio.TrimFrames(pcm, entry.Offset, entry.Blank)
 	if err != nil {

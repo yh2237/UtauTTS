@@ -11,7 +11,7 @@ func TestLoadARPAsingDictionary(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=hh ah,0,0,0,0,0\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	data := []byte("entries:\n  - grapheme: Hello\n    phonemes: [hh, ah, l, ow]\n")
+	data := []byte("%YAML 1.2\r\n---\r\nentries:\r\n  - grapheme: Hello\r\n    phonemes: [hh, ah, l, ow]\r\n")
 	if err := os.WriteFile(filepath.Join(root, "arpasing.yaml"), data, 0644); err != nil {
 		t.Fatal(err)
 	}

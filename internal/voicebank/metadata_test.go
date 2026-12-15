@@ -135,6 +135,28 @@ func TestCharacterYAMLSubbankSelectionByToneAndColor(t *testing.T) {
 	}
 }
 
+func TestCharacterYAMLSubbankKeyOrderAndFlowMapping(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "character.yaml"), `subbanks:
+- prefix: ""
+  suffix: " C4"
+  code: ignored
+  tone_ranges: [C3-C5]
+  color: ""
+- {color: power, prefix: "", suffix: " P", tone_ranges: [C3-C5]}
+`)
+	subbanks, _, diagnostics, _, _ := loadCharacterYAMLMetadata(root)
+	if len(diagnostics) != 0 || len(subbanks) != 2 {
+		t.Fatalf("subbanks=%+v diagnostics=%+v", subbanks, diagnostics)
+	}
+	if subbanks[0].Suffix != " C4" || subbanks[0].Color != "" || len(subbanks[0].ToneRanges) != 1 || subbanks[0].ToneRanges[0].Low != 48 {
+		t.Fatalf("first subbank=%+v", subbanks[0])
+	}
+	if subbanks[1].Suffix != " P" || subbanks[1].Color != "power" {
+		t.Fatalf("second subbank=%+v", subbanks[1])
+	}
+}
+
 func TestSubbankOptionsExposeEveryDeclaredType(t *testing.T) {
 	bank := &Bank{Subbanks: []Subbank{
 		{ID: "normal", Color: "", Prefix: "", Suffix: "_N", ToneRanges: []ToneRange{{Low: 48, High: 60}}},

@@ -40,7 +40,7 @@ func loadARPAsingDictionary(root string, rootEntries ...[]os.DirEntry) (map[stri
 		return nil, path, err
 	}
 	var source arpasingDictionary
-	if err := yaml.Unmarshal(data, &source); err != nil {
+	if err := yaml.Unmarshal([]byte(stripYAMLDirective(string(data))), &source); err != nil {
 		return nil, path, err
 	}
 	result := make(map[string]string, len(source.Entries))

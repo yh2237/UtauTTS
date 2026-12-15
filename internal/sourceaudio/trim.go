@@ -30,24 +30,42 @@ func TrimFrames(pcm *wav.PCM, offsetMS float64, blankMS float64) (int, int, erro
 	if frames == 0 {
 		return 0, 0, errors.New("empty pcm data")
 	}
-	start := msToFrames(offsetMS, pcm.SampleRate)
+	start, ok := msToFrames(offsetMS, pcm.SampleRate)
+	if !ok {
+		return 0, 0, errors.New("invalid trim range")
+	}
 	var end int
 	if blankMS < 0 {
-		end = start + msToFrames(-blankMS, pcm.SampleRate)
+		blankFrames, ok := msToFrames(-blankMS, pcm.SampleRate)
+		if !ok {
+			return 0, 0, errors.New("invalid trim range")
+		}
+		end = start + blankFrames
 	} else {
-		end = frames - msToFrames(blankMS, pcm.SampleRate)
+		blankFrames, ok := msToFrames(blankMS, pcm.SampleRate)
+		if !ok {
+			return 0, 0, errors.New("invalid trim range")
+		}
+		end = frames - blankFrames
 	}
 	end = min(end, frames)
 	end = max(end, 0)
-	if start >= end {
+	if start < 0 || start >= end {
 		return 0, 0, errors.New("invalid trim range")
 	}
 	return start, end, nil
 }
 
-func msToFrames(ms float64, sampleRate int) int {
-	if ms <= 0 {
-		return 0
+func msToFrames(ms float64, sampleRate int) (int, bool) {
+	if math.IsNaN(ms) || math.IsInf(ms, 0) || sampleRate <= 0 {
+		return 0, false
 	}
-	return int(math.Round(ms / 1000 * float64(sampleRate)))
+	if ms <= 0 {
+		return 0, true
+	}
+	frames := math.Round(ms / 1000 * float64(sampleRate))
+	if frames >= float64(math.MaxInt64/2) {
+		return 0, false
+	}
+	return int(frames), true
 }

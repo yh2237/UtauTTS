@@ -333,23 +333,29 @@ func explicitAliasCandidates(names []string, kind AliasKind) []aliasCandidate {
 }
 
 func explicitMainAliasCandidates(names, kinds []string, fallback string) []aliasCandidate {
-	result := explicitAliasCandidates(names, AliasOther)
-	for index := range result {
-		if index < len(kinds) {
-			switch strings.ToLower(strings.TrimSpace(kinds[index])) {
+	result := make([]aliasCandidate, 0, len(names))
+	for tier, name := range names {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		kind := AliasOther
+		if tier < len(kinds) {
+			switch strings.ToLower(strings.TrimSpace(kinds[tier])) {
 			case "cv":
-				result[index].kind = AliasCV
+				kind = AliasCV
 			case "vcv":
-				result[index].kind = AliasVCV
+				kind = AliasVCV
 			case "vc":
-				result[index].kind = AliasVC
+				kind = AliasVC
 			}
 		}
-		if result[index].name == fallback {
-			result[index].kind = AliasCV
+		if name == fallback {
+			kind = AliasCV
 		}
+		result = append(result, aliasCandidate{name: name, tier: tier, kind: kind})
 	}
-	return result
+	return uniqueCandidates(result)
 }
 
 func (c candidateContext) preferOriginalKanaCandidates(candidates []aliasCandidate) []aliasCandidate {

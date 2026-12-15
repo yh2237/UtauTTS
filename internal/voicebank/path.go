@@ -1,8 +1,6 @@
 package voicebank
 
 import (
-	"math"
-
 	"github.com/yh2237/UtauTTS/internal/connection"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/oto"
@@ -48,13 +46,15 @@ func selectPhrasePath(layers [][]Selection, cache *connection.Extractor) []Selec
 	for layerIndex := 1; layerIndex < len(layers); layerIndex++ {
 		states[layerIndex] = make([]pathState, len(layers[layerIndex]))
 		for currentIndex, current := range layers[layerIndex] {
-			best := pathState{score: math.Inf(-1), previous: -1}
+			var best pathState
+			found := false
 			local, transitionJoin := candidateScores(current, cache, true)
 			for previousIndex, previous := range layers[layerIndex-1] {
 				join := speechContextJoinScore(currentEndEntry(previous), currentStartEntry(current), current.Mora.Language, current.Transition != nil, cache)
 				score := states[layerIndex-1][previousIndex].score + local + join
-				if score > best.score {
+				if !found || score > best.score {
 					best = pathState{score: score, previous: previousIndex, joinScore: join}
+					found = true
 				}
 			}
 			layers[layerIndex][currentIndex].TransitionJoinScore = transitionJoin

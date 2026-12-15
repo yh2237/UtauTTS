@@ -3,9 +3,10 @@ package voicebank
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
-	"github.com/yh2237/utauio/character"
+	"github.com/yh2237/UtauTTS/internal/midi"
 	"gopkg.in/yaml.v3"
 )
 
@@ -55,6 +56,17 @@ func (b *Bank) SubbankOptions() []SubbankOption {
 	return options
 }
 
+type characterYAMLData struct {
+	Subbanks           []Subbank
+	DefaultPhonemizer  string
+	UseFilenameAsAlias bool
+}
+
+type characterYAMLLineDiagnostic struct {
+	Line    int
+	Message string
+}
+
 func loadCharacterYAMLMetadata(root string, rootEntries ...[]os.DirEntry) ([]Subbank, string, []Diagnostic, string, bool) {
 	path := findRootFile(root, "character.yaml", rootEntries...)
 	if path == "" {
@@ -67,27 +79,140 @@ func loadCharacterYAMLMetadata(root string, rootEntries ...[]os.DirEntry) ([]Sub
 	if err != nil {
 		return nil, path, []Diagnostic{{Path: path, Message: fmt.Sprintf("read character.yaml: %v", err)}}, "", false
 	}
-	config, parsedDiagnostics := character.ParseYAML(text)
-	var subbanks []Subbank
-	for index, parsed := range config.Subbanks {
-		ranges := make([]ToneRange, len(parsed.ToneRanges))
-		for i, span := range parsed.ToneRanges {
-			ranges[i] = ToneRange{Low: span.Low, High: span.High}
-		}
-		subbanks = append(subbanks, Subbank{
-			ID: fmt.Sprintf("subbank-%d", index), Source: path, Order: index,
-			Color: parsed.Color, Prefix: parsed.Prefix, Suffix: parsed.Suffix, ToneRanges: ranges,
-		})
+	config, parsed := parseCharacterYAML(text)
+	for index := range config.Subbanks {
+		config.Subbanks[index].ID = fmt.Sprintf("subbank-%d", index)
+		config.Subbanks[index].Source = path
 	}
 	var diagnostics []Diagnostic
-	for _, parsed := range parsedDiagnostics {
-		diagnostics = append(diagnostics, Diagnostic{Path: path, Line: parsed.Line, Message: parsed.Message})
+	for _, item := range parsed {
+		diagnostics = append(diagnostics, Diagnostic{Path: path, Line: item.Line, Message: item.Message})
 	}
-	var options struct {
-		UseFilenameAsAlias bool `yaml:"use_filename_as_alias"`
+	return config.Subbanks, path, diagnostics, config.DefaultPhonemizer, config.UseFilenameAsAlias
+}
+
+func parseCharacterYAML(text string) (characterYAMLData, []characterYAMLLineDiagnostic) {
+	var document yaml.Node
+	if err := yaml.Unmarshal([]byte(stripYAMLDirective(text)), &document); err != nil {
+		return characterYAMLData{}, []characterYAMLLineDiagnostic{{Message: err.Error()}}
 	}
-	enabled := yaml.Unmarshal([]byte(text), &options) == nil && options.UseFilenameAsAlias
-	return subbanks, path, diagnostics, config.DefaultPhonemizer, enabled
+	var result characterYAMLData
+	var diagnostics []characterYAMLLineDiagnostic
+	if len(document.Content) == 0 {
+		return result, diagnostics
+	}
+	root := document.Content[0]
+	if root.Kind == yaml.DocumentNode && len(root.Content) > 0 {
+		root = root.Content[0]
+	}
+	if root.Kind != yaml.MappingNode {
+		return result, diagnostics
+	}
+	for index := 0; index+1 < len(root.Content); index += 2 {
+		keyNode, valueNode := root.Content[index], root.Content[index+1]
+		switch strings.ToLower(strings.TrimSpace(keyNode.Value)) {
+		case "default_phonemizer":
+			if valueNode.Kind == yaml.ScalarNode {
+				result.DefaultPhonemizer = strings.TrimSpace(scalarYAML(valueNode))
+			}
+		case "use_filename_as_alias":
+			if valueNode.Kind == yaml.ScalarNode {
+				if enabled, err := strconv.ParseBool(strings.ToLower(strings.TrimSpace(scalarYAML(valueNode)))); err == nil {
+					result.UseFilenameAsAlias = enabled
+				} else {
+					diagnostics = append(diagnostics, characterYAMLLineDiagnostic{Line: valueNode.Line, Message: fmt.Sprintf("invalid use_filename_as_alias %q", valueNode.Value)})
+				}
+			}
+		case "subbanks":
+			if valueNode.Kind != yaml.SequenceNode {
+				continue
+			}
+			for _, item := range valueNode.Content {
+				subbank := Subbank{Order: len(result.Subbanks)}
+				if item.Kind != yaml.MappingNode {
+					continue
+				}
+				var toneNodes []*yaml.Node
+				for field := 0; field+1 < len(item.Content); field += 2 {
+					name := strings.ToLower(strings.TrimSpace(item.Content[field].Value))
+					value := item.Content[field+1]
+					switch name {
+					case "color":
+						if value.Kind == yaml.ScalarNode {
+							subbank.Color = strings.TrimSpace(scalarYAML(value))
+						}
+					case "prefix":
+						if value.Kind == yaml.ScalarNode {
+							subbank.Prefix = scalarYAML(value)
+						}
+					case "suffix":
+						if value.Kind == yaml.ScalarNode {
+							subbank.Suffix = scalarYAML(value)
+						}
+					case "tone_ranges":
+						if value.Kind == yaml.SequenceNode {
+							toneNodes = value.Content
+						} else if value.Kind == yaml.ScalarNode && scalarYAML(value) != "" {
+							toneNodes = []*yaml.Node{value}
+						}
+					}
+				}
+				for _, toneNode := range toneNodes {
+					if toneNode.Kind != yaml.ScalarNode {
+						diagnostics = append(diagnostics, characterYAMLLineDiagnostic{Line: toneNode.Line, Message: fmt.Sprintf("invalid tone range %q", toneNode.Value)})
+						continue
+					}
+					toneRange, err := parseCharacterToneRange(toneNode.Value)
+					if err != nil {
+						diagnostics = append(diagnostics, characterYAMLLineDiagnostic{Line: toneNode.Line, Message: err.Error()})
+						continue
+					}
+					subbank.ToneRanges = append(subbank.ToneRanges, toneRange)
+				}
+				if len(subbank.ToneRanges) == 0 {
+					subbank.ToneRanges = []ToneRange{{Low: -1 << 30, High: 1<<30 - 1}}
+				}
+				result.Subbanks = append(result.Subbanks, subbank)
+			}
+		}
+	}
+	return result, diagnostics
+}
+
+func stripYAMLDirective(text string) string {
+	lines := strings.Split(text, "\n")
+	filtered := lines[:0]
+	for _, line := range lines {
+		if strings.HasPrefix(strings.TrimSuffix(strings.TrimSpace(line), "\r"), "%YAML") {
+			continue
+		}
+		filtered = append(filtered, line)
+	}
+	return strings.Join(filtered, "\n")
+}
+
+func scalarYAML(node *yaml.Node) string {
+	if node == nil || node.Kind != yaml.ScalarNode || node.Tag == "!!null" {
+		return ""
+	}
+	return node.Value
+}
+
+func parseCharacterToneRange(value string) (ToneRange, error) {
+	value = strings.TrimSpace(value)
+	lowText, highText, ok := strings.Cut(value, "-")
+	if !ok {
+		return ToneRange{}, fmt.Errorf("invalid tone range %q", value)
+	}
+	low, err := midi.ParseName(lowText)
+	if err != nil {
+		return ToneRange{}, fmt.Errorf("invalid tone range %q", value)
+	}
+	high, err := midi.ParseName(highText)
+	if err != nil || low > high {
+		return ToneRange{}, fmt.Errorf("invalid tone range %q", value)
+	}
+	return ToneRange{Low: low, High: high}, nil
 }
 
 func (r ToneRange) Contains(tone string) bool {

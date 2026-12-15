@@ -1,7 +1,17 @@
 package oto
 
-import "github.com/yh2237/utauio/textdecode"
+import (
+	"strings"
+
+	"github.com/yh2237/utauio/textdecode"
+)
 
 func Decode(data []byte) (string, string, error) {
-	return textdecode.Decode(data)
+	text, encoding, err := textdecode.Decode(data)
+	if err != nil {
+		return "", "", err
+	}
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+	return text, encoding, nil
 }

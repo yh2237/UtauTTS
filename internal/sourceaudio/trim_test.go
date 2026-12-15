@@ -31,6 +31,20 @@ func TestTrimPCM(t *testing.T) {
 	}
 }
 
+func TestTrimFramesRejectsOverflowingOffsets(t *testing.T) {
+	pcm := &wav.PCM{SampleRate: 44100, Channels: 1, Data: make([]int16, 4410)}
+	for _, tc := range []struct{ offset, blank float64 }{
+		{3e17, 0},
+		{0, 3e17},
+		{0, -3e17},
+		{1e308, 0},
+	} {
+		if start, end, err := TrimFrames(pcm, tc.offset, tc.blank); err == nil {
+			t.Fatalf("TrimFrames(%v, %v) = %d, %d, nil", tc.offset, tc.blank, start, end)
+		}
+	}
+}
+
 func TestTrimPCMRejectsNilAndEmptyRange(t *testing.T) {
 	if _, err := TrimPCM(nil, 0, 0); err == nil {
 		t.Fatal("nil PCM accepted")

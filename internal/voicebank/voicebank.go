@@ -113,10 +113,14 @@ func Load(root string) (*Bank, error) {
 	bank.loadARPAsing(rootEntries)
 	bank.loadPresamp(rootEntries)
 	pathValidator := newSourcePathValidator(absRoot)
-	pathValidator.seedDir(absRoot, rootEntries)
+	defer pathValidator.close()
 	for _, path := range otoFiles {
 		ini, err := oto.ReadIni(path)
 		if err != nil {
+			if filepath.Dir(path) != absRoot {
+				bank.Diagnostics = append(bank.Diagnostics, Diagnostic{Path: path, Message: err.Error()})
+				continue
+			}
 			return nil, err
 		}
 		files := rootEntries
@@ -125,7 +129,6 @@ func Load(root string) (*Bank, error) {
 			if err != nil {
 				return nil, err
 			}
-			pathValidator.seedDir(dir, files)
 		}
 		addFilenameAliases(ini, files, bank.useFilenameAsAlias)
 		for alias, entries := range ini.Entries {
@@ -163,28 +166,24 @@ func sourceGroupForOto(root, otoPath string) string {
 	return filepath.ToSlash(relative)
 }
 
-type resolvedSourceParent struct {
-	path string
-	err  error
-}
-
 type sourcePathValidator struct {
-	root         string
-	resolvedRoot string
-	rootErr      error
-	parents      map[string]resolvedSourceParent
-	checked      map[string]bool
-	// entriesはディレクトリごとの名前と、シンボリックリンクかどうか。読めなかったディレクトリはnil。
-	entries map[string]map[string]bool
+	root    string
+	rootFS  *os.Root
+	checked map[string]bool
 }
 
 func newSourcePathValidator(root string) *sourcePathValidator {
 	root = filepath.Clean(root)
-	resolvedRoot, rootErr := filepath.EvalSymlinks(root)
-	return &sourcePathValidator{
-		root: root, resolvedRoot: resolvedRoot, rootErr: rootErr,
-		parents: make(map[string]resolvedSourceParent), checked: make(map[string]bool),
-		entries: make(map[string]map[string]bool),
+	validator := &sourcePathValidator{root: root, checked: make(map[string]bool)}
+	if handle, err := os.OpenRoot(root); err == nil {
+		validator.rootFS = handle
+	}
+	return validator
+}
+
+func (v *sourcePathValidator) close() {
+	if v.rootFS != nil {
+		_ = v.rootFS.Close()
 	}
 }
 
@@ -213,65 +212,28 @@ func (v *sourcePathValidator) check(candidate string) bool {
 	if !lexicallyWithin(v.root, candidate) {
 		return false
 	}
-
-	if v.rootErr != nil {
+	if v.rootFS == nil {
 		return true
 	}
-	parent := filepath.Dir(candidate)
-	resolved, ok := v.parents[parent]
-	if !ok {
-		resolved.path, resolved.err = filepath.EvalSymlinks(parent)
-		v.parents[parent] = resolved
+	relative, err := filepath.Rel(v.root, candidate)
+	if err != nil || relative == "." || filepath.IsAbs(relative) {
+		return false
 	}
-	if resolved.err != nil {
+	if _, err := v.rootFS.Stat(relative); err == nil {
 		return true
-	}
-	resolvedCandidate := filepath.Join(resolved.path, filepath.Base(candidate))
-	if symlink, found := v.entry(parent, filepath.Base(candidate)); found {
-		if symlink {
-			var err error
-			if resolvedCandidate, err = filepath.EvalSymlinks(candidate); err != nil {
-				return false
-			}
-		}
-	} else if info, err := os.Lstat(candidate); err == nil {
-		if info.Mode()&os.ModeSymlink != 0 {
-			resolvedCandidate, err = filepath.EvalSymlinks(candidate)
-			if err != nil {
-				return false
-			}
-		}
 	} else if !os.IsNotExist(err) {
 		return false
 	}
-	resolvedRelative, err := filepath.Rel(v.resolvedRoot, resolvedCandidate)
-	return err == nil && resolvedRelative != ".." && !strings.HasPrefix(resolvedRelative, ".."+string(filepath.Separator)) && !filepath.IsAbs(resolvedRelative)
-}
-
-func (v *sourcePathValidator) seedDir(dir string, list []os.DirEntry) {
-	dir = filepath.Clean(dir)
-	names := make(map[string]bool, len(list))
-	for _, item := range list {
-		names[item.Name()] = item.Type()&os.ModeSymlink != 0
-	}
-	v.entries[dir] = names
-}
-
-// entryは、ディレクトリの一覧に名前があるかと、シンボリックリンクかを返す。
-// 録音ごとにLstatを呼ばないよう、一覧はディレクトリごとに1回だけ読む。
-func (v *sourcePathValidator) entry(dir, name string) (symlink, found bool) {
-	names, ok := v.entries[dir]
-	if !ok {
-		if list, err := os.ReadDir(dir); err == nil {
-			names = make(map[string]bool, len(list))
-			for _, item := range list {
-				names[item.Name()] = item.Type()&os.ModeSymlink != 0
-			}
+	for dir := filepath.Dir(relative); ; dir = filepath.Dir(dir) {
+		if _, err := v.rootFS.Stat(dir); err == nil {
+			return true
+		} else if !os.IsNotExist(err) {
+			return false
 		}
-		v.entries[dir] = names
+		if dir == "." || dir == string(filepath.Separator) {
+			return false
+		}
 	}
-	symlink, found = names[name]
-	return symlink, found
 }
 
 func (b *Bank) Aliases() []string {

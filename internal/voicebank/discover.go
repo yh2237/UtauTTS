@@ -41,7 +41,7 @@ func Discover(root string) ([]Summary, error) {
 	}
 	var result []Summary
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
 		summary, inspectErr := inspectDiscoveredRoot(filepath.Join(root, entry.Name()))
@@ -91,7 +91,7 @@ func findNestedVoicebankRoot(root string) (string, error) {
 	}
 	var found []string
 	for _, entry := range entries {
-		if !entry.IsDir() {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
 		if nested, nestedErr := findVoicebankRoot(filepath.Join(root, entry.Name())); nestedErr == nil {
@@ -141,7 +141,8 @@ func hasDirectFile(root string, names ...string) bool {
 }
 
 func hasVoicebankMetadata(root string) bool {
-	return hasDirectFile(root, "character.txt", "character.yaml", "prefix.map")
+	return hasDirectFile(root, "character.txt", "character.yaml", "character.yml", "prefix.map",
+		"presamp.ini", "arpasing.yaml", "dsconfig.yaml", "envccv.yaml", "en-xsampa.yaml", "en-cPv.yaml")
 }
 
 func hasDirectOto(root string) bool {
@@ -353,7 +354,14 @@ func safePresentationFile(root, relative string) string {
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return ""
 	}
-	if info, err := os.Stat(candidate); err != nil || info.IsDir() {
+	rootHandle, err := os.OpenRoot(root)
+	if err != nil {
+		return ""
+	}
+	defer rootHandle.Close()
+	relativePath := filepath.FromSlash(strings.TrimPrefix(relative, "/"))
+	info, err := rootHandle.Stat(relativePath)
+	if err != nil || info.IsDir() {
 		return ""
 	}
 	return candidate
@@ -377,5 +385,5 @@ func LoadPresentation(summary Summary) (Presentation, error) {
 }
 
 func looksLikeVoicebankRoot(root string) bool {
-	return hasDirectFile(root, "oto.ini", "character.txt", "prefix.map", "dsconfig.yaml")
+	return hasDirectFile(root, "oto.ini") || hasVoicebankMetadata(root)
 }
