@@ -154,7 +154,7 @@ func referenceInputs(cfg tts.Config, utterance linguistics.Utterance) (*refspeec
 	}
 	options := refspeech.Options{
 		Speed:      1,
-		PitchScale: cfg.IntonationStrength / settings.Number("intonation_strength"),
+		PitchScale: referencePitchScale(cfg),
 	}
 	if cfg.MoraDurationMS > 0 {
 		options.Speed = float32(plan.DefaultMoraDurationMS / cfg.MoraDurationMS)
@@ -167,6 +167,46 @@ func referenceInputs(cfg tts.Config, utterance linguistics.Utterance) (*refspeec
 		return nil, nil, nil, refspeech.Options{}, err
 	}
 	return service, provider, pieces, options, nil
+}
+
+func referencePitchScale(cfg tts.Config) float64 {
+	if !cfg.ApplyPitch && !cfg.ProsodyPitchOnly {
+		return 0
+	}
+	return cfg.IntonationStrength / settings.Number("intonation_strength")
+}
+
+func applyReferencePitch(cfg tts.Config, options *refspeech.Options, manual func(float64) float64, replace bool, planned []float64, unitCents map[int]float64) {
+	pitchEnabled := cfg.ApplyPitch || cfg.ProsodyPitchOnly
+	pitchScale := referencePitchScale(cfg)
+	flat := !pitchEnabled || pitchScale <= 0
+	if flat {
+		options.PitchScale = 1
+		options.ReplacePitch = true
+		options.PitchCents = func(float64) float64 { return 0 }
+	} else {
+		options.PitchScale = pitchScale
+		options.PitchCents = nil
+		options.ReplacePitch = false
+	}
+	if pitchEnabled && manual != nil {
+		options.PitchCents = manual
+		if !flat {
+			options.ReplacePitch = replace
+		}
+	}
+	if !pitchEnabled {
+		return
+	}
+	if pit := moraEnvelope(planned, unitCents, 0); pit != nil {
+		manual := options.PitchCents
+		options.PitchCents = func(ms float64) float64 {
+			if manual != nil {
+				return manual(ms) + pit(ms)
+			}
+			return pit(ms)
+		}
+	}
 }
 
 // referenceManualPitchは手動の抑揚を、最初のモーラの始まりからのミリ秒ごとのセントにする。
@@ -240,19 +280,11 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 			log("指定した長さを反映できませんでした")
 		}
 	}
-	if options.PitchCents, options.ReplacePitch, err = referenceManualPitch(cfg, reading, morae, planned); err != nil {
+	manualPitch, replacePitch, err := referenceManualPitch(cfg, reading, morae, planned)
+	if err != nil {
 		return nil, err
 	}
-	// 拡張編集のPITは、手動の抑揚の上に足す。
-	if pit := moraEnvelope(planned, unitCents, 0); pit != nil {
-		manual := options.PitchCents
-		options.PitchCents = func(ms float64) float64 {
-			if manual != nil {
-				return manual(ms) + pit(ms)
-			}
-			return pit(ms)
-		}
-	}
+	applyReferencePitch(cfg, &options, manualPitch, replacePitch, planned, unitCents)
 	refspeech.SetStage("索引を準備しています")
 	speech, err := service.SpeakReference(ctx, bank.Root, cfg.Color, referenceRecordings(bank, cfg.Tone, cfg.Color), cfg.WorldEnginePath, reference, options, cfg.Tone)
 	refspeech.SetStage("")
@@ -262,6 +294,14 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 	durations := planned
 	leading := speech.LeadingMS()
 	pcm := tts.ApplyPan(referenceAudio(speech, durations, unitGain), moraPanSegments(morae, durations, unitPan, leading))
+	pitchPoints := referenceMoraCents(speech.AutomaticF0, referenceCenterHz(speech.AutomaticF0), leading, morae, durations)
+	if referencePitchScale(cfg) <= 0 {
+		for index, mora := range morae {
+			if !mora.Pause {
+				pitchPoints[index] = 0
+			}
+		}
+	}
 	synthesisPlan := &plan.Plan{
 		Version: plan.Version, Voicebank: bank.Root, Text: cfg.Text, Reading: reading,
 		Language: language, Phonemizer: phonemizerID, Tone: cfg.Tone, Color: cfg.Color,
@@ -271,7 +311,7 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 	}
 	result := &tts.Result{Voicebank: bank, Plan: synthesisPlan, Audio: pcm,
 		MoraDurationsMS: durations, MoraPositionsMS: make([]float64, len(morae)),
-		PitchPoints: referenceMoraCents(speech.AutomaticF0, referenceCenterHz(speech.AutomaticF0), leading, morae, durations)}
+		PitchPoints: pitchPoints}
 	cursor := 0.0
 	for index, mora := range morae {
 		result.MoraPositionsMS[index] = cursor + durations[index]/2

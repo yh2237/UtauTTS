@@ -39,6 +39,37 @@ func TestReferenceUnitAdjustmentsSkipPauses(t *testing.T) {
 	}
 }
 
+func TestReferenceUnitAdjustmentsValidateAndRejectUnsupportedFields(t *testing.T) {
+	morae := []linguistics.Mora{{Text: "a"}, {Pause: true}, {Text: "i"}}
+	left := 0
+	offset := 10.0
+	flags := "g-5"
+	negative := -1
+	for name, overrides := range map[string][]plan.UnitOverride{
+		"offset":   {{Index: 0, OffsetMS: &offset}},
+		"flags":    {{Index: 0, Flags: &flags}},
+		"negative": {{Position: &negative, Pan: intPtr(30)}},
+		"role":     {{Index: 0, Role: "unknown"}},
+		"energy":   {{Index: 0, EnergyFactor: new(0.0)}},
+	} {
+		if _, _, _, err := referenceUnitAdjustments(tts.Config{UnitOverrides: overrides}, morae); err == nil {
+			t.Errorf("%s override was accepted", name)
+		}
+	}
+	if _, _, _, err := referenceUnitAdjustments(tts.Config{UnitOverrides: []plan.UnitOverride{
+		{Index: 0, Pan: intPtr(10)}, {Position: &left, Pan: intPtr(20)},
+	}}, morae); err == nil {
+		t.Fatal("duplicate unit override was accepted")
+	}
+	if _, _, pan, err := referenceUnitAdjustments(tts.Config{UnitOverrides: []plan.UnitOverride{
+		{Position: &left, Role: "transition", Pan: intPtr(40)},
+	}}, morae); err != nil || len(pan) != 0 {
+		t.Fatalf("missing transition role = %v, %v", pan, err)
+	}
+}
+
+func intPtr(value int) *int { return &value }
+
 func TestMoraEnvelopeRampsAtBoundaries(t *testing.T) {
 	envelope := moraEnvelope([]float64{100, 100}, map[int]float64{1: 2}, 1)
 	for ms, want := range map[float64]float64{50: 1, 100: 1.5, 150: 2, 90: 1, 110: 2} {

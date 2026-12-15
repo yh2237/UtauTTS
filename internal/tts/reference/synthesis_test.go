@@ -63,6 +63,33 @@ func TestReferencePlannedDurationsUsesPhonePlanTotal(t *testing.T) {
 	}
 }
 
+func TestReferencePitchOptionsRespectApplyPitch(t *testing.T) {
+	manual := func(float64) float64 { return 50 }
+	planned := []float64{100}
+	unitCents := map[int]float64{0: 1200}
+	t.Run("disabled ignores manual and unit pitch", func(t *testing.T) {
+		options := refspeech.Options{}
+		applyReferencePitch(tts.Config{ApplyPitch: false, IntonationStrength: 4}, &options, manual, true, planned, unitCents)
+		if options.PitchScale != 1 || !options.ReplacePitch || options.PitchCents == nil || options.PitchCents(50) != 0 {
+			t.Fatalf("disabled pitch options = %+v, cents = %v", options, options.PitchCents(50))
+		}
+	})
+	t.Run("zero strength stays flat but keeps edits", func(t *testing.T) {
+		options := refspeech.Options{}
+		applyReferencePitch(tts.Config{ApplyPitch: true, IntonationStrength: 0}, &options, manual, false, planned, unitCents)
+		if options.PitchScale != 1 || !options.ReplacePitch || options.PitchCents == nil || math.Abs(options.PitchCents(50)-1250) > 1e-9 {
+			t.Fatalf("flat pitch options = %+v, cents = %v", options, options.PitchCents(50))
+		}
+	})
+	t.Run("strength scales automatic movement", func(t *testing.T) {
+		options := refspeech.Options{}
+		applyReferencePitch(tts.Config{ApplyPitch: true, IntonationStrength: 2}, &options, nil, false, planned, nil)
+		if options.PitchScale != 0.5 || options.ReplacePitch || options.PitchCents != nil {
+			t.Fatalf("scaled pitch options = %+v", options)
+		}
+	})
+}
+
 func TestReferencePauseFloorOnlyWhenStretching(t *testing.T) {
 	morae := []linguistics.Mora{{Phones: []linguistics.Phone{{Symbol: "a", Role: "nucleus"}}}, {Pause: true}}
 	timing := refspeech.Timing{Durations: []int{4, 2}}
