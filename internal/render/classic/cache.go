@@ -27,9 +27,15 @@ var (
 	cachePruneMu              sync.Mutex
 	cacheWritesSincePrune     int
 	cachePinned               = map[string]int{}
+	cacheUseLocks             = map[string]*cacheUseLock{}
 	digestMu                  sync.Mutex
 	digestByStamp             = map[string]string{}
 )
+
+type cacheUseLock struct {
+	file *os.File
+	refs int
+}
 
 func resamplerCacheDir() string {
 	if resamplerCacheDirOverride != "" {
@@ -147,15 +153,57 @@ func (c *cacheKeys) key(resamplerPath string, args resamplerArgs) string {
 
 // pinCachedFileは、描画が使い終わるまで掃除で消さないファイルを登録する。返す関数で解除する。
 func pinCachedFile(path string) func() {
+	dir := filepath.Dir(path)
 	cachePruneMu.Lock()
 	cachePinned[path]++
-	cachePruneMu.Unlock()
-	return func() {
-		cachePruneMu.Lock()
-		if cachePinned[path]--; cachePinned[path] <= 0 {
-			delete(cachePinned, path)
-		}
+	if lock := cacheUseLocks[dir]; lock != nil {
+		lock.refs++
 		cachePruneMu.Unlock()
+		return func() { unpinCachedFile(path, dir) }
+	}
+	cachePruneMu.Unlock()
+
+	file, err := openCacheLockFile(dir)
+	if err != nil {
+		return func() { unpinCachedFile(path, dir) }
+	}
+	locked, err := lockCacheFile(file, false, true)
+	if err != nil || !locked {
+		_ = file.Close()
+		return func() { unpinCachedFile(path, dir) }
+	}
+	cachePruneMu.Lock()
+	if existing := cacheUseLocks[dir]; existing != nil {
+		existing.refs++
+		cachePruneMu.Unlock()
+		_ = unlockCacheFile(file)
+		_ = file.Close()
+	} else {
+		cacheUseLocks[dir] = &cacheUseLock{file: file, refs: 1}
+		cachePruneMu.Unlock()
+	}
+	return func() { unpinCachedFile(path, dir) }
+}
+
+func unpinCachedFile(path, dir string) {
+	prune := false
+	cachePruneMu.Lock()
+	if cachePinned[path]--; cachePinned[path] <= 0 {
+		delete(cachePinned, path)
+	}
+	lock := cacheUseLocks[dir]
+	if lock != nil {
+		lock.refs--
+		if lock.refs <= 0 {
+			delete(cacheUseLocks, dir)
+			_ = unlockCacheFile(lock.file)
+			_ = lock.file.Close()
+			prune = true
+		}
+	}
+	cachePruneMu.Unlock()
+	if prune {
+		maybePruneResamplerCache(dir)
 	}
 }
 
@@ -251,13 +299,28 @@ func maybePruneResamplerCache(cacheDir string) {
 	cachePruneMu.Lock()
 	cacheWritesSincePrune++
 	shouldPrune := cacheWritesSincePrune >= 32
-	if shouldPrune {
-		cacheWritesSincePrune = 0
-	}
 	cachePruneMu.Unlock()
 	if !shouldPrune {
 		return
 	}
+	lockFile, err := openCacheLockFile(cacheDir)
+	if err != nil {
+		return
+	}
+	locked, err := lockCacheFile(lockFile, true, false)
+	if err != nil || !locked {
+		_ = lockFile.Close()
+		return
+	}
+	defer func() {
+		_ = unlockCacheFile(lockFile)
+		_ = lockFile.Close()
+	}()
+	cachePruneMu.Lock()
+	if cacheWritesSincePrune >= 32 {
+		cacheWritesSincePrune = 0
+	}
+	cachePruneMu.Unlock()
 	entries, err := os.ReadDir(cacheDir)
 	if err != nil || len(entries) <= maxCachedResamplerFiles {
 		return
