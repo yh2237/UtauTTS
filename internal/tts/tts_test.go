@@ -12,6 +12,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/openjtalk"
+	"github.com/yh2237/UtauTTS/internal/oto"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
@@ -80,6 +81,37 @@ func TestAliasProfilesBundleSelectionAndTimingSettings(t *testing.T) {
 	applyAliasProfile(nil, &enhanced)
 	if enhanced.AliasPolicy != voicebank.AliasPolicyCVVCPrefer || enhanced.CVVCTiming != render.CVVCTimingSequential || enhanced.CVVCTransitionGain != 0.35 || enhanced.CVVCPreBoundaryFade {
 		t.Fatalf("enhanced profile = %+v", enhanced)
+	}
+
+	preferred := Config{AliasPolicy: voicebank.AliasPolicyCVVCPrefer}
+	applyAliasProfile(nil, &preferred)
+	if preferred.AliasPolicy != voicebank.AliasPolicyCVVCPrefer || preferred.CVVCTransitionGain != 0.35 {
+		t.Fatalf("cvvc-prefer profile = %+v", preferred)
+	}
+
+	entries := map[string][]oto.Entry{}
+	for _, vowel := range []string{"a", "i", "u", "e", "o", "n"} {
+		for _, consonant := range []string{"k", "s", "t", "h"} {
+			entries[vowel+" "+consonant] = nil
+		}
+	}
+	cvvcBank := &voicebank.Bank{Entries: entries}
+	if !cvvcBank.RecommendCVVCEnhanced() {
+		t.Fatal("test bank was not recognized as CVVC")
+	}
+	english := Config{AliasPolicy: voicebank.AliasPolicyAuto}
+	if err := applyAliasProfileForLanguage(cvvcBank, &english, "en"); err != nil {
+		t.Fatal(err)
+	}
+	if english.AliasPolicy != voicebank.AliasPolicyAuto || english.CVVCTransitionGain != 1 {
+		t.Fatalf("English auto profile = %+v", english)
+	}
+	japanese := Config{AliasPolicy: voicebank.AliasPolicyAuto}
+	if err := applyAliasProfileForLanguage(cvvcBank, &japanese, "ja"); err != nil {
+		t.Fatal(err)
+	}
+	if japanese.AliasPolicy != voicebank.AliasPolicyCVVCPrefer || japanese.CVVCTransitionGain != 0.35 {
+		t.Fatalf("Japanese auto profile = %+v", japanese)
 	}
 
 	muted := Config{AliasPolicy: voicebank.AliasPolicyEnhanced, CVVCTransitionGainSet: true, CVVCPreBoundaryFade: true}

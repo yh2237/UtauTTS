@@ -271,9 +271,6 @@ func Synthesize(cfg Config) (*Result, error) {
 	if requestedAliasPolicy == "" {
 		requestedAliasPolicy = voicebank.AliasPolicyAuto
 	}
-	if err := applyAliasProfile(bank, &cfg); err != nil {
-		return nil, err
-	}
 	applyVoicebankDictionary(bank, &cfg)
 	traceMark(&start, "setup")
 	utterance, err := resolvePronunciation(cfg)
@@ -282,6 +279,9 @@ func Synthesize(cfg Config) (*Result, error) {
 	}
 	if len(utterance.Morae) == 0 {
 		return nil, fmt.Errorf("no pronounceable morae in the input")
+	}
+	if err := applyAliasProfileForLanguage(bank, &cfg, utterance.Language); err != nil {
+		return nil, err
 	}
 	method, err := lookupMethod(cfg.Method)
 	if err != nil {
@@ -306,16 +306,29 @@ func applyVoicebankDictionary(bank *voicebank.Bank, cfg *Config) {
 }
 
 func applyAliasProfile(bank *voicebank.Bank, cfg *Config) error {
+	return applyAliasProfileForLanguage(bank, cfg, "")
+}
+
+func applyAliasProfileForLanguage(bank *voicebank.Bank, cfg *Config, language string) error {
 	if cfg.CVVCTiming == "" {
 		cfg.CVVCTiming = render.CVVCTimingSequential
 	}
 	policy := cfg.AliasPolicy
-	enhanced := policy == voicebank.AliasPolicyEnhanced
-	if policy == "" || policy == voicebank.AliasPolicyAuto {
-		enhanced = bank != nil && bank.RecommendCVVCEnhanced()
+	if policy == "" {
+		policy = voicebank.AliasPolicyAuto
 	}
-	if enhanced {
+	enhanced := false
+	switch policy {
+	case voicebank.AliasPolicyAuto:
+		if aliasProfileIsJapanese(language, bank) && bank != nil && bank.RecommendCVVCEnhanced() {
+			cfg.AliasPolicy = voicebank.AliasPolicyCVVCPrefer
+			enhanced = true
+		}
+	case voicebank.AliasPolicyEnhanced:
 		cfg.AliasPolicy = voicebank.AliasPolicyCVVCPrefer
+		enhanced = true
+	case voicebank.AliasPolicyCVVCPrefer:
+		enhanced = true
 	}
 	if !cfg.CVVCTransitionGainSet && cfg.CVVCTransitionGain == 0 {
 		cfg.CVVCTransitionGain = 1
@@ -324,6 +337,17 @@ func applyAliasProfile(bank *voicebank.Bank, cfg *Config) error {
 		}
 	}
 	return plan.ValidateCVVC(cfg.CVVCTiming, cfg.CVVCTransitionGain)
+}
+
+func aliasProfileIsJapanese(language string, bank *voicebank.Bank) bool {
+	if strings.TrimSpace(language) != "" {
+		return linguistics.NormalizeLanguage(language) == linguistics.LanguageJapanese
+	}
+	if bank != nil {
+		suggested, _ := bank.SuggestedLanguage()
+		return suggested == linguistics.LanguageJapanese
+	}
+	return true
 }
 
 // 音声を合成せず韻律を予測する。プレビューでも手動のモーラ長を尊重する。
