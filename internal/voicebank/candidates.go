@@ -50,6 +50,14 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 			endingSpecs[index] = affixCandidatesWithFallback(endingSpecs[index], affix, true)
 		}
 	}
+	if explicitCandidates && aliases.MainFirstAvailable {
+		for _, candidate := range candidateSpecs {
+			if c.hasUsableCandidateEntries([]aliasCandidate{candidate}) {
+				candidateSpecs = []aliasCandidate{candidate}
+				break
+			}
+		}
+	}
 	if !explicitCandidates && previousVowel == "cl" && !c.hasUsableCandidateEntries(candidateSpecs) {
 		// 促音後は無音から始まるため、単独音がなければ語頭形を使う。
 		headSpecs := aliasCandidatesWithPolicy(mora.Text, "", true, policy)

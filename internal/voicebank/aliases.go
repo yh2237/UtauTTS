@@ -2,13 +2,14 @@ package voicebank
 
 // AliasHintsは音素列から波形合成の原音選択へ渡すUTAUエイリアス候補。
 type AliasHints struct {
-	Main            []string
-	MainKinds       []string
-	Transition      []string
-	Endings         [][]string
-	EndingPhones    [][]string          `json:",omitempty"`
-	EndingFallbacks [][]CodaAlias       `json:",omitempty"`
-	MainMissing     map[string][]string `json:",omitempty"`
+	Main               []string
+	MainKinds          []string
+	Transition         []string
+	Endings            [][]string
+	EndingPhones       [][]string          `json:",omitempty"`
+	EndingFallbacks    [][]CodaAlias       `json:",omitempty"`
+	MainMissing        map[string][]string `json:",omitempty"`
+	MainFirstAvailable bool                `json:",omitempty"`
 }
 
 // Emptyはエイリアス候補が何も設定されていないかを返す。

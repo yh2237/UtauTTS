@@ -42,6 +42,12 @@ var vccvEnglishSymbols = map[string][]string{
 
 type englishARPAsingPhonemizer struct{}
 
+// OpenUtauのArpasingPhonemizer.LoadVowelFallbacksと同じ代替。
+var arpasingVowelFallbacks = map[string][]string{
+	"aa": {"ah", "ae"}, "ae": {"ah", "aa"}, "ah": {"aa", "ae"}, "ao": {"ow"}, "ow": {"ao"},
+	"eh": {"ae"}, "ih": {"iy"}, "iy": {"ih"}, "uh": {"uw"}, "uw": {"uh"}, "aw": {"ao"},
+}
+
 func (englishARPAsingPhonemizer) ID() string       { return linguistics.PhonemizerEnglish }
 func (englishARPAsingPhonemizer) Language() string { return linguistics.LanguageEnglish }
 
@@ -59,11 +65,13 @@ func (englishARPAsingPhonemizer) Aliases(utterance linguistics.Utterance, _ voic
 			continue
 		}
 		symbol := mora.Text
-		candidates := []string{previous + " " + symbol, symbol}
-		if previous != "-" {
-			candidates = append(candidates, "- "+symbol)
+		// OpenUtauのLatinDiphonePhonemizerと同じく、音源にある最初の別名を使う。
+		candidates := []string{previous + " " + symbol}
+		for _, fallback := range arpasingVowelFallbacks[symbol] {
+			candidates = append(candidates, previous+" "+fallback)
 		}
-		hints[i] = voicebank.AliasHints{Main: uniqueStrings(candidates)}
+		candidates = append(candidates, "- "+symbol, symbol)
+		hints[i] = voicebank.AliasHints{Main: uniqueStrings(candidates), MainFirstAvailable: true}
 		previous = symbol
 		lastNonPause = i
 	}

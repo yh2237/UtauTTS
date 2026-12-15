@@ -23,14 +23,6 @@ func (b *Bank) SuggestedLanguage() (string, string) {
 	if strings.Contains(configured, "xsampa") {
 		return linguistics.LanguageEnglish, linguistics.PhonemizerEnglishDelta
 	}
-	// OpenUtauの英語の発音変換は、音源の直下にある自分の設定ファイルを読む。
-	for _, config := range []struct{ file, phonemizer string }{
-		{"envccv.yaml", linguistics.PhonemizerEnglishVCCV}, {"en-xsampa.yaml", linguistics.PhonemizerEnglishDelta}, {"en-cPv.yaml", linguistics.PhonemizerEnglishCV},
-	} {
-		if b.Root != "" && findRootFile(b.Root, config.file) != "" {
-			return linguistics.LanguageEnglish, config.phonemizer
-		}
-	}
 	// 音高ごとの収録は、別名に接頭辞・接尾辞が付く。
 	affixes := []Affix{{}}
 	for _, subbank := range b.Subbanks {
@@ -57,6 +49,19 @@ func (b *Bank) SuggestedLanguage() (string, string) {
 			}
 		}
 		return false
+	}
+	// OpenUtauの英語の発音変換は、音源の直下にある自分の設定ファイルを読む。
+	for _, config := range []struct{ file, phonemizer string }{
+		{"envccv.yaml", linguistics.PhonemizerEnglishVCCV}, {"en-xsampa.yaml", linguistics.PhonemizerEnglishDelta}, {"en-cPv.yaml", linguistics.PhonemizerEnglishCV},
+	} {
+		if b.Root == "" || findRootFile(b.Root, config.file) == "" {
+			continue
+		}
+		// C+VとARPAsingの両方の設定を同梱した音源は、二音素があればARPAsingで使う。
+		if config.phonemizer == linguistics.PhonemizerEnglishCV && has("hh ah", "ah l") {
+			continue
+		}
+		return linguistics.LanguageEnglish, config.phonemizer
 	}
 	if has("-h@", "-hA", "-b&") {
 		return linguistics.LanguageEnglish, linguistics.PhonemizerEnglishVCCV
