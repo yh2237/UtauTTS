@@ -123,17 +123,19 @@ func Load(root string) (*Bank, error) {
 			}
 			return nil, err
 		}
+		dir := filepath.Dir(path)
 		files := rootEntries
-		if dir := filepath.Dir(path); dir != absRoot {
+		if dir != absRoot {
 			files, err = os.ReadDir(dir)
 			if err != nil {
 				return nil, err
 			}
 		}
+		regularSources := regularSourceNames(files)
 		addFilenameAliases(ini, files, bank.useFilenameAsAlias)
 		for alias, entries := range ini.Entries {
 			for _, entry := range entries {
-				if !pathValidator.within(entry.Filename) {
+				if !pathValidator.withinSource(entry.Filename, dir, regularSources) {
 					// 文字化けしたパスは、その行だけ無視する。
 					if lexicallyWithin(absRoot, entry.Filename) && unusablePath(entry.Filename) {
 						bank.Diagnostics = append(bank.Diagnostics, Diagnostic{Path: path, Message: fmt.Sprintf("skipped oto entry %q with an unusable source path", entry.Filename)})
@@ -195,6 +197,40 @@ func (v *sourcePathValidator) within(candidate string) bool {
 	allowed := v.check(candidate)
 	v.checked[candidate] = allowed
 	return allowed
+}
+
+func regularSourceNames(files []os.DirEntry) map[string]struct{} {
+	names := make(map[string]struct{}, len(files))
+	for _, file := range files {
+		if file.Type().IsRegular() {
+			names[file.Name()] = struct{}{}
+		}
+	}
+	return names
+}
+
+func (v *sourcePathValidator) withinSource(candidate, directory string, regularSources map[string]struct{}) bool {
+	candidate = filepath.Clean(candidate)
+	if allowed, ok := v.checked[candidate]; ok {
+		return allowed
+	}
+	allowed := false
+	if _, regular := regularSources[filepath.Base(candidate)]; regular && filepath.Dir(candidate) == filepath.Clean(directory) {
+		allowed = v.directoryWithin(directory)
+	}
+	if !allowed {
+		allowed = v.check(candidate)
+	}
+	v.checked[candidate] = allowed
+	return allowed
+}
+
+func (v *sourcePathValidator) directoryWithin(directory string) bool {
+	directory = filepath.Clean(directory)
+	if directory == v.root {
+		return true
+	}
+	return v.within(directory)
 }
 
 func lexicallyWithin(root, candidate string) bool {

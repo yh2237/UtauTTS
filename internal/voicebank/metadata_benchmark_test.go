@@ -63,3 +63,30 @@ func BenchmarkBankMetadata(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkLoadLargeBank(b *testing.B) {
+	root := b.TempDir()
+	const files = 150
+	var otoText strings.Builder
+	for i := 0; i < files*5; i++ {
+		name := fmt.Sprintf("recording-%04d.wav", i%files)
+		fmt.Fprintf(&otoText, "%s=alias-%04d,0,40,0,60,30\n", name, i)
+	}
+	for i := 0; i < files; i++ {
+		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("recording-%04d.wav", i)), nil, 0o600); err != nil {
+			b.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte(otoText.String()), 0o600); err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		var err error
+		benchmarkBank, err = Load(root)
+		if err != nil {
+			b.Fatal(err)
+		}
+	}
+}
