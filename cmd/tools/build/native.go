@@ -271,6 +271,9 @@ func buildNativeEngines(root string, opts nativeOptions) error {
 	if _, err := ensureOpenJTalkDictionary(buildDir, outDir); err != nil {
 		return err
 	}
+	if _, err := ensureUniG2PModel(filepath.Join(root, "build", "cache"), outDir); err != nil {
+		return err
+	}
 	fmt.Printf("Built native engines at %s\n", outDir)
 	return nil
 }

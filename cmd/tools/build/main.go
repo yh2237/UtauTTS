@@ -64,6 +64,7 @@ Web (WebAssembly):
 Assets & Checks:
   models              Download and verify reference-matching models into models/reference
   dict                Download and verify the Open JTalk dictionary
+  unig2p              Download and verify the UniG2P model into runtime/unig2p-v0.1.0
   licenses            Collect third-party and Qt licenses into a package directory
   collect-go-licenses Collect Go runtime and module licenses into a package directory
   verify-go-licenses  Verify a package's licenses/Go directory matches go.mod
@@ -116,6 +117,8 @@ func main() {
 		err = cmdModels(root, args)
 	case "dict":
 		err = cmdDict(root, args)
+	case "unig2p":
+		err = cmdUniG2P(root, args)
 	case "native":
 		err = cmdNative(root, args)
 	case "qt":

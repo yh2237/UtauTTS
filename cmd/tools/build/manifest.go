@@ -18,6 +18,9 @@ const (
 	openJTalkDictURL    = "https://github.com/r9y9/open_jtalk/releases/download/v1.11.1/open_jtalk_dic_utf_8-1.11.tar.gz"
 	openJTalkDictSHA256 = "fe6ba0e43542cef98339abdffd903e062008ea170b04e7e2a35da805902f382a"
 
+	unig2pModelName = "unig2p-v0.1.0"
+	unig2pModelBase = "https://github.com/yh2237/unig2p-go/releases/download/v0.1.0"
+
 	ortVersion = "1.23.2"
 	ortURL     = "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-1.23.2.tgz"
 	ortSHA256  = "0b8707d7efab9a2bea63564d66cad79e897cfd0bd627e5ae000488ffc1c45c7d"
@@ -34,6 +37,11 @@ var ortExtractFiles = []string{
 	"package/dist/ort.webgpu.min.js",
 	"package/dist/ort-wasm-simd-threaded.asyncify.mjs",
 	"package/dist/ort-wasm-simd-threaded.asyncify.wasm",
+}
+
+var unig2pModelAssets = []pinnedAsset{
+	{Name: "model.json", URL: unig2pModelBase + "/model.json", SHA256: "ecc594c025daf69771e3fa766602f679955d71845f2f3b30b2c6969b8bf58f68"},
+	{Name: "model.safetensors", URL: unig2pModelBase + "/model.safetensors", SHA256: "69954ca5f4520c21cfdf3270fb79a9ab10718a1f02dc60a795a0f8edc039c772"},
 }
 
 var referenceModelAssets = []pinnedAsset{

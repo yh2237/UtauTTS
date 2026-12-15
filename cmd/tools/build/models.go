@@ -61,6 +61,42 @@ func ensureOpenJTalkDictionary(cacheDir, dstParentDir string) (string, error) {
 	return dictDir, nil
 }
 
+func ensureUniG2PModel(cacheDir, dstParentDir string) (string, error) {
+	modelDir := filepath.Join(dstParentDir, unig2pModelName)
+	cacheModelDir := filepath.Join(cacheDir, unig2pModelName)
+	for _, asset := range unig2pModelAssets {
+		dst := filepath.Join(modelDir, asset.Name)
+		if got, err := fileSHA256(dst); err == nil && got == asset.SHA256 {
+			continue
+		}
+		cached := filepath.Join(cacheModelDir, asset.Name)
+		if err := downloadVerified(asset.URL, cached, asset.SHA256); err != nil {
+			return "", err
+		}
+		if err := copyFile(cached, dst); err != nil {
+			return "", err
+		}
+	}
+	return modelDir, nil
+}
+
+func cmdUniG2P(root string, args []string) error {
+	fs := flag.NewFlagSet("unig2p", flag.ContinueOnError)
+	outDir := filepath.Join(root, "runtime")
+	cacheDir := filepath.Join(root, "build", "cache")
+	fs.StringVar(&outDir, "out", outDir, "directory where unig2p-v0.1.0 will be placed")
+	fs.StringVar(&cacheDir, "cache", cacheDir, "download cache directory")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	modelDir, err := ensureUniG2PModel(cacheDir, outDir)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("UniG2P model ready: %s\n", modelDir)
+	return nil
+}
+
 func cmdDict(root string, args []string) error {
 	fs := flag.NewFlagSet("dict", flag.ContinueOnError)
 	outDir := filepath.Join(root, "runtime")
