@@ -18,6 +18,11 @@ type installVoicebankRequest struct {
 	Name    string `json:"name,omitempty"`
 }
 
+var (
+	maxVoicebankArchiveEntries       = 20000
+	maxVoicebankArchiveBytes   int64 = 4 << 30
+)
+
 func (e *Engine) installVoicebank(data []byte) (any, error) {
 	var request installVoicebankRequest
 	if len(data) != 0 {
@@ -37,6 +42,9 @@ func (e *Engine) installVoicebank(data []byte) (any, error) {
 	if len(archive.File) == 0 {
 		return nil, fmt.Errorf("voicebank archive is empty")
 	}
+	if len(archive.File) > maxVoicebankArchiveEntries {
+		return nil, fmt.Errorf("voicebank archive has too many entries: %d (at most %d)", len(archive.File), maxVoicebankArchiveEntries)
+	}
 
 	if err := os.MkdirAll(e.config.VoiceDir, 0o755); err != nil {
 		return nil, fmt.Errorf("create voice directory: %w", err)
@@ -47,6 +55,7 @@ func (e *Engine) installVoicebank(data []byte) (any, error) {
 	}
 	defer os.RemoveAll(staging)
 
+	var extractedBytes int64
 	for _, file := range archive.File {
 		name := strings.Trim(strings.ReplaceAll(zipEntryName(file), "\\", "/"), "/")
 		if name == "" {
@@ -69,8 +78,17 @@ func (e *Engine) installVoicebank(data []byte) (any, error) {
 		if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
 			return nil, fmt.Errorf("create parent folder: %w", err)
 		}
-		if err := extractZipEntry(file, destination); err != nil {
+		remaining := maxVoicebankArchiveBytes - extractedBytes
+		if remaining < 0 || file.UncompressedSize64 > uint64(remaining) {
+			return nil, fmt.Errorf("voicebank archive expands beyond the %d byte limit", maxVoicebankArchiveBytes)
+		}
+		written, err := extractZipEntry(file, destination, remaining)
+		if err != nil {
 			return nil, err
+		}
+		extractedBytes += written
+		if extractedBytes > maxVoicebankArchiveBytes {
+			return nil, fmt.Errorf("voicebank archive expands beyond the %d byte limit", maxVoicebankArchiveBytes)
 		}
 	}
 
@@ -243,19 +261,29 @@ func withinDirectory(root, target string) bool {
 	return relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)))
 }
 
-func extractZipEntry(file *zip.File, destination string) error {
+func extractZipEntry(file *zip.File, destination string, limit int64) (int64, error) {
 	source, err := file.Open()
 	if err != nil {
-		return fmt.Errorf("open entry %s: %w", file.Name, err)
+		return 0, fmt.Errorf("open entry %s: %w", file.Name, err)
 	}
 	defer source.Close()
 	target, err := os.OpenFile(destination, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
 	if err != nil {
-		return fmt.Errorf("create %s: %w", destination, err)
+		return 0, fmt.Errorf("create %s: %w", destination, err)
 	}
-	defer target.Close()
-	if _, err := io.Copy(target, source); err != nil {
-		return fmt.Errorf("write %s: %w", destination, err)
+	written, copyErr := io.Copy(target, io.LimitReader(source, limit+1))
+	closeErr := target.Close()
+	if copyErr != nil {
+		_ = os.Remove(destination)
+		return 0, fmt.Errorf("write %s: %w", destination, copyErr)
 	}
-	return nil
+	if closeErr != nil {
+		_ = os.Remove(destination)
+		return 0, fmt.Errorf("write %s: %w", destination, closeErr)
+	}
+	if written > limit {
+		_ = os.Remove(destination)
+		return 0, fmt.Errorf("archive entry %s exceeds the remaining size limit", file.Name)
+	}
+	return written, nil
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -100,6 +101,48 @@ func TestInstallVoicebankRejectsArchiveWithoutVoicebankAndKeepsOldBank(t *testin
 		if err != nil || string(got) != body {
 			t.Fatalf("old bank lost or changed %s: %q %v", name, got, err)
 		}
+	}
+}
+
+func TestInstallVoicebankEnforcesArchiveLimits(t *testing.T) {
+	savedEntries, savedBytes := maxVoicebankArchiveEntries, maxVoicebankArchiveBytes
+	t.Cleanup(func() {
+		maxVoicebankArchiveEntries, maxVoicebankArchiveBytes = savedEntries, savedBytes
+	})
+	engine := newTestEngine(t, Config{VoiceDir: t.TempDir()})
+
+	maxVoicebankArchiveEntries = 2
+	zipPath := filepath.Join(t.TempDir(), "many.zip")
+	writeBankZip(t, zipPath, map[string]string{"oto.ini": "a.wav=あ,0,0,0,0,0\n", "a.txt": "a", "b.txt": "b"})
+	if _, err := engine.installVoicebank(installRequest(t, zipPath)); err == nil || !strings.Contains(err.Error(), "too many entries") {
+		t.Fatalf("entry limit error = %v", err)
+	}
+
+	maxVoicebankArchiveEntries = 20000
+	maxVoicebankArchiveBytes = 8
+	zipPath = filepath.Join(t.TempDir(), "large.zip")
+	writeBankZip(t, zipPath, map[string]string{"oto.ini": "a.wav=あ,0,0,0,0,0\n"})
+	if _, err := engine.installVoicebank(installRequest(t, zipPath)); err == nil || !strings.Contains(err.Error(), "byte limit") {
+		t.Fatalf("size limit error = %v", err)
+	}
+}
+
+func TestExtractZipEntryLimitsActualExpansion(t *testing.T) {
+	zipPath := filepath.Join(t.TempDir(), "spoofed.zip")
+	writeBankZip(t, zipPath, map[string]string{"big.txt": strings.Repeat("x", 20)})
+	archive, err := zip.OpenReader(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	file := archive.File[0]
+	file.UncompressedSize64 = 1
+	destination := filepath.Join(t.TempDir(), "big.txt")
+	if _, err := extractZipEntry(file, destination, 10); err == nil {
+		t.Fatal("entry larger than the remaining limit was extracted")
+	}
+	if _, err := os.Stat(destination); err == nil {
+		t.Fatal("partially extracted file was left behind")
 	}
 }
 
