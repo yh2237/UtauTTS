@@ -165,6 +165,54 @@ func TestResolveVCVBeatsCVVCInAutoButCVVCPreferCanOverride(t *testing.T) {
 	}
 }
 
+func TestResolveCVOnlyUsesInitialContextAsFallback(t *testing.T) {
+	morae, err := linguistics.ParseKana("あか")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bank := &Bank{Entries: map[string][]oto.Entry{
+		"- あ": {{Alias: "- あ", Filename: "a-start.wav"}},
+		"か":   {{Alias: "か", Filename: "ka.wav"}},
+	}}
+	got, err := bank.ResolveWithConfig(morae, ResolveConfig{AliasPolicy: AliasPolicyCVOnly})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].Alias != "- あ" || got[1].Alias != "か" || !IsSingleCVSelection(got[0]) {
+		t.Fatalf("cv-only fallback = %#v", got)
+	}
+}
+
+func TestResolveCVOnlySuppressesExplicitTransitions(t *testing.T) {
+	morae, err := linguistics.ParseKana("あか")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bank := &Bank{Entries: map[string][]oto.Entry{
+		"あ":   {{Alias: "あ", Filename: "a.wav"}},
+		"か":   {{Alias: "か", Filename: "ka.wav"}},
+		"a k": {{Alias: "a k", Filename: "ak.wav"}},
+	}}
+	aliases := []AliasHints{
+		{Main: []string{"あ"}, MainKinds: []string{"cv"}},
+		{Main: []string{"か"}, MainKinds: []string{"cv"}, Transition: []string{"a k"}},
+	}
+	got, err := bank.ResolveWithConfig(morae, ResolveConfig{AliasPolicy: AliasPolicyCVOnly, Aliases: aliases})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[1].Alias != "か" || got[1].Composite || got[1].Transition != nil {
+		t.Fatalf("cv-only explicit candidate = %#v", got[1])
+	}
+	preferred, err := bank.ResolveWithConfig(morae, ResolveConfig{AliasPolicy: AliasPolicyCVVCPrefer, Aliases: aliases})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !preferred[1].Composite || preferred[1].Transition == nil || preferred[1].Transition.Alias != "a k" {
+		t.Fatalf("cvvc-prefer explicit candidate = %#v", preferred[1])
+	}
+}
+
 func TestResolveCVOnlySuppressesVCVCandidates(t *testing.T) {
 	bank := &Bank{Entries: map[string][]oto.Entry{
 		"- あ": {{Alias: "- あ"}},

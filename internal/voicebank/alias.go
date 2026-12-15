@@ -42,6 +42,9 @@ type AliasCapabilities struct {
 
 func ClassifyAlias(alias string) AliasKind {
 	alias = strings.TrimSpace(alias)
+	if base, _, ok := splitToneSuffix(alias); ok {
+		alias = base
+	}
 	if alias == "" {
 		return AliasOther
 	}
@@ -161,7 +164,8 @@ func (b *Bank) AliasCapabilities() AliasCapabilities {
 		VCVContexts: map[string]int{},
 		VCContexts:  map[string]int{},
 	}
-	for alias := range b.Entries {
+	for rawAlias := range b.Entries {
+		alias := b.aliasForInventory(rawAlias)
 		kind := ClassifyAlias(alias)
 		if kind == AliasOther && (IsInitialContextAlias(alias) || IsContextVCVAlias(alias)) {
 			kind = AliasVCV
@@ -197,4 +201,39 @@ func (b *Bank) AliasCapabilities() AliasCapabilities {
 		}
 	}
 	return capabilities
+}
+
+func (b *Bank) aliasForInventory(alias string) string {
+	alias = strings.TrimSpace(alias)
+	if base, _, ok := splitToneSuffix(alias); ok {
+		alias = base
+	}
+	var bestPrefix, bestSuffix string
+	consider := func(prefix, suffix string) {
+		if prefix != "" && len(prefix) > len(bestPrefix) && strings.HasPrefix(alias, prefix) && len(alias) > len(prefix) {
+			bestPrefix = prefix
+		}
+		if suffix != "" && len(suffix) > len(bestSuffix) && strings.HasSuffix(alias, suffix) && len(alias) > len(suffix) {
+			bestSuffix = suffix
+		}
+	}
+	if b != nil {
+		for _, subbank := range b.Subbanks {
+			consider(subbank.Prefix, subbank.Suffix)
+		}
+		for _, affix := range b.PrefixMap {
+			consider(affix.Prefix, affix.Suffix)
+		}
+	}
+	if bestSuffix != "" {
+		alias = strings.TrimSuffix(alias, bestSuffix)
+	}
+	if bestPrefix != "" {
+		alias = strings.TrimPrefix(alias, bestPrefix)
+	}
+	alias = strings.TrimSpace(alias)
+	if base, _, ok := splitToneSuffix(alias); ok {
+		alias = base
+	}
+	return alias
 }

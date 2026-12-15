@@ -19,6 +19,9 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 	if explicitCandidates {
 		candidateSpecs = explicitMainAliasCandidates(aliases.Main, aliases.MainKinds, mora.Text)
 		transitionSpecs = explicitAliasCandidates(aliases.Transition, AliasVC)
+		if policy == AliasPolicyCVOnly {
+			transitionSpecs = nil
+		}
 	}
 	var endingSpecs [][]aliasCandidate
 	if aliases != nil {

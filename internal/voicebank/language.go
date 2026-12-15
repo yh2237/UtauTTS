@@ -90,14 +90,32 @@ func (b *Bank) SuggestedLanguage() (string, string) {
 
 // splitToneSuffixは別名の末尾の音高（B3、A#3など）を分ける。
 func splitToneSuffix(alias string) (string, string, bool) {
+	trimmed := strings.TrimSpace(alias)
+	if trimmed == "" {
+		return alias, "", false
+	}
+	if index := strings.LastIndexAny(trimmed, " \t"); index >= 0 {
+		if token := trimmed[index+1:]; token != "" {
+			if _, ok := toneNumber(token); ok {
+				if base := strings.TrimSpace(trimmed[:index]); base != "" {
+					return base, token, true
+				}
+			}
+		}
+	}
 	for size := 3; size >= 2; size-- {
-		if len(alias) <= size {
+		if len(trimmed) <= size {
 			continue
 		}
-		suffix := alias[len(alias)-size:]
-		if _, ok := toneNumber(suffix); ok {
-			return alias[:len(alias)-size], suffix, true
+		suffix := trimmed[len(trimmed)-size:]
+		if _, ok := toneNumber(suffix); !ok {
+			continue
 		}
+		base := trimmed[:len(trimmed)-size]
+		if len(base) > 1 && (base[len(base)-1] == '_' || base[len(base)-1] == '-') {
+			base = base[:len(base)-1]
+		}
+		return base, suffix, true
 	}
 	return alias, "", false
 }

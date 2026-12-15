@@ -10,18 +10,22 @@ import (
 
 func TestClassifyAlias(t *testing.T) {
 	tests := map[string]AliasKind{
-		"あ":     AliasCV,
-		"きゃ":    AliasCV,
-		"- あ":   AliasVCV,
-		"a か":   AliasVCV,
-		"n だ":   AliasVCV,
-		"あ か":   AliasVCV,
-		"* あ":   AliasCV,
-		"あ k":   AliasVC,
-		"a k":   AliasVC,
-		"R":     AliasOther,
-		"pau":   AliasOther,
-		"a b c": AliasOther,
+		"あ":      AliasCV,
+		"きゃ":     AliasCV,
+		"- あ":    AliasVCV,
+		"a か":    AliasVCV,
+		"n だ":    AliasVCV,
+		"あ か":    AliasVCV,
+		"* あ":    AliasCV,
+		"あ k":    AliasVC,
+		"a k":    AliasVC,
+		"R":      AliasOther,
+		"pau":    AliasOther,
+		"a b c":  AliasOther,
+		"a kA3":  AliasVC,
+		"a k_C4": AliasVC,
+		"- か C4": AliasVCV,
+		"a か C4": AliasVCV,
 	}
 	for alias, want := range tests {
 		if got := ClassifyAlias(alias); got != want {
@@ -92,13 +96,39 @@ func TestSyntheticClosureDoesNotDisableSingleCV(t *testing.T) {
 }
 
 func TestAliasCapabilitiesRecognizeToneSuffixedContext(t *testing.T) {
-	bank := &Bank{Entries: map[string][]oto.Entry{
-		"- か C4": {{Alias: "- か C4"}},
-		"a か C4": {{Alias: "a か C4"}},
-	}}
+	bank := &Bank{
+		PrefixMap: map[string]Affix{"C4": {Suffix: "_P4"}},
+		Entries: map[string][]oto.Entry{
+			"- か C4": {{Alias: "- か C4"}},
+			"a か C4": {{Alias: "a か C4"}},
+			"a kA3":  {{Alias: "a kA3"}},
+			"a k_C4": {{Alias: "a k_C4"}},
+			"a k_P4": {{Alias: "a k_P4"}},
+			"i kA3":  {{Alias: "i kA3"}},
+			"i s_P4": {{Alias: "i s_P4"}},
+		},
+	}
 	capabilities := bank.AliasCapabilities()
 	if capabilities.InitialAliases != 1 || capabilities.ContextVCV != 1 || capabilities.Counts[AliasVCV] != 2 || !capabilities.HasInitialVCV || !capabilities.HasVCV {
 		t.Fatalf("tone-suffixed context = %+v", capabilities)
+	}
+	if capabilities.Counts[AliasVC] != 5 || !capabilities.HasVC || capabilities.VCContexts["a"] != 3 {
+		t.Fatalf("tone-suffixed VC = %+v", capabilities)
+	}
+}
+
+func TestRecommendCVVCEnhancedWithToneSuffixedAliases(t *testing.T) {
+	bank := &Bank{Entries: map[string][]oto.Entry{}}
+	for index := 0; index < 180; index++ {
+		alias := strings.Repeat("あ", index+1) + " kA3"
+		bank.Entries[alias] = nil
+	}
+	for index := 0; index < 190; index++ {
+		alias := "a " + strings.Repeat("あ", index+1) + "A3"
+		bank.Entries[alias] = nil
+	}
+	if !bank.RecommendCVVCEnhanced() {
+		t.Fatal("tone-suffixed CVVC inventory was not recognized")
 	}
 }
 

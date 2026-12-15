@@ -46,6 +46,11 @@ func aliasCandidatesWithPolicy(mora, previousVowel string, phraseStart bool, pol
 			candidates = append(candidates, aliasCandidate{name: "* " + form.text, tier: policyTier(policy, 0, AliasCV) + form.fallback, kind: AliasCV, equivalent: form.equivalent})
 		}
 	}
+	if policy == AliasPolicyCVOnly && allowVCVTarget && phraseStart {
+		for _, form := range forms {
+			candidates = append(candidates, aliasCandidate{name: "- " + form.text, tier: 4 + form.fallback, kind: AliasVCV, equivalent: form.equivalent})
+		}
+	}
 	return uniqueCandidates(candidates)
 }
 
