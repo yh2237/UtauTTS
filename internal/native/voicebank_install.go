@@ -75,6 +75,9 @@ func (e *Engine) installVoicebank(data []byte) (any, error) {
 	}
 
 	bankRoot := findVoicebankRoot(staging)
+	if !isVoicebankDirectory(bankRoot) {
+		return nil, fmt.Errorf("archive does not contain a voicebank")
+	}
 	target := sanitizeDirectoryName(request.Name)
 	if target == "" && bankRoot != staging {
 		target = sanitizeDirectoryName(filepath.Base(bankRoot))
@@ -87,44 +90,80 @@ func (e *Engine) installVoicebank(data []byte) (any, error) {
 	}
 
 	targetDir := filepath.Join(e.config.VoiceDir, target)
-	previous := ""
+	previous, aside := "", ""
 	if _, err := os.Lstat(targetDir); err == nil {
-		aside, err := os.MkdirTemp(e.config.VoiceDir, ".previous-")
+		aside, err = os.MkdirTemp(e.config.VoiceDir, ".previous-")
 		if err != nil {
 			return nil, fmt.Errorf("create backup directory: %w", err)
 		}
-		defer os.RemoveAll(aside)
 		previous = filepath.Join(aside, target)
 		if err := os.Rename(targetDir, previous); err != nil {
+			_ = os.RemoveAll(aside)
 			return nil, fmt.Errorf("move existing voicebank folder: %w", err)
 		}
 	}
+	restorePrevious := func() error {
+		if previous == "" {
+			return nil
+		}
+		return os.Rename(previous, targetDir)
+	}
+	discardAside := func() {
+		if aside != "" {
+			_ = os.RemoveAll(aside)
+		}
+	}
 	if err := os.Rename(bankRoot, targetDir); err != nil {
-		if previous != "" {
-			_ = os.Rename(previous, targetDir)
+		restoreErr := restorePrevious()
+		if restoreErr == nil {
+			discardAside()
+		}
+		if restoreErr != nil {
+			return nil, fmt.Errorf("place voicebank folder: %w (restore previous voicebank from %s: %v)", err, previous, restoreErr)
 		}
 		return nil, fmt.Errorf("place voicebank folder: %w", err)
 	}
-	if previous != "" {
-		// 読み直す前に消し、古い音源が一覧に出ないようにする。
-		_ = os.RemoveAll(filepath.Dir(previous))
-	}
-
 	if err := e.reload(); err != nil {
+		cleanupErr := os.RemoveAll(targetDir)
+		restoreErr := restorePrevious()
+		if restoreErr == nil {
+			discardAside()
+		}
+		if restoreErr != nil {
+			return nil, fmt.Errorf("reload voicebanks: %w (remove new voicebank: %v; restore previous voicebank from %s: %v)", err, cleanupErr, previous, restoreErr)
+		}
+		if cleanupErr != nil {
+			return nil, fmt.Errorf("reload voicebanks: %w (remove new voicebank: %v)", err, cleanupErr)
+		}
 		return nil, err
 	}
+	discardAside()
 	return map[string]any{"installed": target, "voicebanks": e.voicebankList()}, nil
+}
+
+func isVoicebankDirectory(dir string) bool {
+	for _, name := range []string{"oto.ini", "dsconfig.yaml"} {
+		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 func findVoicebankRoot(root string) string {
 	best := ""
 	bestDepth := -1
+	bestPlayable := ""
+	bestPlayableDepth := -1
 	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil || info == nil || info.IsDir() {
 			return nil
 		}
+		playable := false
 		switch strings.ToLower(info.Name()) {
-		case "oto.ini", "dsconfig.yaml", "character.txt":
+		case "oto.ini", "dsconfig.yaml":
+			playable = true
+		case "character.txt", "character.yaml", "character.yml":
 		default:
 			return nil
 		}
@@ -137,12 +176,19 @@ func findVoicebankRoot(root string) string {
 			best = dir
 			bestDepth = depth
 		}
+		if playable && (bestPlayable == "" || depth < bestPlayableDepth) {
+			bestPlayable = dir
+			bestPlayableDepth = depth
+		}
 		return nil
 	})
-	if best == "" {
-		return root
+	if bestPlayable != "" {
+		return bestPlayable
 	}
-	return best
+	if best != "" {
+		return best
+	}
+	return root
 }
 
 // UTAU音源ZIPの慣習に合わせ、UTF-8フラグがなければShift_JISとして復号する。

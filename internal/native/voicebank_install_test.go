@@ -78,6 +78,31 @@ func TestInstallVoicebankReplacesExistingBank(t *testing.T) {
 	}
 }
 
+func TestInstallVoicebankRejectsArchiveWithoutVoicebankAndKeepsOldBank(t *testing.T) {
+	voiceDir := t.TempDir()
+	old := filepath.Join(voiceDir, "bank")
+	if err := os.MkdirAll(old, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"oto.ini": "o.wav=お,0,0,0,0,0\n", "marker.txt": "old"} {
+		if err := os.WriteFile(filepath.Join(old, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	zipPath := filepath.Join(t.TempDir(), "bank.zip")
+	writeBankZip(t, zipPath, map[string]string{"readme.txt": "not a voicebank"})
+	engine := newTestEngine(t, Config{VoiceDir: voiceDir})
+	if _, err := engine.installVoicebank(installRequest(t, zipPath)); err == nil {
+		t.Fatal("archive without a voicebank was installed")
+	}
+	for name, body := range map[string]string{"oto.ini": "o.wav=お,0,0,0,0,0\n", "marker.txt": "old"} {
+		got, err := os.ReadFile(filepath.Join(old, name))
+		if err != nil || string(got) != body {
+			t.Fatalf("old bank lost or changed %s: %q %v", name, got, err)
+		}
+	}
+}
+
 func TestInstallVoicebankKeepsOldBankWhenItCannotBeMoved(t *testing.T) {
 	if runtime.GOOS != "windows" {
 		t.Skip("an open file blocks moving its folder only on Windows")
