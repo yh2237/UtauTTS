@@ -23,11 +23,12 @@ const (
 )
 
 type Input struct {
-	Text       string
-	Reading    string
-	Phonemizer string
-	Dictionary map[string]string
-	Reader     func(ctx context.Context, text string) (string, error)
+	Text            string
+	Reading         string
+	Phonemizer      string
+	Dictionary      map[string]string
+	UniG2PModelPath string
+	Reader          func(ctx context.Context, text string) (string, error)
 }
 
 // Analyzerは1つの言語に対するテキスト正規化とG2P解析を提供する。

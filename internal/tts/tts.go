@@ -76,6 +76,7 @@ type Config struct {
 	ProsodyPitchOnly        bool
 	OpenJTalkPath           string
 	OpenJTalkDictionaryPath string
+	UniG2PModelPath         string
 	PitchFactors            []float64
 	ApplyPitch              bool
 	IntonationStrength      float64
@@ -195,10 +196,11 @@ func resolvePronunciation(cfg Config) (linguistics.Utterance, error) {
 		EnginePath: cfg.OpenJTalkPath, DictionaryPath: cfg.OpenJTalkDictionaryPath,
 	}
 	return g2p.Analyze(cfg.Context, language, g2p.Input{
-		Text:       cfg.Text,
-		Reading:    cfg.Reading,
-		Phonemizer: phonemizerID,
-		Dictionary: cfg.Dictionary,
+		Text:            cfg.Text,
+		Reading:         cfg.Reading,
+		Phonemizer:      phonemizerID,
+		Dictionary:      cfg.Dictionary,
+		UniG2PModelPath: cfg.UniG2PModelPath,
 		Reader: func(ctx context.Context, analyzedText string) (string, error) {
 			analysis, err := analyzeOpenJTalkCached(ctx, analyzedText, openJTalk)
 			if err != nil {

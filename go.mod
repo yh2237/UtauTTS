@@ -7,7 +7,7 @@ require (
 	github.com/yh2237/UtauIDX v0.3.4
 	github.com/yh2237/audiodsp v0.6.1
 	github.com/yh2237/audiodsp/audio v0.6.1
-	github.com/yh2237/gograd v1.9.0
+	github.com/yh2237/gograd v1.9.1-0.20261207082649-a9097b1d72a9
 	github.com/yh2237/utauio v0.4.1
 	golang.org/x/text v0.39.0
 	gopkg.in/yaml.v3 v3.0.1
@@ -24,4 +24,5 @@ require (
 	github.com/mewkiz/flac v1.0.12 // indirect
 	github.com/mewkiz/pkg v0.0.0-20230226050401-4010bf0fec14 // indirect
 	github.com/thesyncim/gopus v0.1.2 // indirect
+	github.com/yh2237/unig2p-go v0.1.0 // indirect
 )

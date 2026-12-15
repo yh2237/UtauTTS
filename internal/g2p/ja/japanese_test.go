@@ -67,6 +67,16 @@ func TestAnalyzeIgnoresTextWithoutLetters(t *testing.T) {
 	}
 }
 
+func TestUniG2POverridesNormalizeReading(t *testing.T) {
+	rules := uniG2POverrides(map[string]string{
+		"図書館": "ほんのいえ",
+		"空":   " ",
+	})
+	if len(rules) != 1 || rules[0].Surface != "図書館" || rules[0].Reading != "ホンノイエ" {
+		t.Fatalf("rules = %#v", rules)
+	}
+}
+
 func TestReadingCorrectionsRespectContextAndDictionary(t *testing.T) {
 	text := "緑黄色野菜、黄色の花、糸が解る、よく解る、延々と"
 	got := ApplyDictionaryForAnalysis(text, map[string]string{"延々": "のびのび"})
