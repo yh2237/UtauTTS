@@ -272,7 +272,11 @@ func timingWarpJob(synthesisPlan *plan.Plan, cfg Config, frames int) *worldrende
 	margin := synthesisPlan.LeadingMarginMS
 	var morae []speechtiming.Mora
 	for _, unit := range synthesisPlan.Units {
-		if unit.Role != "mora" || unit.Silent || unit.Mora == "" {
+		if unit.Role != "mora" || unit.Mora == "" {
+			continue
+		}
+		// 録音のない促音も閉鎖としてモデルへ渡す。それ以外の無音は空白のsilになる。
+		if unit.Silent && !(japanese && japaneseClosureMora(synthesisPlan, unit)) {
 			continue
 		}
 		entry := speechtiming.Mora{
@@ -294,7 +298,12 @@ func timingWarpJob(synthesisPlan *plan.Plan, cfg Config, frames int) *worldrende
 		}
 		morae = append(morae, entry)
 	}
-	timeline := speechtimeline.PhoneTimeline(morae, margin, frames)
+	var timeline speechtiming.Timeline
+	if japanese {
+		timeline = speechtimeline.PhoneTimelineWithSilentGaps(morae, margin, frames)
+	} else {
+		timeline = speechtimeline.PhoneTimeline(morae, margin, frames)
+	}
 	spans := make([]worldrender.TimingWarpSpan, 0, len(timeline.Spans))
 	for _, span := range timeline.Spans {
 		spans = append(spans, worldrender.TimingWarpSpan{Label: span.Label, Start: span.Start, End: span.End})
@@ -304,6 +313,17 @@ func timingWarpJob(synthesisPlan *plan.Plan, cfg Config, frames int) *worldrende
 
 func isJapanesePlan(synthesisPlan *plan.Plan) bool {
 	return linguistics.NormalizeLanguage(synthesisPlan.Language) == "ja"
+}
+
+func japaneseClosureMora(synthesisPlan *plan.Plan, unit plan.Unit) bool {
+	if unit.Mora == "っ" || unit.Mora == "ッ" {
+		return true
+	}
+	if synthesisPlan == nil || unit.Position < 0 || unit.Position >= len(synthesisPlan.Morae) {
+		return false
+	}
+	mora := synthesisPlan.Morae[unit.Position]
+	return !mora.Pause && mora.Vowel == "cl"
 }
 
 func applySpeechResults(synthesisPlan *plan.Plan, speechResults []worldrender.SpeechResult) error {

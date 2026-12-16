@@ -2,9 +2,11 @@ package base
 
 import (
 	"math"
+	"reflect"
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
 
 func TestTimingWarpJobBuildsPhraseTimeline(t *testing.T) {
@@ -41,6 +43,38 @@ func TestTimingWarpJobBuildsPhraseTimeline(t *testing.T) {
 	cfg := Config{}
 	if timingWarpJob(synthesisPlan, cfg, 40) != nil {
 		t.Fatal("disabled timing warp produced a job")
+	}
+}
+
+func TestTimingWarpJobLabelsPauseAndSilentSokuon(t *testing.T) {
+	synthesisPlan := &plan.Plan{Language: "ja", LeadingMarginMS: 20, Units: []plan.Unit{
+		{Position: 0, Role: "mora", Mora: "き", NoteStartMS: 0, DurationMS: 120, EffectivePreutteranceMS: 40},
+		{Position: 1, Role: "mora", Mora: "っ", Silent: true, NoteStartMS: 120, DurationMS: 120},
+		{Position: 2, Role: "mora", Mora: "て", NoteStartMS: 240, DurationMS: 120, EffectivePreutteranceMS: 40},
+		{Position: 3, Role: "mora", Mora: "あ", NoteStartMS: 480, DurationMS: 120},
+	}}
+	warp := timingWarpJob(synthesisPlan, Config{World: WorldOptions{TimingWarp: true}}, 65)
+	if warp == nil {
+		t.Fatal("no timing warp job")
+	}
+	var labels []string
+	var spans []worldrender.TimingWarpSpan
+	for _, span := range warp.Spans {
+		labels = append(labels, span.Label)
+		spans = append(spans, span)
+	}
+	want := []string{"k", "i", "cl", "t", "e", "sil", "a", "sil"}
+	if !reflect.DeepEqual(labels, want) {
+		t.Fatalf("labels = %v, want %v (spans %+v)", labels, want, spans)
+	}
+	if cl := warp.Spans[2]; math.Abs(cl.Start-0.14) > 1e-9 || math.Abs(cl.End-0.22) > 1e-9 {
+		t.Fatalf("silent sokuon closure = %+v, want 0.14..0.22", cl)
+	}
+	if pause := warp.Spans[5]; math.Abs(pause.Start-0.38) > 1e-9 || math.Abs(pause.End-0.50) > 1e-9 {
+		t.Fatalf("short pause = %+v, want 0.38..0.50", pause)
+	}
+	if !reflect.DeepEqual(warp.Starts, []float64{0.02, 0.14, 0.26, 0.50}) {
+		t.Fatalf("starts = %v", warp.Starts)
 	}
 }
 

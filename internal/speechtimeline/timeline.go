@@ -12,16 +12,32 @@ const longPauseSec = 0.15
 // PhoneTimelineはモーラ列からフレーズの音素区間と固定点を作る。
 // Mora.Spansは余白込みのフレーズ時刻（秒）としてそのまま使う。
 func PhoneTimeline(morae []speechtiming.Mora, marginMS float64, frames int) speechtiming.Timeline {
-	spans, starts, ends := phoneTimeline(morae, marginMS, frames)
+	spans, starts, ends := phoneTimelineMode(morae, marginMS, frames, false)
+	return speechtiming.Timeline{Spans: spans, Starts: starts, Ends: ends}
+}
+
+// PhoneTimelineWithSilentGapsは短い空白も直前の音素で埋めずsilにする。
+func PhoneTimelineWithSilentGaps(morae []speechtiming.Mora, marginMS float64, frames int) speechtiming.Timeline {
+	spans, starts, ends := phoneTimelineMode(morae, marginMS, frames, true)
 	return speechtiming.Timeline{Spans: spans, Starts: starts, Ends: ends}
 }
 
 // phoneTimelineは音素区間と固定点（秒）を作る。startsはノート開始、endsは休止直前と発話末。
 func phoneTimeline(morae []speechtiming.Mora, marginMS float64, frames int) ([]speechtiming.Span, []float64, []float64) {
+	return phoneTimelineMode(morae, marginMS, frames, false)
+}
+
+func phoneTimelineMode(morae []speechtiming.Mora, marginMS float64, frames int, gapsAsSilence bool) ([]speechtiming.Span, []float64, []float64) {
 	var phones []speechtiming.Span
 	var starts, ends []float64
 	cursor := 0.0
 	previousVowel := ""
+	gapLabel := func(gap float64) string {
+		if !gapsAsSilence && len(phones) > 0 && gap <= longPauseSec {
+			return phones[len(phones)-1].Label
+		}
+		return "sil"
+	}
 	for _, mora := range morae {
 		note := (marginMS + mora.NoteStartMS) / 1000
 		end := (marginMS + mora.NoteStartMS + mora.DurationMS) / 1000
@@ -35,11 +51,7 @@ func phoneTimeline(morae []speechtiming.Mora, marginMS float64, frames int) ([]s
 					continue
 				}
 				if start > cursor+1e-3 {
-					label := "sil"
-					if len(phones) > 0 && start-cursor <= longPauseSec {
-						label = phones[len(phones)-1].Label
-					}
-					phones = append(phones, speechtiming.Span{Label: label, Start: cursor, End: start})
+					phones = append(phones, speechtiming.Span{Label: gapLabel(start - cursor), Start: cursor, End: start})
 				}
 				phones = append(phones, speechtiming.Span{Label: span.Label, Start: start, End: stop})
 				if stop > cursor {
@@ -47,11 +59,7 @@ func phoneTimeline(morae []speechtiming.Mora, marginMS float64, frames int) ([]s
 				}
 			}
 			if end > cursor+1e-3 {
-				label := "sil"
-				if len(phones) > 0 && end-cursor <= longPauseSec {
-					label = phones[len(phones)-1].Label
-				}
-				phones = append(phones, speechtiming.Span{Label: label, Start: cursor, End: end})
+				phones = append(phones, speechtiming.Span{Label: gapLabel(end - cursor), Start: cursor, End: end})
 				cursor = end
 			}
 			starts = append(starts, note)
@@ -72,11 +80,7 @@ func phoneTimeline(morae []speechtiming.Mora, marginMS float64, frames int) ([]s
 		}
 		onset = math.Max(onset, 0)
 		if onset > cursor+1e-3 {
-			label := "sil"
-			if len(phones) > 0 && onset-cursor <= longPauseSec {
-				label = phones[len(phones)-1].Label
-			}
-			phones = append(phones, speechtiming.Span{Label: label, Start: cursor, End: onset})
+			phones = append(phones, speechtiming.Span{Label: gapLabel(onset - cursor), Start: cursor, End: onset})
 		}
 		if len(consonants) > 0 && note > onset {
 			step := (note - onset) / float64(len(consonants))

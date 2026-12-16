@@ -85,6 +85,44 @@ func TestPhoneTimelineUsesExplicitSpans(t *testing.T) {
 	}
 }
 
+func TestPhoneTimelineLabelsShortGapsAsSilence(t *testing.T) {
+	morae := []speechtiming.Mora{
+		{Text: "あ", NoteStartMS: 0, DurationMS: 120},
+		{Text: "か", NoteStartMS: 240, DurationMS: 120, EffectivePreutteranceMS: 40},
+	}
+	phones := PhoneTimelineWithSilentGaps(morae, 0, 40).Spans
+	want := []string{"a", "sil", "k", "a", "sil"}
+	if len(phones) != len(want) {
+		t.Fatalf("phones = %+v", phones)
+	}
+	for index, label := range want {
+		if phones[index].Label != label {
+			t.Fatalf("phones[%d] = %+v, want label %q in %+v", index, phones[index], label, phones)
+		}
+	}
+	if math.Abs(phones[1].Start-0.12) > 1e-9 || math.Abs(phones[1].End-0.20) > 1e-9 {
+		t.Fatalf("short pause span = %+v, want 0.12..0.20", phones[1])
+	}
+
+	explicit := []speechtiming.Mora{{Text: "w3", NoteStartMS: 0, DurationMS: 300, Spans: []speechtiming.Span{
+		{Label: "w", Start: 0.05, End: 0.10},
+		{Label: "l", Start: 0.20, End: 0.25},
+	}}}
+	phones = PhoneTimelineWithSilentGaps(explicit, 50, 35).Spans
+	want = []string{"sil", "w", "sil", "l", "sil"}
+	if len(phones) != len(want) {
+		t.Fatalf("explicit phones = %+v", phones)
+	}
+	for index, label := range want {
+		if phones[index].Label != label {
+			t.Fatalf("explicit phones[%d] = %+v, want label %q in %+v", index, phones[index], label, phones)
+		}
+	}
+	if math.Abs(phones[2].Start-0.10) > 1e-9 || math.Abs(phones[2].End-0.20) > 1e-9 {
+		t.Fatalf("explicit short gap = %+v, want 0.10..0.20", phones[2])
+	}
+}
+
 func TestPhoneTimelineKeepsConsonantsInContinuousSpeech(t *testing.T) {
 	morae := []speechtiming.Mora{
 		{Text: "あ", NoteStartMS: 0, DurationMS: 120},
