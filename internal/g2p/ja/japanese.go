@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -115,11 +116,57 @@ func ApplyDictionaryForAnalysis(text string, dictionary map[string]string) strin
 var yellowNoun = regexp.MustCompile(`(^|[^\p{Han}])黄色([はがをにのとでやも、。！？]|$)`)
 var readingCorrections = strings.NewReplacer("延々", "エンエン", "よく解る", "よくワカル")
 
+// Open JTalkは助詞の前の代名詞「何」を「ナニ」と読むが、標準語では
+// 「何の」「何でも」「何とか」「何ですか」「何せ」「何な」は「ナン」と読む。
+// 「幾何の」のような漢字語の一部は対象外にする。
+var nanPronounReadings = []struct {
+	surface string
+	reading string
+}{
+	{"ですか", "ナンデスカ"},
+	{"でも", "ナンデモ"},
+	{"とか", "ナントカ"},
+	{"の", "ナンノ"},
+	{"せ", "ナンセ"},
+	{"な", "ナンナ"},
+}
+
 func correctReadings(text string) string {
 	if strings.Contains(text, "黄色") {
 		text = yellowNoun.ReplaceAllString(text, "${1}キイロ${2}")
 	}
+	text = correctNanPronouns(text)
 	return readingCorrections.Replace(text)
+}
+
+func correctNanPronouns(text string) string {
+	if !strings.Contains(text, "何") {
+		return text
+	}
+	runes := []rune(text)
+	var result strings.Builder
+	result.Grow(len(text) + 8)
+	for index := 0; index < len(runes); {
+		if runes[index] == '何' && (index == 0 || !unicode.Is(unicode.Han, runes[index-1])) {
+			matched := false
+			for _, candidate := range nanPronounReadings {
+				suffix := []rune(candidate.surface)
+				if index+1+len(suffix) > len(runes) || string(runes[index+1:index+1+len(suffix)]) != candidate.surface {
+					continue
+				}
+				result.WriteString(candidate.reading)
+				index += 1 + len(suffix)
+				matched = true
+				break
+			}
+			if matched {
+				continue
+			}
+		}
+		result.WriteRune(runes[index])
+		index++
+	}
+	return result.String()
 }
 
 func normalizeDictionaryReading(reading string) string {

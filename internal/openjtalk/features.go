@@ -143,12 +143,13 @@ func refineAccentPhrases(nodes []njdNode) {
 	accentBeforeTopicParticles(nodes)
 }
 
-// Open JTalkが分けすぎる補助動詞とサ変の句をつなぐ。
+// Open JTalkが分けすぎる補助動詞・サ変動詞・形式名詞の句をつなぐ。
 // 前句に核があれば後句の核を消し、なければ後句の核を残す。
-// サ変の判定には補助動詞を連結した後の核が必要なため、最後に処理する。
+// サ変動詞と形式名詞は、前の句や補助動詞をつないだ後の形で判定するため順に処理する。
 func chainAccentPhrases(nodes []njdNode) {
 	chainPhrases(nodes, isAuxiliaryAfterTe)
-	chainPhrases(nodes, isAccentedSahenVerb)
+	chainPhrases(nodes, isSahenVerb)
+	chainPhrases(nodes, isFormalNounAfterPredicate)
 }
 
 func chainPhrases(nodes []njdNode, joins func(previous, node njdNode) bool) {
@@ -178,10 +179,30 @@ func isAuxiliaryAfterTe(previous, node njdNode) bool {
 		node.Pos == "動詞" && node.PosGroup1 == "非自立"
 }
 
-// 核は補助動詞を連結した後の句全体の値。
-func isAccentedSahenVerb(previous, node njdNode) bool {
+// サ変名詞の後の「する」は、する側の句が平板でも前の句へつなぐ。
+// jsut-labelの人手アクセントでは「復活すると思いますか」のような平板な
+// サ変動詞も1つのアクセント句として扱われる。
+func isSahenVerb(previous, node njdNode) bool {
 	return previous.Pos == "名詞" && previous.PosGroup1 == "サ変接続" &&
-		node.Pos == "動詞" && node.Orig == "する" && node.Acc > 0
+		node.Pos == "動詞" && node.Orig == "する"
+}
+
+// 動詞・形容詞に後続する形式名詞「こと」「の」「ため」は前の句へつなぐ。
+// Open JTalkは「反対する／ことは」のように分けるが、jsut-labelの人手
+// アクセントでは前の述語と同じアクセント句になる例が多い。
+func isFormalNounAfterPredicate(previous, node njdNode) bool {
+	if previous.Pos != "動詞" && previous.Pos != "形容詞" {
+		return false
+	}
+	if node.Pos != "名詞" || node.PosGroup1 != "非自立" {
+		return false
+	}
+	switch node.String {
+	case "こと", "の", "ため":
+		return true
+	default:
+		return false
+	}
 }
 
 // 平板句の「には」「ても」などは、係助詞の直前に核を置く。

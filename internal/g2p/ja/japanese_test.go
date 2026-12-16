@@ -74,3 +74,14 @@ func TestReadingCorrectionsRespectContextAndDictionary(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestReadingCorrectionsUseNanForPronounBeforeParticles(t *testing.T) {
+	text := "何の話、何でも、何とか、何なのか、幾何の試験、何ですか、何せ。"
+	want := "ナンノ話、ナンデモ、ナントカ、ナンナのか、幾何の試験、ナンデスカ、ナンセ。"
+	if got := ApplyDictionaryForAnalysis(text, nil); got != want {
+		t.Fatalf("replacement = %q, want %q", got, want)
+	}
+	if got := ApplyDictionaryForAnalysis("何の", map[string]string{"何の": "なにの"}); got != "ナニノ" {
+		t.Fatalf("dictionary reading = %q, want %q", got, "ナニノ")
+	}
+}
