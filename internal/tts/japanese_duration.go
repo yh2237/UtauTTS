@@ -8,55 +8,68 @@ import (
 	"github.com/yh2237/UtauTTS/internal/prosody"
 )
 
-// 読み上げ向けに、文脈による伸縮を控えめにする。
+// 読み上げの時間規則。C1データセットとJSUTの実測比から、低次元で
+// 音源に依存しにくい特徴だけを使う。子音長や閉鎖の伸縮は原音側が持つため、
+// ここではモーラ間の配分と句末・疑問文末・句頭だけを動かす。
 const (
-	japaneseContextMinFactor        = 0.8
-	japaneseContextMaxFactor        = 1.3
-	japaneseAccentPhraseEndFactor   = 1.15
-	japanesePhraseFinalFactor       = 1.2
-	japaneseQuestionFinalFactor     = 1.25
-	japaneseParticleFactor          = 0.85
-	japaneseContentWordStartFactor  = 1.05
-	japaneseContextBoundaryPresence = 0.5 // 0/1特徴の真偽判定しきい値
+	japaneseContextMinFactor         = 0.45
+	japaneseContextMaxFactor         = 1.5
+	japaneseAccentPhraseEndFactor    = 1.12
+	japanesePhraseFinalFactor        = 1.10 // 発話末（平叙文）
+	japaneseClauseFinalFactor        = 1.08 // 休止の直前
+	japaneseQuestionFinalFactor      = 1.45
+	japanesePhraseStartFactor        = 0.95
+	japaneseSokuonFactor             = 1.25
+	japanesePreSokuonFactor          = 0.50
+	japaneseContextBoundaryPresence  = 0.5 // 0/1特徴の真偽判定しきい値
+	japaneseMinAdjustedContextFactor = 0.1
 )
 
-// 特徴がない、またはモーラ数と合わない場合は全て1倍にする。
+// 特徴がない、またはモーラ数と合わない場合でも、促音とその直前の配分だけは適用する。
 func japaneseContextDurationFactors(morae []linguistics.Mora, features []prosody.FeatureFrame, question bool) []float64 {
 	factors := make([]float64, len(morae))
 	for i := range factors {
 		factors[i] = 1
 	}
-	if len(morae) == 0 || len(features) != len(morae) || !hasJapaneseContextFeatures(features) {
+	if len(morae) == 0 {
 		return factors
 	}
+	hasFeatures := len(features) == len(morae) && hasJapaneseContextFeatures(features)
 	for i, mora := range morae {
 		if mora.Pause {
 			continue
 		}
-		feature := features[i]
 		factor := 1.0
-		particle := isParticleLikeFeature(feature)
-		if particle {
-			factor *= japaneseParticleFactor
-		}
 		switch {
-		case plan.IsUtteranceFinalMora(morae, i):
-			if question {
-				factor *= japaneseQuestionFinalFactor
-			} else {
-				factor *= japanesePhraseFinalFactor
+		case isJapaneseSokuonMora(mora):
+			factor *= japaneseSokuonFactor
+		case i+1 < len(morae) && !morae[i+1].Pause && isJapaneseSokuonMora(morae[i+1]):
+			factor *= japanesePreSokuonFactor
+		case hasFeatures:
+			feature := features[i]
+			switch {
+			case plan.IsUtteranceFinalMora(morae, i):
+				if question {
+					factor *= japaneseQuestionFinalFactor
+				} else {
+					factor *= japanesePhraseFinalFactor
+				}
+			case isPhraseFinalMora(morae, i):
+				factor *= japaneseClauseFinalFactor
+			case feature["accent_phrase_end"] >= japaneseContextBoundaryPresence:
+				factor *= japaneseAccentPhraseEndFactor
 			}
-		case isPhraseFinalMora(morae, i):
-			factor *= japanesePhraseFinalFactor
-		case feature["accent_phrase_end"] >= japaneseContextBoundaryPresence:
-			factor *= japaneseAccentPhraseEndFactor
-		}
-		if !particle && feature["word_start"] >= japaneseContextBoundaryPresence {
-			factor *= japaneseContentWordStartFactor
+			if feature["accent_phrase_start"] >= japaneseContextBoundaryPresence {
+				factor *= japanesePhraseStartFactor
+			}
 		}
 		factors[i] = clampJapaneseContextFactor(factor)
 	}
 	return factors
+}
+
+func isJapaneseSokuonMora(mora linguistics.Mora) bool {
+	return mora.Vowel == "cl" || mora.Text == "っ" || mora.Text == "ッ"
 }
 
 // 強度が0以下なら補正しない。
@@ -86,7 +99,11 @@ func applyJapaneseContextDuration(cfg Config, morae []linguistics.Mora, features
 		if factors[i] <= 0 {
 			continue
 		}
-		predictions[i].DurationFactor *= 1 + (factors[i]-1)*strength
+		adjusted := 1 + (factors[i]-1)*strength
+		if adjusted < japaneseMinAdjustedContextFactor {
+			adjusted = japaneseMinAdjustedContextFactor
+		}
+		predictions[i].DurationFactor *= adjusted
 	}
 	return predictions
 }
@@ -99,25 +116,6 @@ func hasJapaneseContextFeatures(features []prosody.FeatureFrame) bool {
 			}
 			if strings.HasPrefix(key, "accent_") || strings.HasPrefix(key, "word_") ||
 				strings.HasPrefix(key, "pos=") || strings.HasPrefix(key, "pos_group1=") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func isParticleLikeFeature(feature prosody.FeatureFrame) bool {
-	for key, value := range feature {
-		if value < japaneseContextBoundaryPresence {
-			continue
-		}
-		if pos, ok := strings.CutPrefix(key, "pos="); ok {
-			if pos == "助詞" || pos == "助動詞" {
-				return true
-			}
-		}
-		if group, ok := strings.CutPrefix(key, "pos_group1="); ok {
-			if strings.Contains(group, "助詞") || strings.Contains(group, "助動詞") {
 				return true
 			}
 		}
