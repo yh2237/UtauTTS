@@ -44,6 +44,7 @@ func TestWorldMixOverlappingGain(t *testing.T) {
 	}{
 		{"normalizes overlap", []Unit{{Volume: 100}, {Volume: 100}}, 1},
 		{"legacy keeps overlap", []Unit{{Volume: 100, LegacyMix: true}, {Volume: 100, LegacyMix: true}}, 2},
+		{"legacy applies energy factor", []Unit{{Volume: 100, EnergyFactor: .5, LegacyMix: true}}, .25},
 		{"energy factor scales amplitude", []Unit{{Volume: 100, EnergyFactor: .5}}, .25},
 		{"normalizes before energy", []Unit{{Volume: 100, EnergyFactor: .5}, {Volume: 100, EnergyFactor: .5}}, .25},
 	} {
@@ -92,8 +93,8 @@ func TestWorldUnitAmplitudeGainRestoresNeutralDefaults(t *testing.T) {
 	if got := worldUnitAmplitudeGain(Unit{Volume: 50, EnergyFactor: .8}); math.Abs(got-.4) > 1e-9 {
 		t.Fatalf("combined gain = %f, want .4", got)
 	}
-	if got := worldUnitAmplitudeGain(Unit{Volume: 50, EnergyFactor: .8, LegacyMix: true}); math.Abs(got-.5) > 1e-9 {
-		t.Fatalf("legacy gain = %f, want .5", got)
+	if got := worldUnitAmplitudeGain(Unit{Volume: 50, EnergyFactor: .8, LegacyMix: true}); math.Abs(got-.4) > 1e-9 {
+		t.Fatalf("legacy combined gain = %f, want .4", got)
 	}
 }
 

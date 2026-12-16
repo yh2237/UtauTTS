@@ -522,14 +522,12 @@ func worldFrameUnits(input phraseInput) ([]int, []int) {
 }
 
 // WORLDのパワースペクトルへ波形版と同じ音量係数を適用する。
+// LegacyMixでもEnergyFactorを掛け、波形版・停止バーストの音量と揃える。
 func worldUnitAmplitudeGain(item Unit) float64 {
 	volume := item.Volume
 	if (!item.VolumeSet && volume <= 0) || volume < 0 ||
 		math.IsNaN(volume) || math.IsInf(volume, 0) {
 		volume = 100
-	}
-	if item.LegacyMix {
-		return math.Max(0, volume/100)
 	}
 	energy := item.EnergyFactor
 	if energy <= 0 || math.IsNaN(energy) || math.IsInf(energy, 0) {
