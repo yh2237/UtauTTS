@@ -156,8 +156,7 @@ func resolveProsodyComputation(cfg Config, profile languageProfile, model *proso
 	if ok && moraeEqual(entry.morae, morae) {
 		return entry.features, entry.predictions, nil
 	}
-	requireContextFeatures := profile.Language() == linguistics.LanguageJapanese && cfg.ContextDuration
-	features, err := resolveProsodyFeatures(cfg, model, morae, reading, requireContextFeatures)
+	features, err := resolveProsodyFeatures(cfg, model, morae, reading)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -219,12 +219,9 @@ func resolveProsodyModel(cfg Config) (*prosody.Model, error) {
 	return loadProsodyModelCached(cfg.Context, cfg.ProsodyModelPath)
 }
 
-func resolveProsodyFeatures(cfg Config, model *prosody.Model, morae []linguistics.Mora, reading string, requireContextFeatures bool) ([]prosody.FeatureFrame, error) {
-	if len(cfg.ProsodyFeatures) > 0 {
+func resolveProsodyFeatures(cfg Config, model *prosody.Model, morae []linguistics.Mora, reading string) ([]prosody.FeatureFrame, error) {
+	if model == nil || !model.RequiresExternalFeatures() || len(cfg.ProsodyFeatures) > 0 {
 		return cfg.ProsodyFeatures, nil
-	}
-	if !requireContextFeatures && (model == nil || !model.RequiresExternalFeatures()) {
-		return nil, nil
 	}
 	runtimeText := ja.ApplyDictionaryForAnalysis(cfg.Text, cfg.Dictionary)
 	if strings.TrimSpace(runtimeText) == "" {
