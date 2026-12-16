@@ -121,7 +121,7 @@ paths:
     get:
       operationId: listSettings
       summary: 合成設定の一覧
-      description: settingsで指定できる設定の既定値と範囲。methodsは設定が効く方式で、空なら全方式。
+      description: settingsで指定できる設定の既定値と範囲。methodsは設定が効く方式、renderersはレンダラー、languagesは言語で、空なら全方式・全レンダラー・全言語。
       responses:
         '200':
           description: 設定の一覧
@@ -412,7 +412,7 @@ components:
         resampler: {type: string, nullable: true, default: '', description: 'classicレンダラーで使うresamplers配下のリサンプラーID。空なら最初に見つかったもの。'}
         wavtool: {type: string, nullable: true, default: '', description: 'classicレンダラーで使うWavtool（convergence・simpleまたはwavtools配下のID）。空ならconvergence。'}
         flags: {type: string, nullable: true, default: '', description: 'UTAU互換のフラグ文字列（例: g-5B20Mt+15）。英字・数字・+・-・.だけを使え、空白は詰める。波形合成（waveform-synthesis）でだけ効く。'}
-        phonemizer: {type: string, nullable: true, default: '', description: 'ja-kana・en-arpasing・en-delta・en-vccv・en-cv・zh-cvvc。空なら自動選択。'}
+        phonemizer: {type: string, nullable: true, default: '', description: 'ja-kana・en-arpasing・en-delta・en-vccv・en-cv・zh-cvvc・es-syllable・pt-syllable。空なら自動選択。'}
         voicebank_id: {type: string, description: 登録音源のID。省略できない。}
         model_id: {type: string, nullable: true, default: '', description: 抑揚モデルID。空またはnoneなら使わない。同梱から外したIDはエラー。}
         model_path: {type: string, nullable: true, default: '', description: ローカルモデルパスの互換入力。model_idより優先する。}
@@ -423,7 +423,7 @@ components:
           nullable: true
           items: {$ref: '#/components/schemas/DictionaryEntry'}
         mora_duration_ms: {type: number, nullable: true, default: 120, minimum: 0, maximum: 1000, description: 基本モーラ長。ゼロは合成時の既定値を使う。}
-        pause_duration_ms: {type: number, nullable: true, default: 180, minimum: 0, maximum: 3000, description: 休止長。明示ゼロも合成時の既定値扱い。}
+        pause_duration_ms: {type: number, nullable: true, default: 180, minimum: 0, maximum: 3000, description: 休止長。ゼロは休止なし。}
         intonation_strength: {type: number, nullable: true, default: 4, minimum: 0, maximum: 8}
         apply_pitch: {type: boolean, nullable: true, default: true}
         context_duration: {type: boolean, nullable: true, default: false}
@@ -440,6 +440,27 @@ components:
           nullable: true
           x-default-maxItems: 500
           items: {type: number, minimum: 0, maximum: 1000}
+        phone_weights:
+          type: array
+          nullable: true
+          x-default-maxItems: 500
+          description: モーラ内の音素時間比。休止を含むモーラ番号の配列で、各要素はそのモーラの音素数と同じ長さ。
+          items:
+            type: array
+            nullable: true
+            items: {type: number, minimum: 0}
+        consonant_ms:
+          type: array
+          nullable: true
+          x-default-maxItems: 500
+          description: モーラごとの子音長。休止は0。
+          items: {type: number, minimum: 0, maximum: 1000}
+        vowel_ms:
+          type: array
+          nullable: true
+          x-default-maxItems: 500
+          description: モーラごとの母音長。休止は0。
+          items: {type: number, minimum: 0, maximum: 1000}
         unit_overrides:
           type: array
           nullable: true
@@ -448,14 +469,14 @@ components:
           $ref: '#/components/schemas/ManualPitch'
         pitch_curve:
           $ref: '#/components/schemas/PitchCurve'
-        alias_policy: {type: string, nullable: true, default: '', description: '空またはauto・cvvc-enhanced・vcv-prefer・cvvc-prefer・cv-only。'}
-        leading_preutterance_ms: {type: number, nullable: true, default: 0, minimum: 0, maximum: 1000, description: ゼロならoto.iniから決定}
-        release_ms: {type: number, nullable: true, default: 0, description: release_setがtrueのときだけ使う。未指定時の合成リリースは20 ms。}
+        alias_policy: {type: string, nullable: true, default: '', description: '空またはauto・vcv-prefer・cvvc-prefer・cv-only。旧cvvc-enhancedはcvvc-preferとして扱う。'}
+        leading_preutterance_ms: {type: number, nullable: true, default: 0, minimum: 0, maximum: 300, description: ゼロならoto.iniから決定}
+        release_ms: {type: number, nullable: true, default: 0, minimum: 0, maximum: 1000, description: release_setがtrueのときだけ使う。未指定時の合成リリースは20 ms。}
         release_set: {type: boolean, nullable: true, default: false, description: trueならrelease_msの明示ゼロも適用}
-        context_duration_strength: {type: number, nullable: true, default: 1, description: 互換入力。ゼロは合成時の既定値1。}
-        boundary_tone_strength: {type: number, nullable: true, default: 1, description: 互換入力。ゼロは合成時の既定値1。}
-        stretch_adapt_strength: {type: number, nullable: true, default: 1, description: 互換入力。ゼロは合成時の既定値1。}
-        pause_context_strength: {type: number, nullable: true, default: 1, description: 互換入力。ゼロは合成時の既定値1。}
+        context_duration_strength: {type: number, nullable: true, default: 1, minimum: 0, maximum: 8, description: 互換入力。ゼロは合成時の既定値1。}
+        boundary_tone_strength: {type: number, nullable: true, default: 1, minimum: 0, maximum: 8, description: 互換入力。ゼロは合成時の既定値1。}
+        stretch_adapt_strength: {type: number, nullable: true, default: 1, minimum: 0, maximum: 8, description: 互換入力。ゼロは合成時の既定値1。}
+        pause_context_strength: {type: number, nullable: true, default: 1, minimum: 0, maximum: 8, description: 互換入力。ゼロは合成時の既定値1。}
     DictionaryEntry:
       type: object
       additionalProperties: false
@@ -513,11 +534,11 @@ components:
         position: {type: integer, nullable: true, minimum: 0, description: モーラの番号（休止を含めて0から）。}
         role: {type: string, nullable: true, default: mora, description: 'mora・transition（CVVCの遷移）・ending（語末）。'}
         ordinal: {type: integer, nullable: true, minimum: 0, default: 0, description: 同じモーラ・役割の原音の何番目か。}
-        offset_ms: {type: number, nullable: true}
-        cutoff_ms: {type: number, nullable: true}
-        consonant_ms: {type: number, nullable: true, minimum: 0}
-        preutterance_ms: {type: number, nullable: true, minimum: 0}
-        overlap_ms: {type: number, nullable: true, minimum: 0}
+        offset_ms: {type: number, nullable: true, minimum: -600000, maximum: 600000}
+        cutoff_ms: {type: number, nullable: true, minimum: -600000, maximum: 600000}
+        consonant_ms: {type: number, nullable: true, minimum: 0, maximum: 10000}
+        preutterance_ms: {type: number, nullable: true, minimum: 0, maximum: 10000}
+        overlap_ms: {type: number, nullable: true, minimum: 0, maximum: 10000}
         pitch_factor: {type: number, nullable: true, minimum: 0, exclusiveMinimum: true}
         energy_factor: {type: number, nullable: true, minimum: 0, exclusiveMinimum: true}
         resampler_volume: {type: integer, nullable: true, minimum: 0, maximum: 200}
@@ -686,6 +707,7 @@ components:
         step: {type: number}
         label: {type: string}
         options: {type: array, items: {$ref: '#/components/schemas/SettingOption'}}
+        renderers: {type: array, items: {type: string}, description: 設定が効くレンダラー。省略時は全レンダラー。}
         methods: {type: array, items: {type: string}}
         languages: {type: array, items: {type: string}}
     SettingOption:
