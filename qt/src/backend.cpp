@@ -382,6 +382,12 @@ static void wasmDownloadBytes(const QString &fileName, const QByteArray &data) {
     emscripten::val view = emscripten::val(emscripten::typed_memory_view(
             data.size(), reinterpret_cast<const unsigned char *>(data.constData())));
     emscripten::val bytes = emscripten::val::global("Uint8Array").new_(view);
+    emscripten::val hostSave = emscripten::val::global("utauttsHostSave");
+    if (!hostSave.isUndefined() && !hostSave.isNull()
+            && hostSave.typeOf().as<std::string>() == "function") {
+        hostSave(fileName.toStdString(), bytes);
+        return;
+    }
     emscripten::val parts = emscripten::val::array();
     parts.call<void>("push", bytes);
     emscripten::val blob = emscripten::val::global("Blob").new_(parts);

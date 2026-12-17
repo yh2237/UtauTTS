@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">UtauTTS</string>
+    <string name="save_done_title">Saved</string>
+    <string name="save_failed_title">Could not save</string>
+    <string name="save_failed_message">%1$s</string>
+    <string name="action_share">Share</string>
+    <string name="action_close">Close</string>
+    <string name="share_chooser_title">Share with</string>
+    <string name="choose_file">Choose a file</string>
+    <string name="no_app_for_action">No app can open this.</string>
+    <string name="webview_unavailable">Update Android System WebView.</string>
+    <string name="load_error_title">Could not load the screen</string>
+    <string name="load_error_message">%1$s\n\nRestart UtauTTS. If the problem continues, update Android System WebView.</string>
+</resources>

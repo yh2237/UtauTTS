@@ -292,10 +292,23 @@ set_source_files_properties(
     "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE-SCOPE.md"
     PROPERTIES QT_RESOURCE_ALIAS "LICENSE-SCOPE.md"
 )
+set_source_files_properties(
+    "${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES-ANDROID.txt"
+    PROPERTIES QT_RESOURCE_ALIAS "THIRD_PARTY_NOTICES-ANDROID.txt"
+)
+file(GLOB legal_notice_files CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/../licenses/*.txt"
+)
+foreach(notice_file ${legal_notice_files})
+    get_filename_component(notice_name "${notice_file}" NAME)
+    set_source_files_properties("${notice_file}" PROPERTIES QT_RESOURCE_ALIAS "licenses/${notice_name}")
+endforeach()
 set(legal_files
     "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE"
     "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE-SCOPE.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES.txt"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES-ANDROID.txt"
+    ${legal_notice_files}
 )
 if(WIN32)
     set_source_files_properties(

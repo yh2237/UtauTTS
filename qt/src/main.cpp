@@ -199,6 +199,23 @@ QVariantList legalDocuments() {
                                      {"text", linuxGuiAddendum}});
     }
 #endif
+#ifdef UTAUTTS_WASM
+    const QString wasmAddendum =
+        readTextResource(":/legal/THIRD_PARTY_NOTICES-ANDROID.txt");
+    if (!wasmAddendum.isEmpty()) {
+        documents.append(QVariantMap{{"name", "WebAssembly / Android addendum"},
+                                     {"text", wasmAddendum}});
+    }
+    const QDir licenseDir(QStringLiteral(":/legal/licenses"));
+    const QStringList noticeFiles = licenseDir.entryList(QDir::Files, QDir::Name);
+    for (const QString &noticeName : noticeFiles) {
+        const QString text = readTextResource(QStringLiteral(":/legal/licenses/") + noticeName);
+        if (!text.isEmpty()) {
+            documents.append(QVariantMap{{"name", QStringLiteral("licenses/") + noticeName},
+                                         {"text", text}});
+        }
+    }
+#endif
     return documents;
 }
 

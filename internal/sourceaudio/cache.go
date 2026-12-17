@@ -4,11 +4,9 @@ import (
 	"container/list"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 
 	"github.com/yh2237/UtauTTS/internal/acoustic"
-	"github.com/yh2237/audiodsp/audio"
 	"github.com/yh2237/audiodsp/wav"
 )
 
@@ -45,14 +43,6 @@ func newCache(limit int64) *cache {
 
 // 試験で読込の開始・完了を制御するために差し替える。
 var readWavFile = wav.ReadFile
-
-func readSourcePCM(path string) (*wav.PCM, error) {
-	pcm, err := readWavFile(path)
-	if err == nil || strings.EqualFold(filepath.Ext(path), ".wav") {
-		return pcm, err
-	}
-	return audio.ReadFile(path)
-}
 
 // アプリ内の原音専用。生PCMと解析用モノラルを合わせて256MiBまで保持する。
 var shared = newCache(256 << 20)

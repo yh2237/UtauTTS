@@ -61,6 +61,9 @@ Web (WebAssembly):
   web-qt         Build Qt WebAssembly UI and assemble build/web-release (requires emsdk)
   web-serve      Serve build/web-release locally with COOP/COEP headers for testing
 
+Android:
+  android        Stage Web/WASM assets and build the Android APK with Gradle
+
 Assets & Checks:
   models              Download and verify reference-matching models into models/reference
   dict                Download and verify the Open JTalk dictionary
@@ -138,6 +141,8 @@ func main() {
 		err = cmdWebQt(root, args)
 	case "web-serve":
 		err = cmdWebServe(root, args)
+	case "android":
+		err = cmdAndroid(root, args)
 	case "test":
 		err = cmdTest(root, args)
 	default:
