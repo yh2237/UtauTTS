@@ -21,7 +21,7 @@ ScrollBar {
     onStepped: if (root.editor.stopScrollAnimation) root.editor.stopScrollAnimation()
     onPositionChanged: {
         const travel = 1 - root.size;
-        if (travel <= 0)
+        if (travel <= 0 || (!root.pressed && Math.abs(root.position - travel * root.editor.horizontalPosition) < 1e-9))
             return;
         const offset = Math.max(0, Math.min(1, root.position / travel)) * root.editor.horizontalMaximum;
         if (Math.abs(offset - root.editor.horizontalOffset) > 0.5) {
