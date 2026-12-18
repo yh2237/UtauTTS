@@ -43,11 +43,12 @@ T.TabButton {
 
         // 選んだタブは、下の枠とつながって見えるように下の線を消す。
         Rectangle {
+            readonly property int bleed: Number.isInteger(Screen.devicePixelRatio) ? 0 : 1
             visible: control.checked
             x: Theme.borderWidth
-            y: parent.height - Theme.borderWidth
+            y: parent.height - Theme.borderWidth - bleed
             width: parent.width - Theme.borderWidth * 2
-            height: Theme.borderWidth
+            height: Theme.borderWidth + bleed * 2
             color: Theme.view
         }
 
