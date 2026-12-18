@@ -661,14 +661,15 @@ TestCase {
         editor.horizontalOffset = 0;
     }
 
-    function test_touchGrabsTheLastNoteJustPastItsEnd() {
+    function test_lastNoteEndHasADraggableLine() {
         timingSpy.clear();
         editor.zoomFactor = 1;
         editor.horizontalOffset = 0;
-        const y = rollYAt(editor.noteY(2));
-        const end = viewXAt(300);
+        const y = rollYAt(editor.noteY(2) > editor.rollHeight / 2 ? 6 : editor.rollHeight - 6);
         const touch = touchEvent(editor);
+        const end = viewXAt(300);
         touch.press(0, editor, end + 8, y).commit();
+        compare(editor.selectedBoundary, 3);
         touch.move(0, editor, end + 30, y).commit();
         touch.move(0, editor, end + 60, y).commit();
         touch.release(0, editor, end + 60, y).commit();

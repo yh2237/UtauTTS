@@ -657,7 +657,7 @@ Item {
     function boundaryHit(canvasX, touch) {
         let best = -1;
         let bestDistance = touch === true ? root.touchSlop * 2 / 3 : 7;
-        for (let i = 1; i < root.morae.length; ++i) {
+        for (let i = 1; i <= root.morae.length; ++i) {
             const distance = Math.abs(root.timeToX(root.boundaryTime(i)) - canvasX);
             if (distance <= bestDistance) {
                 bestDistance = distance;
@@ -744,7 +744,11 @@ Item {
         return -1;
     }
 
+    // 線の番号はモーラの頭。モーラの数と同じ番号は、最後のモーラの終わり。
     function boundaryTime(position) {
+        const last = root.morae.length - 1;
+        if (last >= 0 && position > last)
+            return root.moraStartAt(last, 0) + root.moraDurationAt(last, 0) + root.leadingMargin;
         return root.moraStartAt(position, 0) + root.leadingMargin;
     }
 
@@ -1502,7 +1506,7 @@ Item {
                     if (b >= 0 && (!n || Math.abs(p.x - root.timeToX(root.boundaryTime(b)))
                                    <= (touchInput ? root.touchSlop / 2 : 4))) {
                         root.selectedBoundary = b;
-                        const ui = root.unitIndexForPosition(b);
+                        const ui = root.unitIndexForPosition(Math.min(b, root.morae.length - 1));
                         if (ui >= 0)
                             root.selectedUnitIndex = ui;
                         pendingKind = "boundary";
@@ -1594,8 +1598,11 @@ Item {
                         activeKind = "expr";
                         dragCursor = Qt.SizeHorCursor;
                     } else if (pendingKind === "boundary") {
-                        root.beginDrag(pendingPos, "start", p.x, p.y,
-                                (modifiers & Qt.ShiftModifier) === 0);
+                        if (pendingPos >= root.morae.length)
+                            root.beginDrag(pendingPos - 1, "duration", p.x, p.y, false);
+                        else
+                            root.beginDrag(pendingPos, "start", p.x, p.y,
+                                    (modifiers & Qt.ShiftModifier) === 0);
                         activeKind = "timing";
                         dragCursor = Qt.SizeHorCursor;
                     } else if (pendingKind === "note") {

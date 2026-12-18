@@ -108,7 +108,7 @@ function paintWaveform(ctx, root, viewport, canvasX, canvasY, theme, width, heig
     }
     ctx.restore();
 
-    for (let mi = 1; mi < root.morae.length; ++mi) {
+    for (let mi = 1; mi <= root.morae.length; ++mi) {
         const hot = mi === root.selectedBoundary || mi === root.hoveredBoundary;
         if (!hot)
             continue;
@@ -270,7 +270,7 @@ function paintLanes(ctx, root, viewport, canvasX, theme, width, height) {
     ctx.rect(left, root.lanesTop, width, root.lanesViewHeight);
     ctx.clip();
     ctx.fillStyle = root.accentLineColor;
-    for (let mi = 1; mi < root.morae.length; ++mi) {
+    for (let mi = 1; mi <= root.morae.length; ++mi) {
         const hot = mi === root.selectedBoundary || mi === root.hoveredBoundary;
         const bx = root.timeToX(root.boundaryTime(mi));
         if (hot && inView(bx))
