@@ -1,8 +1,6 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -61,11 +59,6 @@ type manifest struct {
 	R2Prefix     string  `json:"r2_prefix"`
 	Site         bool    `json:"site,omitempty"`
 	Assets       []asset `json:"assets,omitempty"`
-}
-
-func inside(parent, child string) bool {
-	rel, err := filepath.Rel(parent, child)
-	return err == nil && (rel == "." || (!filepath.IsAbs(rel) && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))))
 }
 
 // releaseVersionは正式版（vX.X.X）とベータ版（vX.X.X-beta.N）の版の形式。
@@ -212,23 +205,6 @@ func contentType(file string) string {
 	}
 	return "application/octet-stream"
 }
-func copyFile(src, dst string) error {
-	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
-		return err
-	}
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-	_, err = io.Copy(out, in)
-	return err
-}
 
 // copySiteはビルド済みのサイトをPagesの/へ置く。エディタと配備情報の場所は使わせず、404.htmlはサイトのものにする。
 func copySite(siteDir, pages string) error {
@@ -256,7 +232,7 @@ func copySite(siteDir, pages string) error {
 				return err
 			}
 		}
-		return copyFile(file, dst)
+		return toolutil.CopyFileExclusive(file, dst)
 	})
 }
 
@@ -274,7 +250,7 @@ func assemble(source, output, publicURL, id, version, revision, channel, siteDir
 	if err != nil {
 		return result, err
 	}
-	if inside(absSource, absOutput) || inside(absOutput, absSource) {
+	if toolutil.Inside(absSource, absOutput) || toolutil.Inside(absOutput, absSource) {
 		return result, fmt.Errorf("source and output must be separate directories")
 	}
 	if _, err := os.Stat(output); err == nil {
@@ -308,7 +284,7 @@ func assemble(source, output, publicURL, id, version, revision, channel, siteDir
 		return result, err
 	}
 	for _, name := range hostFiles {
-		if err := copyFile(filepath.Join(source, name), filepath.Join(app, name)); err != nil {
+		if err := toolutil.CopyFileExclusive(filepath.Join(source, name), filepath.Join(app, name)); err != nil {
 			return result, err
 		}
 	}
@@ -359,8 +335,7 @@ func assemble(source, output, publicURL, id, version, revision, channel, siteDir
 		if err := os.WriteFile(dst, data, 0644); err != nil {
 			return result, err
 		}
-		sum := sha256.Sum256(data)
-		result.Assets = append(result.Assets, asset{name, result.R2Prefix + "/" + name, int64(len(data)), hex.EncodeToString(sum[:]), contentType(file)})
+		result.Assets = append(result.Assets, asset{name, result.R2Prefix + "/" + name, int64(len(data)), toolutil.SHA256Hex(data), contentType(file)})
 	}
 	if err := writeJSON(filepath.Join(output, "upload-manifest.json"), result); err != nil {
 		return result, err
@@ -616,8 +591,7 @@ func packageReference(source, output string) error {
 		if err := os.WriteFile(dst, data, 0644); err != nil {
 			return err
 		}
-		sum := sha256.Sum256(data)
-		result.Assets = append(result.Assets, asset{name, referencePrefix + "/" + name, int64(len(data)), hex.EncodeToString(sum[:]), contentType(file)})
+		result.Assets = append(result.Assets, asset{name, referencePrefix + "/" + name, int64(len(data)), toolutil.SHA256Hex(data), contentType(file)})
 		return nil
 	})
 	if err != nil {

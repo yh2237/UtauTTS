@@ -197,7 +197,7 @@ func resolveAndroidToolchain(root string, opts androidOptions) (androidToolchain
 	}
 	tc.QtCmake = qtCmake
 	tc.JavaHome = resolveAndroidJavaHome(opts.JavaHome)
-	tc.ToolsRoot = resolveAndroidToolsRoot(root, tc.QtHost)
+	tc.ToolsRoot = resolveToolsRoot(root, tc.QtHost, "")
 	bundledCMake, bundledNinja := "", ""
 	if tc.ToolsRoot != "" {
 		if runtime.GOOS == "windows" {
@@ -225,24 +225,6 @@ func resolveAndroidToolchain(root string, opts androidOptions) (androidToolchain
 		return tc, err
 	}
 	return tc, nil
-}
-
-func resolveAndroidToolsRoot(root, qtHost string) string {
-	if configured := strings.TrimSpace(os.Getenv("QT_TOOLS_ROOT")); configured != "" && dirExists(configured) {
-		abs, _ := filepath.Abs(configured)
-		return abs
-	}
-	if qtHost != "" {
-		candidate := filepath.Join(filepath.Dir(filepath.Dir(qtHost)), "Tools")
-		if dirExists(candidate) {
-			return candidate
-		}
-	}
-	candidate := filepath.Join(root, ".qt", "Tools")
-	if dirExists(candidate) {
-		return candidate
-	}
-	return ""
 }
 
 func resolveAndroidNDK(sdk, configured string) (string, error) {
@@ -416,8 +398,7 @@ func buildGoAndroidLibrary(root string, tc androidToolchain) error {
 		"CGO_CFLAGS":  "-O2",
 	})
 	output := filepath.Join(outDir, "libutautts_native.so")
-	if err := runCmd(root, goEnv, "go", "build", "-trimpath", "-ldflags", "-s -w",
-		"-buildmode=c-shared", "-o", output, "./cmd/utautts-native"); err != nil {
+	if err := buildGo(root, goEnv, output, "./cmd/utautts-native", "-buildmode=c-shared"); err != nil {
 		return fmt.Errorf("Go Android shared library build failed: %w", err)
 	}
 	return nil

@@ -4,22 +4,17 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"time"
 
-	"golang.org/x/text/encoding/japanese"
-	"golang.org/x/text/transform"
+	"github.com/yh2237/UtauTTS/cmd/tools/internal/toolutil"
 )
 
 func findRepoRoot() (string, error) {
@@ -39,83 +34,21 @@ func findRepoRoot() (string, error) {
 	}
 }
 
-func fileExists(p string) bool {
-	info, err := os.Stat(p)
-	return err == nil && !info.IsDir()
-}
+func fileExists(p string) bool { return toolutil.FileExists(p) }
+func dirExists(p string) bool  { return toolutil.DirExists(p) }
 
-func dirExists(p string) bool {
-	info, err := os.Stat(p)
-	return err == nil && info.IsDir()
-}
+func fileSHA256(p string) (string, error) { return toolutil.FileSHA256(p) }
 
-func fileSHA256(p string) (string, error) {
-	f, err := os.Open(p)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
+func ensureUnder(base, target string) error { return toolutil.EnsureUnder(base, target) }
 
-func ensureUnder(base, target string) error {
-	absBase, err := filepath.Abs(base)
-	if err != nil {
-		return err
-	}
-	absTarget, err := filepath.Abs(target)
-	if err != nil {
-		return err
-	}
-	rel, err := filepath.Rel(absBase, absTarget)
-	if err != nil {
-		return err
-	}
-	if rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
-		return fmt.Errorf("path %s must be a subdirectory of %s", absTarget, absBase)
-	}
-	return nil
-}
-
-func resetDirUnder(base, target string) error {
-	if err := ensureUnder(base, target); err != nil {
-		return err
-	}
-	if err := os.RemoveAll(target); err != nil {
-		return err
-	}
-	return os.MkdirAll(target, 0o755)
-}
+func resetDirUnder(base, target string) error { return toolutil.ResetDirUnder(base, target) }
 
 func runCmd(dir string, env []string, name string, args ...string) error {
-	cmd := exec.Command(name, args...)
-	cmd.Dir = dir
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if env != nil {
-		cmd.Env = env
-	}
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
-	}
-	return nil
+	return toolutil.Run(dir, env, name, args...)
 }
 
 func runCmdOutput(dir string, env []string, name string, args ...string) (string, error) {
-	cmd := exec.Command(name, args...)
-	cmd.Dir = dir
-	if env != nil {
-		cmd.Env = env
-	}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return string(out), fmt.Errorf("%s %s: %w\n%s", name, strings.Join(args, " "), err, string(out))
-	}
-	return strings.TrimSpace(string(out)), nil
+	return toolutil.RunOutput(dir, env, name, args...)
 }
 
 func withEnv(overrides map[string]string) []string {
@@ -185,135 +118,16 @@ func resolveTool(configured, bundled, commandName string) (string, error) {
 }
 
 func downloadFile(url, destination string) error {
-	if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
-		return err
-	}
-	tmp := destination + ".download"
-	client := &http.Client{Timeout: 30 * time.Minute}
-	var lastErr error
-	for attempt := 1; attempt <= 3; attempt++ {
-		if attempt > 1 {
-			time.Sleep(time.Duration(attempt) * 2 * time.Second)
-		}
-		fmt.Printf("Downloading %s\n", url)
-		if err := downloadOnce(client, url, tmp); err != nil {
-			lastErr = err
-			_ = os.Remove(tmp)
-			continue
-		}
-		return os.Rename(tmp, destination)
-	}
-	return fmt.Errorf("download failed for %s: %w", url, lastErr)
+	return toolutil.DownloadFile(url, destination)
 }
 
 func downloadVerified(url, destination, expectedSHA256 string) error {
-	expected := strings.ToLower(strings.TrimSpace(expectedSHA256))
-	if fileExists(destination) {
-		if got, err := fileSHA256(destination); err == nil && got == expected {
-			return nil
-		}
-	}
-	if err := os.MkdirAll(filepath.Dir(destination), 0o755); err != nil {
-		return err
-	}
-	tmp := destination + ".download"
-	client := &http.Client{Timeout: 30 * time.Minute}
-	var lastErr error
-	for attempt := 1; attempt <= 3; attempt++ {
-		if attempt > 1 {
-			time.Sleep(time.Duration(attempt) * 2 * time.Second)
-		}
-		fmt.Printf("Downloading %s\n", url)
-		if err := downloadOnce(client, url, tmp); err != nil {
-			lastErr = err
-			_ = os.Remove(tmp)
-			continue
-		}
-		got, err := fileSHA256(tmp)
-		if err != nil {
-			_ = os.Remove(tmp)
-			return err
-		}
-		if got != expected {
-			_ = os.Remove(tmp)
-			return fmt.Errorf("SHA-256 mismatch for %s: expected %s, got %s", filepath.Base(destination), expected, got)
-		}
-		return os.Rename(tmp, destination)
-	}
-	return fmt.Errorf("download failed for %s: %w", url, lastErr)
+	return toolutil.DownloadVerified(url, destination, expectedSHA256)
 }
 
-func downloadOnce(client *http.Client, url, tmp string) error {
-	resp, err := client.Get(url)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	out, err := os.Create(tmp)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, resp.Body); err != nil {
-		out.Close()
-		return err
-	}
-	return out.Close()
-}
+func copyFile(src, dst string) error { return toolutil.CopyFile(src, dst) }
 
-func copyFile(src, dst string) error {
-	info, err := os.Stat(src)
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
-	}
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode().Perm())
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	return out.Close()
-}
-
-func copyDir(src, dst string) error {
-	return filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(src, p)
-		if err != nil {
-			return err
-		}
-		target := filepath.Join(dst, rel)
-		if d.Type()&os.ModeSymlink != 0 {
-			link, err := os.Readlink(p)
-			if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-				return err
-			}
-			_ = os.Remove(target)
-			return os.Symlink(link, target)
-		}
-		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		return copyFile(p, target)
-	})
-}
+func copyDir(src, dst string) error { return toolutil.CopyDir(src, dst) }
 
 func extractTarGz(archivePath, dstDir string, stripComponents int, onlyFiles []string) error {
 	f, err := os.Open(archivePath)
@@ -382,16 +196,7 @@ func extractTarGz(archivePath, dstDir string, stripComponents int, onlyFiles []s
 	return nil
 }
 
-func decodeCP932ZipName(f *zip.File) string {
-	if f.Flags&0x800 != 0 {
-		return f.Name
-	}
-	name, _, err := transform.String(japanese.ShiftJIS.NewDecoder(), f.Name)
-	if err != nil || strings.ContainsRune(name, '\ufffd') {
-		return f.Name
-	}
-	return name
-}
+func decodeCP932ZipName(f *zip.File) string { return toolutil.DecodeZipName(f) }
 
 func extractCP932Zip(archivePath, dstDir string) error {
 	r, err := zip.OpenReader(archivePath)

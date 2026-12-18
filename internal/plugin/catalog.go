@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -36,7 +37,8 @@ type Catalog struct {
 
 // DiscoverWithDefaultsは明示ディレクトリを優先し、同梱の既定ディレクトリも探索する。
 func DiscoverWithDefaults(modelDirectories []string) *Catalog {
-	models, err := DiscoverModels(append(modelDirectories, DefaultModelDirectories()...))
+	directories := append(append([]string(nil), modelDirectories...), DefaultModelDirectories()...)
+	models, err := DiscoverModels(directories)
 	catalog := &Catalog{Models: models}
 	if err != nil {
 		catalog.Problems = append(catalog.Problems, err.Error())
@@ -61,7 +63,7 @@ func DiscoverModels(directories []string) ([]Model, error) {
 				continue
 			}
 			path, err := filepath.Abs(filepath.Join(directory, entry.Name()))
-			if err != nil || seenPaths[strings.ToLower(path)] {
+			if err != nil || seenPaths[pathKey(path)] {
 				continue
 			}
 			data, err := os.ReadFile(path)
@@ -98,7 +100,7 @@ func DiscoverModels(directories []string) ([]Model, error) {
 				problems = append(problems, fmt.Errorf("duplicate model id %q in %q and %q", id, previous, path))
 				continue
 			}
-			seenIDs[key], seenPaths[strings.ToLower(path)] = path, true
+			seenIDs[key], seenPaths[pathKey(path)] = path, true
 			result = append(result, Model{
 				ID: id, DisplayName: name, Description: loaded.Description, Path: path,
 				Language: loaded.Language,
@@ -185,11 +187,19 @@ func uniqueDirectories(values []string) []string {
 		if err != nil {
 			continue
 		}
-		key := strings.ToLower(filepath.Clean(absolute))
+		key := pathKey(absolute)
 		if !seen[key] {
 			seen[key] = true
 			result = append(result, absolute)
 		}
 	}
 	return result
+}
+
+func pathKey(path string) string {
+	cleaned := filepath.Clean(path)
+	if runtime.GOOS == "windows" {
+		return strings.ToLower(cleaned)
+	}
+	return cleaned
 }

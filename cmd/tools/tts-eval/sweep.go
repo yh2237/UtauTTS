@@ -167,12 +167,12 @@ func runSweep(req sweepRequest) (runErr error) {
 		for index, p := range req.prompts {
 			row := measurement{ID: p.ID, Text: p.Text, Focus: p.Focus, Repetition: 1}
 			result, elapsed, callErr := synthesizeCase(p, caseOptions{
-				service:     synthesisRuntime.Service,
-				bank:        req.bank,
-				aliasPolicy: req.aliasPolicy,
-				model:       req.model, modelFile: req.modelFile, prosodyModelPath: prosodyPath,
-				moraMS:     req.moraMS,
-				applyPitch: ps.ApplyPitch, timeout: req.timeout,
+				service:          synthesisRuntime.Service,
+				bank:             req.bank,
+				aliasPolicy:      req.aliasPolicy,
+				prosodyModelPath: prosodyPath,
+				moraMS:           req.moraMS,
+				applyPitch:       ps.ApplyPitch, timeout: req.timeout,
 				contextDuration: req.contextDuration, contextDurationStrength: req.contextDurationStrength,
 				boundaryTone: req.boundaryTone, boundaryToneStrength: req.boundaryToneStrength,
 				stretchAdapt: req.stretchAdapt, stretchAdaptStrength: req.stretchAdaptStrength,

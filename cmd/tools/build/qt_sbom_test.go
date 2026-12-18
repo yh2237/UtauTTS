@@ -11,6 +11,32 @@ import (
 	"testing"
 )
 
+func TestVerifyQtSBOMDetectsVersionedLinuxLibraries(t *testing.T) {
+	root := t.TempDir()
+	sbomDir := writeSBOMPackage(t, root)
+	writeTestFile(t, filepath.Join(root, "lib", "libQt6Core.so.6"), "qt")
+	if err := verifyQtSBOM(root, sbomDir, true); err != nil {
+		t.Fatalf("versioned Qt library was not detected: %v", err)
+	}
+	waylandName := "qtwayland-6.0.0.spdx.json"
+	wayland := []byte(`{"spdxVersion":"SPDX-2.3","name":"qtwayland-6.0.0","packages":[{"name":"qtwayland"}]}`)
+	writeTestFile(t, filepath.Join(sbomDir, waylandName), string(wayland))
+	manifestPath := filepath.Join(root, "licenses", "Qt", "Qt-SBOM-MANIFEST.txt")
+	manifest, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(wayland)
+	writeTestFile(t, manifestPath, string(manifest)+fmt.Sprintf("%s\nSHA-256: %s\n", waylandName, strings.ToUpper(hex.EncodeToString(sum[:]))))
+	if err := verifyQtSBOM(root, sbomDir, true); err != nil {
+		t.Fatalf("optional qtwayland SBOM was rejected: %v", err)
+	}
+	writeTestFile(t, filepath.Join(root, "lib", "libQt6Widgetz.so.6"), "qt")
+	if err := verifyQtSBOM(root, sbomDir, true); err == nil || !strings.Contains(err.Error(), "no matching SBOM module") {
+		t.Fatalf("unknown versioned Qt library error = %v", err)
+	}
+}
+
 func TestVerifyQtSBOM(t *testing.T) {
 	cases := []struct {
 		name    string

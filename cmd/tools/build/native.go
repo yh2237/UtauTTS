@@ -89,7 +89,7 @@ func resolveWindowsQtRoot(root, configured string) (string, error) {
 	return abs, nil
 }
 
-func resolveWindowsToolsRoot(root, qtRoot, configured string) string {
+func resolveToolsRoot(root, qtKit, configured string) string {
 	if configured != "" {
 		abs, _ := filepath.Abs(configured)
 		return abs
@@ -98,8 +98,8 @@ func resolveWindowsToolsRoot(root, qtRoot, configured string) string {
 		abs, _ := filepath.Abs(env)
 		return abs
 	}
-	if qtRoot != "" {
-		candidate := filepath.Clean(filepath.Join(qtRoot, "..", "..", "Tools"))
+	if qtKit != "" {
+		candidate := filepath.Clean(filepath.Join(qtKit, "..", "..", "Tools"))
 		if dirExists(candidate) {
 			return candidate
 		}
@@ -150,7 +150,7 @@ func resolveWindowsToolchain(root, qtRoot, qtToolsRoot, qtMinGWRoot, cmakeCmd, n
 			return tc, err
 		}
 	}
-	tc.ToolsRoot = resolveWindowsToolsRoot(root, tc.QtRoot, qtToolsRoot)
+	tc.ToolsRoot = resolveToolsRoot(root, tc.QtRoot, qtToolsRoot)
 	var err error
 	tc.MinGWRoot, err = resolveWindowsMinGW(tc.ToolsRoot, qtMinGWRoot)
 	if err != nil {

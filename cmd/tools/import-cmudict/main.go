@@ -11,9 +11,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
+
+	"github.com/yh2237/UtauTTS/cmd/tools/internal/toolutil"
 )
 
 func main() {
@@ -33,7 +33,7 @@ func run() error {
 }
 
 func generate(checkout, root string) error {
-	revision, err := commandOutput("git", "-C", checkout, "rev-parse", "HEAD")
+	revision, err := toolutil.Output("", nil, "git", "-C", checkout, "rev-parse", "HEAD")
 	if err != nil {
 		return fmt.Errorf("git rev-parse: %w", err)
 	}
@@ -82,19 +82,4 @@ func generate(checkout, root string) error {
 		"Revision: `fba1236595f2d2bf21d414ba6e57d25256afada3`\n\n" +
 		"展開後のSHA-256: `us_gold.json`は`dc414872a49a28ae6c141463d502fd945f3b2fde040484fdc47d00cc4612686f`、`us_silver.json`は`de8f67be911bb6c659187b4a65fd966b6a30e56350e0f790d763210b053ac475`\n"
 	return os.WriteFile(filepath.Join(target, "README.md"), []byte(readme), 0o644)
-}
-
-func commandOutput(name string, args ...string) (string, error) {
-	command := exec.Command(name, args...)
-	var stdout, stderr bytes.Buffer
-	command.Stdout = &stdout
-	command.Stderr = &stderr
-	if err := command.Run(); err != nil {
-		message := strings.TrimSpace(stderr.String())
-		if message != "" {
-			return "", fmt.Errorf("%w: %s", err, message)
-		}
-		return "", err
-	}
-	return strings.TrimSpace(stdout.String()), nil
 }

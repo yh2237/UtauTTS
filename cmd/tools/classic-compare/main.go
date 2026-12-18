@@ -2,15 +2,15 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/yh2237/UtauTTS/cmd/tools/internal/toolutil"
 )
 
 var fields = [...]string{"tone", "velocity", "flags", "offset", "length", "consonant", "cutoff", "volume", "modulation", "tempo", "pitch"}
@@ -22,19 +22,6 @@ type call struct {
 	Audio  string   `json:"-"`
 }
 
-func digest(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%x", h.Sum(nil)), nil
-}
-
 func capture(args []string) error {
 	root := os.Getenv("UTAUTTS_TRACE_DIR")
 	exe := os.Getenv("UTAUTTS_TRACE_RESAMPLER")
@@ -44,11 +31,11 @@ func capture(args []string) error {
 	if os.Getenv("UTAUTTS_TRACE_ACTIVE") != "" {
 		return errors.New("recursive resampler invocation")
 	}
-	src, err := digest(args[0])
+	src, err := toolutil.FileSHA256(args[0])
 	if err != nil {
 		return err
 	}
-	engine, err := digest(exe)
+	engine, err := toolutil.FileSHA256(exe)
 	if err != nil {
 		return err
 	}

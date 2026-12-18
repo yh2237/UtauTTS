@@ -12,21 +12,7 @@ import (
 	"strings"
 
 	"github.com/yh2237/UtauTTS/cmd/tools/internal/toolutil"
-	"golang.org/x/text/encoding/japanese"
-	"golang.org/x/text/transform"
 )
-
-func decodedName(f *zip.File) string {
-	if f.Flags&0x800 != 0 {
-		return f.Name
-	}
-	// UTF-8フラグが無い名前は元のバイト列のままなので、Shift_JISとして復号する。
-	name, _, err := transform.String(japanese.ShiftJIS.NewDecoder(), f.Name)
-	if err != nil || strings.ContainsRune(name, '\ufffd') {
-		return f.Name
-	}
-	return name
-}
 
 func build(zipPath, out string) (string, int, error) {
 	if err := toolutil.RequireUnderOut(out, "output", false); err != nil {
@@ -53,7 +39,7 @@ func build(zipPath, out string) (string, int, error) {
 		if f.FileInfo().IsDir() {
 			continue
 		}
-		name := strings.ReplaceAll(decodedName(f), "\\", "/")
+		name := strings.ReplaceAll(toolutil.DecodeZipName(f), "\\", "/")
 		entries = append(entries, entry{f, name})
 		if strings.EqualFold(path.Base(name), "oto.ini") && strings.Count(name, "/") < bestDepth {
 			bestDepth = strings.Count(name, "/")

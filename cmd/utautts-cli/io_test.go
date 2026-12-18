@@ -15,6 +15,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+func runCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	return runCLIOutput(args, stdin, stdout, stderr, new(bool))
+}
+
 func synthesisArgs(t *testing.T) []string {
 	t.Helper()
 	root := t.TempDir()

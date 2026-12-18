@@ -1,9 +1,9 @@
 //go:build !windows
 
-package main
+package updatelock
 
 import "syscall"
 
-func processAlive(pid int) bool {
+func ProcessAlive(pid int) bool {
 	return syscall.Kill(pid, 0) == nil
 }

@@ -309,7 +309,7 @@ func waitForExit(pid int, timeout time.Duration) bool {
 	}
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		if !processAlive(pid) {
+		if !updatelock.ProcessAlive(pid) {
 			return true
 		}
 		time.Sleep(500 * time.Millisecond)

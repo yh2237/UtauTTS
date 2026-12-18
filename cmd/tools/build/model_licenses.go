@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/yh2237/UtauTTS/cmd/tools/internal/toolutil"
 )
 
 var (
@@ -288,11 +290,7 @@ func copyFilePreservingMetadata(source, destination string) error {
 	if err != nil {
 		return err
 	}
-	data, err := os.ReadFile(source)
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(destination, data, info.Mode().Perm()); err != nil {
+	if err := toolutil.CopyFile(source, destination); err != nil {
 		return err
 	}
 	return os.Chtimes(destination, info.ModTime(), info.ModTime())

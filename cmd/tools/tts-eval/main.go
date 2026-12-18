@@ -195,9 +195,9 @@ func run() (runErr error) {
 				result, elapsed, callErr := synthesizeCase(p, caseOptions{
 					service: synthesisRuntime.Service,
 					bank:    *bank, aliasPolicy: *aliasPolicy,
-					model: *model, modelFile: *modelFile, prosodyModelPath: prosodyPath,
-					moraMS:     *moraMS,
-					applyPitch: true, timeout: *timeout,
+					prosodyModelPath: prosodyPath,
+					moraMS:           *moraMS,
+					applyPitch:       true, timeout: *timeout,
 					contextDuration: *contextDuration, contextDurationStrength: *contextDurationStrength,
 					boundaryTone: *boundaryTone, boundaryToneStrength: *boundaryToneStrength,
 					stretchAdapt: *stretchAdapt, stretchAdaptStrength: *stretchAdaptStrength,

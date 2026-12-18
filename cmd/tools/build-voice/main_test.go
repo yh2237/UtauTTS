@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/yh2237/UtauTTS/cmd/tools/internal/toolutil"
 	"golang.org/x/text/encoding/japanese"
 	"golang.org/x/text/transform"
 )
@@ -78,12 +79,12 @@ func TestDecodedNameCP932(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := &zip.File{FileHeader: zip.FileHeader{Name: encoded, NonUTF8: true}}
-	if got := decodedName(f); got != "音源/oto.ini" {
+	if got := toolutil.DecodeZipName(f); got != "音源/oto.ini" {
 		t.Fatalf("decoded name = %q", got)
 	}
 	f.Flags = 0x800
 	f.Name = "音源/oto.ini"
-	if got := decodedName(f); got != "音源/oto.ini" {
+	if got := toolutil.DecodeZipName(f); got != "音源/oto.ini" {
 		t.Fatalf("UTF-8 name = %q", got)
 	}
 }

@@ -17,7 +17,6 @@ import (
 type caseOptions struct {
 	service                 *synth.Service
 	bank, aliasPolicy       string
-	model, modelFile        string
 	prosodyModelPath        string
 	moraMS                  float64
 	applyPitch              bool

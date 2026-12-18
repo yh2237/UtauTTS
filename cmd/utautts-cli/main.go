@@ -42,10 +42,6 @@ func executeCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return cliExitCode(err)
 }
 
-func runCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
-	return runCLIOutput(args, stdin, stdout, stderr, new(bool))
-}
-
 // runCLIOutputはJSONを出したかをjsonOutputへ書き戻す。
 func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, jsonOutput *bool) (runErr error) {
 	flag := flagpkg.NewFlagSet("utautts-cli", flagpkg.ContinueOnError)

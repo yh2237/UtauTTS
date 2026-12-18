@@ -118,8 +118,7 @@ func buildQtWin(root string, opts qtWinOptions) error {
 		"PATH":        prependPath(filepath.Dir(goCC)),
 	})
 	dllPath := filepath.Join(nativeDir, "utautts_native.dll")
-	if err := runCmd(root, cgoEnv, "go", "build", "-trimpath", "-buildmode=c-shared",
-		"-ldflags", "-s -w", "-o", dllPath, "./cmd/utautts-native"); err != nil {
+	if err := buildGo(root, cgoEnv, dllPath, "./cmd/utautts-native", "-buildmode=c-shared"); err != nil {
 		return fmt.Errorf("Go native library build failed: %w", err)
 	}
 	if err := runCmd(nativeDir, cgoEnv, gendef, "utautts_native.dll"); err != nil {

@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/yh2237/UtauTTS/cmd/tools/internal/toolutil"
 )
 
 type plannedGoLicense struct {
@@ -254,16 +255,7 @@ func goLicenseFileKind(name string) string {
 }
 
 func goCmdOutput(command, dir string, env []string, args ...string) (string, error) {
-	cmd := exec.Command(command, args...)
-	cmd.Dir = dir
-	if env != nil {
-		cmd.Env = env
-	}
-	output, err := cmd.Output()
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(output)), nil
+	return toolutil.Output(dir, env, command, args...)
 }
 
 func readNonEmptyLines(p string) ([]string, error) {

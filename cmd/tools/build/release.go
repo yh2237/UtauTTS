@@ -55,6 +55,95 @@ func parseReleaseFlags(name string, args []string) (releaseOptions, error) {
 	return opts, nil
 }
 
+func parseAndCheckRelease(root, name string, args []string) (releaseOptions, error) {
+	opts, err := parseReleaseFlags(name, args)
+	if err != nil {
+		return opts, err
+	}
+	meta, err := checkReleaseMetadata(checkOptions{
+		AppInfoPath:             filepath.Join(root, "internal", "appinfo", "appinfo.json"),
+		ExpectedVersion:         opts.ExpectedVersion,
+		PreviousVersion:         opts.PreviousVersion,
+		PreviousUpdateSchema:    opts.PreviousUpdateSchema,
+		PreviousInstallLayout:   opts.PreviousInstallLayout,
+		PreviousMigrationSchema: opts.PreviousMigrationSchema,
+	})
+	if err != nil {
+		return opts, err
+	}
+	fmt.Printf("Release metadata OK: version=%s, update_schema=%d, migration_schema=%d, install_layout=%d\n",
+		meta.Version, meta.UpdateSchema, meta.MigrationSchema, meta.InstallLayout)
+	return opts, nil
+}
+
+func runReleaseGoChecks(timer *stepTimer, opts releaseOptions, root string, env []string) error {
+	if opts.SkipTests {
+		timer.step("Test (skipped)")
+		return nil
+	}
+	timer.step("Test")
+	return runGoChecks(root, "go", env)
+}
+
+func resetReleasePackages(releaseRoot, guiDir, serverDir, guiZip, serverZip string, extraDirs ...string) error {
+	if err := os.MkdirAll(releaseRoot, 0o755); err != nil {
+		return err
+	}
+	for _, dir := range []string{guiDir, serverDir} {
+		if err := resetDirUnder(releaseRoot, dir); err != nil {
+			return err
+		}
+	}
+	dirs := []string{
+		filepath.Join(guiDir, "tools"),
+		filepath.Join(guiDir, "runtime"),
+		filepath.Join(guiDir, "models"),
+		filepath.Join(serverDir, "runtime"),
+		filepath.Join(serverDir, "models"),
+	}
+	for _, dir := range append(dirs, extraDirs...) {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	_ = os.Remove(guiZip)
+	_ = os.Remove(serverZip)
+	return nil
+}
+
+func buildGo(root string, env []string, output, pkg string, extra ...string) error {
+	args := append([]string{"build", "-trimpath"}, extra...)
+	args = append(args, "-ldflags", "-s -w", "-o", output, pkg)
+	return runCmd(root, env, "go", args...)
+}
+
+func stageNativeRuntime(root, guiDir, serverDir string, opts nativeOptions) error {
+	if err := buildNativeEngines(root, opts); err != nil {
+		return err
+	}
+	return copyDir(filepath.Join(guiDir, "runtime"), filepath.Join(serverDir, "runtime"))
+}
+
+func stageReleaseCommon(root string, opts releaseOptions, env []string, guiDir, serverDir, guiNotice string) error {
+	if err := stageModels(root, opts.Profile, "go", env, guiDir, serverDir); err != nil {
+		return err
+	}
+	if err := stageToolFolders(root, guiDir, serverDir); err != nil {
+		return err
+	}
+	if err := stageBundledVoicebank(root, guiDir, serverDir); err != nil {
+		return err
+	}
+	return stageDocsAndLegal(root, guiDir, serverDir, guiNotice)
+}
+
+func createReleaseZips(guiDir, serverDir, guiZip, serverZip string) error {
+	if err := createZip(guiDir, guiZip); err != nil {
+		return err
+	}
+	return createZip(serverDir, serverZip)
+}
+
 func resolveReleaseRoot(root, configured string) (string, error) {
 	if strings.TrimSpace(configured) == "" {
 		return filepath.Join(root, "release"), nil
@@ -341,25 +430,11 @@ func cmdWin(root string, args []string) error {
 	if runtime.GOOS != "windows" {
 		return fmt.Errorf("Windows release build must run on Windows")
 	}
-	opts, err := parseReleaseFlags("win", args)
+	opts, err := parseAndCheckRelease(root, "win", args)
 	if err != nil {
 		return err
 	}
 	timer := newStepTimer()
-
-	meta, err := checkReleaseMetadata(checkOptions{
-		AppInfoPath:             filepath.Join(root, "internal", "appinfo", "appinfo.json"),
-		ExpectedVersion:         opts.ExpectedVersion,
-		PreviousVersion:         opts.PreviousVersion,
-		PreviousUpdateSchema:    opts.PreviousUpdateSchema,
-		PreviousInstallLayout:   opts.PreviousInstallLayout,
-		PreviousMigrationSchema: opts.PreviousMigrationSchema,
-	})
-	if err != nil {
-		return err
-	}
-	fmt.Printf("Release metadata OK: version=%s, update_schema=%d, migration_schema=%d, install_layout=%d\n",
-		meta.Version, meta.UpdateSchema, meta.MigrationSchema, meta.InstallLayout)
 
 	releaseRoot, err := resolveReleaseRoot(root, opts.OutDir)
 	if err != nil {
@@ -370,58 +445,32 @@ func cmdWin(root string, args []string) error {
 	guiZip := filepath.Join(releaseRoot, "UtauTTS-win-x64.zip")
 	serverZip := filepath.Join(releaseRoot, "UtauTTS-Server-win-x64.zip")
 
-	if err := os.MkdirAll(releaseRoot, 0o755); err != nil {
+	if err := resetReleasePackages(releaseRoot, guiDir, serverDir, guiZip, serverZip); err != nil {
 		return err
 	}
-	for _, dir := range []string{guiDir, serverDir} {
-		if err := resetDirUnder(releaseRoot, dir); err != nil {
-			return err
-		}
-	}
-	for _, dir := range []string{
-		filepath.Join(guiDir, "tools"),
-		filepath.Join(guiDir, "runtime"),
-		filepath.Join(guiDir, "models"),
-		filepath.Join(serverDir, "runtime"),
-		filepath.Join(serverDir, "models"),
-	} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-	}
-	_ = os.Remove(guiZip)
-	_ = os.Remove(serverZip)
 
 	goEnv := withEnv(map[string]string{
 		"GOCACHE": filepath.Join(root, "build", "go-cache"),
 	})
 
-	if opts.SkipTests {
-		timer.step("Test (skipped)")
-	} else {
-		timer.step("Test")
-		if err := runGoChecks(root, "go", goEnv); err != nil {
-			return err
-		}
+	if err := runReleaseGoChecks(timer, opts, root, goEnv); err != nil {
+		return err
 	}
 
 	timer.step("Build GUI package")
 	if err := buildQtWin(root, qtWinOptions{OutDir: guiDir}); err != nil {
 		return err
 	}
-	if err := runCmd(root, goEnv, "go", "build", "-trimpath", "-ldflags", "-s -w",
-		"-o", filepath.Join(guiDir, "tools", "utautts-cli.exe"), "./cmd/utautts-cli"); err != nil {
+	if err := buildGo(root, goEnv, filepath.Join(guiDir, "tools", "utautts-cli.exe"), "./cmd/utautts-cli"); err != nil {
 		return err
 	}
-	if err := runCmd(root, goEnv, "go", "build", "-trimpath", "-ldflags", "-s -w",
-		"-o", filepath.Join(guiDir, "tools", "utautts-ustx.exe"), "./cmd/tools/utautts-ustx"); err != nil {
+	if err := buildGo(root, goEnv, filepath.Join(guiDir, "tools", "utautts-ustx.exe"), "./cmd/tools/utautts-ustx"); err != nil {
 		return err
 	}
 
 	timer.step("Build server package")
 	serverExe := filepath.Join(serverDir, "utautts-server.exe")
-	if err := runCmd(root, goEnv, "go", "build", "-trimpath", "-ldflags", "-s -w",
-		"-o", serverExe, "./cmd/utautts-server"); err != nil {
+	if err := buildGo(root, goEnv, serverExe, "./cmd/utautts-server"); err != nil {
 		return err
 	}
 	if err := copyFile(serverExe, filepath.Join(guiDir, "utautts-server.exe")); err != nil {
@@ -429,23 +478,11 @@ func cmdWin(root string, args []string) error {
 	}
 
 	timer.step("Build native engines")
-	if err := buildNativeEngines(root, nativeOptions{OutDir: filepath.Join(guiDir, "runtime")}); err != nil {
-		return err
-	}
-	if err := copyDir(filepath.Join(guiDir, "runtime"), filepath.Join(serverDir, "runtime")); err != nil {
+	if err := stageNativeRuntime(root, guiDir, serverDir, nativeOptions{OutDir: filepath.Join(guiDir, "runtime")}); err != nil {
 		return err
 	}
 
-	if err := stageModels(root, opts.Profile, "go", goEnv, guiDir, serverDir); err != nil {
-		return err
-	}
-	if err := stageToolFolders(root, guiDir, serverDir); err != nil {
-		return err
-	}
-	if err := stageBundledVoicebank(root, guiDir, serverDir); err != nil {
-		return err
-	}
-	if err := stageDocsAndLegal(root, guiDir, serverDir, "THIRD_PARTY_NOTICES-WINDOWS-GUI.txt"); err != nil {
+	if err := stageReleaseCommon(root, opts, goEnv, guiDir, serverDir, "THIRD_PARTY_NOTICES-WINDOWS-GUI.txt"); err != nil {
 		return err
 	}
 
@@ -490,10 +527,7 @@ func cmdWin(root string, args []string) error {
 	_ = os.RemoveAll(filepath.Join(guiDir, "app", "qmltooling"))
 
 	timer.step("Compress packages")
-	if err := createZip(guiDir, guiZip); err != nil {
-		return err
-	}
-	if err := createZip(serverDir, serverZip); err != nil {
+	if err := createReleaseZips(guiDir, serverDir, guiZip, serverZip); err != nil {
 		return err
 	}
 
@@ -525,25 +559,11 @@ func cmdLinux(root string, args []string) error {
 		return fmt.Errorf("Linux release build must run on Linux (on Windows use `build.bat linux` for WSL)")
 	}
 	loadDotEnv(root)
-	opts, err := parseReleaseFlags("linux", args)
+	opts, err := parseAndCheckRelease(root, "linux", args)
 	if err != nil {
 		return err
 	}
 	timer := newStepTimer()
-
-	meta, err := checkReleaseMetadata(checkOptions{
-		AppInfoPath:             filepath.Join(root, "internal", "appinfo", "appinfo.json"),
-		ExpectedVersion:         opts.ExpectedVersion,
-		PreviousVersion:         opts.PreviousVersion,
-		PreviousUpdateSchema:    opts.PreviousUpdateSchema,
-		PreviousInstallLayout:   opts.PreviousInstallLayout,
-		PreviousMigrationSchema: opts.PreviousMigrationSchema,
-	})
-	if err != nil {
-		return err
-	}
-	fmt.Printf("Release metadata OK: version=%s, update_schema=%d, migration_schema=%d, install_layout=%d\n",
-		meta.Version, meta.UpdateSchema, meta.MigrationSchema, meta.InstallLayout)
 
 	releaseRoot, err := resolveReleaseRoot(root, opts.OutDir)
 	if err != nil {
@@ -566,29 +586,10 @@ func cmdLinux(root string, args []string) error {
 		return fmt.Errorf("readelf is required; run tools/setup-linux.sh")
 	}
 
-	if err := os.MkdirAll(releaseRoot, 0o755); err != nil {
+	if err := resetReleasePackages(releaseRoot, guiDir, serverDir, guiZip, serverZip,
+		filepath.Join(root, "build", "native"), filepath.Join(root, "build", "qt-linux")); err != nil {
 		return err
 	}
-	for _, dir := range []string{guiDir, serverDir} {
-		if err := resetDirUnder(releaseRoot, dir); err != nil {
-			return err
-		}
-	}
-	for _, dir := range []string{
-		filepath.Join(guiDir, "tools"),
-		filepath.Join(guiDir, "runtime"),
-		filepath.Join(guiDir, "models"),
-		filepath.Join(serverDir, "runtime"),
-		filepath.Join(serverDir, "models"),
-		filepath.Join(root, "build", "native"),
-		filepath.Join(root, "build", "qt-linux"),
-	} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-	}
-	_ = os.Remove(guiZip)
-	_ = os.Remove(serverZip)
 
 	goCache := os.Getenv("GOCACHE")
 	if goCache == "" {
@@ -611,18 +612,13 @@ func cmdLinux(root string, args []string) error {
 	envMap["PATH"] = prependPath(filepath.Join(qtRoot, "bin"))
 	env := withEnv(envMap)
 
-	if opts.SkipTests {
-		timer.step("Test (skipped)")
-	} else {
-		timer.step("Test")
-		if err := runGoChecks(root, "go", env); err != nil {
-			return err
-		}
+	if err := runReleaseGoChecks(timer, opts, root, env); err != nil {
+		return err
 	}
 
 	timer.step("Build server and CLI")
 	serverBin := filepath.Join(serverDir, "utautts-server")
-	if err := runCmd(root, env, "go", "build", "-trimpath", "-ldflags=-s -w", "-o", serverBin, "./cmd/utautts-server"); err != nil {
+	if err := buildGo(root, env, serverBin, "./cmd/utautts-server"); err != nil {
 		return err
 	}
 	if err := copyFile(serverBin, filepath.Join(guiDir, "utautts-server")); err != nil {
@@ -633,16 +629,14 @@ func cmdLinux(root string, args []string) error {
 		{"utautts-ustx", "./cmd/tools/utautts-ustx"},
 		{"utautts-updater", "./cmd/utautts-updater"},
 	} {
-		if err := runCmd(root, env, "go", "build", "-trimpath", "-ldflags=-s -w",
-			"-o", filepath.Join(guiDir, "tools", target.name), target.pkg); err != nil {
+		if err := buildGo(root, env, filepath.Join(guiDir, "tools", target.name), target.pkg); err != nil {
 			return err
 		}
 	}
 
 	timer.step("Build native library and Qt GUI")
 	nativeSo := filepath.Join(root, "build", "native", "libutautts_native.so")
-	if err := runCmd(root, env, "go", "build", "-trimpath", "-buildmode=c-shared", "-ldflags=-s -w",
-		"-o", nativeSo, "./cmd/utautts-native"); err != nil {
+	if err := buildGo(root, env, nativeSo, "./cmd/utautts-native", "-buildmode=c-shared"); err != nil {
 		return err
 	}
 	qtBuildDir := filepath.Join(root, "build", "qt-linux")
@@ -692,24 +686,12 @@ func cmdLinux(root string, args []string) error {
 	}
 
 	timer.step("Build native engines")
-	if err := buildNativeEngines(root, nativeOptions{OutDir: filepath.Join(guiDir, "runtime"), CMake: cmakeBin, Ninja: ninjaBin}); err != nil {
-		return err
-	}
-	if err := copyDir(filepath.Join(guiDir, "runtime"), filepath.Join(serverDir, "runtime")); err != nil {
+	if err := stageNativeRuntime(root, guiDir, serverDir, nativeOptions{OutDir: filepath.Join(guiDir, "runtime"), CMake: cmakeBin, Ninja: ninjaBin}); err != nil {
 		return err
 	}
 
 	timer.step("Models, voicebank, docs, and licenses")
-	if err := stageModels(root, opts.Profile, "go", env, guiDir, serverDir); err != nil {
-		return err
-	}
-	if err := stageToolFolders(root, guiDir, serverDir); err != nil {
-		return err
-	}
-	if err := stageBundledVoicebank(root, guiDir, serverDir); err != nil {
-		return err
-	}
-	if err := stageDocsAndLegal(root, guiDir, serverDir, "THIRD_PARTY_NOTICES-LINUX-GUI.txt"); err != nil {
+	if err := stageReleaseCommon(root, opts, env, guiDir, serverDir, "THIRD_PARTY_NOTICES-LINUX-GUI.txt"); err != nil {
 		return err
 	}
 	for _, pkgDir := range []string{guiDir, serverDir} {
@@ -741,10 +723,7 @@ func cmdLinux(root string, args []string) error {
 	}
 
 	timer.step("Compress packages")
-	if err := createZip(guiDir, guiZip); err != nil {
-		return err
-	}
-	if err := createZip(serverDir, serverZip); err != nil {
+	if err := createReleaseZips(guiDir, serverDir, guiZip, serverZip); err != nil {
 		return err
 	}
 
@@ -804,25 +783,11 @@ func cmdMacOS(root string, args []string) error {
 	if runtime.GOOS != "darwin" {
 		return fmt.Errorf("macOS release build must run on macOS")
 	}
-	opts, err := parseReleaseFlags("macos", args)
+	opts, err := parseAndCheckRelease(root, "macos", args)
 	if err != nil {
 		return err
 	}
 	timer := newStepTimer()
-
-	meta, err := checkReleaseMetadata(checkOptions{
-		AppInfoPath:             filepath.Join(root, "internal", "appinfo", "appinfo.json"),
-		ExpectedVersion:         opts.ExpectedVersion,
-		PreviousVersion:         opts.PreviousVersion,
-		PreviousUpdateSchema:    opts.PreviousUpdateSchema,
-		PreviousInstallLayout:   opts.PreviousInstallLayout,
-		PreviousMigrationSchema: opts.PreviousMigrationSchema,
-	})
-	if err != nil {
-		return err
-	}
-	fmt.Printf("Release metadata OK: version=%s, update_schema=%d, migration_schema=%d, install_layout=%d\n",
-		meta.Version, meta.UpdateSchema, meta.MigrationSchema, meta.InstallLayout)
 
 	releaseRoot, err := resolveReleaseRoot(root, opts.OutDir)
 	if err != nil {
@@ -857,13 +822,7 @@ func cmdMacOS(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	var qtConfig string
-	_ = filepath.WalkDir(qtRoot, func(p string, d os.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(filepath.ToSlash(p), "/lib/cmake/Qt6/Qt6Config.cmake") && qtConfig == "" {
-			qtConfig = p
-		}
-		return nil
-	})
+	qtConfig, _ := findQtConfigCmake(qtRoot)
 	macdeployqt := os.Getenv("QT_MACDEPLOYQT")
 	if macdeployqt == "" {
 		macdeployqt = filepath.Join(qtRoot, "bin", "macdeployqt")
@@ -879,28 +838,10 @@ func cmdMacOS(root string, args []string) error {
 		}
 	}
 
-	if err := os.MkdirAll(releaseRoot, 0o755); err != nil {
+	if err := resetReleasePackages(releaseRoot, guiDir, serverDir, guiZip, serverZip,
+		filepath.Join(root, "build", "native")); err != nil {
 		return err
 	}
-	for _, dir := range []string{guiDir, serverDir} {
-		if err := resetDirUnder(releaseRoot, dir); err != nil {
-			return err
-		}
-	}
-	for _, dir := range []string{
-		filepath.Join(guiDir, "tools"),
-		filepath.Join(guiDir, "runtime"),
-		filepath.Join(guiDir, "models"),
-		filepath.Join(serverDir, "runtime"),
-		filepath.Join(serverDir, "models"),
-		filepath.Join(root, "build", "native"),
-	} {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-	}
-	_ = os.Remove(guiZip)
-	_ = os.Remove(serverZip)
 
 	goCache := os.Getenv("GOCACHE")
 	if goCache == "" {
@@ -916,18 +857,13 @@ func cmdMacOS(root string, args []string) error {
 		"GOMODCACHE":  goModCache,
 	})
 
-	if opts.SkipTests {
-		timer.step("Test (skipped)")
-	} else {
-		timer.step("Test")
-		if err := runGoChecks(root, "go", env); err != nil {
-			return err
-		}
+	if err := runReleaseGoChecks(timer, opts, root, env); err != nil {
+		return err
 	}
 
 	timer.step("Build CLI, updater, and server")
 	serverBin := filepath.Join(serverDir, "utautts-server")
-	if err := runCmd(root, env, "go", "build", "-trimpath", "-ldflags=-s -w", "-o", serverBin, "./cmd/utautts-server"); err != nil {
+	if err := buildGo(root, env, serverBin, "./cmd/utautts-server"); err != nil {
 		return err
 	}
 	if err := copyFile(serverBin, filepath.Join(guiDir, "utautts-server")); err != nil {
@@ -938,16 +874,14 @@ func cmdMacOS(root string, args []string) error {
 		{"utautts-ustx", "./cmd/tools/utautts-ustx"},
 		{"utautts-updater", "./cmd/utautts-updater"},
 	} {
-		if err := runCmd(root, env, "go", "build", "-trimpath", "-ldflags=-s -w",
-			"-o", filepath.Join(guiDir, "tools", target.name), target.pkg); err != nil {
+		if err := buildGo(root, env, filepath.Join(guiDir, "tools", target.name), target.pkg); err != nil {
 			return err
 		}
 	}
 
 	timer.step("Build native library and Qt app")
 	nativeDylib := filepath.Join(root, "build", "native", "libutautts_native.dylib")
-	if err := runCmd(root, env, "go", "build", "-trimpath", "-buildmode=c-shared", "-ldflags=-s -w",
-		"-o", nativeDylib, "./cmd/utautts-native"); err != nil {
+	if err := buildGo(root, env, nativeDylib, "./cmd/utautts-native", "-buildmode=c-shared"); err != nil {
 		return err
 	}
 	qtBuildDir := filepath.Join(root, "build", "qt-macos")
@@ -1003,24 +937,12 @@ func cmdMacOS(root string, args []string) error {
 	}
 
 	timer.step("Build native engines")
-	if err := buildNativeEngines(root, nativeOptions{OutDir: filepath.Join(guiDir, "runtime"), CMake: cmakeBin, Ninja: ninjaBin}); err != nil {
-		return err
-	}
-	if err := copyDir(filepath.Join(guiDir, "runtime"), filepath.Join(serverDir, "runtime")); err != nil {
+	if err := stageNativeRuntime(root, guiDir, serverDir, nativeOptions{OutDir: filepath.Join(guiDir, "runtime"), CMake: cmakeBin, Ninja: ninjaBin}); err != nil {
 		return err
 	}
 
 	timer.step("Models, voicebank, docs, and licenses")
-	if err := stageModels(root, opts.Profile, "go", env, guiDir, serverDir); err != nil {
-		return err
-	}
-	if err := stageToolFolders(root, guiDir, serverDir); err != nil {
-		return err
-	}
-	if err := stageBundledVoicebank(root, guiDir, serverDir); err != nil {
-		return err
-	}
-	if err := stageDocsAndLegal(root, guiDir, serverDir, "THIRD_PARTY_NOTICES-MACOS-GUI.txt"); err != nil {
+	if err := stageReleaseCommon(root, opts, env, guiDir, serverDir, "THIRD_PARTY_NOTICES-MACOS-GUI.txt"); err != nil {
 		return err
 	}
 	for _, pkgDir := range []string{guiDir, serverDir} {
@@ -1048,10 +970,7 @@ func cmdMacOS(root string, args []string) error {
 	_ = os.Chmod(serverBin, 0o755)
 
 	timer.step("Compress packages")
-	if err := createZip(guiDir, guiZip); err != nil {
-		return err
-	}
-	if err := createZip(serverDir, serverZip); err != nil {
+	if err := createReleaseZips(guiDir, serverDir, guiZip, serverZip); err != nil {
 		return err
 	}
 

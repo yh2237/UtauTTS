@@ -15,6 +15,8 @@ import (
 
 var sbomModules = []string{"qtbase", "qtdeclarative", "qtmultimedia"}
 
+var sbomOptionalModules = []string{"qtwayland"}
+
 var (
 	sbomSHA256Pattern   = regexp.MustCompile(`^[0-9A-Fa-f]{64}$`)
 	soSuffixPattern     = regexp.MustCompile(`\.so(?:\.\d+)*$`)
@@ -144,14 +146,12 @@ func verifyQtSBOM(root, sbomDir string, explicitSBOMRoot bool) error {
 		return err
 	}
 	sort.Strings(files)
-	if len(files) != len(sbomModules) {
-		return fmt.Errorf("expected %d Qt SBOM files, found %d", len(sbomModules), len(files))
-	}
 	type moduleSBOM struct {
 		module string
 		path   string
 	}
-	byModule := make([]moduleSBOM, 0, len(sbomModules))
+	matched := map[string]bool{}
+	byModule := make([]moduleSBOM, 0, len(sbomModules)+len(sbomOptionalModules))
 	for _, module := range sbomModules {
 		matches, err := filepath.Glob(filepath.Join(sbomDir, module+"-*.spdx.json"))
 		if err != nil {
@@ -160,7 +160,24 @@ func verifyQtSBOM(root, sbomDir string, explicitSBOMRoot bool) error {
 		if len(matches) != 1 {
 			return fmt.Errorf("expected one Qt SBOM for %s, found %d", module, len(matches))
 		}
+		matched[matches[0]] = true
 		byModule = append(byModule, moduleSBOM{module: module, path: matches[0]})
+	}
+	for _, module := range sbomOptionalModules {
+		matches, err := filepath.Glob(filepath.Join(sbomDir, module+"-*.spdx.json"))
+		if err != nil {
+			return err
+		}
+		if len(matches) > 1 {
+			return fmt.Errorf("expected at most one Qt SBOM for %s, found %d", module, len(matches))
+		}
+		if len(matches) == 1 {
+			matched[matches[0]] = true
+			byModule = append(byModule, moduleSBOM{module: module, path: matches[0]})
+		}
+	}
+	if len(matched) != len(files) {
+		return fmt.Errorf("unexpected Qt SBOM files in %s", sbomDir)
 	}
 	qtRoot := filepath.Join(root, "licenses", "Qt")
 	manifestPath := filepath.Join(qtRoot, "Qt-SBOM-MANIFEST.txt")
@@ -357,8 +374,7 @@ func detectQtModules(root string) (map[string]bool, error) {
 		if entry.IsDir() {
 			return nil
 		}
-		suffix := strings.ToLower(filepath.Ext(p))
-		if suffix != ".dll" && suffix != ".dylib" && suffix != ".so" && !isQtFrameworkBinary(root, p) {
+		if !isQtBinaryFile(entry.Name()) && !isQtFrameworkBinary(root, p) {
 			return nil
 		}
 		stem := normalizedBinaryStem(entry.Name())
@@ -376,6 +392,11 @@ func detectQtModules(root string) (map[string]bool, error) {
 		return nil, err
 	}
 	return detected, nil
+}
+
+func isQtBinaryFile(name string) bool {
+	lower := strings.ToLower(name)
+	return binarySuffixPattern.MatchString(lower) || soSuffixPattern.MatchString(lower)
 }
 
 func isQtFrameworkBinary(root, p string) bool {

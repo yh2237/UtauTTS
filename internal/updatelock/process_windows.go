@@ -1,6 +1,6 @@
 //go:build windows
 
-package main
+package updatelock
 
 import (
 	"fmt"
@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-func processAlive(pid int) bool {
+func ProcessAlive(pid int) bool {
 	out, err := exec.Command("tasklist", "/FI", fmt.Sprintf("PID eq %d", pid), "/NH").CombinedOutput()
 	if err != nil {
 		return false

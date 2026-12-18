@@ -7,8 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -69,7 +67,7 @@ func updateBlocked(root string) bool {
 		state, readErr := updatelock.ReadPath(path)
 		if readErr == nil {
 			found = true
-			if lockStateActive(state, now, processAlive) {
+			if lockStateActive(state, now, updatelock.ProcessAlive) {
 				active = true
 				break
 			}
@@ -107,21 +105,6 @@ func lockStateActive(state updatelock.State, now time.Time, alive func(int) bool
 		return alive(state.UpdaterPID)
 	}
 	return !state.StartedAt.IsZero() && now.Sub(state.StartedAt) < time.Minute
-}
-
-func processAlive(pid int) bool {
-	out, err := exec.Command("tasklist", "/FI", fmt.Sprintf("PID eq %d", pid), "/NH").CombinedOutput()
-	if err != nil {
-		return false
-	}
-	pidText := strconv.Itoa(pid)
-	for _, line := range strings.Split(string(out), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[1] == pidText {
-			return true
-		}
-	}
-	return false
 }
 
 func confirmStaleUpdateRecovery() bool {

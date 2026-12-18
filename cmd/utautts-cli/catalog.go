@@ -26,14 +26,11 @@ type cliCatalogReport struct {
 }
 
 type cliCatalogItem struct {
-	ID            string   `json:"id"`
-	Name          string   `json:"name"`
-	Path          string   `json:"path,omitempty"`
-	Language      string   `json:"language,omitempty"`
-	VoicebankKind string   `json:"voicebank_kind,omitempty"`
-	Provider      string   `json:"provider,omitempty"`
-	Available     *bool    `json:"available,omitempty"`
-	Problems      []string `json:"problems,omitempty"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Path          string `json:"path,omitempty"`
+	Language      string `json:"language,omitempty"`
+	VoicebankKind string `json:"voicebank_kind,omitempty"`
 }
 
 func loadCatalog(kind, voiceDirectory string, config synth.RuntimeConfig) (report *cliCatalogReport, runErr error) {
@@ -95,20 +92,10 @@ func writeCatalog(output io.Writer, catalog *cliCatalogReport) error {
 	}
 	for _, item := range catalog.Items {
 		fmt.Fprintf(&text, "%s\t%s", item.ID, item.Name)
-		if item.Available != nil {
-			status := "unavailable"
-			if *item.Available {
-				status = "available"
-			}
-			fmt.Fprintf(&text, "\t%s", status)
-		}
 		if item.Path != "" {
 			fmt.Fprintf(&text, "\t%s", item.Path)
 		}
 		text.WriteByte('\n')
-		for _, problem := range item.Problems {
-			fmt.Fprintf(&text, "  warning: %s\n", problem)
-		}
 	}
 	for _, problem := range catalog.Problems {
 		fmt.Fprintf(&text, "warning: %s\n", problem)
