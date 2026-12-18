@@ -134,6 +134,13 @@ set_source_files_properties(qml/UpdateCheck.js PROPERTIES QT_QML_SKIP_QMLDIR_ENT
 set_source_files_properties(qml/UtteranceEdit.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 set_source_files_properties(qml/ProjectFlow.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 set_source_files_properties(qml/SynthesisFlow.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(qml/editors/EditorCanvas.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(qml/editors/EditorCommon.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(qml/editors/EditorTiming.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(qml/editors/PitchPainter.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(qml/editors/PhonemeData.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(qml/editors/PhonemeGestures.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(qml/editors/PhonemePainter.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(utautts
     URI UtauTTS
@@ -209,6 +216,14 @@ qt_add_qml_module(utautts
         qml/editors/PitchEditor.qml
         qml/editors/PhonemeEditor.qml
         qml/editors/PitchHorizontalScrollBar.qml
+        qml/editors/PhonemeDetailsPanel.qml
+        qml/editors/EditorCanvas.js
+        qml/editors/EditorCommon.js
+        qml/editors/EditorTiming.js
+        qml/editors/PitchPainter.js
+        qml/editors/PhonemeData.js
+        qml/editors/PhonemeGestures.js
+        qml/editors/PhonemePainter.js
 )
 
 qt_add_library(utautts_style STATIC)

@@ -117,6 +117,17 @@ TestCase {
         compare(editor.manualFrames[target], -1150);
     }
 
+    function test_penWithoutShiftKeepsPitchAcrossBaseChanges() {
+        editor.pitchBase = {start_ms: 0, frame_ms: 10,
+                            hz: Array.from({length: 40}, (_, frame) => 220 * Math.pow(2, frame / 600))};
+        const y = editor.midiToY(60.3);
+        const drawnMidi = frame => editor.baseMidiAt(editor.frameTimeMs(frame)) + editor.frameTotalAt(frame) / 100;
+        const last = editor.paintFrameTo(editor.timeToX(120), y, -1, 0);
+        editor.paintFrameTo(editor.timeToX(180), y, last, 0);
+        for (let frame = 12; frame <= 18; ++frame)
+            fuzzyCompare(drawnMidi(frame), 60.3, 0.002);
+    }
+
     function test_penWithShiftDrawsOnSemitones() {
         editor.pitchBase = {start_ms: 0, frame_ms: 10,
                             hz: Array.from({length: 40}, (_, frame) => 220 * Math.pow(2, frame / 600))};
@@ -157,6 +168,22 @@ TestCase {
         compare(framesSpy.count, 1);
         compare(editor.manualFrames[25], 25);
         editor.frameEraseMode = false;
+    }
+
+    function test_penDrawsOnClick() {
+        editor.horizontalOffset = 0;
+        editor.manualFrames = [];
+        editor.framePaintMode = true;
+        framesSpy.clear();
+        const rollBar = findChild(editor, "rollScrollBar");
+        const x = editor.contentMargin + editor.frameInset + editor.keyboardWidth
+                + editor.timeToX(50) - editor.horizontalOffset;
+        const y = rollBar.mapToItem(editor, 0, editor.rollHeight / 2).y;
+        mousePress(editor, x, y);
+        mouseRelease(editor, x, y);
+        compare(framesSpy.count, 1);
+        verify(editor.manualFrames.length > 5 && editor.manualFrames[5] !== 0);
+        editor.framePaintMode = false;
     }
 
     function test_pitchBaseGivesAbsolutePitch() {

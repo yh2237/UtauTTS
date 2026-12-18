@@ -8,6 +8,11 @@ import "../controls"
 import "../EditorValues.js" as EditorValues
 import "../FlagUtils.js" as FlagUtils
 import "../UnitOverrides.js" as UnitOverrides
+import "EditorCommon.js" as EditorCommon
+import "EditorTiming.js" as EditorTiming
+import "PhonemeData.js" as PhonemeData
+import "PhonemeGestures.js" as PhonemeGestures
+import "PhonemePainter.js" as PhonemePainter
 import UtauTTSStyle
 
 Item {
@@ -50,7 +55,6 @@ Item {
     property int selectedUnitIndex: -1
     property real zoomFactor: 1
     property int hoveredBoundary: -1
-    property int hoveredUnit: -1
     property int timelineCursor: Qt.PointingHandCursor
     // 合成で使った音程の基準（{start_ms, frame_ms, hz}）。0 cent がこの音程になる。
     property var pitchBase: null
@@ -89,11 +93,9 @@ Item {
     property real currentScrollX: 0
     property alias horizontalOffset: timelineViewport.contentX
     readonly property real contentWidth: timelineViewport.contentWidth
-    readonly property real horizontalMaximum: Math.max(0, timelineViewport.contentWidth - timelineViewport.width)
-    readonly property real horizontalVisibleRatio: timelineViewport.contentWidth > 0
-            ? Math.min(1, timelineViewport.width / timelineViewport.contentWidth) : 1
-    readonly property real horizontalPosition: horizontalMaximum > 0
-            ? timelineViewport.contentX / horizontalMaximum : 0
+    readonly property real horizontalMaximum: EditorCommon.scrollMaximum(timelineViewport.contentWidth, timelineViewport.width)
+    readonly property real horizontalVisibleRatio: EditorCommon.visibleRatio(timelineViewport.contentWidth, timelineViewport.width)
+    readonly property real horizontalPosition: EditorCommon.scrollPosition(timelineViewport.contentX, horizontalMaximum)
     property var timingEditor: null
     readonly property real maximumPitchCents: 4800
     readonly property real sidePadding: timingEditor ? timingEditor.sidePadding : 36
@@ -143,89 +145,52 @@ Item {
     readonly property var toneNames: ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
     function baseMidiAt(timeMs) {
-        const base = root.pitchBase;
-        const values = base && base.hz ? base.hz : [];
-        const step = base ? Number(base.frame_ms) : 0;
-        if (!values.length || !(step > 0))
-            return root.fallbackBaseMidi;
-        const position = Math.max(0, Math.min(values.length - 1, (timeMs - Number(base.start_ms || 0)) / step));
-        const left = Math.floor(position);
-        const right = Math.min(values.length - 1, left + 1);
-        const a = Number(values[left]);
-        const b = Number(values[right]);
-        const hz = a > 0 && b > 0 ? Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * (position - left))
-                                  : (a > 0 ? a : b);
-        return hz > 0 ? 69 + 12 * Math.log(hz / 440) / Math.LN2 : root.fallbackBaseMidi;
+        return PhonemeData.baseMidiAt(root, timeMs);
     }
 
     function midiToY(midi) {
-        return root.midiToContentY(midi) - root.rollScrollY;
+        return PhonemeData.midiToY(root, midi);
     }
 
     // 縦のスクロールを含めない y。
     function midiToContentY(midi) {
-        return (root.highestMidi + 0.5 - midi) * root.rowHeight;
+        return PhonemeData.midiToContentY(root, midi);
     }
 
     function yToMidi(y) {
-        return root.highestMidi + 0.5 - (y + root.rollScrollY) / root.rowHeight;
+        return PhonemeData.yToMidi(root, y);
     }
 
     function centsToY(timeMs, cents) {
-        return root.midiToY(root.baseMidiAt(timeMs) + cents / 100);
+        return PhonemeData.centsToY(root, timeMs, cents);
     }
 
     function yToCents(timeMs, y) {
-        return (root.yToMidi(y) - root.baseMidiAt(timeMs)) * 100;
+        return PhonemeData.yToCents(root, timeMs, y);
     }
 
     function snapMidi(midi, enabled) {
-        if (!enabled || !root.snapEnabled)
-            return midi;
-        const nearest = Math.round(midi);
-        return Math.abs(midi - nearest) <= root.pitchSnapRadius ? nearest : midi;
+        return PhonemeData.snapMidi(root, midi, enabled);
     }
 
     function toneName(midi) {
-        const nearest = Math.round(midi);
-        const name = root.toneNames[((nearest % 12) + 12) % 12] + (Math.floor(nearest / 12) - 1);
-        const cents = Math.round((midi - nearest) * 100);
-        return cents === 0 ? name : name + " " + (cents > 0 ? "+" : "") + cents + "c";
+        return PhonemeData.toneName(root, midi);
     }
 
     function noteCenterTime(position) {
-        return root.moraStartAt(position, 0) + root.moraDurationAt(position, 1) / 2;
+        return PhonemeData.noteCenterTime(root, position);
     }
 
     function noteMidi(position) {
-        if (!root.timingEditor)
-            return root.fallbackBaseMidi;
-        const time = root.noteCenterTime(position);
-        return root.baseMidiAt(time) + (root.timingEditor.pitchAt(position) + root.unitPitchCentsAtTime(time)) / 100;
+        return PhonemeData.noteMidi(root, position);
     }
 
     function noteY(position) {
-        return root.midiToY(root.noteMidi(position));
+        return PhonemeData.noteY(root, position);
     }
 
     // ノートの矩形。ノートごとの式で求めると、ドラッグで1回動かすたびに全部のノートが同じ計算を何度も繰り返すので、ここで一度に求める。
-    readonly property var noteGeometry: {
-        if (!root.visible)
-            return [];
-        const list = root.units || [];
-        const result = new Array(list.length);
-        for (let index = 0; index < list.length; ++index) {
-            const unit = list[index] || {};
-            const start = root.unitNoteStart(unit) + root.leadingMargin;
-            const left = Math.round(root.timeToX(start));
-            const right = Math.round(root.timeToX(start + Math.max(1, root.unitDuration(unit))));
-            const height = String(unit.role) === "mora" ? root.rowHeight - 2 : root.rowHeight / 2;
-            const center = root.midiToContentY(root.noteMidi(Number(unit.position)));
-            result[index] = {x: left, y: Math.round(center - height / 2),
-                             width: Math.max(2, right - left - 1), height: height};
-        }
-        return result;
-    }
+    readonly property var noteGeometry: PhonemeData.noteGeometry(root)
 
     readonly property var selectedUnitSet: {
         const set = {};
@@ -283,33 +248,10 @@ Item {
     readonly property int frameDisplayCount: Math.max(root.autoFrames.length,
             root.manualFrames.length, root.frameCapacity(), 2)
 
-    readonly property var pronunciationSpans: {
-        const spans = [];
-        for (const unit of root.units || []) {
-            if (!unit || unit.silent)
-                continue;
-            const noteStart = root.unitNoteStart(unit) + root.leadingMargin;
-            const renderStart = Number(unit.render_start_ms);
-            const start = Number.isFinite(renderStart) ? renderStart : noteStart;
-            const end = noteStart + Math.max(1, root.unitDuration(unit));
-            if (end >= start)
-                spans.push({start: start, end: end});
-        }
-        spans.sort((a, b) => a.start - b.start);
-        const merged = [];
-        for (const span of spans) {
-            const last = merged.length ? merged[merged.length - 1] : null;
-            if (last && span.start <= last.end)
-                last.end = Math.max(last.end, span.end);
-            else
-                merged.push(span);
-        }
-        return merged;
-    }
+    readonly property var pronunciationSpans: PhonemeData.pronunciationSpans(root)
 
     function frameStepMs() {
-        const step = Number(root.frameMs);
-        return step > 0 ? step : 10;
+        return PhonemeData.frameStepMs(root);
     }
 
     function framePaintRequested(modifiers) {
@@ -326,271 +268,93 @@ Item {
     }
 
     function frameCapacity() {
-        return Math.max(2, Math.ceil(root.contentDuration / root.frameStepMs()) + 1);
+        return PhonemeData.frameCapacity(root);
     }
 
     function trimmedFrames(values) {
-        const result = values.slice();
-        while (result.length > 0 && Number(result[result.length - 1]) === 0)
-            result.pop();
-        return result;
+        return PhonemeData.trimmedFrames(values);
     }
 
     // fromMs 間隔のフレームを、同じ時刻の toMs 間隔のフレームに並べ直す。描いていない所（0）と描いた所の境目をぼかさないよう、近いフレームの値をそのまま使う。
     function framesAtStep(values, fromMs, toMs) {
-        const frames = values || [];
-        if (!(fromMs > 0) || !(toMs > 0) || fromMs === toMs || !frames.length)
-            return root.trimmedFrames(Array.from(frames, value => Number(value) || 0));
-        const count = Math.floor((frames.length - 1) * fromMs / toMs) + 1;
-        const result = new Array(count);
-        for (let index = 0; index < count; ++index) {
-            const source = Math.min(frames.length - 1, Math.round(index * toMs / fromMs));
-            result[index] = Number(frames[source]) || 0;
-        }
-        return root.trimmedFrames(result);
+        return PhonemeData.framesAtStep(root, values, fromMs, toMs);
     }
 
     // 合成と同じく、自動の曲線の終わりより後ろは最後の値を保つ。
     function frameAutoAt(index) {
-        const frames = root.autoFrames;
-        const value = frames.length ? Number(frames[Math.max(0, Math.min(index, frames.length - 1))]) : 0;
-        return Number.isFinite(value) ? value : 0;
+        return PhonemeData.frameAutoAt(root, index);
     }
 
     function frameManualAt(index) {
-        const value = index < root.manualFrames.length ? Number(root.manualFrames[index]) : 0;
-        return Number.isFinite(value) ? value : 0;
-    }
-
-    // layout は {points, positions, durations}。moraStartAt と moraDurationAt と同じ規則で区間を決める。
-    function noteSpanFor(layout, unit) {
-        const position = Number(unit.position);
-        let start = position === 0 ? 0 : Number(layout.positions[position]);
-        if (!Number.isFinite(start))
-            start = Number(unit.note_start_ms) || 0;
-        let duration = Number(layout.durations[position]);
-        if (!Number.isFinite(duration) || duration <= 0)
-            duration = Number(unit.duration_ms);
-        start = Math.max(0, start);
-        return {start: start, end: start + Math.max(1, Number.isFinite(duration) ? duration : 1)};
+        return PhonemeData.frameManualAt(root, index);
     }
 
     function pitchAnchorsFor(layout) {
-        const anchors = [];
-        for (const unit of root.units || []) {
-            if (!unit || String(unit.role) !== "mora")
-                continue;
-            const span = root.noteSpanFor(layout, unit);
-            const cents = Number(layout.points[Number(unit.position)]) || 0;
-            if (Number.isFinite(cents))
-                anchors.push({center: (span.start + span.end) / 2, cents: cents});
-        }
-        anchors.sort((a, b) => a.center - b.center);
-        return anchors;
+        return PhonemeData.pitchAnchorsFor(root, layout);
     }
 
     function centsBetweenAnchors(anchors, time) {
-        let low = 0;
-        let high = anchors.length;
-        while (low < high) {
-            const middle = (low + high) >> 1;
-            if (anchors[middle].center <= time)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-        if (low === 0)
-            return anchors.length ? anchors[0].cents : 0;
-        if (low === anchors.length)
-            return anchors[low - 1].cents;
-        const from = anchors[low - 1];
-        const to = anchors[low];
-        return from.cents + (to.cents - from.cents) * (time - from.center) / Math.max(1e-6, to.center - from.center);
+        return PhonemeData.centsBetweenAnchors(anchors, time);
     }
 
     function currentPitchLayout() {
-        const dragging = !!root.gesture;
-        const layout = root.gestureLayout;
-        return {
-            points: root.timingEditor ? root.timingEditor.points : [],
-            positions: dragging && layout.positions.length ? layout.positions : root.moraPositions,
-            durations: dragging && layout.durations.length ? layout.durations : root.moraDurations
-        };
+        return PhonemeData.currentPitchLayout(root);
     }
 
-    // 描いた線（0 でないフレーム）は、ノートを動かしても描いた高さに残す。音程を変えたノートの区間の線だけ、その差を足す。
+    // 描いた線（0でないフレーム）は、ノートを動かしても描いた高さに残す。音程を変えたノートの区間の線だけ、その差を足す。
     function framesFollowingNotes(frames, before, after) {
-        const values = (frames || []).map(value => Number(value) || 0);
-        if (!values.some(value => value !== 0))
-            return values;
-        const anchorsBefore = root.pitchAnchorsFor(before);
-        const anchorsAfter = root.pitchAnchorsFor(after);
-        const moved = [];
-        for (const unit of root.units || []) {
-            if (!unit || String(unit.role) !== "mora")
-                continue;
-            const position = Number(unit.position);
-            const cents = (Number(after.points[position]) || 0) - (Number(before.points[position]) || 0);
-            if (cents !== 0) {
-                const span = root.noteSpanFor(after, unit);
-                moved.push({start: span.start, end: span.end, cents: cents});
-            }
-        }
-        const step = root.frameStepMs();
-        for (let index = 0; index < values.length; ++index) {
-            if (values[index] === 0)
-                continue;
-            const time = index * step;
-            const span = moved.find(item => time >= item.start && time < item.end);
-            values[index] = Math.round((values[index] + (span ? span.cents : 0)
-                    - root.centsBetweenAnchors(anchorsAfter, time)
-                    + root.centsBetweenAnchors(anchorsBefore, time)) * 10) / 10;
-        }
-        return values;
+        return PhonemeData.framesFollowingNotes(root, frames, before, after);
     }
 
     // フレームごとに全モーラを走査しないよう、モーラの中心と音高、区間とピッチ係数を入力が変わったときに一度だけ並べる。
     readonly property var moraPitchAnchors: root.timingEditor ? root.pitchAnchorsFor(root.currentPitchLayout()) : []
 
-    readonly property var unitPitchSpans: {
-        const spans = [];
-        let sorted = true;
-        for (let index = 0; index < root.units.length; ++index) {
-            const unit = root.units[index];
-            if (!unit || String(unit.role) !== "mora")
-                continue;
-            const start = root.unitNoteStart(unit);
-            const end = start + Math.max(1, root.unitDuration(unit));
-            const factor = root.unitNumber(index, "pitch_factor", 1);
-            if (spans.length && spans[spans.length - 1].end > start)
-                sorted = false;
-            spans.push({start: start, end: end, cents: factor > 0 ? 1200 * Math.log(factor) / Math.LN2 : 0});
-        }
-        return {list: spans, sorted: sorted};
-    }
+    readonly property var unitPitchSpans: PhonemeData.unitPitchSpans(root)
 
     function moraPitchCentsAtFrame(frame) {
-        return root.centsBetweenAnchors(root.moraPitchAnchors, root.frameTimeMs(frame));
+        return PhonemeData.moraPitchCentsAtFrame(root, frame);
     }
 
     function unitPitchCentsAtFrame(frame) {
-        return root.unitPitchCentsAtTime(root.frameTimeMs(frame));
+        return PhonemeData.unitPitchCentsAtFrame(root, frame);
     }
 
     function unitPitchCentsAtTime(time) {
-        const spans = root.unitPitchSpans.list;
-        if (root.unitPitchSpans.sorted) {
-            let low = 0;
-            let high = spans.length;
-            while (low < high) {
-                const middle = (low + high) >> 1;
-                if (spans[middle].start <= time)
-                    low = middle + 1;
-                else
-                    high = middle;
-            }
-            const index = low - 1;
-            return index >= 0 && time < spans[index].end ? spans[index].cents : 0;
-        }
-        for (const span of spans) {
-            if (time >= span.start && time < span.end)
-                return span.cents;
-        }
-        return 0;
+        return PhonemeData.unitPitchCentsAtTime(root, time);
     }
 
     function frameTotalAt(index) {
-        return root.frameAutoAt(index) + root.frameManualAt(index)
-                + root.moraPitchCentsAtFrame(index) + root.unitPitchCentsAtFrame(index);
+        return PhonemeData.frameTotalAt(root, index);
     }
 
     function frameTimeMs(index) {
-        return index * root.frameStepMs();
+        return PhonemeData.frameTimeMs(root, index);
     }
 
     function frameAtTime(timeMs) {
-        const target = Math.round(timeMs / root.frameStepMs());
-        return Math.max(0, Math.min(root.frameDisplayCount - 1, target));
+        return PhonemeData.frameAtTime(root, timeMs);
     }
 
     // フレームが入る発音の区間の番号。発音のない所は -1。
     function pronunciationSpanAt(index) {
-        if (index < 0 || index >= root.frameDisplayCount)
-            return -1;
-        const time = root.frameTimeMs(index) + root.leadingMargin;
-        const spans = root.pronunciationSpans;
-        let low = 0;
-        let high = spans.length;
-        while (low < high) {
-            const middle = (low + high) >> 1;
-            if (spans[middle].start <= time)
-                low = middle + 1;
-            else
-                high = middle;
-        }
-        return low > 0 && time <= spans[low - 1].end ? low - 1 : -1;
+        return PhonemeData.pronunciationSpanAt(root, index);
     }
 
     function frameHasPronunciation(index) {
-        return root.pronunciationSpanAt(index) >= 0;
-    }
-
-    function paddedFrameManual() {
-        const values = [];
-        for (let index = 0; index < root.frameDisplayCount; ++index)
-            values.push(root.frameManualAt(index));
-        return values;
+        return PhonemeData.frameHasPronunciation(root, index);
     }
 
     function setFrameRange(from, to, cents) {
-        const values = root.paddedFrameManual();
-        const lo = Math.max(0, Math.min(from, to));
-        const hi = Math.min(root.frameDisplayCount - 1, Math.max(from, to));
-        for (let index = lo; index <= hi; ++index) {
-            if (root.frameHasPronunciation(index))
-                values[index] = cents;
-        }
-        root.manualFrames = values;
-        root.repaintTimeline();
+        PhonemeData.setFrameRange(root, from, to, cents);
     }
 
     function paintFrameTo(x, y, fromFrame, modifiers) {
-        const target = root.frameAtTime(root.xToTime(x) - root.leadingMargin);
-        if (!root.frameHasPronunciation(target)) {
-            root.hudText = "";
-            return -1;
-        }
-        // Shift では、ノートと同じく半音の線の上に描く。
-        const semitone = ((modifiers || 0) & Qt.ShiftModifier) !== 0 ? Math.round(root.yToMidi(y)) : NaN;
-        const desiredAt = index => Math.max(-root.maximumPitchCents, Math.min(root.maximumPitchCents,
-                Number.isNaN(semitone) ? root.yToCents(root.frameTimeMs(target), y)
-                                       : (semitone - root.baseMidiAt(root.frameTimeMs(index))) * 100));
-        const values = root.paddedFrameManual();
-        const lo = Math.max(0, fromFrame < 0 ? target : Math.min(fromFrame, target));
-        const hi = Math.min(root.frameDisplayCount - 1,
-                fromFrame < 0 ? target : Math.max(fromFrame, target));
-        for (let index = lo; index <= hi; ++index) {
-            if (root.frameHasPronunciation(index))
-                values[index] = Math.round((desiredAt(index) - root.frameAutoAt(index)
-                        - root.moraPitchCentsAtFrame(index) - root.unitPitchCentsAtFrame(index)) * 10) / 10;
-        }
-        root.manualFrames = values;
-        root.updateHud(x, y, root.toneName(root.baseMidiAt(root.frameTimeMs(target))
-                + root.frameTotalAt(target) / 100));
-        root.repaintTimeline();
-        return target;
+        return PhonemeData.paintFrameTo(root, x, y, fromFrame,
+                ((modifiers || 0) & Qt.ShiftModifier) !== 0);
     }
 
     function eraseFrameTo(x, fromFrame) {
-        const target = root.frameAtTime(root.xToTime(x) - root.leadingMargin);
-        const values = root.paddedFrameManual();
-        const lo = fromFrame < 0 ? target : Math.min(fromFrame, target);
-        const hi = fromFrame < 0 ? target : Math.max(fromFrame, target);
-        for (let index = lo; index <= hi; ++index)
-            values[index] = 0;
-        root.manualFrames = values;
-        root.repaintTimeline();
-        return target;
+        return PhonemeData.eraseFrameTo(root, x, fromFrame);
     }
 
     function exprLaneOffset(lane) {
@@ -771,12 +535,6 @@ Item {
         return root.translator.tr("main.pitch." + suffix);
     }
 
-    function updateHud(canvasX, canvasY, text) {
-        root.hudText = text;
-        root.hudX = canvasX;
-        root.hudY = canvasY;
-    }
-
     // PIT は合成ではモーラの原音にだけかかるので、レーンにもモーラの原音だけを出す。
     function exprLaneShowsUnit(key, unit) {
         return !!unit && !unit.silent && (String(key) !== "pitch_factor" || String(unit.role) === "mora");
@@ -843,7 +601,7 @@ Item {
             value = range.isFloat ? Math.round(value * 1000) / 1000 : Math.round(value);
         }
         root.previewUnit = {index: vg.index, key: vg.key, value: value};
-        root.updateHud(x, y, root.paramLabel(vg.key) + "  "
+        EditorCommon.showHud(root, x, y, root.paramLabel(vg.key) + "  "
                 + root.formatParamValue(vg.key, value)
                 + (root.isOtoKey(vg.key) ? " ms" : ""));
         root.repaintTimeline();
@@ -869,7 +627,7 @@ Item {
                     root.unitValueEdited(vg.index, vg.key, pv.value);
             }
         }
-        root.hudText = "";
+        EditorCommon.hideHud(root);
         root.repaintTimeline();
     }
 
@@ -947,7 +705,6 @@ Item {
         const frameTool = root.frameToolAt(canvasY, mods);
         const b = root.boundaryHit(canvasX);
         const n = root.noteHit(canvasX, canvasY);
-        root.hoveredUnit = n ? n.unit : -1;
         if (frameTool)
             root.hoveredBoundary = -1;
         else if (b >= 0 && (!n || Math.abs(canvasX - lineX(b)) <= 4))
@@ -956,25 +713,6 @@ Item {
             root.hoveredBoundary = n.pos;
         else
             root.hoveredBoundary = -1;
-        root.hoveredUnit = n ? n.unit : -1;
-        if (!n) {
-            for (let i = 0; i < root.units.length; ++i) {
-                const unit = root.units[i];
-                if (!unit || unit.silent)
-                    continue;
-                const mora = String(unit.role || "") === "mora";
-                const sx = root.timeToX(root.unitNoteStart(unit) + root.leadingMargin);
-                const ex = root.timeToX(root.unitNoteStart(unit) + root.leadingMargin
-                        + Math.max(1, root.unitDuration(unit)));
-                const centerY = root.noteY(Number(unit.position));
-                const half = mora ? root.rowHeight / 2 : root.rowHeight / 4;
-                if (canvasX >= sx && canvasX <= ex && canvasY >= centerY - half && canvasY <= centerY + half
-                        && canvasY <= root.rollHeight) {
-                    root.hoveredUnit = i;
-                    break;
-                }
-            }
-        }
         const e = (!n && b < 0) ? root.exprHit(canvasX, canvasY) : null;
         root.hoveredExpr = e ? {u: e.u, l: e.l} : {u: -1, l: -1};
         if (frameTool)
@@ -1051,12 +789,14 @@ Item {
     }
 
     function timeToX(value) {
-        return root.sidePadding + Number(value) / root.timelineDuration * root.zoomedWidth();
+        return EditorCommon.positionToX(value, root.sidePadding,
+                                        root.pixelsPerMs * root.zoomFactor);
     }
 
     function xToTime(value) {
         return Math.max(0, Math.min(root.timelineDuration,
-                                    (Number(value) - root.sidePadding) / Math.max(1, root.zoomedWidth()) * root.timelineDuration));
+                EditorCommon.xToPosition(value, root.sidePadding,
+                                         root.pixelsPerMs * root.zoomFactor)));
     }
 
     // 100 ms が詰まりすぎる倍率では、1 秒ごとに引く。
@@ -1075,21 +815,15 @@ Item {
         return times;
     }
 
-    function drawTimeGrid(ctx, left, width, top, height) {
-        for (const time of root.timeGridTimes(left, width))
-            ctx.fillRect(Math.round(root.timeToX(time)), top, 1, height);
-    }
-
     function snapTime(value, enabled) {
-        if (enabled === false || !root.snapEnabled)
-            return value;
-        return Math.round(value / root.dragSnapMs) * root.dragSnapMs;
+        return EditorCommon.snap(value, root.dragSnapMs,
+                                 enabled !== false && root.snapEnabled);
     }
 
     function zoomAt(factor, anchorX) {
         timelineScrollAnimation.stop();
-        const next = Math.max(root.minimumZoom,
-                              Math.min(root.maximumZoom, root.zoomFactor * factor));
+        const next = EditorCommon.clamp(root.zoomFactor * factor,
+                                        root.minimumZoom, root.maximumZoom);
         if (next === root.zoomFactor)
             return;
         const anchorTime = root.xToScrollTime(anchorX);
@@ -1108,47 +842,7 @@ Item {
     }
 
     function beginDrag(position, mode, x, y, following) {
-        if (!root.timingEditor)
-            return;
-        if (mode === "start" && position === 0)
-            return;
-        const layout = root.timingLayout();
-        const positions = layout.positions;
-        const durations = layout.durations;
-        root.gestureDuration = root.contentDuration;
-        root.gestureLayout = {positions: positions.slice(), durations: durations.slice()};
-        const notes = mode === "note" ? root.notePositionsForEdit(position) : [position];
-        const midis = {};
-        for (const note of notes)
-            midis[note] = root.noteMidi(note);
-        root.gesture = {
-            position: position, mode: mode, x: x, y: y, following: following,
-            positions: positions,
-            durations: durations,
-            notes: notes,
-            midis: midis,
-            frames: root.manualFrames.slice(),
-            drawn: root.manualFrames.some(value => Number(value) !== 0),
-            points: root.timingEditor.points.slice(),
-            start: root.timingEditor.positionAt(position),
-            duration: root.timingEditor.durationAt(position),
-            pitch: root.timingEditor.pitchAt(position),
-            midi: root.noteMidi(position),
-            // 押した所の時刻と音程。表示が動いても、ポインターの下の時刻と音程で動かす。
-            anchorTime: root.xToTime(x),
-            anchorMidi: root.yToMidi(y),
-            moraCount: root.timingEditor.morae.length
-        };
-    }
-
-    function timingLayout() {
-        const positions = [];
-        const durations = [];
-        for (let index = 0; index < root.timingEditor.morae.length; ++index) {
-            positions.push(Number(root.timingEditor.positionAt(index)));
-            durations.push(Number(root.timingEditor.durationAt(index)));
-        }
-        return {points: root.timingEditor.points, positions: positions, durations: durations};
+        PhonemeGestures.beginDrag(root, position, mode, x, y, following);
     }
 
     // 押したノートが選択に入っていれば選んだノート全部、なければ押したノートだけ。
@@ -1173,171 +867,29 @@ Item {
     }
 
     function restoreDrag() {
-        const g = root.gesture;
-        if (!g || !root.timingEditor)
-            return;
-        root.timingEditor.moraPositions = g.positions.slice();
-        root.timingEditor.moraDurations = g.durations.slice();
-        root.timingEditor.points = g.points.slice();
+        PhonemeGestures.restoreDrag(root);
     }
 
     function durationsForPositions(positions, fallbackDurations) {
-        const values = [];
-        const count = root.timingEditor ? root.timingEditor.morae.length : 0;
-        for (let index = 0; index < count; ++index) {
-            let duration = index + 1 < count
-                    ? Number(positions[index + 1]) - Number(positions[index])
-                    : Number(fallbackDurations[index]);
-            if (!Number.isFinite(duration) || duration <= 0)
-                duration = root.timingEditor.durationAt(index);
-            values.push(Math.round(Math.max(root.timingEditor.minimumDurationAt(index),
-                    Math.min(root.timingEditor.maximumDurationAt(index), duration))));
-        }
-        return values;
+        return EditorTiming.durationsForPositions(root.timingEditor, root.timingEditor.timing,
+                                                  positions, fallbackDurations);
     }
 
     function previewDrag(x, y, modifiers) {
-        const g = root.gesture;
-        if (!g)
-            return;
-        const snap = (modifiers & Qt.AltModifier) === 0;
-        const pointerTime = root.xToTime(x) - root.leadingMargin;
-        // ドラッグ中は timingEditor を書き換えず、離したときに確定する。書き換えると、発話の原音の並びから作り直すことになる。
-        if (g.mode === "start") {
-            root.gestureLayout = root.timingEditor.timingWithPositionAt(g.position,
-                    Math.max(0, root.snapTime(pointerTime, snap)), g.following);
-        } else if (g.mode === "duration") {
-            root.gestureLayout = root.timingEditor.timingWithDurationAt(g.position,
-                    root.snapTime(pointerTime - g.start, snap));
-        } else if (g.mode === "note") {
-            // 位置、長さ、音程は1回ずつ書き換える。書き換えるたびに、ノートと線をすべて求め直すため。
-            let positions = g.positions;
-            let durations = g.durations;
-            if (g.lock !== "pitch") {
-                // 選んだノートは、間の休止も含めてまとめて動かす。
-                const first = g.notes[0];
-                const last = g.notes[g.notes.length - 1];
-                const count = root.timingEditor.morae.length;
-                const base = g.positions.slice();
-                let delta = root.xToTime(x) - g.anchorTime;
-                if (!Number.isFinite(delta))
-                    delta = 0;
-                if (snap)
-                    delta = Math.round(delta / root.dragSnapMs) * root.dragSnapMs;
-                const prevMin = first > 0
-                        ? root.timingEditor.minimumDurationAt(first - 1) : 0;
-                let lower = -base[first];
-                if (first > 0)
-                    lower = Math.max(lower, base[first - 1] + prevMin - base[first]);
-                let upper = Number.POSITIVE_INFINITY;
-                if (last + 1 < count) {
-                    const nextMin = root.timingEditor.minimumDurationAt(last + 1);
-                    const nextNext = last + 2 < count
-                            ? base[last + 2] - nextMin : Number.POSITIVE_INFINITY;
-                    upper = Math.min(upper, nextNext - base[last + 1]);
-                }
-                const clamped = Math.max(lower, Math.min(upper, delta));
-                const moved = base.slice();
-                for (let index = first; index <= Math.min(last + 1, count - 1); ++index)
-                    moved[index] += clamped;
-                positions = moved;
-                durations = root.durationsForPositions(moved, g.durations);
-            }
-            // 音程は、動かした先の時刻の基準から求めるので、位置を先に書き換える。
-            root.gestureLayout = {positions: positions.slice(), durations: durations.slice()};
-            let values = g.points.slice();
-            if (g.lock !== "timing") {
-                const midi = g.midi + root.yToMidi(y) - g.anchorMidi;
-                const shift = ((modifiers & Qt.ShiftModifier) !== 0 ? Math.round(midi)
-                                                                    : root.snapMidi(midi, snap)) - g.midi;
-                for (const note of g.notes)
-                    values = root.pointsWithNoteMidi(note, g.midis[note] + shift, values);
-            }
-            root.timingEditor.points = values;
-        }
-        if (g.drawn) {
-            root.manualFrames = root.framesFollowingNotes(g.frames,
-                    {points: g.points, positions: g.positions, durations: g.durations},
-                    {points: root.timingEditor.points, positions: root.gesturePositions, durations: root.gestureDurations});
-        }
-        if (g.mode === "note") {
-            const centsText = root.toneName(root.noteMidi(g.position));
-            if (g.lock === "pitch")
-                root.updateHud(x, y, centsText);
-            else if (g.lock === "timing")
-                root.updateHud(x, y, Math.round(root.gesturePositions[g.position]) + " ms / "
-                        + Math.round(root.gestureDurations[g.position]) + " ms");
-            else
-                root.updateHud(x, y, Math.round(root.gesturePositions[g.position]) + " ms / "
-                        + Math.round(root.gestureDurations[g.position]) + " ms / " + centsText);
-        } else if (g.mode === "start") {
-            root.updateHud(x, y, root.translator.tr("main.pitch.position") + "  "
-                    + Math.round(root.gesturePositions[g.position]) + " ms"
-                    + (!g.following ? "  (Shift)" : ""));
-        } else if (g.mode === "duration") {
-            root.updateHud(x, y, root.translator.tr("main.pitch.duration") + "  "
-                    + Math.round(root.gestureDurations[g.position]) + " ms");
-        }
-        root.repaintTimeline();
+        PhonemeGestures.previewDrag(root, x, y, (modifiers & Qt.AltModifier) === 0,
+                                    (modifiers & Qt.ShiftModifier) !== 0);
     }
 
     function beginNoteDrag(position, x, y, following, lock) {
-        if (!root.timingEditor)
-            return;
-        root.beginDrag(position, "note", x, y, following);
-        if (!root.gesture)
-            return;
-        // 最初のモーラの頭は 0 に決まっているので、含むときは時間を動かさない。
-        root.gesture.lock = root.gesture.notes[0] === 0 ? "pitch"
-                : lock === "pitch" || lock === "timing" ? lock : "both";
+        PhonemeGestures.beginNoteDrag(root, position, x, y, following, lock);
     }
 
     function finishNoteDrag(cancel) {
-        const g = root.gesture;
-        if (!g || g.mode !== "note")
-            return;
-        const editor = root.timingEditor;
-        // 線は、確定した音程と時間から Main で計算し直す。
-        if (g.drawn)
-            root.manualFrames = g.frames.slice();
-        if (cancel) {
-            root.restoreDrag();
-        } else {
-            const positions = root.gesturePositions.slice();
-            const durations = root.gestureDurations.slice();
-            editor.moraPositions = positions.slice();
-            editor.moraDurations = durations.slice();
-            root.noteGestureEdited(durations, positions, editor.points.slice());
-        }
-        root.gesture = null;
-        root.gestureLayout = {positions: [], durations: []};
-        root.hudText = "";
-        root.repaintTimeline();
+        PhonemeGestures.finishNoteDrag(root, cancel);
     }
 
     function finishDrag(cancel) {
-        const g = root.gesture;
-        if (!g)
-            return;
-        const editor = root.timingEditor;
-        const layout = root.gestureLayout;
-        if (g.drawn)
-            root.manualFrames = g.frames.slice();
-        if (!cancel && (JSON.stringify(g.positions) !== JSON.stringify(layout.positions)
-                        || JSON.stringify(g.durations) !== JSON.stringify(layout.durations))) {
-            editor.moraPositions = layout.positions.slice();
-            editor.moraDurations = layout.durations.slice();
-            editor.timingEdited(editor.moraDurations.slice(), editor.moraPositions.slice());
-        }
-        root.gesture = null;
-        root.gestureLayout = {positions: [], durations: []};
-        root.hudText = "";
-        root.repaintTimeline();
-    }
-
-    function commitNumber(unitIndex, key, text, fallback) {
-        const value = Number(text);
-        root.unitValueEdited(unitIndex, key, Number.isFinite(value) ? value : fallback);
+        PhonemeGestures.finishDrag(root, cancel);
     }
 
     function displayName(unit) {
@@ -1357,21 +909,7 @@ Item {
     }
 
     function refreshSelectedFields() {
-        const unit = root.selectedUnit;
-        const enabled = root.selectedUnitIndex >= 0 && !!unit;
-        positionSpin.value = enabled
-                ? Math.round(root.moraStartAt(Number(unit.position), unit.note_start_ms)) : 0;
-        durationSpin.value = enabled
-                ? Math.round(root.moraDurationAt(Number(unit.position), unit.duration_ms)) : 1;
-        offsetSpin.value = enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "offset_ms", 0)) : 0;
-        cutoffSpin.value = enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "cutoff_ms", 0)) : 0;
-        consonantSpin.value = enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "consonant_ms", 0)) : 0;
-        preutteranceSpin.value = enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "preutterance_ms", 0)) : 0;
-        overlapSpin.value = enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "overlap_ms", 0)) : 0;
-        pitchFactorField.text = root.selectedPitchText();
-        energyFactorField.text = enabled ? root.unitNumber(root.selectedUnitIndex, "energy_factor", 1).toFixed(3) : "";
-        panSpin.value = enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "pan", 0)) : 0;
-        volumeSpin.value = enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "resampler_volume", 100)) : 100;
+        detailsContent.refreshSelectedFields();
     }
 
     function scheduleSelectedFieldRefresh() {
@@ -1714,58 +1252,7 @@ Item {
 
                 onPaint: {
                     const ctx = getContext("2d");
-                    ctx.reset();
-                    ctx.clearRect(0, 0, width, height);
-
-                    // 線は引かず、鍵の種類を塗りで分ける。鍵盤は下のパラメーターの後ろまで描く。
-                    ctx.fillStyle = Theme.view;
-                    ctx.fillRect(0, 0, width, height);
-
-                    const first = Math.max(root.lowestMidi, Math.floor(root.yToMidi(height)) - 1);
-                    const last = Math.min(root.highestMidi, Math.ceil(root.yToMidi(0)) + 1);
-                    ctx.font = Theme.fontXSmall + "px sans-serif";
-                    ctx.textAlign = "right";
-                    ctx.textBaseline = "middle";
-
-                    for (let midi = first; midi <= last; ++midi) {
-                        const top = Math.round(root.midiToY(midi) - root.rowHeight / 2);
-                        const h = root.rowHeight;
-                        const pc = ((midi % 12) + 12) % 12;
-                        const black = root.toneNames[pc].length > 1;
-                        // 下のパラメーターの後ろでは、音名を書かずに塗りだけを見せる。
-                        const labeled = top + h / 2 < root.rollHeight;
-                        if (black) {
-                            ctx.fillStyle = root.accentColor;
-                            ctx.fillRect(0, top, width, h);
-                            ctx.fillStyle = Theme.accentText;
-                        } else {
-                            ctx.fillStyle = Theme.whiteKeyText;
-                        }
-                        if (labeled)
-                            ctx.fillText(root.toneName(midi), width - 5, top + h / 2 + 0.5);
-                    }
-
-                    ctx.fillStyle = Theme.view;
-                    ctx.fillRect(0, root.lanesTop, width, height - root.lanesTop);
-
-                    ctx.save();
-                    ctx.beginPath();
-                    ctx.rect(0, root.lanesTop, width, root.lanesViewHeight);
-                    ctx.clip();
-                    ctx.font = Theme.fontXSmall + "px sans-serif";
-                    ctx.textAlign = "right";
-                    ctx.textBaseline = "middle";
-                    for (let lane = 0; lane < root.exprLanes.length; ++lane) {
-                        const ly = root.exprLaneY(lane);
-                        const laneHot = root.hoveredExpr.l === lane;
-                        if (laneHot) {
-                            ctx.fillStyle = root.accentColor;
-                            ctx.fillRect(0, ly, width, root.exprLaneH);
-                        }
-                        ctx.fillStyle = laneHot ? Theme.accentText : root.accentLineColor;
-                        ctx.fillText(String(root.exprLanes[lane].code), width - 6, ly + root.exprLaneH / 2);
-                    }
-                    ctx.restore();
+                    PhonemePainter.paintKeyboard(ctx, root, Theme, width, height);
                 }
 
                 WheelHandler {
@@ -1820,74 +1307,7 @@ Item {
 
                 onPaint: {
                     const ctx = getContext("2d");
-                    ctx.reset();
-                    ctx.clearRect(0, 0, width, height);
-                    ctx.translate(-x, -y);
-                    const viewLeft = timelineViewport.contentX - 60;
-                    const viewRight = timelineViewport.contentX + timelineViewport.width + 60;
-                    const inView = x => x >= viewLeft && x <= viewRight;
-                    const left = timelineViewport.contentX;
-                    const first = Math.max(root.lowestMidi, Math.floor(root.yToMidi(height)));
-                    const last = Math.min(root.highestMidi, Math.ceil(root.yToMidi(0)));
-                    ctx.save();
-                    ctx.beginPath();
-                    ctx.rect(left, 0, width, height);
-                    ctx.clip();
-                    for (let midi = first; midi <= last; ++midi) {
-                        const top = Math.round(root.midiToY(midi) - root.rowHeight / 2);
-                        const pc = ((midi % 12) + 12) % 12;
-                        if (root.toneNames[pc].length > 1) {
-                            ctx.fillStyle = Theme.blackKeyRow;
-                            ctx.fillRect(left, top, width, root.rowHeight);
-                        }
-                    }
-                    ctx.fillStyle = Theme.border;
-                    root.drawTimeGrid(ctx, left, width, 0, root.rollHeight);
-
-                    const waveTop = Math.round(root.rollHeight - root.waveformHeight);
-                    const waveCenter = waveTop + root.waveformHeight / 2;
-                    const minimums = root.waveformMin || [];
-                    const maximums = root.waveformMax || [];
-                    const count = Math.min(minimums.length, maximums.length);
-                    if (count > 1 && root.waveformDuration > 0) {
-                        const scale = root.waveformHeight / 2 - 4;
-                        ctx.strokeStyle = Theme.waveform;
-                        ctx.lineWidth = 1;
-                        ctx.beginPath();
-                        const frac0 = Math.max(0, root.xToTime(viewLeft) / root.waveformDuration);
-                        const frac1 = Math.min(1, root.xToTime(viewRight) / root.waveformDuration);
-                        const idx0 = Math.max(0, Math.floor(frac0 * (count - 1)));
-                        const idx1 = Math.min(count - 1, Math.ceil(frac1 * (count - 1)));
-                        const step = Math.max(1, Math.floor((idx1 - idx0) / Math.max(1, width)));
-                        for (let index = idx0; index <= idx1; index += step) {
-                            let minV = Number(minimums[index]);
-                            let maxV = Number(maximums[index]);
-                            const end = Math.min(idx1, index + step - 1);
-                            for (let k = index + 1; k <= end; ++k) {
-                                const lo = Number(minimums[k]);
-                                const hi = Number(maximums[k]);
-                                if (lo < minV) minV = lo;
-                                if (hi > maxV) maxV = hi;
-                            }
-                            const midIdx = index + (end - index) * 0.5;
-                            const x = root.timeToX(midIdx / (count - 1) * root.waveformDuration);
-                            ctx.moveTo(x, waveCenter - minV * scale);
-                            ctx.lineTo(x, waveCenter - maxV * scale);
-                        }
-                        ctx.stroke();
-                    }
-                    ctx.restore();
-
-                    for (let mi = 1; mi < root.morae.length; ++mi) {
-                        const hot = mi === root.selectedBoundary || mi === root.hoveredBoundary;
-                        if (!hot)
-                            continue;
-                        const bx = root.timeToX(root.boundaryTime(mi));
-                        if (!inView(bx))
-                            continue;
-                        ctx.fillStyle = root.accentLineColor;
-                        ctx.fillRect(Math.round(bx) - 1, 0, 2, root.rollHeight);
-                    }
+                    PhonemePainter.paintWaveform(ctx, root, timelineViewport, x, y, Theme, width, height);
                 }
 
                 onWidthChanged: requestPaint()
@@ -1904,56 +1324,7 @@ Item {
 
                 onPaint: {
                     const ctx = getContext("2d");
-                    ctx.reset();
-                    ctx.clearRect(0, 0, width, height);
-                    if (!root.timingEditor)
-                        return;
-                    ctx.translate(-x, 0);
-                    const viewLeft = timelineViewport.contentX - 60;
-                    const viewRight = timelineViewport.contentX + timelineViewport.width + 60;
-                    const frameScale = root.timelineDuration / root.zoomedWidth() / root.frameStepMs();
-                    const frameOffset = root.leadingMargin / root.frameStepMs();
-                    const firstFrame = Math.max(0, Math.floor(
-                            (viewLeft - root.sidePadding) * frameScale - frameOffset) - 1);
-                    const lastFrame = Math.min(root.frameDisplayCount - 1, Math.ceil(
-                            (viewRight - root.sidePadding) * frameScale - frameOffset) + 1);
-                    const frameY = frame => root.centsToY(root.frameTimeMs(frame), root.frameTotalAt(frame));
-                    // 縮小して 1 px に何フレームも入るときは、1 px に 1 点ほどに間引く。スクロールしても同じフレームを選ぶよう、間隔の倍数のフレームを使う。
-                    const pixelsPerFrame = 1 / Math.max(1e-9, frameScale);
-                    const stride = Math.max(1, Math.floor(1 / pixelsPerFrame));
-                    ctx.beginPath();
-                    let previousSpan = -1;
-                    for (let fj = Math.floor(firstFrame / stride) * stride; fj <= lastFrame; fj += stride) {
-                        const span = root.pronunciationSpanAt(fj);
-                        if (span < 0) {
-                            previousSpan = -1;
-                            continue;
-                        }
-                        const fx = root.timeToX(root.frameTimeMs(fj) + root.leadingMargin);
-                        const fy = frameY(fj);
-                        if (span === previousSpan) ctx.lineTo(fx, fy);
-                        else ctx.moveTo(fx, fy);
-                        previousSpan = span;
-                    }
-                    // ノートの塗りと別の色にして、選んだノートの上でも見えるようにする。
-                    ctx.lineJoin = "round";
-                    ctx.lineCap = "round";
-                    ctx.strokeStyle = root.labelColor;
-                    ctx.lineWidth = 1.5;
-                    ctx.stroke();
-                    // 描いた所の点は、重ならない間隔に間引く。
-                    const dotStride = Math.max(1, Math.ceil(3 / pixelsPerFrame));
-                    ctx.fillStyle = root.labelColor;
-                    ctx.beginPath();
-                    for (let fk = Math.floor(firstFrame / dotStride) * dotStride; fk <= lastFrame; fk += dotStride) {
-                        if (Math.abs(root.frameManualAt(fk)) <= 0.5 || !root.frameHasPronunciation(fk))
-                            continue;
-                        const fx = root.timeToX(root.frameTimeMs(fk) + root.leadingMargin);
-                        const fy = frameY(fk);
-                        ctx.moveTo(fx + 2.5, fy);
-                        ctx.arc(fx, fy, 2.5, 0, Math.PI * 2);
-                    }
-                    ctx.fill();
+                    PhonemePainter.paintCurve(ctx, root, timelineViewport, x, width, height);
                 }
 
                 onWidthChanged: requestPaint()
@@ -1970,109 +1341,7 @@ Item {
 
                 onPaint: {
                     const ctx = getContext("2d");
-                    ctx.reset();
-                    ctx.clearRect(0, 0, width, height);
-                    ctx.translate(-x, 0);
-                    const viewLeft = timelineViewport.contentX - 60;
-                    const viewRight = timelineViewport.contentX + timelineViewport.width + 60;
-                    const inView = x => x >= viewLeft && x <= viewRight;
-                    const left = timelineViewport.contentX;
-                    ctx.fillStyle = Theme.view;
-                    ctx.fillRect(left, root.lanesTop, width, height - root.lanesTop);
-
-                    ctx.save();
-                    ctx.beginPath();
-                    ctx.rect(left, root.lanesTop, width, root.lanesViewHeight);
-                    ctx.clip();
-                    const grooveFill = Theme.viewAlternate;
-                    const barNeutralFill = Theme.barNeutral;
-                    for (let li = 0; li < root.exprLanes.length; ++li) {
-                        const laneKey = root.exprLanes[li].key;
-                        const range = root.paramRange(laneKey);
-                        const laneTop = root.exprLaneY(li);
-                        const laneH = root.exprLaneH;
-
-                        const trackH = 8;
-                        const trackY = Math.round(laneTop + (laneH - trackH) / 2);
-                        const defNorm = Math.max(0, Math.min(1,
-                                (Number(range.def) - range.min) / Math.max(1e-9, range.max - range.min)));
-                        const isFlagLane = root.isFlagLaneKey(laneKey);
-                        const isPitchLane = laneKey === "pitch_factor";
-                        const isPanLane = laneKey === "pan";
-                        const flagDesc = isFlagLane
-                                ? FlagUtils.descriptorByKey(root.flagKeyFromLane(laneKey), root.flagDescriptors) : null;
-                        for (let ei = 0; ei < root.units.length; ++ei) {
-                            const eunit = root.units[ei];
-                            if (!root.exprLaneShowsUnit(laneKey, eunit))
-                                continue;
-                            const cx = Math.round(root.timeToX(root.unitNoteStart(eunit) + root.leadingMargin));
-                            const span = Math.max(4, Math.round(root.exprSpanPx(ei)));
-                            if (!inView(cx) && !inView(cx + span))
-                                continue;
-                            const raw = root.unitNumber(ei, laneKey, range.def);
-                            const norm = Math.max(0, Math.min(1,
-                                    (Number(raw) - range.min) / Math.max(1e-9, range.max - range.min)));
-                            const bl = Math.max(2, Math.min(span, Math.round(norm * span)));
-                            const inSelection = (root.selectedUnitIndices || []).indexOf(ei) >= 0;
-                            const eHot = ei === root.selectedUnitIndex || inSelection
-                                    || (root.hoveredExpr.u === ei && root.hoveredExpr.l === li);
-                            const isPreviewing = root.previewUnit && Number(root.previewUnit.index) === ei
-                                    && String(root.previewUnit.key) === String(laneKey);
-                            const flagModified = isFlagLane && flagDesc
-                                    && (isPreviewing || root.unitFlagIsModified(ei, flagDesc));
-                            const nonDefault = isFlagLane ? flagModified
-                                    : Math.abs(Number(raw) - Number(range.def)) > 1e-4;
-
-                            ctx.fillStyle = grooveFill;
-                            ctx.fillRect(cx, trackY, span, trackH);
-
-                            if (isPitchLane || isPanLane) {
-                                const centerX = cx + Math.round(span / 2);
-                                const reach = Math.max(-1, Math.min(1, isPanLane ? Number(raw) / range.max
-                                        : root.pitchSemitones(raw) / root.pitchLaneSemitones));
-                                const endX = centerX + Math.round(reach * span / 2);
-                                ctx.fillStyle = eHot || nonDefault ? root.accentColor : barNeutralFill;
-                                if (endX === centerX)
-                                    ctx.fillRect(centerX - 1, trackY, 2, trackH);
-                                else
-                                    ctx.fillRect(Math.min(centerX, endX), trackY, Math.abs(endX - centerX), trackH);
-                                if (eHot) {
-                                    ctx.fillStyle = root.accentColor;
-                                    ctx.fillRect(endX - 2, Math.round(laneTop + (laneH - 14) / 2), 4, 14);
-                                }
-                                continue;
-                            }
-                            if (isFlagLane && !flagModified) {
-                                const defX = cx + Math.round(defNorm * span);
-                                ctx.fillStyle = eHot ? root.accentColor : barNeutralFill;
-                                ctx.fillRect(defX - 1, trackY, 2, trackH);
-                            } else {
-                                const useAccent = eHot || nonDefault;
-                                ctx.fillStyle = useAccent ? root.accentColor : barNeutralFill;
-                                ctx.fillRect(cx, trackY, bl, trackH);
-                            }
-                            if (eHot) {
-                                const hx = Math.round(cx + bl - 2);
-                                const hy = Math.round(laneTop + (laneH - 14) / 2);
-                                ctx.fillStyle = root.accentColor;
-                                ctx.fillRect(hx, hy, 4, 14);
-                            }
-                        }
-                    }
-                    ctx.restore();
-
-                    ctx.save();
-                    ctx.beginPath();
-                    ctx.rect(left, root.lanesTop, width, root.lanesViewHeight);
-                    ctx.clip();
-                    ctx.fillStyle = root.accentLineColor;
-                    for (let mi = 1; mi < root.morae.length; ++mi) {
-                        const hot = mi === root.selectedBoundary || mi === root.hoveredBoundary;
-                        const bx = root.timeToX(root.boundaryTime(mi));
-                        if (hot && inView(bx))
-                            ctx.fillRect(Math.round(bx) - 1, root.lanesTop, 2, root.lanesViewHeight);
-                    }
-                    ctx.restore();
+                    PhonemePainter.paintLanes(ctx, root, timelineViewport, x, Theme, width, height);
                 }
 
                 onWidthChanged: requestPaint()
@@ -2162,6 +1431,8 @@ Item {
                         dragCursor = frameErasing ? Qt.CrossCursor : Qt.SizeVerCursor;
                         if (frameErasing)
                             frameLast = root.eraseFrameTo(p.x, -1);
+                        else
+                            frameLast = root.paintFrameTo(p.x, p.y, -1, mouse.modifiers);
                         return;
                     }
                     root.updateTimelineHover(p.x, p.y, mouse.modifiers);
@@ -2468,11 +1739,7 @@ Item {
 
                     onPaint: {
                         const ctx = getContext("2d");
-                        ctx.reset();
-                        ctx.clearRect(0, 0, width, height);
-                        ctx.translate(-timelineViewport.contentX, 0);
-                        ctx.fillStyle = Theme.border;
-                        root.drawTimeGrid(ctx, timelineViewport.contentX, width, 0, height);
+                        PhonemePainter.paintRuler(ctx, root, timelineViewport, Theme, width, height);
                     }
 
                     onWidthChanged: requestPaint()
@@ -2529,15 +1796,7 @@ Item {
                     width: 10
                     height: 8
                     onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.reset();
-                        ctx.fillStyle = root.accentLineColor;
-                        ctx.beginPath();
-                        ctx.moveTo(0, 0);
-                        ctx.lineTo(10, 0);
-                        ctx.lineTo(5, 8);
-                        ctx.closePath();
-                        ctx.fill();
+                        PhonemePainter.paintCursorTip(getContext("2d"), root);
                     }
                     Connections {
                         target: root
@@ -2631,273 +1890,13 @@ Item {
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ScrollBar.vertical.policy: root.compact ? ScrollBar.AlwaysOff : ScrollBar.AlwaysOn
 
-            ColumnLayout {
+            PhonemeDetailsPanel {
                 id: detailsContent
+                editor: root
                 x: Theme.spacing
                 y: Theme.spacing
                 width: Math.max(0, detailsPanel.availableWidth - Theme.spacing * 2)
-                spacing: Theme.spacingMedium
-
-            GridLayout {
-                Layout.fillWidth: true
-                columns: root.compact ? 2 : 4
-                columnSpacing: Theme.spacing
-                rowSpacing: root.compact ? Theme.spacing : Theme.spacingSmall
-
-                Label {
-                    text: root.translator.tr("main.pitch.position")
-                }
-                SpinBox {
-                    id: positionSpin
-                    Layout.fillWidth: root.compact
-                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
-                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-                    from: 0
-                    to: 100000
-                    editable: true
-                    enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
-                             && Number(root.selectedUnit.position) > 0
-                    value: enabled
-                           ? Math.round(root.moraStartAt(Number(root.selectedUnit.position),
-                                                         root.selectedUnit.note_start_ms)) : 0
-                    textFromValue: value => value + " ms"
-                    valueFromText: text => parseInt(text)
-                    onValueModified: {
-                        if (root.selectedUnit)
-                            root.moraStartEdited(Number(root.selectedUnit.position), value);
-                    }
-                }
-                Label {
-                    text: root.translator.tr("main.pitch.duration")
-                }
-                SpinBox {
-                    id: durationSpin
-                    Layout.fillWidth: root.compact
-                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
-                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-                    from: 1
-                    to: 100000
-                    editable: true
-                    enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
-                    value: enabled
-                           ? Math.round(root.moraDurationAt(Number(root.selectedUnit.position),
-                                                              root.selectedUnit.duration_ms)) : 1
-                    textFromValue: value => value + " ms"
-                    valueFromText: text => parseInt(text)
-                    onValueModified: {
-                        if (root.selectedUnit)
-                            root.moraDurationEdited(Number(root.selectedUnit.position), value);
-                    }
-                }
-
-                Label { text: root.translator.tr("main.pitch.offset") }
-                SpinBox {
-                    id: offsetSpin
-                    Layout.fillWidth: root.compact
-                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
-                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-                    from: -60000
-                    to: 60000
-                    editable: true
-                    enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
-                    value: enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "offset_ms", 0)) : 0
-                    textFromValue: value => value + " ms"
-                    valueFromText: text => parseInt(text)
-                    onValueModified: root.unitValueEdited(root.selectedUnitIndex, "offset_ms", value)
-                }
-                Label { text: root.translator.tr("main.pitch.cutoff") }
-                SpinBox {
-                    id: cutoffSpin
-                    Layout.fillWidth: root.compact
-                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
-                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-                    from: -60000
-                    to: 60000
-                    editable: true
-                    enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
-                    value: enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "cutoff_ms", 0)) : 0
-                    textFromValue: value => value + " ms"
-                    valueFromText: text => parseInt(text)
-                    onValueModified: root.unitValueEdited(root.selectedUnitIndex, "cutoff_ms", value)
-                }
-
-                Label { text: root.translator.tr("main.pitch.consonant") }
-                SpinBox {
-                    id: consonantSpin
-                    Layout.fillWidth: root.compact
-                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
-                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-                    from: 0
-                    to: 60000
-                    editable: true
-                    enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
-                    value: enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "consonant_ms", 0)) : 0
-                    textFromValue: value => value + " ms"
-                    valueFromText: text => parseInt(text)
-                    onValueModified: root.unitValueEdited(root.selectedUnitIndex, "consonant_ms", value)
-                }
-                Label { text: root.translator.tr("main.pitch.preutterance") }
-                SpinBox {
-                    id: preutteranceSpin
-                    Layout.fillWidth: root.compact
-                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
-                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-                    from: 0
-                    to: 60000
-                    editable: true
-                    enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
-                    value: enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "preutterance_ms", 0)) : 0
-                    textFromValue: value => value + " ms"
-                    valueFromText: text => parseInt(text)
-                    onValueModified: root.unitValueEdited(root.selectedUnitIndex, "preutterance_ms", value)
-                }
-
-                Label { text: root.translator.tr("main.pitch.overlap") }
-                SpinBox {
-                    id: overlapSpin
-                    Layout.fillWidth: root.compact
-                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
-                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-                    from: 0
-                    to: 60000
-                    editable: true
-                    enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
-                    value: enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "overlap_ms", 0)) : 0
-                    textFromValue: value => value + " ms"
-                    valueFromText: text => parseInt(text)
-                    onValueModified: root.unitValueEdited(root.selectedUnitIndex, "overlap_ms", value)
-                }
-                Label { text: root.translator.tr("main.pitch.pitchSemitones") }
-                TextField {
-                    id: pitchFactorField
-                    objectName: "pitchSemitonesField"
-                    Layout.fillWidth: root.compact
-                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
-                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-                    enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit && String(root.selectedUnit.role) === "mora"
-                    text: root.selectedPitchText()
-                    validator: DoubleValidator {
-                        bottom: -root.pitchLimitSemitones
-                        top: root.pitchLimitSemitones
-                        decimals: 2
-                    }
-                    onEditingFinished: {
-                        const semitones = Number(text);
-                        if (Number.isFinite(semitones))
-                            root.unitValueEdited(root.selectedUnitIndex, "pitch_factor", root.semitoneFactor(semitones));
-                    }
-                }
-                Label { text: root.translator.tr("main.pitch.energyFactor") }
-                TextField {
-                    id: energyFactorField
-                    Layout.fillWidth: root.compact
-                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
-                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-                    enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
-                    text: enabled ? root.unitNumber(root.selectedUnitIndex, "energy_factor", 1).toFixed(3) : ""
-                    validator: DoubleValidator { bottom: 0.001; top: 100.0 }
-                    onEditingFinished: root.commitNumber(root.selectedUnitIndex, "energy_factor", text, 1)
-                }
-
-                Label { text: root.translator.tr("main.pitch.pan") }
-                SpinBox {
-                    id: panSpin
-                    objectName: "panSpin"
-                    Layout.fillWidth: root.compact
-                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
-                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-                    from: -100
-                    to: 100
-                    editable: true
-                    enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
-                    value: enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "pan", 0)) : 0
-                    textFromValue: value => EditorValues.formatPan(value)
-                    valueFromText: text => EditorValues.parsePan(text, value)
-                    validator: RegularExpressionValidator { regularExpression: /^\s*([LlRr]\s*\d{1,3}|[Cc]|[-+]?\d{1,3})\s*$/ }
-                    onValueModified: root.unitValueEdited(root.selectedUnitIndex, "pan", value)
-                }
-
-                Label { text: root.translator.tr("main.pitch.volume") }
-                SpinBox {
-                    id: volumeSpin
-                    Layout.fillWidth: root.compact
-                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthSmall
-                    Layout.preferredHeight: root.compact ? Theme.largeButton : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMedium : Qt.application.font.pixelSize
-                    from: 0
-                    to: 200
-                    editable: true
-                    enabled: root.selectedUnitIndex >= 0 && !!root.selectedUnit
-                    value: enabled ? Math.round(root.unitNumber(root.selectedUnitIndex, "resampler_volume", 100)) : 100
-                    onValueModified: root.unitValueEdited(root.selectedUnitIndex, "resampler_volume", value)
-                }
-
-
-                Label {
-                    Layout.columnSpan: root.compact ? 2 : 4
-                    Layout.fillWidth: true
-                    visible: root.selectedUnitIndex >= 0 && !!root.selectedUnit
-                    text: root.selectedUnit
-                          ? String(root.selectedUnit.source_name || root.selectedUnit.source || "")
-                          : ""
-                    color: root.mutedText
-                    elide: Text.ElideMiddle
-                    font.pixelSize: Theme.fontXSmall
-                }
             }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 4
-                visible: root.flagsEnabled && root.selectedUnitIndex >= 0 && !!root.selectedUnit
-                         && root.flagDescriptors.length > 0
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: Theme.spacingSmall
-                    Label {
-                        text: root.translator.tr("main.param.flags")
-                              + ((root.selectedUnitIndices || []).length > 1
-                                 ? (" (" + root.selectedUnitIndices.length + ")") : "")
-                        font.pixelSize: Theme.fontSmall
-                        font.bold: true
-                        Layout.fillWidth: true
-                    }
-                }
-
-                FlagLayerEditor {
-                    id: unitFlagEditor
-                    objectName: "unitFlagEditor"
-                    Layout.fillWidth: true
-                    allowedScope: "frame"
-                    showSliders: true
-                    translator: root.translator
-                    backend: root.backend
-                    rendererId: root.rendererId
-                    resamplerId: root.resamplerId
-                    descriptors: root.flagDescriptors
-                    target: root.targetKey + "#" + root.selectedUnitIndex
-                    entries: root.selectedUnitIndex >= 0 ? root.unitFlagEntries(root.selectedUnitIndex) : []
-                    fallbackEntries: root.baseFlagEntries
-                    // 選ぶユニットが変わった後に届いた確定は捨てる。ユニットの並びが変わっている場合があるため。
-                    onEntriesEdited: (entries, target) => {
-                        if (root.selectedUnitIndex < 0 || target !== unitFlagEditor.target)
-                            return;
-                        root.editUnitFlags(root.selectedUnitIndex, entries);
-                    }
-                }
-            }
-        }
         }
     }
 
@@ -2954,7 +1953,6 @@ Item {
     onWaveformDurationChanged: root.repaintTimeline()
     onMoraPositionsChanged: {
         root.repaintTimeline();
-        
         scheduleSelectedFieldRefresh();
     }
     onMoraDurationsChanged: scheduleSelectedFieldRefresh()
@@ -2963,10 +1961,7 @@ Item {
             root.selectedUnitIndices = root.selectedUnitIndex >= 0 ? [root.selectedUnitIndex] : [];
         scheduleSelectedFieldRefresh();
     }
-    onSelectedBoundaryChanged: {
-        
-        root.repaintTimeline();
-    }
+    onSelectedBoundaryChanged: root.repaintTimeline()
     onOverridesChanged: {
         scheduleSelectedFieldRefresh();
         root.repaintTimeline();
