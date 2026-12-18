@@ -532,6 +532,7 @@ Item {
 
     Flickable {
         id: viewport
+        objectName: "pitchViewport"
         anchors.fill: parent
         clip: true
         contentWidth: root.graphWidth
@@ -955,16 +956,26 @@ Item {
             }
         }
 
-        // 2本指のピンチで横方向に拡大・縮小する。1本指はそのままスクロールになる。
         PinchHandler {
             id: pinch
+            target: null
+            property var fingers: ({})
+            property bool vertical: false
             property real lastScale: 1
             property real anchorX: 0
             property real anchorTime: 0
+            onGrabChanged: (transition, point) => {
+                if (transition === PointerDevice.GrabExclusive)
+                    fingers[point.id] = {x: point.scenePosition.x, y: point.scenePosition.y};
+                else if (transition === PointerDevice.UngrabExclusive
+                         || transition === PointerDevice.CancelGrabExclusive)
+                    delete fingers[point.id];
+            }
             onActiveChanged: {
                 if (!active)
                     return;
                 lastScale = 1;
+                vertical = EditorCommon.fingersUpright(fingers);
                 // centroid は contentItem の座標なので、表示位置に直す。
                 anchorX = viewport.mapFromItem(null, centroid.scenePosition).x;
                 anchorTime = root.timeAtViewportX(anchorX);
@@ -974,7 +985,10 @@ Item {
                     return;
                 const factor = activeScale / lastScale;
                 lastScale = activeScale;
-                root.zoomHorizontal(factor, anchorX, anchorTime);
+                if (vertical)
+                    root.zoomVertical(factor);
+                else
+                    root.zoomHorizontal(factor, anchorX, anchorTime);
             }
         }
 

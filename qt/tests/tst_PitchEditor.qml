@@ -99,6 +99,37 @@ TestCase {
         compare(timingEdits.count, 0);
     }
 
+    function pinch(x, y, dx, dy) {
+        const touch = touchEvent(editor);
+        touch.press(0, editor, x - dx, y - dy).press(1, editor, x + dx, y + dy).commit();
+        for (let step = 1; step <= 8; ++step)
+            touch.move(0, editor, x - dx * (1 + step / 4), y - dy * (1 + step / 4))
+                 .move(1, editor, x + dx * (1 + step / 4), y + dy * (1 + step / 4)).commit();
+        touch.release(0, editor, x - dx * 3, y - dy * 3).release(1, editor, x + dx * 3, y + dy * 3).commit();
+    }
+
+    function test_pinchZoomsWithoutMovingTheEditor() {
+        const width = editor.moraWidth;
+        const viewport = findChild(editor, "pitchViewport");
+        pinch(editor.width / 2, editor.height / 2, 30, 0);
+        verify(editor.moraWidth > width);
+        compare(editor.verticalZoom, 1);
+        compare(viewport.contentItem.scale, 1);
+        compare(viewport.contentItem.rotation, 0);
+        compare(viewport.contentItem.x, -viewport.contentX);
+        compare(viewport.contentItem.y, 0);
+        editor.moraWidth = width;
+        tryCompare(editor, "moraWidth", width);
+    }
+
+    function test_uprightPinchZoomsVertically() {
+        const width = editor.moraWidth;
+        pinch(editor.width / 2, editor.height / 2, 0, 30);
+        verify(editor.verticalZoom > 1);
+        compare(editor.moraWidth, width);
+        editor.verticalZoom = 1;
+    }
+
     function test_longCanvasStaysViewportSized() {
         const morae = [], points = [], durations = [], positions = [];
         for (let i = 0; i < 500; ++i) {

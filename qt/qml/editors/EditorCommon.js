@@ -30,6 +30,18 @@ function xToPosition(x, sidePadding, pixelsPerUnit) {
     return (Number(x) - sidePadding) / pixelsPerUnit;
 }
 
+function fingerSpan(fingers) {
+    const points = Object.values(fingers);
+    if (points.length < 2)
+        return null;
+    return {x: points[1].x - points[0].x, y: points[1].y - points[0].y};
+}
+
+function fingersUpright(fingers) {
+    const span = fingerSpan(fingers);
+    return span !== null && Math.abs(span.y) > Math.abs(span.x);
+}
+
 function showHud(editor, x, y, text) {
     editor.hudText = text;
     editor.hudX = x;
