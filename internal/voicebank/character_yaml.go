@@ -57,6 +57,9 @@ func (b *Bank) SubbankOptions() []SubbankOption {
 }
 
 type characterYAMLData struct {
+	Name               string
+	Image              string
+	Portrait           string
 	Subbanks           []Subbank
 	DefaultPhonemizer  string
 	UseFilenameAsAlias bool
@@ -67,17 +70,17 @@ type characterYAMLLineDiagnostic struct {
 	Message string
 }
 
-func loadCharacterYAMLMetadata(root string, rootEntries ...[]os.DirEntry) ([]Subbank, string, []Diagnostic, string, bool) {
+func readCharacterYAML(root string, rootEntries ...[]os.DirEntry) (characterYAMLData, string, []Diagnostic) {
 	path := findRootFile(root, "character.yaml", rootEntries...)
 	if path == "" {
 		path = findRootFile(root, "character.yml", rootEntries...)
 	}
 	if path == "" {
-		return nil, "", nil, "", false
+		return characterYAMLData{}, "", nil
 	}
 	text, err := readMetadata(path)
 	if err != nil {
-		return nil, path, []Diagnostic{{Path: path, Message: fmt.Sprintf("read character.yaml: %v", err)}}, "", false
+		return characterYAMLData{}, path, []Diagnostic{{Path: path, Message: fmt.Sprintf("read character.yaml: %v", err)}}
 	}
 	config, parsed := parseCharacterYAML(text)
 	for index := range config.Subbanks {
@@ -88,7 +91,7 @@ func loadCharacterYAMLMetadata(root string, rootEntries ...[]os.DirEntry) ([]Sub
 	for _, item := range parsed {
 		diagnostics = append(diagnostics, Diagnostic{Path: path, Line: item.Line, Message: item.Message})
 	}
-	return config.Subbanks, path, diagnostics, config.DefaultPhonemizer, config.UseFilenameAsAlias
+	return config, path, diagnostics
 }
 
 func parseCharacterYAML(text string) (characterYAMLData, []characterYAMLLineDiagnostic) {
@@ -111,6 +114,18 @@ func parseCharacterYAML(text string) (characterYAMLData, []characterYAMLLineDiag
 	for index := 0; index+1 < len(root.Content); index += 2 {
 		keyNode, valueNode := root.Content[index], root.Content[index+1]
 		switch strings.ToLower(strings.TrimSpace(keyNode.Value)) {
+		case "name":
+			if valueNode.Kind == yaml.ScalarNode {
+				result.Name = strings.TrimSpace(scalarYAML(valueNode))
+			}
+		case "image":
+			if valueNode.Kind == yaml.ScalarNode {
+				result.Image = strings.TrimSpace(scalarYAML(valueNode))
+			}
+		case "portrait":
+			if valueNode.Kind == yaml.ScalarNode {
+				result.Portrait = strings.TrimSpace(scalarYAML(valueNode))
+			}
 		case "default_phonemizer":
 			if valueNode.Kind == yaml.ScalarNode {
 				result.DefaultPhonemizer = strings.TrimSpace(scalarYAML(valueNode))
@@ -200,19 +215,20 @@ func scalarYAML(node *yaml.Node) string {
 
 func parseCharacterToneRange(value string) (ToneRange, error) {
 	value = strings.TrimSpace(value)
-	lowText, highText, ok := strings.Cut(value, "-")
-	if !ok {
-		return ToneRange{}, fmt.Errorf("invalid tone range %q", value)
+	if low, err := midi.ParseName(value); err == nil {
+		return ToneRange{Low: low, High: low}, nil
 	}
-	low, err := midi.ParseName(lowText)
-	if err != nil {
-		return ToneRange{}, fmt.Errorf("invalid tone range %q", value)
+	for index := 1; index < len(value)-1; index++ {
+		if value[index] != '-' {
+			continue
+		}
+		low, lowErr := midi.ParseName(value[:index])
+		high, highErr := midi.ParseName(value[index+1:])
+		if lowErr == nil && highErr == nil && low <= high {
+			return ToneRange{Low: low, High: high}, nil
+		}
 	}
-	high, err := midi.ParseName(highText)
-	if err != nil || low > high {
-		return ToneRange{}, fmt.Errorf("invalid tone range %q", value)
-	}
-	return ToneRange{Low: low, High: high}, nil
+	return ToneRange{}, fmt.Errorf("invalid tone range %q", value)
 }
 
 func (r ToneRange) Contains(tone string) bool {

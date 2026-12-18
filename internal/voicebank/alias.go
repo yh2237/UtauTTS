@@ -1,6 +1,7 @@
 package voicebank
 
 import (
+	"fmt"
 	"strings"
 	"unicode"
 )
@@ -26,6 +27,16 @@ const (
 
 func (p AliasPolicy) valid() bool {
 	return p == "" || p == AliasPolicyAuto || p == AliasPolicyEnhanced || p == AliasPolicyVCVPrefer || p == AliasPolicyCVVCPrefer || p == AliasPolicyCVOnly
+}
+
+func (p AliasPolicy) resolved() (AliasPolicy, error) {
+	if p == "" {
+		p = AliasPolicyAuto
+	}
+	if !p.valid() {
+		return "", fmt.Errorf("unknown alias policy %q", p)
+	}
+	return p, nil
 }
 
 type AliasCapabilities struct {
@@ -144,10 +155,6 @@ func isConsonantContext(value string) bool {
 		}
 	}
 	return true
-}
-
-func (b *Bank) AliasCounts() map[AliasKind]int {
-	return b.AliasCapabilities().Counts
 }
 
 // RecommendCVVCEnhancedは、少数の補助VCを持つVCV音源を除外してCVVC向け音源を判定する。

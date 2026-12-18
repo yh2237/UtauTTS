@@ -224,95 +224,37 @@ func Inspect(root string) (Summary, error) {
 		return Summary{}, ErrNoOto
 	}
 	characterPath := findRootFile(absRoot, "character.txt", rootEntries)
-	name, imagePath := presentationIdentity(absRoot, characterPath, rootEntries)
+	name, imagePath, portraitPath := presentationIdentity(absRoot, characterPath, rootEntries)
 	readmePath := findRootFile(absRoot, "readme.txt", rootEntries)
 	if readmePath == "" {
 		readmePath = findRootFile(absRoot, "readme.md", rootEntries)
 	}
-	portraitPath := characterYAMLPortrait(absRoot, rootEntries)
 	return Summary{Name: name, Path: absRoot, Kind: "utau", ImagePath: imagePath, PortraitPath: portraitPath, CharacterPath: characterPath, ReadmePath: readmePath}, nil
 }
 
-func presentationIdentity(root, characterPath string, rootEntries []os.DirEntry) (string, string) {
+func presentationIdentity(root, characterPath string, rootEntries []os.DirEntry) (string, string, string) {
 	name := filepath.Base(root)
 	imagePath := ""
 	if characterPath != "" {
 		if text, err := readMetadata(characterPath); err == nil {
-			for line := range strings.SplitSeq(text, "\n") {
-				key, value, ok := strings.Cut(strings.TrimSpace(line), "=")
-				if !ok {
-					continue
-				}
-				key, value = strings.TrimSpace(key), unquoteMetadataValue(strings.TrimSpace(value))
-				switch {
-				case strings.EqualFold(key, "name") && value != "":
-					name = value
-				case strings.EqualFold(key, "image") && imagePath == "":
-					imagePath = safePresentationFile(root, value)
-				}
+			info := parseCharacterText(text)
+			if info.Name != "" {
+				name = info.Name
 			}
+			imagePath = safePresentationFile(root, info.Image)
 		}
 	}
+	yamlData, _, _ := readCharacterYAML(root, rootEntries)
+	if yamlData.Name != "" {
+		name = yamlData.Name
+	}
 	if imagePath == "" {
-		imagePath = characterYAMLImage(root, rootEntries)
+		imagePath = safePresentationFile(root, yamlData.Image)
 	}
 	if imagePath == "" {
 		imagePath = findRootImageIn(root, rootEntries)
 	}
-	return name, imagePath
-}
-
-func characterYAMLImage(root string, rootEntries []os.DirEntry) string {
-	path := findRootFile(root, "character.yaml", rootEntries)
-	if path == "" {
-		path = findRootFile(root, "character.yml", rootEntries)
-	}
-	if path == "" {
-		return ""
-	}
-	text, err := readMetadata(path)
-	if err != nil {
-		return ""
-	}
-	for line := range strings.SplitSeq(text, "\n") {
-		if !strings.HasPrefix(line, "image:") {
-			continue
-		}
-		if value := unquoteMetadataValue(strings.TrimSpace(strings.TrimPrefix(line, "image:"))); value != "" {
-			return safePresentationFile(root, value)
-		}
-	}
-	return ""
-}
-
-func characterYAMLPortrait(root string, rootEntries []os.DirEntry) string {
-	path := findRootFile(root, "character.yaml", rootEntries)
-	if path == "" {
-		path = findRootFile(root, "character.yml", rootEntries)
-	}
-	if path == "" {
-		return ""
-	}
-	text, err := readMetadata(path)
-	if err != nil {
-		return ""
-	}
-	for line := range strings.SplitSeq(text, "\n") {
-		if !strings.HasPrefix(line, "portrait:") {
-			continue
-		}
-		if value := unquoteMetadataValue(strings.TrimSpace(strings.TrimPrefix(line, "portrait:"))); value != "" {
-			return safePresentationFile(root, value)
-		}
-	}
-	return ""
-}
-
-func unquoteMetadataValue(value string) string {
-	if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
-		return value[1 : len(value)-1]
-	}
-	return value
+	return name, imagePath, safePresentationFile(root, yamlData.Portrait)
 }
 
 func findRootImageIn(root string, entries []os.DirEntry) string {

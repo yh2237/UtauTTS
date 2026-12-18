@@ -2,6 +2,7 @@ package sourceaudio
 
 import (
 	"container/list"
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -126,6 +127,9 @@ func (c *cache) load(path string) (*cachedSource, error) {
 	c.mu.Unlock()
 
 	pcm, err := readSourcePCM(path)
+	if err == nil && (pcm == nil || pcm.Channels <= 0 || pcm.SampleRate <= 0) {
+		err = errors.New("invalid pcm format")
+	}
 	if err == nil {
 		pending.entry = &cachedSource{path: path, size: size, modTime: modTime, pcm: pcm}
 	}

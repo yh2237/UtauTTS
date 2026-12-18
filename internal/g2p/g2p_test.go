@@ -109,6 +109,10 @@ func TestResolveLanguageDefaultsAndPhonemizers(t *testing.T) {
 	if err != nil || lang != linguistics.LanguageEnglish || resolved != linguistics.PhonemizerEnglishDelta {
 		t.Fatalf("inferred lang=%q resolved=%q err=%v", lang, resolved, err)
 	}
+	lang, resolved, err = g2p.ResolveLanguage("en-US", "")
+	if err != nil || lang != linguistics.LanguageEnglish || resolved != linguistics.PhonemizerEnglish {
+		t.Fatalf("regional lang=%q resolved=%q err=%v", lang, resolved, err)
+	}
 	if _, _, err := g2p.ResolveLanguage("fr", ""); err == nil {
 		t.Fatal("unsupported language accepted")
 	}

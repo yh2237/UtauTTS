@@ -129,7 +129,7 @@ func TestResolveDoesNotMakeCVVCFromAffixedWildcard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := bank.ResolveAtTone(morae, "C4")
+	got, err := bank.ResolveWithConfig(morae, ResolveConfig{Tone: "C4"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -562,7 +562,7 @@ func TestResolveCandidatesKeepSourceDiversity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	layers, err := bank.candidateLayersWithPolicy(morae, "C4", "", AliasPolicyAuto)
+	layers, err := bank.candidateLayersDiagnostic(morae, ResolveConfig{Tone: "C4"}, AliasPolicyAuto, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

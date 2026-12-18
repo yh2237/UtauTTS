@@ -204,16 +204,6 @@ func (p englishSyllablePhonemizer) Aliases(utterance linguistics.Utterance, pres
 			MainKinds:  repeatAliasKind("cv", len(main)),
 			Transition: uniqueStrings(transitions),
 		}
-		if atPhraseStart && len(onset) > 1 {
-			hint.MainMissing = make(map[string][]string)
-			for start := 1; start < len(onset); start++ {
-				for _, alias := range combineEnglishAliases(onset[start:], vowels, p.symbols) {
-					for _, prefix := range []string{"", "-", "- "} {
-						hint.MainMissing[prefix+alias] = append([]string(nil), onset[:start]...)
-					}
-				}
-			}
-		}
 
 		phraseEnd := i+1 == len(morae) || morae[i+1].Pause
 		if len(coda) > 0 {
@@ -229,10 +219,6 @@ func (p englishSyllablePhonemizer) Aliases(utterance linguistics.Utterance, pres
 			hint.EndingPhones = [][]string{append([]string(nil), coda[:1]...)}
 			if len(hint.Endings) > 1 {
 				hint.EndingPhones = append(hint.EndingPhones, append([]string(nil), coda[1:]...))
-				if len(coda) > 2 {
-					hint.EndingFallbacks = make([][]voicebank.CodaAlias, len(hint.Endings))
-					hint.EndingFallbacks[1] = englishCodaChain(coda, p.symbols, separator, mora.WordEnd && phraseEnd)
-				}
 			}
 			if !p.spacedStart {
 				// VCCVのIH+NGは専用の韻名を使う。
@@ -244,16 +230,8 @@ func (p englishSyllablePhonemizer) Aliases(utterance linguistics.Utterance, pres
 					for _, v := range vowels {
 						cluster = append(cluster, v+" sp", v+"sp")
 					}
-					// VC連続録音と分割経路を比較する。
-					first := hint.Endings[0]
-					second := hint.Endings[1]
 					hint.Endings = [][]string{cluster}
 					hint.EndingPhones = [][]string{{"s", "p"}}
-					hint.EndingFallbacks = [][]voicebank.CodaAlias{{
-						{Aliases: cluster, Phones: []string{"s", "p"}, CodaStart: 0},
-						{Aliases: first, Phones: []string{"s"}, CodaStart: 0},
-						{Aliases: second, Phones: []string{"p"}, CodaStart: 1},
-					}}
 				}
 			}
 		} else if mora.WordEnd && phraseEnd {
@@ -296,42 +274,6 @@ func englishSyllableVowels(vowel string, stressKnown bool, stress int, symbols m
 		return uniqueStrings(append(append([]string(nil), symbols["ax"]...), symbols["ah"]...))
 	}
 	return symbols[vowel]
-}
-
-func englishCodaChain(coda []string, symbols map[string][]string, separator string, terminal bool) []voicebank.CodaAlias {
-	var result []voicebank.CodaAlias
-	for i := 1; i < len(coda); i++ {
-		for end := i + 1; end <= len(coda); end++ {
-			var aliases []string
-			leftSymbols := symbols[coda[i-1]]
-			if coda[i-1] == "ng" && (coda[i] == "k" || coda[i] == "g") && symbols["ng"][0] == "N" {
-				// Delta音源の軟口蓋音前の鼻音表記を補う。
-				leftSymbols = append(append([]string(nil), leftSymbols...), "n")
-			}
-			for _, left := range leftSymbols {
-				for _, right := range combineEnglishAliases(coda[i:end], []string{""}, symbols) {
-					pair := []string{left + separator + right, left + right}
-					if terminal && end == len(coda) {
-						for _, name := range pair {
-							aliases = append(aliases, name+"-")
-						}
-					}
-					aliases = append(aliases, pair...)
-					if !terminal || end != len(coda) {
-						for _, name := range pair {
-							aliases = append(aliases, name+"-")
-						}
-					}
-				}
-			}
-			result = append(result, voicebank.CodaAlias{
-				Aliases:   uniqueStrings(aliases),
-				Phones:    append([]string(nil), coda[i:end]...),
-				CodaStart: i,
-			})
-		}
-	}
-	return result
 }
 
 func englishEndingAliases(vowels []string, config voicebank.PresampConfig) []string {

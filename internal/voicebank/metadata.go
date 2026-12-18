@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/yh2237/utauio/character"
 	"github.com/yh2237/utauio/prefixmap"
 
 	"github.com/yh2237/UtauTTS/internal/midi"
@@ -17,26 +16,35 @@ type Affix struct {
 	Suffix string
 }
 
+type characterTextData struct {
+	Name  string
+	Image string
+}
+
 func (b *Bank) loadMetadata(rootEntries ...[]os.DirEntry) {
 	if len(rootEntries) == 0 {
 		entries, _ := os.ReadDir(b.Root)
 		rootEntries = [][]os.DirEntry{entries}
 	}
-	if subbanks, path, diagnostics, phonemizer, filenameAliases := loadCharacterYAMLMetadata(b.Root, rootEntries...); path != "" {
-		b.CharacterYAML = path
-		b.Subbanks = subbanks
-		b.Diagnostics = append(b.Diagnostics, diagnostics...)
-		b.DefaultPhonemizer = phonemizer
-		b.useFilenameAsAlias = filenameAliases
-	}
 	if path := findRootFile(b.Root, "character.txt", rootEntries...); path != "" {
 		if text, err := readMetadata(path); err == nil {
-			if name := character.ParseText(text).Name; name != "" {
+			if name := parseCharacterText(text).Name; name != "" {
 				b.Name = name
 			}
 		}
 	}
-	path := findRootFile(b.Root, "prefix.map", rootEntries...)
+	config, path, yamlDiagnostics := readCharacterYAML(b.Root, rootEntries...)
+	if path != "" {
+		b.CharacterYAML = path
+		b.Subbanks = config.Subbanks
+		b.Diagnostics = append(b.Diagnostics, yamlDiagnostics...)
+		b.DefaultPhonemizer = config.DefaultPhonemizer
+		b.useFilenameAsAlias = config.UseFilenameAsAlias
+		if config.Name != "" {
+			b.Name = config.Name
+		}
+	}
+	path = findRootFile(b.Root, "prefix.map", rootEntries...)
 	if path == "" {
 		return
 	}
@@ -54,6 +62,43 @@ func (b *Bank) loadMetadata(rootEntries ...[]os.DirEntry) {
 	for _, diagnostic := range diagnostics {
 		b.Diagnostics = append(b.Diagnostics, Diagnostic{Path: path, Line: diagnostic.Line, Message: diagnostic.Message})
 	}
+}
+
+func parseCharacterText(text string) characterTextData {
+	var result characterTextData
+	for line := range strings.SplitSeq(text, "\n") {
+		line = strings.TrimSpace(line)
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			key, value, ok = strings.Cut(line, ":")
+		}
+		if !ok {
+			continue
+		}
+		key, value = strings.TrimSpace(key), unquoteMetadataValue(strings.TrimSpace(value))
+		switch {
+		case strings.EqualFold(key, "name"):
+			if value != "" {
+				result.Name = value
+			}
+		case key == "名前":
+			if result.Name == "" && value != "" {
+				result.Name = value
+			}
+		case strings.EqualFold(key, "image"):
+			if result.Image == "" && value != "" {
+				result.Image = value
+			}
+		}
+	}
+	return result
+}
+
+func unquoteMetadataValue(value string) string {
+	if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
+		return value[1 : len(value)-1]
+	}
+	return value
 }
 
 func readMetadata(path string) (string, error) {

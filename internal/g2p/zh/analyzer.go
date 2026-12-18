@@ -102,10 +102,20 @@ func Parse(text, reading string, dictionary map[string]string) (linguistics.Utte
 		if expanded := map[string]string{"iu": "iou", "ui": "uei", "un": "uen"}[phoneFinal]; expanded != "" {
 			phoneFinal = expanded
 		}
-		if phoneFinal == "uen" && (phoneInitial == "j" || phoneInitial == "q" || phoneInitial == "x" || phoneInitial == "y") {
-			phoneFinal = "vn"
+		switch phoneInitial {
+		case "j", "q", "x", "y":
+			switch phoneFinal {
+			case "uen":
+				phoneFinal = "vn"
+			case "ue":
+				phoneFinal = "ve"
+			case "uan":
+				phoneFinal = "van"
+			case "u":
+				phoneFinal = "v"
+			}
 		}
-		if phoneFinal == "ue" && (phoneInitial == "j" || phoneInitial == "q" || phoneInitial == "x" || phoneInitial == "y" || syllable == "nue" || syllable == "lue") {
+		if phoneFinal == "ue" && (syllable == "nue" || syllable == "lue") {
 			phoneFinal = "ve"
 		}
 		if phoneInitial != "" {
@@ -148,8 +158,10 @@ func rhymeParts(final string) []linguistics.Phone {
 		"ou":  {{Symbol: "o", Role: "nucleus"}, {Symbol: "u", Role: "offglide"}},
 		"ia":  {{Symbol: "i", Role: "medial"}, {Symbol: "a", Role: "nucleus"}},
 		"ie":  {{Symbol: "i", Role: "medial"}, {Symbol: "e", Role: "nucleus"}},
+		"io":  {{Symbol: "i", Role: "medial"}, {Symbol: "o", Role: "nucleus"}},
 		"ua":  {{Symbol: "u", Role: "medial"}, {Symbol: "a", Role: "nucleus"}},
 		"uo":  {{Symbol: "u", Role: "medial"}, {Symbol: "o", Role: "nucleus"}},
+		"va":  {{Symbol: "v", Role: "medial"}, {Symbol: "a", Role: "nucleus"}},
 		"ve":  {{Symbol: "v", Role: "medial"}, {Symbol: "e", Role: "nucleus"}},
 		"ue":  {{Symbol: "u", Role: "medial"}, {Symbol: "e", Role: "nucleus"}},
 		"iao": {{Symbol: "i", Role: "medial"}, {Symbol: "a", Role: "nucleus"}, {Symbol: "u", Role: "offglide"}},

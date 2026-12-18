@@ -77,7 +77,9 @@ func PhoneSpansFromWeights(weights []float64, duration float64) []float64 {
 		return spans
 	}
 	for i, weight := range weights {
-		spans[i] = duration * weight / total
+		if weight > 0 && !math.IsNaN(weight) && !math.IsInf(weight, 0) {
+			spans[i] = duration * weight / total
+		}
 	}
 	return spans
 }

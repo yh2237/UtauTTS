@@ -84,15 +84,18 @@ func invalidSource(entry oto.Entry) EntryValidation {
 	if strings.TrimSpace(entry.Filename) == "" {
 		return EntryValidation{Status: "unusable", Reason: "missing-source"}
 	}
-	for name, value := range map[string]float64{
-		"offset": entry.Offset, "fixed": entry.Fixed, "blank": entry.Blank,
-		"preutterance": entry.Preutterance, "overlap": entry.Overlap,
+	for _, field := range []struct {
+		name  string
+		value float64
+	}{
+		{"offset", entry.Offset}, {"fixed", entry.Fixed}, {"blank", entry.Blank},
+		{"preutterance", entry.Preutterance}, {"overlap", entry.Overlap},
 	} {
-		if math.IsNaN(value) || math.IsInf(value, 0) {
-			return EntryValidation{Status: "unusable", Reason: "oto-non-finite-" + name}
+		if math.IsNaN(field.value) || math.IsInf(field.value, 0) {
+			return EntryValidation{Status: "unusable", Reason: "oto-non-finite-" + field.name}
 		}
-		if value < -maxOtoValueMS || value > maxOtoValueMS {
-			return EntryValidation{Status: "unusable", Reason: "oto-out-of-range-" + name}
+		if field.value < -maxOtoValueMS || field.value > maxOtoValueMS {
+			return EntryValidation{Status: "unusable", Reason: "oto-out-of-range-" + field.name}
 		}
 	}
 	return EntryValidation{}
@@ -124,10 +127,9 @@ func inspectEntryWAV(entry oto.Entry) EntryValidation {
 	}
 	checks := []string{"wav-readable", "trim-valid", "trim-non-silent"}
 	status := "usable"
-	mean, peak, clipped := 0.0, 0.0, 0
+	mean, clipped := 0.0, 0
 	for _, sample := range mono {
 		mean += sample
-		peak = math.Max(peak, math.Abs(sample))
 		if math.Abs(sample) >= 0.999 {
 			clipped++
 		}

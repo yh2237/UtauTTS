@@ -81,6 +81,9 @@ func TestEnglishNumberWordsAndNormalize(t *testing.T) {
 	if err != nil || !strings.Contains(got.Reading, "TH R IY1") {
 		t.Fatalf("number lost: %q %v", got.Reading, err)
 	}
+	if words := Words(`"hello" 'world'`); strings.Join(words, " ") != "hello world" {
+		t.Fatalf("quoted words = %q", words)
+	}
 }
 
 func TestEnglishReadUsesUnambiguousVerbContext(t *testing.T) {

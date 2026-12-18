@@ -126,8 +126,8 @@ func TestEnglishVCCVAliases(t *testing.T) {
 		t.Fatalf("ih+ng endings = %#v", ihNg[0].Endings)
 	}
 	_, sp := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "G R AE1 S P", nil, voicebank.PresampConfig{})
-	if !containsString(sp[0].Endings[0], "@ sp") || len(sp[0].EndingFallbacks) != 1 || len(sp[0].EndingFallbacks[0]) != 3 {
-		t.Fatalf("sp endings = %#v %#v", sp[0].Endings, sp[0].EndingFallbacks)
+	if !containsString(sp[0].Endings[0], "@ sp") {
+		t.Fatalf("sp endings = %#v", sp[0].Endings)
 	}
 }
 
@@ -305,9 +305,6 @@ func TestEnglishSchwaAliasesPreserveLexicalPhones(t *testing.T) {
 				}
 			}
 			_, hints := parseAndHints(t, tc.phonemizer, "", "S T R AH0 L OW1", nil, voicebank.PresampConfig{})
-			if !reflect.DeepEqual(hints[0].MainMissing["r"+tc.weak], []string{"s", "t"}) {
-				t.Fatal("cluster coverage lost")
-			}
 			if hints[1].Transition[0] != tc.weak+" l" {
 				t.Fatal("transition used stressed vowel")
 			}

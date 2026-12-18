@@ -38,4 +38,8 @@ func TestPhoneSpans(t *testing.T) {
 	if empty[0] != 0 || empty[1] != 0 || empty[2] != 0 {
 		t.Fatalf("non-positive weights = %v", empty)
 	}
+	mixed := PhoneSpansFromWeights([]float64{1, -1, math.NaN(), math.Inf(1)}, 200)
+	if mixed[0] != 200 || mixed[1] != 0 || mixed[2] != 0 || mixed[3] != 0 {
+		t.Fatalf("mixed weights = %v", mixed)
+	}
 }

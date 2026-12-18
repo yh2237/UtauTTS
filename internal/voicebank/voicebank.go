@@ -138,7 +138,7 @@ func Load(root string) (*Bank, error) {
 				if !pathValidator.withinSource(entry.Filename, dir, regularSources) {
 					// 文字化けしたパスは、その行だけ無視する。
 					if lexicallyWithin(absRoot, entry.Filename) && unusablePath(entry.Filename) {
-						bank.Diagnostics = append(bank.Diagnostics, Diagnostic{Path: path, Message: fmt.Sprintf("skipped oto entry %q with an unusable source path", entry.Filename)})
+						bank.Diagnostics = append(bank.Diagnostics, Diagnostic{Path: path, Line: entry.Line, Message: fmt.Sprintf("skipped oto entry %q with an unusable source path", entry.Filename)})
 						continue
 					}
 					return nil, fmt.Errorf("oto entry %q in %s points outside voicebank root", entry.Filename, path)

@@ -22,10 +22,9 @@ func TestCandidateSourcePathsCollectsTransitionsAndFallbacksWithoutReadingWAV(t 
 		t.Fatalf("paths=%v", got)
 	}
 	bank.Entries["尾"] = []oto.Entry{{Filename: "tail.wav"}}
-	bank.Entries["代替"] = []oto.Entry{{Filename: "fallback.wav"}}
-	aliases := []AliasHints{{}, {Main: []string{"か"}, Transition: []string{"a k"}, Endings: [][]string{{"尾"}}, EndingFallbacks: [][]CodaAlias{{{Aliases: []string{"代替"}}}}}}
+	aliases := []AliasHints{{}, {Main: []string{"か"}, Transition: []string{"a k"}, Endings: [][]string{{"尾"}}}}
 	got = bank.CandidateSourcePaths(morae, ResolveConfig{Aliases: aliases})
-	if !reflect.DeepEqual(got, []string{"a.wav", "ak.wav", "fallback.wav", "ka.wav", "tail.wav"}) {
+	if !reflect.DeepEqual(got, []string{"a.wav", "ak.wav", "ka.wav", "tail.wav"}) {
 		t.Fatalf("hint paths=%v", got)
 	}
 }

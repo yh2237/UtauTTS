@@ -1,10 +1,8 @@
 package voicebank
 
 import (
-	"fmt"
 	"math"
 	"path/filepath"
-	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/connection"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -76,17 +74,10 @@ type CandidateAudit struct {
 	BestJoinScore       float64              `json:"best_join_score,omitempty"`
 }
 
-func (b *Bank) AuditLattice(morae []linguistics.Mora, tone string) (*LatticeAudit, error) {
-	return b.AuditLatticeWithConfig(morae, ResolveConfig{Tone: tone})
-}
-
 func (b *Bank) AuditLatticeWithConfig(morae []linguistics.Mora, cfg ResolveConfig) (*LatticeAudit, error) {
-	policy := cfg.AliasPolicy
-	if policy == "" {
-		policy = AliasPolicyAuto
-	}
-	if !policy.valid() {
-		return nil, fmt.Errorf("unknown alias policy %q", policy)
+	policy, err := cfg.AliasPolicy.resolved()
+	if err != nil {
+		return nil, err
 	}
 	layers, err := b.candidateLayersDiagnostic(morae, cfg, policy, nil)
 	if err != nil {
@@ -231,7 +222,7 @@ func sourceGroup(root string, entry oto.Entry) string {
 	if directory == "." || directory == "" {
 		return "root"
 	}
-	return strings.Split(directory, "/")[0]
+	return directory
 }
 
 type incomingScore struct {
@@ -242,7 +233,7 @@ type incomingScore struct {
 func bestIncoming(previous []Selection, current oto.Entry, cache *connection.Extractor) incomingScore {
 	best := incomingScore{score: -1e100}
 	for _, candidate := range previous {
-		score := joinScore(candidate.Entry, current, cache)
+		score := joinScore(currentEndEntry(candidate), current, cache)
 		if score > best.score {
 			best = incomingScore{score: score, handcrafted: score}
 		}

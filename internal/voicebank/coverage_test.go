@@ -11,7 +11,7 @@ import (
 func TestCoverageContinuesWithContextAndPreservesStrictFailure(t *testing.T) {
 	bank := &Bank{Entries: map[string][]oto.Entry{}}
 	morae := []linguistics.Mora{{Text: "か", Consonant: "k", Vowel: "a"}, {Text: "き", Consonant: "k", Vowel: "i"}, {Pause: true}, {Text: "く", Consonant: "k", Vowel: "u"}}
-	coverage, err := bank.AuditCoverage(morae, "C4")
+	coverage, err := bank.AuditCoverageWithConfig(morae, ResolveConfig{Tone: "C4"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestCoverageContinuesWithContextAndPreservesStrictFailure(t *testing.T) {
 
 func TestCoverageCountsClosureButNotPause(t *testing.T) {
 	bank := &Bank{Entries: map[string][]oto.Entry{}}
-	result, err := bank.AuditCoverage([]linguistics.Mora{{Pause: true}, {Text: "っ", Vowel: "cl"}, {Text: "あ", Vowel: "a"}}, "C4")
+	result, err := bank.AuditCoverageWithConfig([]linguistics.Mora{{Pause: true}, {Text: "っ", Vowel: "cl"}, {Text: "あ", Vowel: "a"}}, ResolveConfig{Tone: "C4"})
 	if err != nil {
 		t.Fatal(err)
 	}

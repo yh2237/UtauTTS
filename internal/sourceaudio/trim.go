@@ -37,7 +37,7 @@ func TrimFrames(pcm *wav.PCM, offsetMS float64, blankMS float64) (int, int, erro
 	var end int
 	if blankMS < 0 {
 		blankFrames, ok := msToFrames(-blankMS, pcm.SampleRate)
-		if !ok {
+		if !ok || blankFrames > int(^uint(0)>>1)-start {
 			return 0, 0, errors.New("invalid trim range")
 		}
 		end = start + blankFrames
@@ -64,7 +64,7 @@ func msToFrames(ms float64, sampleRate int) (int, bool) {
 		return 0, true
 	}
 	frames := math.Round(ms / 1000 * float64(sampleRate))
-	if frames >= float64(math.MaxInt64/2) {
+	if frames >= float64(int(^uint(0)>>1)) {
 		return 0, false
 	}
 	return int(frames), true

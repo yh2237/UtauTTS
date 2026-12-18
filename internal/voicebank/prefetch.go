@@ -54,11 +54,6 @@ func (b *Bank) CandidateSourcePaths(morae []linguistics.Mora, cfg ResolveConfig)
 			for _, endingAliases := range aliases.Endings {
 				collect(explicitAliasCandidates(endingAliases, AliasOther))
 			}
-			for _, alternatives := range aliases.EndingFallbacks {
-				for _, alternative := range alternatives {
-					collect(explicitAliasCandidates(alternative.Aliases, AliasOther))
-				}
-			}
 		}
 		previous, initial = mora.Vowel, false
 	}

@@ -7,7 +7,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/oto"
 )
 
-func candidateScore(language string, candidateTier int, entry oto.Entry) float64 {
+func candidateScore(candidateTier int, entry oto.Entry) float64 {
 	score := 100 - float64(candidateTier)*10
 	if entry.Preutterance >= 0 {
 		score += 4
@@ -33,8 +33,8 @@ func candidateScore(language string, candidateTier int, entry oto.Entry) float64
 	return score
 }
 
-func validatedCandidateScore(language string, candidateTier int, entry oto.Entry, validation EntryValidation) float64 {
-	score := candidateScore(language, candidateTier, entry)
+func validatedCandidateScore(candidateTier int, entry oto.Entry, validation EntryValidation) float64 {
+	score := candidateScore(candidateTier, entry)
 	if validation.Status == "degraded" {
 		score -= 3
 	}

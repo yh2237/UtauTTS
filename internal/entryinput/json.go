@@ -3,6 +3,8 @@ package entryinput
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 
 	utautts "github.com/yh2237/UtauTTS"
 	"github.com/yh2237/UtauTTS/internal/plan"
@@ -89,6 +91,9 @@ func (request *JSONRequest) UnmarshalJSON(data []byte) error {
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&decoded); err != nil {
 		return err
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return errors.New("unexpected trailing JSON data")
 	}
 	*request = JSONRequest(decoded)
 	return nil

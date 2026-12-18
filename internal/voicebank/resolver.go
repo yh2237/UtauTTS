@@ -17,12 +17,9 @@ type Selection struct {
 	Composite           bool
 	Transition          *Selection
 	Endings             []Selection
-	EndingIndex         int
 	CodaPhones          []string
-	CodaStart           int
 	FallbackTier        int
 	Entry               oto.Entry
-	Candidates          []string
 	CandidateCount      int
 	TargetScore         float64
 	PreferenceScore     float64
@@ -78,17 +75,10 @@ func (b *Bank) Resolve(morae []linguistics.Mora) ([]Selection, error) {
 	return b.ResolveWithConfig(morae, ResolveConfig{})
 }
 
-func (b *Bank) ResolveAtTone(morae []linguistics.Mora, tone string) ([]Selection, error) {
-	return b.ResolveWithConfig(morae, ResolveConfig{Tone: tone})
-}
-
 func (b *Bank) ResolveWithConfig(morae []linguistics.Mora, cfg ResolveConfig) ([]Selection, error) {
-	policy := cfg.AliasPolicy
-	if policy == "" {
-		policy = AliasPolicyAuto
-	}
-	if !policy.valid() {
-		return nil, fmt.Errorf("unknown alias policy %q", policy)
+	policy, err := cfg.AliasPolicy.resolved()
+	if err != nil {
+		return nil, err
 	}
 	layers, err := b.candidateLayersDiagnostic(morae, cfg, policy, nil)
 	if err != nil {
@@ -105,10 +95,6 @@ func (b *Bank) joinExtractor(cfg ResolveConfig) *connection.Extractor {
 		return connection.NewExtractor()
 	}
 	return b.extractor
-}
-
-func (b *Bank) candidateLayersWithPolicy(morae []linguistics.Mora, tone, color string, policy AliasPolicy) ([][]Selection, error) {
-	return b.candidateLayersDiagnostic(morae, ResolveConfig{Tone: tone, Color: color}, policy, nil)
 }
 
 func aliasesAt(aliases []AliasHints, position int) *AliasHints {
@@ -139,16 +125,14 @@ func (b *Bank) candidateLayersDiagnostic(morae []linguistics.Mora, cfg ResolveCo
 	}
 	previousVowel := ""
 	phraseStart := true
-	var previousLayer []Selection
 	for position, mora := range morae {
 		if mora.Pause {
 			layers = append(layers, nil)
 			previousVowel = ""
 			phraseStart = true
-			previousLayer = nil
 			continue
 		}
-		candidates, failure := search.positionCandidates(position, mora, aliasesAt(aliases, position), previousVowel, phraseStart, previousLayer)
+		candidates, failure := search.positionCandidates(position, mora, aliasesAt(aliases, position), previousVowel, phraseStart)
 		if failure != nil {
 			if missing == nil {
 				return nil, failure
@@ -156,7 +140,6 @@ func (b *Bank) candidateLayersDiagnostic(morae []linguistics.Mora, cfg ResolveCo
 			*missing = append(*missing, *failure)
 		}
 		layers = append(layers, candidates)
-		previousLayer = candidates
 		previousVowel = mora.Vowel
 		phraseStart = false
 	}

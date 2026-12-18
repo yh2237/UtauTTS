@@ -59,6 +59,7 @@ const smallKana = "ぁぃぅぇぉゃゅょゎゕゖ"
 func parseNJD(tsv string) ([]njdNode, error) {
 	var nodes []njdNode
 	for _, line := range strings.Split(tsv, "\n") {
+		line = strings.TrimSuffix(line, "\r")
 		if line == "" {
 			continue
 		}

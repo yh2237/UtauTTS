@@ -39,4 +39,8 @@ func TestJSONRequestRejectsRemovedFields(t *testing.T) {
 			t.Errorf("%s was accepted", field)
 		}
 	}
+	var request JSONRequest
+	if err := json.Unmarshal([]byte(`{"text":"あ"} {"text":"い"}`), &request); err == nil {
+		t.Fatal("trailing JSON object was accepted")
+	}
 }

@@ -39,6 +39,9 @@ func AnalyzeFrame(values []float64, sampleRate, bands int, normalizeSpectrum boo
 }
 
 func Mono(pcm *wav.PCM) []float64 {
+	if pcm == nil || pcm.Channels <= 0 {
+		return nil
+	}
 	frames := len(pcm.Data) / pcm.Channels
 	result := make([]float64, frames)
 	for frame := range result {

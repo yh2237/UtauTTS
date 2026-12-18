@@ -72,7 +72,7 @@ func TestResolveAtToneUsesAffixedAliases(t *testing.T) {
 		PrefixMap: map[string]Affix{"C4": {Suffix: "_C4"}},
 	}
 	morae, _ := linguistics.ParseKana("あか")
-	selections, err := bank.ResolveAtTone(morae, "C4")
+	selections, err := bank.ResolveWithConfig(morae, ResolveConfig{Tone: "C4"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,9 +109,9 @@ func TestCharacterYAMLSubbankSelectionByToneAndColor(t *testing.T) {
   suffix: " P"
   tone_ranges: [C3-C5]
 `)
-	subbanks, path, diagnostics, _, _ := loadCharacterYAMLMetadata(root)
-	if path == "" || len(diagnostics) != 0 || len(subbanks) != 2 {
-		t.Fatalf("subbanks=%+v path=%q diagnostics=%+v", subbanks, path, diagnostics)
+	config, path, diagnostics := readCharacterYAML(root)
+	if path == "" || len(diagnostics) != 0 || len(config.Subbanks) != 2 {
+		t.Fatalf("subbanks=%+v path=%q diagnostics=%+v", config.Subbanks, path, diagnostics)
 	}
 
 	bank := &Bank{
@@ -119,7 +119,7 @@ func TestCharacterYAMLSubbankSelectionByToneAndColor(t *testing.T) {
 			"あ C4": {{Alias: "あ C4"}},
 			"あ P":  {{Alias: "あ P"}},
 		},
-		Subbanks: subbanks,
+		Subbanks: config.Subbanks,
 	}
 	morae, err := linguistics.ParseKana("あ")
 	if err != nil {
@@ -145,15 +145,15 @@ func TestCharacterYAMLSubbankKeyOrderAndFlowMapping(t *testing.T) {
   color: ""
 - {color: power, prefix: "", suffix: " P", tone_ranges: [C3-C5]}
 `)
-	subbanks, _, diagnostics, _, _ := loadCharacterYAMLMetadata(root)
-	if len(diagnostics) != 0 || len(subbanks) != 2 {
-		t.Fatalf("subbanks=%+v diagnostics=%+v", subbanks, diagnostics)
+	config, _, diagnostics := readCharacterYAML(root)
+	if len(diagnostics) != 0 || len(config.Subbanks) != 2 {
+		t.Fatalf("subbanks=%+v diagnostics=%+v", config.Subbanks, diagnostics)
 	}
-	if subbanks[0].Suffix != " C4" || subbanks[0].Color != "" || len(subbanks[0].ToneRanges) != 1 || subbanks[0].ToneRanges[0].Low != 48 {
-		t.Fatalf("first subbank=%+v", subbanks[0])
+	if config.Subbanks[0].Suffix != " C4" || config.Subbanks[0].Color != "" || len(config.Subbanks[0].ToneRanges) != 1 || config.Subbanks[0].ToneRanges[0].Low != 48 {
+		t.Fatalf("first subbank=%+v", config.Subbanks[0])
 	}
-	if subbanks[1].Suffix != " P" || subbanks[1].Color != "power" {
-		t.Fatalf("second subbank=%+v", subbanks[1])
+	if config.Subbanks[1].Suffix != " P" || config.Subbanks[1].Color != "power" {
+		t.Fatalf("second subbank=%+v", config.Subbanks[1])
 	}
 }
 
@@ -169,6 +169,54 @@ func TestSubbankOptionsExposeEveryDeclaredType(t *testing.T) {
 	options[0].ToneRanges[0].Low = 0
 	if bank.Subbanks[0].ToneRanges[0].Low == 0 {
 		t.Fatal("subbank options leaked the bank's tone range slice")
+	}
+}
+
+func TestCharacterYAMLSingleToneRangeAndPresentation(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "oto.ini"), "a.wav=a,0,0,0,0,0\n")
+	write(t, filepath.Join(root, "a.wav"), "")
+	write(t, filepath.Join(root, "icon.png"), "PNG")
+	write(t, filepath.Join(root, "portrait.png"), "PNG")
+	write(t, filepath.Join(root, "character.yaml"), "# comment\n"+
+		"name: \"YAML Name\" # inline comment\n"+
+		"image: icon.png\n"+
+		"portrait: portrait.png\n"+
+		"subbanks:\n"+
+		"- color: power\n"+
+		"  suffix: \" P\"\n"+
+		"  tone_ranges: [C4, D4-E4]\n")
+	bank, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bank.Name != "YAML Name" || len(bank.Subbanks) != 1 || len(bank.Subbanks[0].ToneRanges) != 2 {
+		t.Fatalf("bank=%q subbanks=%+v", bank.Name, bank.Subbanks)
+	}
+	ranges := bank.Subbanks[0].ToneRanges
+	if ranges[0] != (ToneRange{Low: tone(t, "C4"), High: tone(t, "C4")}) || ranges[1] != (ToneRange{Low: tone(t, "D4"), High: tone(t, "E4")}) {
+		t.Fatalf("tone ranges = %+v", ranges)
+	}
+	summary, err := Inspect(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Name != "YAML Name" || summary.ImagePath != filepath.Join(root, "icon.png") || summary.PortraitPath != filepath.Join(root, "portrait.png") {
+		t.Fatalf("summary = %+v", summary)
+	}
+}
+
+func TestCharacterTextSupportsColonAndJapaneseName(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "oto.ini"), "a.wav=a,0,0,0,0,0\n")
+	write(t, filepath.Join(root, "character.txt"), "名前: テスト\nimage: \"icon file.bmp\"\n")
+	write(t, filepath.Join(root, "icon file.bmp"), "BM")
+	summary, err := Inspect(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.Name != "テスト" || summary.ImagePath != filepath.Join(root, "icon file.bmp") {
+		t.Fatalf("summary = %+v", summary)
 	}
 }
 

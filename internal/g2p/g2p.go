@@ -61,6 +61,7 @@ func (r *Registry) Register(analyzer Analyzer) {
 	if lang == "" {
 		panic("g2p: empty analyzer language")
 	}
+	lang = linguistics.NormalizeLanguage(lang)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if _, exists := r.analyzers[lang]; exists {
@@ -71,15 +72,22 @@ func (r *Registry) Register(analyzer Analyzer) {
 
 // Getは指定言語のAnalyzerを返す。
 func (r *Registry) Get(language string) (Analyzer, bool) {
+	language = strings.ToLower(strings.TrimSpace(language))
+	if language != "" {
+		language = linguistics.NormalizeLanguage(language)
+	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	analyzer, ok := r.analyzers[strings.ToLower(strings.TrimSpace(language))]
+	analyzer, ok := r.analyzers[language]
 	return analyzer, ok
 }
 
 // ResolveLanguageは言語と発音形式の組み合わせを検証して正規化する。
 func (r *Registry) ResolveLanguage(language, phonemizer string) (string, string, error) {
 	language = strings.ToLower(strings.TrimSpace(language))
+	if language != "" {
+		language = linguistics.NormalizeLanguage(language)
+	}
 	phonemizer = strings.ToLower(strings.TrimSpace(phonemizer))
 
 	r.mu.RLock()

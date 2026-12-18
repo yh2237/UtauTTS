@@ -45,12 +45,18 @@ func EnglishCardinal(n uint64) string {
 
 // EnglishNumberは数字の並びを英語の語にする。小数点以下は1桁ずつ読む。
 func EnglishNumber(s string) string {
+	digitWord := func(digit rune) string {
+		if digit < '0' || digit > '9' {
+			return ""
+		}
+		return enSmall[digit-'0']
+	}
 	integer, fraction, decimal := strings.Cut(s, ".")
 	n, err := strconv.ParseUint(integer, 10, 64)
 	result := ""
 	if err != nil || len(integer) > 15 || (len(integer) > 1 && integer[0] == '0') {
 		for _, digit := range integer {
-			result += " " + enSmall[digit-'0']
+			result += " " + digitWord(digit)
 		}
 	} else {
 		result = EnglishCardinal(n)
@@ -58,7 +64,7 @@ func EnglishNumber(s string) string {
 	if decimal {
 		result += " point"
 		for _, digit := range fraction {
-			result += " " + enSmall[digit-'0']
+			result += " " + digitWord(digit)
 		}
 	}
 	return strings.TrimSpace(result)
@@ -103,8 +109,9 @@ func latinWords(text string) []string {
 			word.Reset()
 		}
 	}
-	for _, r := range text {
-		if unicode.IsLetter(r) || r == '\'' {
+	runes := []rune(text)
+	for index, r := range runes {
+		if unicode.IsLetter(r) || r == '\'' && word.Len() > 0 && index+1 < len(runes) && unicode.IsLetter(runes[index+1]) {
 			word.WriteRune(r)
 			continue
 		}

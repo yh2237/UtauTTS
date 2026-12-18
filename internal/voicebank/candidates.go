@@ -7,7 +7,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/oto"
 )
 
-func (c candidateContext) positionCandidates(position int, mora linguistics.Mora, aliases *AliasHints, previousVowel string, phraseStart bool, previousLayer []Selection) ([]Selection, *MissingAliasError) {
+func (c candidateContext) positionCandidates(position int, mora linguistics.Mora, aliases *AliasHints, previousVowel string, phraseStart bool) ([]Selection, *MissingAliasError) {
 	b, policy, affix, hasAffix := c.bank, c.policy, c.affix, c.hasAffix
 	candidateSpecs := aliasCandidatesWithPolicy(mora.Text, previousVowel, phraseStart, policy)
 	consonant := mora.Consonant
@@ -72,12 +72,20 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 	if !explicitCandidates {
 		candidateSpecs = c.preferOriginalKanaCandidates(candidateSpecs)
 	}
-	endings := c.endingPlan(aliases, endingSpecs)
+	endingPhones := make([][]string, len(endingSpecs))
+	for i := range endingSpecs {
+		if aliases != nil && i < len(aliases.EndingPhones) {
+			endingPhones[i] = aliases.EndingPhones[i]
+		}
+	}
 	allSpecs := append(append([]aliasCandidate{}, candidateSpecs...), transitionSpecs...)
-	for _, specs := range endings.specs {
+	for _, specs := range endingSpecs {
 		allSpecs = append(allSpecs, specs...)
 	}
-	builder := &positionBuilder{context: c, position: position, mora: mora, candidates: candidateNames(allSpecs), endings: endings}
+	builder := &positionBuilder{
+		context: c, position: position, mora: mora, candidates: candidateNames(allSpecs),
+		endingSpecs: endingSpecs, endingPhones: endingPhones,
+	}
 	var candidatesAtPosition []Selection
 	for _, candidate := range candidateSpecs {
 		for _, validated := range builder.validatedEntries(candidate.name, b.Entries[candidate.name]) {
@@ -127,8 +135,8 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 			return []Selection{{
 				Position: position, Mora: mora, Alias: "<closure>",
 				Kind: AliasOther, FallbackTier: 0,
-				Candidates: builder.candidates, CandidateCount: 1,
-				TargetScore: 100,
+				CandidateCount: 1,
+				TargetScore:    100,
 			}}, nil
 		}
 		return nil, &MissingAliasError{Position: position, Mora: mora.Text, Candidates: builder.candidates, CandidateRejections: rejections}
@@ -147,44 +155,19 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 	return candidatesAtPosition, nil
 }
 
-// 元の候補は、語末子音の分割案を比較するために残す。
-type endingPlan struct {
-	specs, originalSpecs   [][]aliasCandidate
-	phones, originalPhones [][]string
-	starts, originalStarts []int
-}
-
-func (c candidateContext) endingPlan(aliases *AliasHints, endingSpecs [][]aliasCandidate) endingPlan {
-	endingPhones := make([][]string, len(endingSpecs))
-	endingStarts := make([]int, len(endingSpecs))
-	codaStart := 0
-	for i := range endingSpecs {
-		endingStarts[i] = codaStart
-		if aliases != nil && i < len(aliases.EndingPhones) {
-			endingPhones[i] = aliases.EndingPhones[i]
-			codaStart += len(endingPhones[i])
-		}
-	}
-	plan := endingPlan{
-		specs: endingSpecs, originalSpecs: endingSpecs,
-		phones: endingPhones, originalPhones: endingPhones,
-		starts: endingStarts, originalStarts: endingStarts,
-	}
-	return plan
-}
-
 type validatedEntry struct {
 	entry      oto.Entry
 	validation EntryValidation
 }
 
 type positionBuilder struct {
-	context    candidateContext
-	position   int
-	mora       linguistics.Mora
-	candidates []string
-	endings    endingPlan
-	rejections []CandidateRejection
+	context      candidateContext
+	position     int
+	mora         linguistics.Mora
+	candidates   []string
+	endingSpecs  [][]aliasCandidate
+	endingPhones [][]string
+	rejections   []CandidateRejection
 }
 
 func (p *positionBuilder) validatedEntries(alias string, entries []oto.Entry) []validatedEntry {
@@ -204,23 +187,21 @@ func (p *positionBuilder) selection(spec aliasCandidate, kind AliasKind, validat
 	c := p.context
 	return Selection{
 		Position: p.position, Mora: p.mora, Alias: spec.name, Kind: kind,
-		FallbackTier: spec.tier, Entry: validated.entry, Candidates: p.candidates,
-		TargetScore: validatedCandidateScore(p.mora.Language, spec.tier, validated.entry, validated.validation),
+		FallbackTier: spec.tier, Entry: validated.entry,
+		TargetScore: validatedCandidateScore(spec.tier, validated.entry, validated.validation),
 		SubbankID:   c.subbank.ID, Color: c.subbank.Color, RequestedTone: c.requestedTone,
 		ResolvedTone: c.resolvedTone, EntryStatus: validated.validation.Status, EntryValidation: validated.validation.Checks,
 	}
 }
 
-func (p *positionBuilder) attachEndings(main Selection, endingSpecs [][]aliasCandidate, endingPhones [][]string, endingStarts []int) Selection {
+func (p *positionBuilder) attachEndings(main Selection) Selection {
 	var endingLayers [][]Selection
-	for endingIndex, specs := range endingSpecs {
+	for endingIndex, specs := range p.endingSpecs {
 		var choices []Selection
 		for _, endingSpec := range specs {
 			for _, validatedEnding := range p.validatedEntries(endingSpec.name, p.context.bank.Entries[endingSpec.name]) {
 				ending := p.selection(endingSpec, AliasOther, validatedEnding)
-				ending.CodaPhones = append([]string(nil), endingPhones[endingIndex]...)
-				ending.CodaStart = endingStarts[endingIndex]
-				ending.EndingIndex = endingIndex
+				ending.CodaPhones = append([]string(nil), p.endingPhones[endingIndex]...)
 				choices = append(choices, ending)
 			}
 		}
@@ -243,8 +224,7 @@ func (p *positionBuilder) attachEndings(main Selection, endingSpecs [][]aliasCan
 }
 
 func (p *positionBuilder) attachVariants(main Selection) Selection {
-	e := p.endings
-	return p.attachEndings(main, e.specs, e.phones, e.starts)
+	return p.attachEndings(main)
 }
 
 const (
