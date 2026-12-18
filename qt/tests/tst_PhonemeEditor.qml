@@ -392,6 +392,36 @@ TestCase {
         compare(timing.moraDurations, [150, 50, 100]);
     }
 
+    function test_noteDragMovesFollowingLikeTheBoundary() {
+        timing.morae = [{mora: "あ"}, {mora: "い"}, {mora: "う"}, {mora: "え"}];
+        timing.points = [0, 0, 0, 0];
+        timing.autoPoints = [500, 500, 500, 500];
+        timing.moraDurations = [100, 100, 100, 100];
+        timing.moraPositions = [0, 100, 200, 300];
+        editor.morae = timing.morae;
+        editor.moraDurations = timing.moraDurations;
+        editor.moraPositions = timing.moraPositions;
+        editor.units = [0, 1, 2, 3].map(position => ({position: position, role: "mora",
+                note_start_ms: position * 100, duration_ms: 100, pitch_factor: 1}));
+        editor.horizontalOffset = 0;
+        const rollBar = findChild(editor, "rollScrollBar");
+        const xAt = time => editor.contentMargin + editor.frameInset + editor.keyboardWidth
+                + editor.timeToX(time) - editor.horizontalOffset;
+        const drag = (from, to, modifiers, delay) => {
+            const y = rollBar.mapToItem(editor, 0, editor.noteY(1)).y;
+            mousePress(editor, xAt(from), y, Qt.LeftButton, modifiers, delay);
+            mouseMove(editor, xAt(from) + 4, y, -1, Qt.LeftButton, modifiers);
+            mouseMove(editor, xAt(to) + 4, y, -1, Qt.LeftButton, modifiers);
+            mouseRelease(editor, xAt(to) + 4, y, Qt.LeftButton, modifiers);
+        };
+        drag(150, 200, Qt.NoModifier, -1);
+        compare(timing.moraPositions, [0, 150, 250, 350]);
+        timing.moraPositions = [0, 100, 200, 300];
+        timing.moraDurations = [100, 100, 100, 100];
+        drag(150, 200, Qt.ShiftModifier, 500);
+        compare(timing.moraPositions, [0, 150, 250, 300]);
+    }
+
     function test_frameStepChangeKeepsDrawnTimes() {
         compare(editor.framesAtStep([0, 0, 30, 30], 10, 5), [0, 0, 0, 30, 30, 30, 30]);
         compare(editor.framesAtStep([0, 0, 0, 30, 30, 30, 30], 5, 10), [0, 0, 30, 30]);

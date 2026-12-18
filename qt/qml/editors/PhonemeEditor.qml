@@ -1654,7 +1654,7 @@ Item {
                         } else {
                             const firstNote = pendingPos === 0;
                             root.beginNoteDrag(pendingPos, p.x, p.y,
-                                    (modifiers & Qt.ShiftModifier) !== 0,
+                                    (modifiers & Qt.ShiftModifier) === 0,
                                     firstNote ? "pitch"
                                               : dy >= 2 * dx ? "pitch"
                                               : dx > 2 * dy ? "timing" : "both");

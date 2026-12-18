@@ -88,7 +88,10 @@ function previewDrag(editor, x, y, snap, shift) {
             if (first > 0)
                 lower = Math.max(lower, base[first - 1] + prevMin - base[first]);
             let upper = Number.POSITIVE_INFINITY;
-            if (last + 1 < count) {
+            if (g.following) {
+                if (first > 0)
+                    upper = base[first - 1] + editor.timingEditor.maximumDurationAt(first - 1) - base[first];
+            } else if (last + 1 < count) {
                 const nextMin = editor.timingEditor.minimumDurationAt(last + 1);
                 const nextNext = last + 2 < count
                         ? base[last + 2] - nextMin : Number.POSITIVE_INFINITY;
@@ -96,7 +99,8 @@ function previewDrag(editor, x, y, snap, shift) {
             }
             const clamped = Math.max(lower, Math.min(upper, delta));
             const moved = base.slice();
-            for (let index = first; index <= Math.min(last + 1, count - 1); ++index)
+            const end = g.following ? count - 1 : Math.min(last + 1, count - 1);
+            for (let index = first; index <= end; ++index)
                 moved[index] += clamped;
             positions = moved;
             durations = editor.durationsForPositions(moved, g.durations);
@@ -123,12 +127,11 @@ function previewDrag(editor, x, y, snap, shift) {
         const centsText = editor.toneName(editor.noteMidi(g.position));
         if (g.lock === "pitch") {
             EditorCommon.showHud(editor, x, y, centsText);
-        } else if (g.lock === "timing") {
-            EditorCommon.showHud(editor, x, y, Math.round(editor.gesturePositions[g.position]) + " ms / "
-                    + Math.round(editor.gestureDurations[g.position]) + " ms");
         } else {
             EditorCommon.showHud(editor, x, y, Math.round(editor.gesturePositions[g.position]) + " ms / "
-                    + Math.round(editor.gestureDurations[g.position]) + " ms / " + centsText);
+                    + Math.round(editor.gestureDurations[g.position]) + " ms"
+                    + (g.lock === "timing" ? "" : " / " + centsText)
+                    + (!g.following ? "  (Shift)" : ""));
         }
     } else if (g.mode === "start") {
         EditorCommon.showHud(editor, x, y, editor.translator.tr("main.pitch.position") + "  "
