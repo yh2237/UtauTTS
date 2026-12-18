@@ -970,10 +970,10 @@ Item {
                 anchorTime = root.timeAtViewportX(anchorX);
             }
             onScaleChanged: {
-                if (!active || scale <= 0 || lastScale <= 0)
+                if (!active || activeScale <= 0 || lastScale <= 0)
                     return;
-                const factor = scale / lastScale;
-                lastScale = scale;
+                const factor = activeScale / lastScale;
+                lastScale = activeScale;
                 root.zoomHorizontal(factor, anchorX, anchorTime);
             }
         }
