@@ -9,14 +9,13 @@ import (
 )
 
 func TestBuildWorldFrameFlagsCoversPreutteranceAndOverlap(t *testing.T) {
-	p := &base.WorldPhrase{F0: base.F0Track{Hz: make([]float64, 50)}, RenderPhrase: &base.RenderPhrase{Flags: "g0",
+	p := &base.WorldPhrase{F0: base.F0Track{Hz: make([]float64, 50)}, RenderPhrase: &base.RenderPhrase{
 		Phones: []base.RenderPhone{
 			{
 				Alias:          "あ",
 				NoteStartMS:    0,
 				DurationMS:     120,
 				Timing:         base.EffectiveTiming{PreutteranceMS: 0, OverlapMS: 0},
-				Flags:          "",
 				EffectiveFlags: "g0",
 			},
 			{
@@ -24,7 +23,6 @@ func TestBuildWorldFrameFlagsCoversPreutteranceAndOverlap(t *testing.T) {
 				NoteStartMS:    120,
 				DurationMS:     120,
 				Timing:         base.EffectiveTiming{PreutteranceMS: 60, OverlapMS: 20},
-				Flags:          "b+40VO0",
 				EffectiveFlags: "g0b+40VO0",
 			},
 		},
@@ -33,9 +31,6 @@ func TestBuildWorldFrameFlagsCoversPreutteranceAndOverlap(t *testing.T) {
 	frames := buildWorldFrameFlags(p)
 	if len(frames) != 50 {
 		t.Fatalf("got %d frames, want 50", len(frames))
-	}
-	if p.Phones[0].Flags != "" || p.Phones[1].Flags != "b+40VO0" {
-		t.Fatalf("unit.Flags mutated: %q, %q", p.Phones[0].Flags, p.Phones[1].Flags)
 	}
 
 	// 40ms（frame 4, worldFrameMS=10ms）は「あ」の中なので中立。

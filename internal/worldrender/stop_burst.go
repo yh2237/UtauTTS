@@ -43,13 +43,13 @@ func mixProtectedStopBursts(input phraseInput, prepared []preparedWorldUnit, wav
 			if !ok || item.Speech.SourceTransientMS <= 0 {
 				continue
 			}
-			shift := worldSourceExactBaseMS(item.OffsetMS) - worldSourceFrameBaseMS(item.OffsetMS)
+			shift := sourceShiftMS(item.OffsetMS)
 			target, ok := anchors.targetTime(item.Speech.SourceTransientMS + shift)
 			if !ok {
 				continue
 			}
 			post := stopTransientPostMS(item.Speech.SourceTransientDurationMS, 14)
-			sourceStart := worldSourceExactBaseMS(item.OffsetMS) + item.Speech.SourceTransientMS - 4
+			sourceStart := sourceExactBaseMS(item.OffsetMS) + item.Speech.SourceTransientMS - 4
 			targetStart := item.PositionMS + target - item.SkipMS - 4
 			// フェードを含む保護区間が隣の音素へはみ出す場合は加算しない。
 			if target-4 < item.SkipMS || target+post > item.SkipMS+item.LengthMS {
@@ -59,7 +59,7 @@ func mixProtectedStopBursts(input phraseInput, prepared []preparedWorldUnit, wav
 			continue
 		}
 		if item.Speech.PreserveStopOnly {
-			sourceOnset, targetOnset := stopBurstOnsets(item, worldSourceExactBaseMS(item.OffsetMS), item.Speech.SourceOnsetMS, item.Speech.TargetOnsetMS)
+			sourceOnset, targetOnset := stopBurstOnsets(item, sourceExactBaseMS(item.OffsetMS), item.Speech.SourceOnsetMS, item.Speech.TargetOnsetMS)
 			postMS := stopTransientPostMS(item.Speech.SourceTransientDurationMS, 32)
 			result[item.Speech.UnitIndex] = mix(sourceOnset-8,
 				targetOnset-8, 8, postMS, item.Volume*worldUnitEnergy(item))
@@ -70,21 +70,21 @@ func mixProtectedStopBursts(input phraseInput, prepared []preparedWorldUnit, wav
 				// 解放は伸縮しない末尾区間に置く。
 				releaseMS := item.Speech.ReleaseMS
 				targetStart := item.PositionMS + item.LengthMS - releaseMS
-				sourceStart := worldSourceExactBaseMS(item.OffsetMS) + math.Max(0, prepared[index].cached.duration-releaseMS-6)
+				sourceStart := sourceExactBaseMS(item.OffsetMS) + math.Max(0, prepared[index].cached.duration-releaseMS-6)
 				if item.Speech.SourceTransientMS > 0 {
 					// 測定した解放過渡を優先し、末尾の減衰へずれないようにする。
-					sourceStart = worldSourceExactBaseMS(item.OffsetMS) + item.Speech.SourceTransientMS - 8
+					sourceStart = sourceExactBaseMS(item.OffsetMS) + item.Speech.SourceTransientMS - 8
 				}
 				preMS, postMS := releaseMS*0.25, releaseMS*0.75
 				result[item.Speech.UnitIndex] = mix(sourceStart,
 					targetStart, preMS, postMS, item.Volume*worldUnitEnergy(item))
 				continue
 			}
-			sourceStart := worldSourceFrameBaseMS(item.OffsetMS) + prepared[index].cached.duration - 22
+			sourceStart := sourceFrameBaseMS(item.OffsetMS) + prepared[index].cached.duration - 22
 			targetEnd := item.PositionMS + item.LengthMS
 			preMS, postMS := 22.0, 4.0
 			if item.Speech.SourceTransientMS > 0 {
-				sourceStart = worldSourceExactBaseMS(item.OffsetMS) + item.Speech.SourceTransientMS - 8
+				sourceStart = sourceExactBaseMS(item.OffsetMS) + item.Speech.SourceTransientMS - 8
 				preMS, postMS = 8, stopTransientPostMS(item.Speech.SourceTransientDurationMS, 14)
 			}
 			result[item.Speech.UnitIndex] = mix(sourceStart,
@@ -96,11 +96,11 @@ func mixProtectedStopBursts(input phraseInput, prepared []preparedWorldUnit, wav
 			continue
 		}
 		if anchors.coda {
-			result[item.Speech.UnitIndex] = mix(worldSourceFrameBaseMS(item.OffsetMS)+anchors.sourceEnd-22,
+			result[item.Speech.UnitIndex] = mix(sourceFrameBaseMS(item.OffsetMS)+anchors.sourceEnd-22,
 				item.PositionMS+anchors.targetEnd-item.SkipMS-22, 22, 4, item.Volume*worldUnitEnergy(item))
 			continue
 		}
-		sourceOnset, targetOnset := stopBurstOnsets(item, worldSourceFrameBaseMS(item.OffsetMS), anchors.sourceOnset, anchors.targetOnset)
+		sourceOnset, targetOnset := stopBurstOnsets(item, sourceFrameBaseMS(item.OffsetMS), anchors.sourceOnset, anchors.targetOnset)
 		postMS := stopTransientPostMS(item.Speech.SourceTransientDurationMS, 32)
 		result[item.Speech.UnitIndex] = mix(sourceOnset-8,
 			targetOnset-8, 8, postMS, item.Volume*worldUnitEnergy(item))
@@ -121,7 +121,7 @@ func stopBurstOnsets(item Unit, sourceBaseMS, sourceAnchorMS, targetAnchorMS flo
 	targetOnset := item.PositionMS + targetAnchorMS - item.SkipMS
 	if item.Speech.SourceTransientMS > 0 {
 		delta := item.Speech.SourceTransientMS - item.Speech.SourceOnsetMS
-		sourceBaseMS = worldSourceExactBaseMS(item.OffsetMS)
+		sourceBaseMS = sourceExactBaseMS(item.OffsetMS)
 		sourceOnset = item.Speech.SourceTransientMS
 		targetOnset += delta
 	}
@@ -134,15 +134,6 @@ func worldUnitEnergy(item Unit) float64 {
 		return 1
 	}
 	return math.Min(1.5, energy)
-}
-
-func worldSourceFrameBaseMS(offsetMS float64) float64 {
-	// WORLDの解析はoto.offsetより前のフレームから始まるため余りを二重加算しない。
-	return math.Floor(math.Max(0, offsetMS)/worldFramePeriodMS) * worldFramePeriodMS
-}
-
-func worldSourceExactBaseMS(offsetMS float64) float64 {
-	return math.Max(0, offsetMS)
 }
 
 func highPass(samples []float64, sampleRate int, cutoffHz float64) []float64 {

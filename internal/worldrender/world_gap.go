@@ -35,7 +35,7 @@ func repairWorldFeatureGaps(input phraseInput, prepared []preparedWorldUnit, fea
 			continue
 		}
 		end := start
-		for end < len(features.F0) && features.F0[end] <= 71 {
+		for end < len(features.F0) && !(features.F0[end] > 71) {
 			end++
 		}
 		if end-start >= worldGapMinF0Frames && end-start <= worldGapMaxFrames && start > 0 && end < len(features.F0) &&

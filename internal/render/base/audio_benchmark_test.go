@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/yh2237/UtauTTS/internal/sourceaudio"
 	"github.com/yh2237/UtauTTS/internal/wavfile"
 	"github.com/yh2237/audiodsp/wav"
 )
@@ -30,7 +31,7 @@ func BenchmarkWAVCache(b *testing.B) {
 		b.Run(mode, func(b *testing.B) {
 			ClearWAVCache()
 			b.Cleanup(ClearWAVCache)
-			if _, err := loadWAVCached(path); err != nil {
+			if _, err := sourceaudio.ReadWav(path); err != nil {
 				b.Fatal(err)
 			}
 			b.ReportAllocs()
@@ -42,7 +43,7 @@ func BenchmarkWAVCache(b *testing.B) {
 					b.StartTimer()
 				}
 				var err error
-				benchmarkCachedPCM, err = loadWAVCached(path)
+				benchmarkCachedPCM, err = sourceaudio.ReadWav(path)
 				if err != nil {
 					b.Fatal(err)
 				}

@@ -15,14 +15,14 @@ func TestLegacyStopPreserveOnlyForReliableJapanese(t *testing.T) {
 		Morae:      []linguistics.Mora{{Consonant: "k", Vowel: "a"}},
 	}
 	unit := plan.Unit{Position: 0, Role: "mora", AliasKind: "VCV", SpeechProfile: &voicebank.SpeechProfile{TransientMS: 70, TransientConfidence: .8}}
-	if !e2bLegacyStopPreserve(p, unit, true, WorldOptions{}) {
+	if !e2bLegacyStopPreserve(p, unit, true) {
 		t.Fatal("reliable stop should get a preserve-only burst in legacy Japanese mix")
 	}
-	if e2bLegacyStopPreserve(p, unit, false, WorldOptions{}) {
+	if e2bLegacyStopPreserve(p, unit, false) {
 		t.Fatal("preserve-only burst is limited to legacy mix")
 	}
 	unit.SpeechProfile.TransientConfidence = .6
-	if e2bLegacyStopPreserve(p, unit, true, WorldOptions{}) {
+	if e2bLegacyStopPreserve(p, unit, true) {
 		t.Fatal("unreliable transient must not be preserved")
 	}
 }
@@ -34,14 +34,14 @@ func TestWorldStopProtectionProtectsEnglishCodaPlosive(t *testing.T) {
 		Morae:      []linguistics.Mora{{Consonant: "m", Vowel: "iy"}},
 	}
 	profile := &voicebank.SpeechProfile{ReleaseTransientMS: 12, ReleaseTransientConfidence: .27}
-	if !worldStopProtection(p, plan.Unit{Position: 0, Role: "ending", CodaPhones: []string{"t"}, SpeechProfile: profile}, WorldOptions{}) {
+	if !worldStopProtection(p, plan.Unit{Position: 0, Role: "ending", CodaPhones: []string{"t"}, SpeechProfile: profile}) {
 		t.Fatal("word-final plosive must be protected")
 	}
-	if worldStopProtection(p, plan.Unit{Position: 0, Role: "ending", CodaPhones: []string{"s"}, SpeechProfile: profile}, WorldOptions{}) {
+	if worldStopProtection(p, plan.Unit{Position: 0, Role: "ending", CodaPhones: []string{"s"}, SpeechProfile: profile}) {
 		t.Fatal("fricative coda must not be protected")
 	}
 	silent := &voicebank.SpeechProfile{}
-	if worldStopProtection(p, plan.Unit{Position: 0, Role: "ending", CodaPhones: []string{"t"}, SpeechProfile: silent}, WorldOptions{}) {
+	if worldStopProtection(p, plan.Unit{Position: 0, Role: "ending", CodaPhones: []string{"t"}, SpeechProfile: silent}) {
 		t.Fatal("unmeasured release must not be protected")
 	}
 }
@@ -68,22 +68,21 @@ func TestWorldStopProtectionMatrix(t *testing.T) {
 	en := &plan.Plan{Language: "en", Phonemizer: "en-delta", Morae: []linguistics.Mora{{Consonant: "k", Vowel: "ae"}}}
 	reliable := &voicebank.SpeechProfile{TransientMS: 70, TransientConfidence: .8}
 	cases := []struct {
-		name    string
-		plan    *plan.Plan
-		unit    plan.Unit
-		options WorldOptions
-		want    bool
+		name string
+		plan *plan.Plan
+		unit plan.Unit
+		want bool
 	}{
-		{"Japanese VCV without measurement has no burst", ja, plan.Unit{Role: "mora", AliasKind: "VCV"}, WorldOptions{}, false},
-		{"English VCV keeps plosive protection", en, plan.Unit{Role: "mora", AliasKind: "VCV", SpeechProfile: reliable}, WorldOptions{}, true},
-		{"Japanese CV keeps protection", ja, plan.Unit{Role: "mora", AliasKind: "CV", SpeechProfile: reliable}, WorldOptions{}, true},
-		{"uncertain transient is skipped", ja, plan.Unit{Role: "mora", AliasKind: "CV", SpeechProfile: &voicebank.SpeechProfile{TransientMS: 70, TransientConfidence: .2}}, WorldOptions{}, false},
-		{"reliable Japanese VCV is protected", ja, plan.Unit{Role: "mora", AliasKind: "VCV", SpeechProfile: reliable}, WorldOptions{}, true},
-		{"low confidence Japanese VCV is gated", ja, plan.Unit{Role: "mora", AliasKind: "VCV", SpeechProfile: &voicebank.SpeechProfile{TransientMS: 70, TransientConfidence: .6}}, WorldOptions{}, false},
+		{"Japanese VCV without measurement has no burst", ja, plan.Unit{Role: "mora", AliasKind: "VCV"}, false},
+		{"English VCV keeps plosive protection", en, plan.Unit{Role: "mora", AliasKind: "VCV", SpeechProfile: reliable}, true},
+		{"Japanese CV keeps protection", ja, plan.Unit{Role: "mora", AliasKind: "CV", SpeechProfile: reliable}, true},
+		{"uncertain transient is skipped", ja, plan.Unit{Role: "mora", AliasKind: "CV", SpeechProfile: &voicebank.SpeechProfile{TransientMS: 70, TransientConfidence: .2}}, false},
+		{"reliable Japanese VCV is protected", ja, plan.Unit{Role: "mora", AliasKind: "VCV", SpeechProfile: reliable}, true},
+		{"low confidence Japanese VCV is gated", ja, plan.Unit{Role: "mora", AliasKind: "VCV", SpeechProfile: &voicebank.SpeechProfile{TransientMS: 70, TransientConfidence: .6}}, false},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
-			if got := worldStopProtection(test.plan, test.unit, test.options); got != test.want {
+			if got := worldStopProtection(test.plan, test.unit); got != test.want {
 				t.Fatalf("stop protection = %t, want %t", got, test.want)
 			}
 		})

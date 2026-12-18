@@ -5,11 +5,11 @@ import (
 	"math"
 
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"github.com/yh2237/audiodsp/wav"
 )
 
 type RenderPhrase struct {
-	Flags                       string
 	OutputDurationMS, LeadingMS float64
 	Phones                      []RenderPhone
 }
@@ -17,14 +17,28 @@ type RenderPhrase struct {
 type RenderPhone struct {
 	Alias, Path                         string
 	Silent                              bool
-	Flags, EffectiveFlags               string
+	EffectiveFlags                      string
 	Pan                                 int
 	Volume                              float64
-	Source, Input                       plan.SourceTiming
+	Input                               plan.SourceTiming
 	NoteStartMS, DurationMS, PositionMS float64
 	Timing                              EffectiveTiming
 	Placement                           OpenUtauPhoneTiming
 	Envelope                            []EnvelopePoint
+}
+
+func ApplyEffectiveUnitFlags(synthesisPlan *plan.Plan, utteranceFlags string, descriptors []flags.Descriptor) {
+	if synthesisPlan == nil {
+		return
+	}
+	for i := range synthesisPlan.Units {
+		unit := &synthesisPlan.Units[i]
+		if unit.Silent {
+			unit.EffectiveFlags = ""
+			continue
+		}
+		unit.EffectiveFlags = flags.MergeUnit(descriptors, utteranceFlags, unit.Flags)
+	}
 }
 
 func RenderPlan(renderer Renderer, p *plan.Plan, cfg Config) (*wav.PCM, error) {
@@ -39,9 +53,11 @@ func RenderPlan(renderer Renderer, p *plan.Plan, cfg Config) (*wav.PCM, error) {
 	}
 	switch engine := renderer.(type) {
 	case ClassicRenderer:
+		ApplyEffectiveUnitFlags(p, cfg.Flags, engine.FlagDescriptors(cfg.classicConfig()))
 		phrase := prepareClassic(p, cfg)
 		return engine.Render(phrase, cfg.classicConfig())
 	case WorldRenderer:
+		ApplyEffectiveUnitFlags(p, cfg.Flags, engine.FlagDescriptors())
 		phrase, err := prepareWorld(p, cfg)
 		if err != nil {
 			return nil, err
@@ -71,8 +87,8 @@ func preparePhrase(p *plan.Plan, cfg Config, rules timingRules) *RenderPhrase {
 		t := NormalizePlanTiming(p, u, cfg.ReleaseMS)
 		phones[i] = RenderPhone{
 			Alias: u.Alias, Path: u.Source, Silent: u.Silent,
-			Flags: u.Flags, EffectiveFlags: u.EffectiveFlags, Pan: u.Pan,
-			Source: u.OriginalTiming(), Input: u.InputTiming(),
+			EffectiveFlags: u.EffectiveFlags, Pan: u.Pan,
+			Input:       u.InputTiming(),
 			NoteStartMS: u.NoteStartMS, DurationMS: u.DurationMS, Timing: t,
 		}
 		if u.Silent || u.Role != "mora" {
@@ -109,7 +125,7 @@ func preparePhrase(p *plan.Plan, cfg Config, rules timingRules) *RenderPhrase {
 		u.IntonationFactor = 1
 	}
 	return &RenderPhrase{
-		Flags: cfg.Flags, Phones: phones, LeadingMS: leading,
+		Phones: phones, LeadingMS: leading,
 		OutputDurationMS: p.DurationMS + cfg.ReleaseMS + leading,
 	}
 }

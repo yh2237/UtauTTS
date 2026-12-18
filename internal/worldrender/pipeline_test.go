@@ -35,7 +35,11 @@ func (e *fakeWorldEngine) Analyze(samples []float64, rate int, f0 []float64) (wo
 
 func (e *fakeWorldEngine) Synthesize(features worldFeatures, rate int) ([]float64, error) {
 	e.synthCalls++
-	return make([]float64, worldSynthesisLengthAt(features.Frames, rate, worldFramePeriodMS)), nil
+	length, err := worldSynthesisOutputLength(features, rate)
+	if err != nil {
+		return nil, err
+	}
+	return make([]float64, length), nil
 }
 
 func TestWorldPhraseReturnsSpeechResults(t *testing.T) {
@@ -49,17 +53,15 @@ func TestWorldPhraseReturnsSpeechResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	engine := &fakeWorldEngine{}
-	var results []SpeechResult
 	input := phraseInput{
-		SampleRate:    rate,
-		F0Curve:       []float64{200, 200, 200, 200, 200, 200, 200, 200},
-		SpeechResults: &results,
+		SampleRate: rate,
+		F0Curve:    []float64{200, 200, 200, 200, 200, 200, 200, 200},
 		Units: []Unit{{
 			Source: path, PositionMS: 0, LengthMS: 80, RequiredLengthMS: 80,
 			Volume: 100, VolumeSet: true, Speech: &SpeechTiming{UnitIndex: 0},
 		}},
 	}
-	_, err := renderUtauTTSWorldPhrase(context.Background(), engine, input, newWorldFeatureCache(4))
+	_, results, err := renderUtauTTSWorldPhrase(context.Background(), engine, input, newWorldFeatureCache(4))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +71,7 @@ func TestWorldPhraseReturnsSpeechResults(t *testing.T) {
 }
 
 func TestWorldPhrasePipelineRejectsShortPhrase(t *testing.T) {
-	if _, err := renderUtauTTSWorldPhrase(context.Background(), &fakeWorldEngine{}, phraseInput{F0Curve: []float64{200}}, nil); err == nil {
+	if _, _, err := renderUtauTTSWorldPhrase(context.Background(), &fakeWorldEngine{}, phraseInput{F0Curve: []float64{200}}, nil); err == nil {
 		t.Fatal("short phrase was accepted")
 	}
 }
@@ -83,7 +85,7 @@ func TestWorldPhrasePipelineStopsWhenCanceled(t *testing.T) {
 		F0Curve:    []float64{200, 200},
 		Units:      []Unit{{Source: filepath.Join(t.TempDir(), "missing.wav"), LengthMS: 20}},
 	}
-	if _, err := renderUtauTTSWorldPhrase(ctx, engine, input, nil); !errors.Is(err, context.Canceled) {
+	if _, _, err := renderUtauTTSWorldPhrase(ctx, engine, input, nil); !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %v, want context.Canceled", err)
 	}
 	if engine.analyzeCalls != 0 || engine.synthCalls != 0 {
@@ -105,7 +107,7 @@ func TestWorldPhrasePipelineRejectsTooLowSampleRate(t *testing.T) {
 			Volume: 100, VolumeSet: true,
 		}},
 	}
-	if _, err := renderUtauTTSWorldPhrase(context.Background(), engine, input, newWorldFeatureCache(4)); err == nil {
+	if _, _, err := renderUtauTTSWorldPhrase(context.Background(), engine, input, newWorldFeatureCache(4)); err == nil {
 		t.Fatal("1 Hz unit was accepted")
 	}
 	if engine.analyzeCalls != 0 {

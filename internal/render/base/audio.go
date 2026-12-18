@@ -50,10 +50,6 @@ var globalUnitPitchCache = struct {
 	order   *list.List
 }{entries: make(map[unitPitchCacheKey]*list.Element), order: list.New()}
 
-func loadWAVCached(path string) (*wav.PCM, error) {
-	return sourceaudio.ReadWav(path)
-}
-
 func ClearWAVCache() {
 	sourceaudio.Clear()
 	globalUnitPitchCache.Lock()
@@ -79,7 +75,7 @@ func (c *SourceCache) load(path string) (*wav.PCM, error) {
 	if pcm, ok := c.raw[path]; ok {
 		return pcm, nil
 	}
-	pcm, err := loadWAVCached(path)
+	pcm, err := sourceaudio.ReadWav(path)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +138,7 @@ func toMono(pcm *wav.PCM) *wav.PCM {
 func resampleRate(pcm *wav.PCM, targetRate int) *wav.PCM {
 	frames := len(pcm.Data)
 	targetFrames := int(math.Round(float64(frames) * float64(targetRate) / float64(pcm.SampleRate)))
-	return &wav.PCM{SampleRate: targetRate, Channels: 1, Data: floatPCM(linearResample(pcmFloats(pcm.Data), targetFrames))}
+	return &wav.PCM{SampleRate: targetRate, Channels: 1, Data: floatPCM(stretch.Linear(pcmFloats(pcm.Data), targetFrames))}
 }
 
 func pcmFloats(data []int16) []float64 {
@@ -162,18 +158,26 @@ func floatPCM(data []float64) []int16 {
 	return result
 }
 
-func msToFrames(ms float64, sampleRate int) int {
+func MsToFramesSigned(ms float64, sampleRate int) int {
+	if sampleRate <= 0 || math.IsNaN(ms) {
+		return 0
+	}
+	frames := math.Round(ms * float64(sampleRate) / 1000)
+	if math.IsInf(frames, 1) || frames >= math.MaxInt32 {
+		return math.MaxInt32
+	}
+	if math.IsInf(frames, -1) || frames <= -math.MaxInt32 {
+		return -math.MaxInt32
+	}
+	return int(frames)
+}
+
+func MsToFrames(ms float64, sampleRate int) int {
 	if ms <= 0 || math.IsNaN(ms) {
 		return 0
 	}
-	frames := ms * float64(sampleRate) / 1000
-	if math.IsInf(frames, 0) || frames >= float64(math.MaxInt32) {
-		return math.MaxInt32
-	}
-	return int(math.Round(frames))
+	return max(0, MsToFramesSigned(ms, sampleRate))
 }
-
-func MsToFrames(ms float64, sampleRate int) int { return msToFrames(ms, sampleRate) }
 
 func ToMono(pcm *wav.PCM) *wav.PCM                 { return toMono(pcm) }
 func ResampleRate(pcm *wav.PCM, rate int) *wav.PCM { return resampleRate(pcm, rate) }
@@ -190,8 +194,4 @@ func ContextError(ctx context.Context) error {
 	default:
 		return nil
 	}
-}
-
-func linearResample(source []float64, targetFrames int) []float64 {
-	return stretch.Linear(source, targetFrames)
 }

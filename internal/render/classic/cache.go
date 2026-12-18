@@ -159,18 +159,18 @@ func pinCachedFile(path string) func() {
 	if lock := cacheUseLocks[dir]; lock != nil {
 		lock.refs++
 		cachePruneMu.Unlock()
-		return func() { unpinCachedFile(path, dir) }
+		return func() { unpinCachedFile(path, dir, true) }
 	}
 	cachePruneMu.Unlock()
 
 	file, err := openCacheLockFile(dir)
 	if err != nil {
-		return func() { unpinCachedFile(path, dir) }
+		return func() { unpinCachedFile(path, dir, false) }
 	}
 	locked, err := lockCacheFile(file, false, true)
 	if err != nil || !locked {
 		_ = file.Close()
-		return func() { unpinCachedFile(path, dir) }
+		return func() { unpinCachedFile(path, dir, false) }
 	}
 	cachePruneMu.Lock()
 	if existing := cacheUseLocks[dir]; existing != nil {
@@ -182,23 +182,25 @@ func pinCachedFile(path string) func() {
 		cacheUseLocks[dir] = &cacheUseLock{file: file, refs: 1}
 		cachePruneMu.Unlock()
 	}
-	return func() { unpinCachedFile(path, dir) }
+	return func() { unpinCachedFile(path, dir, true) }
 }
 
-func unpinCachedFile(path, dir string) {
+func unpinCachedFile(path, dir string, lockHeld bool) {
 	prune := false
 	cachePruneMu.Lock()
 	if cachePinned[path]--; cachePinned[path] <= 0 {
 		delete(cachePinned, path)
 	}
-	lock := cacheUseLocks[dir]
-	if lock != nil {
-		lock.refs--
-		if lock.refs <= 0 {
-			delete(cacheUseLocks, dir)
-			_ = unlockCacheFile(lock.file)
-			_ = lock.file.Close()
-			prune = true
+	if lockHeld {
+		lock := cacheUseLocks[dir]
+		if lock != nil {
+			lock.refs--
+			if lock.refs <= 0 {
+				delete(cacheUseLocks, dir)
+				_ = unlockCacheFile(lock.file)
+				_ = lock.file.Close()
+				prune = true
+			}
 		}
 	}
 	cachePruneMu.Unlock()
@@ -214,9 +216,6 @@ func lookupResamplerCache(cacheDir, key string) (string, bool) {
 	path := filepath.Join(cacheDir, key+".wav")
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() || info.Size() == 0 || !usableCacheWAV(path) {
-		if err == nil {
-			_ = os.Remove(path)
-		}
 		return "", false
 	}
 	now := time.Now()
@@ -284,12 +283,22 @@ func copyFileAtomic(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	tmp := fmt.Sprintf("%s.tmp-%d", dst, time.Now().UnixNano())
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	file, err := os.CreateTemp(filepath.Dir(dst), ".utautts-copy-*")
+	if err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, dst); err != nil {
-		_ = os.Remove(tmp)
+	name := file.Name()
+	_, writeErr := file.Write(data)
+	closeErr := file.Close()
+	if writeErr != nil || closeErr != nil {
+		_ = os.Remove(name)
+		if writeErr != nil {
+			return writeErr
+		}
+		return closeErr
+	}
+	if err := os.Rename(name, dst); err != nil {
+		_ = os.Remove(name)
 		return err
 	}
 	return nil

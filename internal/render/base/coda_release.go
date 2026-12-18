@@ -59,8 +59,8 @@ func codaClosureReleaseSplit(u plan.Unit) (float64, float64, bool) {
 	return closure, release, true
 }
 
-func worldCodaReleaseSplit(p *plan.Plan, u plan.Unit, options WorldOptions) (float64, float64, bool) {
-	if !worldCodaReleaseEligible(p, u) || !worldStopProtection(p, u, options) {
+func worldCodaReleaseSplit(p *plan.Plan, u plan.Unit) (float64, float64, bool) {
+	if !worldCodaReleaseEligible(p, u) || !worldStopProtection(p, u) {
 		return 0, 0, false
 	}
 	return codaClosureReleaseSplit(u)

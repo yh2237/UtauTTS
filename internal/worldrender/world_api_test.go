@@ -26,7 +26,11 @@ func (e *boundaryWorldEngine) AnalyzeWith(samples []float64, sampleRate int, inp
 
 func (e *boundaryWorldEngine) Synthesize(features worldFeatures, sampleRate int) ([]float64, error) {
 	e.synthCalls++
-	return make([]float64, worldSynthesisLengthAt(features.Frames, sampleRate, features.periodMS())), nil
+	length, err := worldSynthesisOutputLength(features, sampleRate)
+	if err != nil {
+		return nil, err
+	}
+	return make([]float64, length), nil
 }
 
 func (e *boundaryWorldEngine) f0(samples []float64, sampleRate int, frameMS float64) ([]float64, error) {
@@ -80,6 +84,7 @@ func TestWorldValidatesOptionsBeforeCallingEngine(t *testing.T) {
 		{"F0 negative rate", estimateF0(-1, 10), false},
 		{"F0 low rate", estimateF0(1000, 10), false},
 		{"F0 zero frame period", estimateF0(16000, 0), false},
+		{"F0 tiny frame period", estimateF0(16000, math.SmallestNonzeroFloat64), false},
 		{"analyze low rate", analyze(1000, 10, 0), false},
 		{"analyze huge rate", analyze(huge, 10, 0), false},
 		{"analyze infinite frame period", analyze(16000, math.Inf(1), 0), false},

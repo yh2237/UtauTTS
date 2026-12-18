@@ -102,10 +102,11 @@ func (engine *darwinWorldEngine) AnalyzeWith(samples []float64, sampleRate int, 
 }
 
 func (engine *darwinWorldEngine) Synthesize(features worldFeatures, sampleRate int) ([]float64, error) {
-	if err := validateWorldFeatures(features); err != nil {
+	length, err := worldSynthesisOutputLength(features, sampleRate)
+	if err != nil {
 		return nil, err
 	}
-	output := make([]float64, worldSynthesisLengthAt(features.Frames, sampleRate, features.periodMS()))
+	output := make([]float64, length)
 	errorBuffer := make([]byte, 512)
 	cF0, cSpectrum := cBytes(features.F0), cBytes(features.Spectrum)
 	cAP, cOutput := cBytes(features.Aperiodicity), cBytes(output)

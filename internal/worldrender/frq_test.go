@@ -32,6 +32,16 @@ func TestReadAndSampleWorldFRQ(t *testing.T) {
 	if math.Abs(sampled[0]-210) > 1e-9 || math.Abs(sampled[1]-210) > 1e-9 {
 		t.Fatalf("sampled F0 = %v, want [210 210]", sampled)
 	}
+	huge := make([]byte, 40)
+	copy(huge, "FREQ0003")
+	binary.LittleEndian.PutUint32(huge[8:12], 256)
+	binary.LittleEndian.PutUint32(huge[36:40], 0x7fffffff)
+	if err := os.WriteFile(path, huge, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readWorldFRQ(path); err == nil {
+		t.Fatal("oversized FRQ length was accepted")
+	}
 }
 
 func TestWorldAutoGainUsesWholeSourceForUnvoicedSegment(t *testing.T) {

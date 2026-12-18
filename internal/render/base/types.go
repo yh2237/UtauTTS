@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
 
 // PitchCurveはフレームごとのセント単位の音高カーブ。
@@ -45,18 +46,11 @@ type EffectiveTiming struct {
 }
 
 type RenderedUnit struct {
-	Index        int
-	Unit         plan.Unit
-	Timing       EffectiveTiming
-	Wave         []float64
-	StartFrame   int
-	FadeInFrames int
+	Index int
+	Unit  plan.Unit
 }
 
-type EnvelopePoint struct {
-	XMS float64 `json:"x_ms"`
-	Y   float64 `json:"y"`
-}
+type EnvelopePoint = worldrender.EnvelopePoint
 
 type OpenUtauPhoneTiming struct {
 	Preutter    float64
@@ -65,4 +59,8 @@ type OpenUtauPhoneTiming struct {
 	TailOverlap float64
 	Overlapped  bool
 	CodaLimited bool
+}
+
+func (t OpenUtauPhoneTiming) DurationCorrection() float64 {
+	return t.Preutter - t.TailIntrude + t.TailOverlap
 }

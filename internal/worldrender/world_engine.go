@@ -115,14 +115,6 @@ func worldFeatureCacheBytes(value cachedWorldUnit) int64 {
 	return int64(len(features.F0)+len(features.Spectrum)+len(features.Aperiodicity)) * 8
 }
 
-func worldSynthesisLengthAt(frames, sampleRate int, frameMS float64) int {
-	length, err := worldSynthesisLength(frames, sampleRate, frameMS)
-	if err != nil {
-		return 0
-	}
-	return length
-}
-
 const (
 	minWorldSampleRate = 8000
 	maxWorldSampleRate = 192000
@@ -158,28 +150,48 @@ func validateWorldFeatures(features worldFeatures) error {
 	bins := features.FFTSize/2 + 1
 	if features.Frames < 2 || features.Frames > maxWorldInt32 || features.FFTSize < 2 || features.FFTSize > maxWorldInt32 ||
 		len(features.F0) != features.Frames ||
-		len(features.Spectrum) != features.Frames*bins || len(features.Aperiodicity) != features.Frames*bins {
+		int64(len(features.Spectrum)) != int64(features.Frames)*int64(bins) ||
+		int64(len(features.Aperiodicity)) != int64(features.Frames)*int64(bins) {
 		return fmt.Errorf("invalid WORLD feature shape")
 	}
 	return nil
 }
 
-// validateWorldSynthesisは公開入口で特徴量の形・サンプルレート・フレーム周期を確かめる。
-// 0以下のフレーム周期は従来どおり既定値として扱い、非有限値は拒否する。
-func validateWorldSynthesis(features worldFeatures, sampleRate int) error {
-	if err := validateWorldFeatures(features); err != nil {
-		return err
+func worldF0OutputLength(sampleCount, sampleRate int, frameMS float64) (int, error) {
+	if sampleCount < 0 || sampleCount > maxWorldInt32 {
+		return 0, fmt.Errorf("WORLD sample count is out of range: %d", sampleCount)
 	}
 	if err := validateWorldSampleRate(sampleRate); err != nil {
-		return err
+		return 0, err
+	}
+	if math.IsNaN(frameMS) || math.IsInf(frameMS, 0) || frameMS <= 0 {
+		return 0, fmt.Errorf("WORLD frame period must be positive and finite: %v", frameMS)
+	}
+	frames := float64(sampleCount) * 1000 / float64(sampleRate) / frameMS
+	if math.IsNaN(frames) || math.IsInf(frames, 0) || frames >= float64(maxWorldInt32-2) {
+		return 0, fmt.Errorf("WORLD F0 length is out of range")
+	}
+	return int(frames) + 2, nil
+}
+
+func worldSynthesisOutputLength(features worldFeatures, sampleRate int) (int, error) {
+	if err := validateWorldFeatures(features); err != nil {
+		return 0, err
+	}
+	if err := validateWorldSampleRate(sampleRate); err != nil {
+		return 0, err
 	}
 	frameMS := features.FramePeriodMS
 	if math.IsNaN(frameMS) || math.IsInf(frameMS, 0) {
-		return fmt.Errorf("WORLD frame period must be finite: %v", frameMS)
+		return 0, fmt.Errorf("WORLD frame period must be finite: %v", frameMS)
 	}
 	if frameMS <= 0 {
 		frameMS = worldFramePeriodMS
 	}
-	_, err := worldSynthesisLength(features.Frames, sampleRate, frameMS)
+	return worldSynthesisLength(features.Frames, sampleRate, frameMS)
+}
+
+func validateWorldSynthesis(features worldFeatures, sampleRate int) error {
+	_, err := worldSynthesisOutputLength(features, sampleRate)
 	return err
 }

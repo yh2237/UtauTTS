@@ -16,12 +16,7 @@ func (renderer *Renderer) RenderPhrase(ctx context.Context, req Request) ([]floa
 }
 
 func renderPhraseFloat64(ctx context.Context, req Request, state *rendererState) ([]float64, error) {
-	input := phraseInput{
-		WorldEnginePath: req.WorldEnginePath, SampleRate: req.Phrase.SampleRate,
-		F0Curve: req.Phrase.F0Curve, Units: req.Phrase.Units, Flags: req.Phrase.Flags,
-		timingWarp: timingWarpFromJob(req.Phrase.TimingWarp),
-	}
-	audio, _, err := renderManifest(ctx, input, state)
+	audio, _, err := renderManifest(ctx, newPhraseInput(req.WorldEnginePath, req.Phrase), state)
 	if err != nil {
 		return nil, err
 	}

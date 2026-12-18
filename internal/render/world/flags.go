@@ -20,7 +20,6 @@ func buildWorldFrameFlags(phrase *base.WorldPhrase) []worldrender.FrameFlags {
 		return nil
 	}
 	frameCount := len(phrase.F0.Hz)
-	descriptors := worldDescriptorsCache
 	spans := make([]unitFlagSpan, 0, len(phrase.Phones))
 	allNeutral := true
 	allSame := true
@@ -29,11 +28,7 @@ func buildWorldFrameFlags(phrase *base.WorldPhrase) []worldrender.FrameFlags {
 		if unit.Silent {
 			continue
 		}
-		effective := unit.EffectiveFlags
-		if effective == "" && (phrase.Flags != "" || unit.Flags != "") {
-			effective = flags.MergeUnit(descriptors, phrase.Flags, unit.Flags)
-		}
-		ff := parseFrames(flags.ParseWithDescriptors(effective, descriptors))
+		ff := parseFrames(flags.ParseWithDescriptors(unit.EffectiveFlags, worldDescriptorsCache))
 		if !ff.IsNeutral() {
 			allNeutral = false
 		}

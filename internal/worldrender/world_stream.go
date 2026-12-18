@@ -55,7 +55,8 @@ func (w *World) OpenStream(sampleRate int, frameMS float64, fftSize, bufferSize 
 // Addはフレームのパラメータを足す。spectrumとaperiodicityはフレームごとにfftSize/2+1個並ぶ。
 // たまっていて足せなければfalseを返す。先にSynthesizeで取り出す。
 func (s *WorldStream) Add(f0, spectrum, aperiodicity []float64) bool {
-	if len(f0) == 0 || len(spectrum) != len(f0)*s.bins || len(aperiodicity) != len(spectrum) {
+	if len(f0) == 0 || len(f0) > maxWorldInt32 ||
+		int64(len(spectrum)) != int64(len(f0))*int64(s.bins) || len(aperiodicity) != len(spectrum) {
 		return false
 	}
 	return s.stream.add(f0, spectrum, aperiodicity)
@@ -75,14 +76,8 @@ func (s *WorldStream) Close() { s.stream.close() }
 
 // F0はHarvestのF0だけを求める。Analyzeよりスペクトルの分だけ速い。
 func (w *World) F0(samples []float64, sampleRate int, frameMS float64) ([]float64, error) {
-	if err := validateWorldSampleRate(sampleRate); err != nil {
+	if _, err := worldF0OutputLength(len(samples), sampleRate, frameMS); err != nil {
 		return nil, err
-	}
-	if len(samples) > maxWorldInt32 {
-		return nil, fmt.Errorf("WORLD sample count is out of range: %d", len(samples))
-	}
-	if math.IsNaN(frameMS) || math.IsInf(frameMS, 0) || frameMS <= 0 {
-		return nil, fmt.Errorf("WORLD frame period must be positive and finite: %v", frameMS)
 	}
 	analyzer, ok := w.engine.(worldF0Analyzer)
 	if !ok {

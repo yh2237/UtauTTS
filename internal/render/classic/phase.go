@@ -68,8 +68,8 @@ func mixSegmentChannels(segments []mixSegment, sampleRate int, minFrames int, ph
 	tailUnCorr := make([]float64, len(segments))
 
 	for i, seg := range segments {
-		positions[i] = msToFramesSigned(seg.positionMS, sampleRate)
-		skips[i] = msToFramesSigned(seg.skipMS, sampleRate)
+		positions[i] = base.MsToFramesSigned(seg.positionMS, sampleRate)
+		skips[i] = base.MsToFramesSigned(seg.skipMS, sampleRate)
 	}
 
 	if phaseComp {
@@ -308,10 +308,6 @@ func preventClipping(samples []float64, limit float64) {
 			samples[i] *= scale
 		}
 	}
-}
-
-func msToFramesSigned(ms float64, sampleRate int) int {
-	return int(math.Round(ms * float64(sampleRate) / 1000.0))
 }
 
 func clampFloat(v, lo, hi float64) float64 {

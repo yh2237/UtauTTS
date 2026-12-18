@@ -127,6 +127,24 @@ func TestSourceCacheReusesMonoAndNormalizedAudio(t *testing.T) {
 	}
 }
 
+func TestFrameConversionRoundsAndClamps(t *testing.T) {
+	if got := MsToFramesSigned(-12.5, 1000); got != -13 {
+		t.Fatalf("negative frames = %d, want -13", got)
+	}
+	if got := MsToFramesSigned(10, -1000); got != 0 {
+		t.Fatalf("negative sample rate produced %d frames", got)
+	}
+	if got := MsToFrames(10, 0); got != 0 {
+		t.Fatalf("zero sample rate produced %d frames", got)
+	}
+	if got := MsToFrames(math.Inf(1), 48000); got != math.MaxInt32 {
+		t.Fatalf("infinite duration produced %d frames", got)
+	}
+	if got := MsToFramesSigned(math.Inf(-1), 48000); got != -math.MaxInt32 {
+		t.Fatalf("negative infinite duration produced %d frames", got)
+	}
+}
+
 func TestMeasureWorldPitchesHandlesMultipleUnits(t *testing.T) {
 	ClearWAVCache()
 	defer ClearWAVCache()

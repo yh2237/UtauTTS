@@ -458,3 +458,7 @@ func LimitLeadingPreutterance(required, maximum float64) float64 {
 	}
 	return math.Min(required, maximum)
 }
+
+func RoundRequiredLengthMS(ms float64) float64 {
+	return math.Ceil(ms/50+0.5) * 50
+}

@@ -40,6 +40,15 @@ func TestUnitPitchHoldsThroughTheMoraAndRampsAtItsEdges(t *testing.T) {
 	}
 }
 
+func TestAnalyzeIntonationFromPitchesIgnoresNonFiniteInputs(t *testing.T) {
+	p := &plan.Plan{Units: []plan.Unit{{Role: "mora", Position: 0, DurationMS: 100, PitchFactor: 1}}}
+	phones := []RenderPhone{{NoteStartMS: 0, DurationMS: 100}}
+	factors := AnalyzeIntonationFromPitches(p, phones, []float64{math.Inf(1)}, 1)
+	if len(factors) != 1 || math.IsNaN(factors[0]) || math.IsInf(factors[0], 0) {
+		t.Fatalf("factors = %v", factors)
+	}
+}
+
 func TestUnitPitchIsNilWithoutPIT(t *testing.T) {
 	synthesisPlan := &plan.Plan{Units: []plan.Unit{{Role: "mora", NoteStartMS: 0, DurationMS: 100, PitchFactor: 1}}}
 	if NewUnitPitch(synthesisPlan, true) != nil {

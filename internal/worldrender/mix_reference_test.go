@@ -21,7 +21,7 @@ func TestWorldPreparedMixFixedFeatures(t *testing.T) {
 				}},
 			}}},
 			prepared: []preparedWorldUnit{{cached: cachedWorldUnit{
-				duration: 30, sourceShiftMS: 5, features: worldFeatures{
+				duration: 30, features: worldFeatures{
 					Frames: 4, FFTSize: 2, F0: []float64{200, 200, 200, 200},
 					Spectrum:     []float64{2, 4, 4, 8, 6, 12, 8, 16},
 					Aperiodicity: []float64{0, 0, 0, 0, 0, 0, 0, 0},
@@ -39,12 +39,12 @@ func TestWorldPreparedMixFixedFeatures(t *testing.T) {
 					Speech: &SpeechTiming{Anchors: []SpeechAnchor{{SourceMS: 0, TargetMS: 0}, {SourceMS: 10, TargetMS: 20}}}},
 			}},
 			prepared: []preparedWorldUnit{
-				{cached: cachedWorldUnit{duration: 30, sourceShiftMS: 2.5, features: worldFeatures{
+				{cached: cachedWorldUnit{duration: 30, features: worldFeatures{
 					Frames: 4, FFTSize: 2, F0: []float64{200, 200, 200, 200},
 					Spectrum:     []float64{2, 4, 4, 8, 6, 12, 8, 16},
 					Aperiodicity: []float64{0, 0, 0, 0, 0, 0, 0, 0},
 				}}},
-				{cached: cachedWorldUnit{duration: 30, sourceShiftMS: 5, features: worldFeatures{
+				{cached: cachedWorldUnit{duration: 30, features: worldFeatures{
 					Frames: 4, FFTSize: 2, F0: []float64{200, 200, 200, 200},
 					Spectrum:     []float64{10, 20, 14, 28, 18, 36, 22, 44},
 					Aperiodicity: []float64{0, 0, 0, 0, 0, 0, 0, 0},

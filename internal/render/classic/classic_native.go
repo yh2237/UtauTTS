@@ -99,6 +99,7 @@ func (r *Renderer) Render(phrase *base.ClassicPhrase, cfg base.ClassicConfig) (*
 
 	const tempo = 120
 	tone := phrase.Tone
+	toneHz := midi.Frequency(tone)
 	tempDir, err := os.MkdirTemp("", "utautts-classic-")
 	if err != nil {
 		return nil, err
@@ -106,7 +107,6 @@ func (r *Renderer) Render(phrase *base.ClassicPhrase, cfg base.ClassicConfig) (*
 	defer os.RemoveAll(tempDir)
 
 	type preparedUnit struct {
-		unitIndex          int
 		alias              string
 		positionMS         float64
 		skipMS             float64
@@ -131,9 +131,6 @@ func (r *Renderer) Render(phrase *base.ClassicPhrase, cfg base.ClassicConfig) (*
 		phoneTiming := phone.Placement
 		effTiming := phone.Timing
 		effectiveFlags := phone.EffectiveFlags
-		if effectiveFlags == "" && (phrase.Flags != "" || phone.Flags != "") {
-			effectiveFlags = flags.MergeUnit(resamplerDescs, phrase.Flags, phone.Flags)
-		}
 
 		envelopePoints := sanitizeClassicEnvelope(phone.Envelope)
 
@@ -141,9 +138,8 @@ func (r *Renderer) Render(phrase *base.ClassicPhrase, cfg base.ClassicConfig) (*
 		stretchRatio := math.Exp2(1 - float64(unitVelocity)/100)
 		offset, consonant, cutoff, pitchLeadingMS := resamplerTiming(phone.Input.OffsetMS, effTiming.ConsonantMS, phone.Input.CutoffMS, phone.Input.PreutteranceMS, phoneTiming.Preutter, stretchRatio)
 		skipOverMS := pitchLeadingMS - phoneTiming.Preutter
-		durationCorrection := phoneTiming.Preutter - phoneTiming.TailIntrude + phoneTiming.TailOverlap
-		requiredMS := math.Max(phone.DurationMS+durationCorrection+skipOverMS, consonant)
-		requiredMS = math.Ceil(requiredMS/50.0+0.5) * 50.0
+		durationCorrection := phoneTiming.DurationCorrection()
+		requiredMS := base.RoundRequiredLengthMS(math.Max(phone.DurationMS+durationCorrection+skipOverMS, consonant))
 
 		pitchLengthMS := envelopePoints[4].XMS + pitchLeadingMS
 		pitchCount := max(1, int(math.Ceil(pitchLengthMS/pitchIntervalMS)))
@@ -151,7 +147,7 @@ func (r *Renderer) Render(phrase *base.ClassicPhrase, cfg base.ClassicConfig) (*
 		pitchStartMS := phone.NoteStartMS - pitchLeadingMS
 		for pIdx := range pitchValues {
 			timeMS := pitchStartMS + float64(pIdx)*pitchIntervalMS
-			pitchValues[pIdx] = int(math.Round(1200 * math.Log2(phrase.TargetAt(timeMS)/midi.Frequency(tone))))
+			pitchValues[pIdx] = int(math.Round(1200 * math.Log2(phrase.TargetAt(timeMS)/toneHz)))
 		}
 
 		jobs = append(jobs, resamplerJob{
@@ -173,7 +169,6 @@ func (r *Renderer) Render(phrase *base.ClassicPhrase, cfg base.ClassicConfig) (*
 			},
 		})
 		prepared = append(prepared, preparedUnit{
-			unitIndex:          i,
 			alias:              phone.Alias,
 			positionMS:         phone.PositionMS,
 			skipMS:             skipOverMS,
@@ -283,5 +278,12 @@ func autoVelocity(preutterance, leading float64, hasOnset bool) int {
 	if leading <= 0 || preutterance <= leading || !hasOnset {
 		return 100
 	}
-	return min(200, 100+int(math.Floor(100*math.Log2(preutterance/leading))))
+	velocity := 100 + math.Floor(100*math.Log2(preutterance/leading))
+	if velocity >= 200 {
+		return 200
+	}
+	if velocity < 100 {
+		return 100
+	}
+	return int(velocity)
 }

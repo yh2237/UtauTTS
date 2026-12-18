@@ -8,13 +8,20 @@ import (
 )
 
 type phraseInput struct {
-	SpeechResults   *[]SpeechResult `json:"-"`
-	WorldEnginePath string          `json:"world_engine_path"`
-	SampleRate      int             `json:"sample_rate"`
-	F0Curve         []float64       `json:"f0_curve"`
-	Units           []Unit          `json:"units"`
-	Flags           []FrameFlags    `json:"flags,omitempty"`
+	WorldEnginePath string       `json:"world_engine_path"`
+	SampleRate      int          `json:"sample_rate"`
+	F0Curve         []float64    `json:"f0_curve"`
+	Units           []Unit       `json:"units"`
+	Flags           []FrameFlags `json:"flags,omitempty"`
 	timingWarp      *timingWarp
+}
+
+func newPhraseInput(enginePath string, phrase Phrase) phraseInput {
+	return phraseInput{
+		WorldEnginePath: enginePath, SampleRate: phrase.SampleRate,
+		F0Curve: phrase.F0Curve, Units: phrase.Units, Flags: phrase.Flags,
+		timingWarp: timingWarpFromJob(phrase.TimingWarp),
+	}
 }
 
 type Unit struct {
@@ -64,11 +71,7 @@ func NewRenderer() *Renderer {
 
 // Renderは句をWORLDで描画する。enginePathはWORLDのライブラリ。
 func (renderer *Renderer) Render(ctx context.Context, phrase Phrase, enginePath string) (*wav.PCM, []SpeechResult, error) {
-	input := phraseInput{
-		WorldEnginePath: enginePath, SampleRate: phrase.SampleRate,
-		F0Curve: phrase.F0Curve, Units: phrase.Units, Flags: phrase.Flags,
-		timingWarp: timingWarpFromJob(phrase.TimingWarp),
-	}
+	input := newPhraseInput(enginePath, phrase)
 	audio, results, err := renderManifest(ctx, input, renderer.state)
 	if err != nil {
 		return nil, nil, err
@@ -82,12 +85,11 @@ type rendererState struct {
 }
 
 func renderManifest(ctx context.Context, input phraseInput, state *rendererState) (worldAudio, []SpeechResult, error) {
-	input.SpeechResults = new([]SpeechResult)
-	var err error
-	if len(input.Units) == 0 || len(input.F0Curve) < 2 {
+	if len(input.Units) == 0 {
 		return worldAudio{}, nil, fmt.Errorf("manifest has no synthesis data")
 	}
 	var engine worldEngine
+	var err error
 	if state != nil {
 		engine = state.worldEngines[input.WorldEnginePath]
 	}
@@ -97,7 +99,6 @@ func renderManifest(ctx context.Context, input phraseInput, state *rendererState
 			return worldAudio{}, nil, err
 		}
 		if state != nil {
-			// 別のパスのライブラリは使わなくなったので解放する。
 			for path, previous := range state.worldEngines {
 				_ = previous.Close()
 				delete(state.worldEngines, path)
@@ -111,9 +112,5 @@ func renderManifest(ctx context.Context, input phraseInput, state *rendererState
 	if state != nil {
 		cache = state.worldUnits
 	}
-	audio, err := renderUtauTTSWorldPhrase(ctx, engine, input, cache)
-	if err != nil {
-		return worldAudio{}, nil, err
-	}
-	return audio, *input.SpeechResults, nil
+	return renderUtauTTSWorldPhrase(ctx, engine, input, cache)
 }

@@ -140,10 +140,11 @@ func (engine *windowsWorldEngine) AnalyzeWith(samples []float64, sampleRate int,
 }
 
 func (engine *windowsWorldEngine) Synthesize(features worldFeatures, sampleRate int) ([]float64, error) {
-	if err := validateWorldFeatures(features); err != nil {
+	length, err := worldSynthesisOutputLength(features, sampleRate)
+	if err != nil {
 		return nil, err
 	}
-	output := make([]float64, worldSynthesisLengthAt(features.Frames, sampleRate, features.periodMS()))
+	output := make([]float64, length)
 	errorBuffer := make([]byte, 512)
 	request := windowsWorldSynthesis{
 		F0: windowsSlicePointer(features.F0), FrameCount: int32(features.Frames), Spectrum: windowsSlicePointer(features.Spectrum), AP: windowsSlicePointer(features.Aperiodicity),

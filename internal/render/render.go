@@ -59,28 +59,12 @@ func renderMutable(synthesisPlan *plan.Plan, cfg Config) (*wav.PCM, error) {
 		}
 	}
 	if base.TestRenderer != nil {
-		applyEffectiveUnitFlags(synthesisPlan, cfg.Flags, nil)
+		base.ApplyEffectiveUnitFlags(synthesisPlan, cfg.Flags, nil)
 		return base.TestRenderer(synthesisPlan, cfg)
 	}
 	renderer, err := registryOf(cfg).Lookup(cfg.Renderer)
 	if err != nil {
 		return nil, err
 	}
-	applyEffectiveUnitFlags(synthesisPlan, cfg.Flags, base.RendererFlags(renderer, cfg))
 	return base.RenderPlan(renderer, synthesisPlan, cfg)
-}
-
-// applyEffectiveUnitFlagsは発話のフラグにユニットの上書きを重ね、unit.Flagsは変えずにunit.EffectiveFlagsへ入れる。
-func applyEffectiveUnitFlags(synthesisPlan *plan.Plan, utteranceFlags string, descriptors []flags.Descriptor) {
-	if synthesisPlan == nil {
-		return
-	}
-	for i := range synthesisPlan.Units {
-		unit := &synthesisPlan.Units[i]
-		if unit.Silent {
-			unit.EffectiveFlags = ""
-			continue
-		}
-		unit.EffectiveFlags = flags.MergeUnit(descriptors, utteranceFlags, unit.Flags)
-	}
 }

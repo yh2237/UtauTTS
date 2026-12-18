@@ -22,7 +22,7 @@ func readWorldFRQ(path string) (worldFRQ, error) {
 	}
 	hopSize := int(int32(binary.LittleEndian.Uint32(data[8:12])))
 	length := int(int32(binary.LittleEndian.Uint32(data[36:40])))
-	if hopSize <= 0 || length < 1 || len(data) < 40+length*16 {
+	if hopSize <= 0 || length < 1 || int64(len(data)) < 40+int64(length)*16 {
 		return worldFRQ{}, fmt.Errorf("invalid FREQ0003 shape")
 	}
 	f0 := make([]float64, length)

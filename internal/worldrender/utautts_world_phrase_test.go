@@ -99,8 +99,8 @@ func TestWorldUnitAmplitudeGainRestoresNeutralDefaults(t *testing.T) {
 }
 
 func TestMapWorldFeatureTimeAppliesFractionalOtoOffset(t *testing.T) {
-	entry := cachedWorldUnit{duration: 300, sourceShiftMS: 3}
-	item := Unit{ConsonantMS: 100, RequiredLengthMS: 100, ConsonantVelocity: 100}
+	entry := cachedWorldUnit{duration: 300}
+	item := Unit{ConsonantMS: 100, RequiredLengthMS: 100, ConsonantVelocity: 100, OffsetMS: 3}
 	if got := mapWorldFeatureTime(item, entry, 20); math.Abs(got-23) > 1e-9 {
 		t.Fatalf("feature source time = %f, want 23", got)
 	}
@@ -109,6 +109,7 @@ func TestMapWorldFeatureTimeAppliesFractionalOtoOffset(t *testing.T) {
 		t.Fatalf("legacy feature source time = %f, want 20", got)
 	}
 	item.LegacyMix = false
+	item.OffsetMS = 0
 	item.ConsonantMS, item.RequiredLengthMS = 70, 180
 	item.Speech = &SpeechTiming{SourceOnsetMS: 50, TargetOnsetMS: 50}
 	if got := mapWorldFeatureTime(item, entry, 20); math.Abs(got-20) > 1e-9 {
@@ -184,6 +185,14 @@ func TestRepairWorldFeatureGapsFillsOnlyOverlappingLegacyBoundary(t *testing.T) 
 	if got := repairWorldFeatureGaps(input, prepared, &features); got != 0 {
 		t.Fatalf("disabled boundary was repaired %d times", got)
 	}
+}
+
+func TestRepairWorldFeatureGapsSkipsNonFiniteF0(t *testing.T) {
+	input := phraseInput{F0Curve: []float64{200, 200, 200}, Units: []Unit{{LegacyMix: true, LengthMS: 30, RequiredLengthMS: 30}}}
+	prepared := []preparedWorldUnit{{cached: cachedWorldUnit{duration: 30, features: worldFeatures{Frames: 3, FFTSize: 2,
+		F0: []float64{200, 200, 200}, Spectrum: make([]float64, 6), Aperiodicity: make([]float64, 6)}}}}
+	features := worldFeatures{Frames: 3, FFTSize: 2, F0: []float64{math.NaN(), 73, 200}, Spectrum: make([]float64, 6), Aperiodicity: make([]float64, 6)}
+	repairWorldFeatureGaps(input, prepared, &features)
 }
 
 func TestRepairWorldFeatureGapsFillsSpectralDip(t *testing.T) {

@@ -137,48 +137,55 @@ type phrasePitch struct {
 	curve            *PitchCurve
 }
 
+func (pitch phrasePitch) editFactors(ms float64) (edits, curve float64) {
+	return pitch.edits.FactorAt(ms), PitchCurveFactorAt(pitch.curve, ms)
+}
+
 func (pitch phrasePitch) at(ms float64) float64 {
-	hz := F0AtTime(pitch.phones, pitch.pitches, pitch.factors, pitch.reference, ms)
-	return hz * pitch.edits.FactorAt(ms) * PitchCurveFactorAt(pitch.curve, ms)
+	edits, curve := pitch.editFactors(ms)
+	return F0AtTime(pitch.phones, pitch.pitches, pitch.factors, pitch.reference, ms) * edits * curve
+}
+
+func (r *RenderPhrase) pitchTracks(pitch phrasePitch, frameMS float64, targetHz func(baseHz, ms float64) float64) (F0Track, F0Track) {
+	start := -r.LeadingMS
+	count := max(2, int(math.Ceil(r.OutputDurationMS/frameMS))+2)
+	base := PitchBaseTrack(pitch.phones, pitch.pitches, pitch.factors, pitch.reference, start, frameMS, count)
+	target := F0Track{StartMS: start, FrameMS: frameMS, Hz: make([]float64, count)}
+	for i, hz := range base.Hz {
+		target.Hz[i] = targetHz(hz, start+float64(i)*frameMS)
+	}
+	return base, target
 }
 
 func (r *ClassicPhrase) prepareTracks(cfg Config, pitch phrasePitch) {
 	if cfg.PitchBase == nil && cfg.TargetF0 == nil {
 		return
 	}
-	start := -r.LeadingMS
-	const frame = 10.0
-	count := max(2, int(math.Ceil(r.OutputDurationMS/frame))+2)
+	base, target := r.pitchTracks(pitch, 10.0, func(hz, ms float64) float64 {
+		edits, curve := pitch.editFactors(ms)
+		return hz * edits * curve
+	})
 	if cfg.PitchBase != nil {
-		*cfg.PitchBase = PitchBaseTrack(pitch.phones, pitch.pitches, pitch.factors, pitch.reference, start, frame, count)
+		*cfg.PitchBase = base
 	}
 	if cfg.TargetF0 != nil {
-		hz := make([]float64, count)
-		for i := range hz {
-			hz[i] = pitch.at(start + float64(i)*frame)
-		}
-		*cfg.TargetF0 = F0Track{StartMS: start, FrameMS: frame, Hz: hz}
+		*cfg.TargetF0 = target
 	}
 }
 
 func (r *WorldPhrase) prepareTracks(p *plan.Plan, cfg Config, pitch phrasePitch) {
-	start := -r.LeadingMS
-	const frame = worldrender.FramePeriodMS
-	count := max(2, int(math.Ceil(r.OutputDurationMS/frame))+2)
-	track := PitchBaseTrack(pitch.phones, pitch.pitches, pitch.factors, pitch.reference, start, frame, count)
+	base, target := r.pitchTracks(pitch, worldrender.FramePeriodMS, func(hz, ms float64) float64 {
+		edits, curve := pitch.editFactors(ms)
+		return hz * (edits * curve)
+	})
 	if cfg.PitchBase != nil {
-		*cfg.PitchBase = track
-		track.Hz = append([]float64(nil), track.Hz...)
-	}
-	for i := range track.Hz {
-		ms := start + float64(i)*frame
-		track.Hz[i] *= pitch.edits.FactorAt(ms) * PitchCurveFactorAt(pitch.curve, ms)
+		*cfg.PitchBase = base
 	}
 	if cfg.ApplyPitch && cfg.World.Microprosody {
-		applyMicroprosody(p, track.Hz, start, frame)
+		applyMicroprosody(p, target.Hz, target.StartMS, target.FrameMS)
 	}
-	r.F0 = track
+	r.F0 = target
 	if cfg.TargetF0 != nil {
-		*cfg.TargetF0 = track
+		*cfg.TargetF0 = target
 	}
 }

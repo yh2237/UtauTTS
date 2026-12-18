@@ -3,10 +3,12 @@ package plan
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/oto"
+	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
@@ -174,6 +176,42 @@ func TestBuildAttachesProfilesForStretchAdapt(t *testing.T) {
 	}
 	if adapted.Units[0].SpeechProfile == nil {
 		t.Fatal("StretchAdapt did not attach a speech profile")
+	}
+}
+
+func TestBuildSanitizesNonFinitePredictionFactors(t *testing.T) {
+	morae, err := linguistics.ParseKana("あ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	selection := voicebank.Selection{Position: 0, Mora: morae[0], Alias: "あ", Entry: oto.Entry{Filename: "a.wav"}}
+	got, err := Build(&voicebank.Bank{Root: "bank"}, "あ", morae, []voicebank.Selection{selection}, Config{
+		Predictions: []prosody.Prediction{{PitchFactor: math.NaN(), EnergyFactor: math.Inf(1)}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Units[0].PitchFactor != 1 || got.Units[0].EnergyFactor != 1 {
+		t.Fatalf("non-finite prediction factors = %v/%v", got.Units[0].PitchFactor, got.Units[0].EnergyFactor)
+	}
+}
+
+func TestValidatePlanDurationRejectsOutOfRangeUnits(t *testing.T) {
+	p := &Plan{DurationMS: 100, Units: []Unit{{Role: "mora", NoteStartMS: -1e300, DurationMS: 1e300}}}
+	if err := ValidatePlanDuration(p); err == nil {
+		t.Fatal("opposite-sign out-of-range placement was accepted")
+	}
+	p = &Plan{DurationMS: 100, Units: []Unit{{Role: "mora", DurationMS: 100}}}
+	if err := ValidatePlanDuration(p); err != nil {
+		t.Fatalf("valid plan rejected: %v", err)
+	}
+	p.Units[0].NoteStartMS = -1
+	if err := ValidatePlanDuration(p); err == nil {
+		t.Fatal("negative unit start was accepted")
+	}
+	p.Units[0].DurationMS = MaxPlanDurationMS + 1
+	if err := ValidatePlanDuration(p); err == nil {
+		t.Fatal("oversized unit duration was accepted")
 	}
 }
 

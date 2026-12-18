@@ -20,7 +20,7 @@ func applyWorldFlags(flags []FrameFlags, sampleRate int, features *worldFeatures
 	needsEndBreath := false
 	for frame := 0; frame < features.Frames; frame++ {
 		fl := flags[min(frame, len(flags)-1)]
-		if !fl.isNeutral() {
+		if !fl.IsNeutral() {
 			hasActive = true
 		}
 		if fl[FlagRobot] != 0 || fl[FlagPitchAmplitude] != 0 {
@@ -55,7 +55,7 @@ func applyWorldFlags(flags []FrameFlags, sampleRate int, features *worldFeatures
 
 	for frame := 0; frame < features.Frames; frame++ {
 		fl := flags[min(frame, len(flags)-1)]
-		if fl.isNeutral() {
+		if fl.IsNeutral() {
 			continue
 		}
 		offset := frame * width
@@ -280,7 +280,7 @@ func computePhraseEndRamp(f0 []float64) []float64 {
 		maxTailFrames  = 18 // 180ms
 	)
 	for i := 0; i < n; {
-		if f0[i] < 50 {
+		if !(f0[i] >= 50) {
 			i++
 			continue
 		}
@@ -290,7 +290,7 @@ func computePhraseEndRamp(f0 []float64) []float64 {
 		}
 		end := i // [start, end) が有声区間
 		silentAfter := 0
-		for j := end; j < n && f0[j] < 50; j++ {
+		for j := end; j < n && !(f0[j] >= 50); j++ {
 			silentAfter++
 		}
 		if end == n || silentAfter >= minPauseFrames {

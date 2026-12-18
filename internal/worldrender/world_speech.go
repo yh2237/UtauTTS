@@ -30,7 +30,7 @@ func worldSpeechAnchors(item Unit, duration float64) (worldSpeechMap, bool) {
 		return worldSpeechMap{}, false
 	}
 	// 解析はoto.offsetちょうどではなく直前のWORLDフレームから始まる。
-	shift := math.Max(0, item.OffsetMS) - math.Floor(math.Max(0, item.OffsetMS)/worldFramePeriodMS)*worldFramePeriodMS
+	shift := sourceShiftMS(item.OffsetMS)
 	if len(item.Speech.Anchors) > 0 {
 		anchors := append([]SpeechAnchor(nil), item.Speech.Anchors...)
 		if len(anchors) < 2 {

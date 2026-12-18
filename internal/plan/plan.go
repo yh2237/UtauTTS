@@ -128,7 +128,6 @@ type Unit struct {
 	WorldGapRepairReason    string                         `json:"world_gap_repair_reason,omitempty"`
 	SpeechRetimeApplied     bool                           `json:"speech_retime_applied,omitempty"`
 	SpeechJoinApplied       bool                           `json:"speech_join_applied,omitempty"`
-	SpeechTransitionApplied bool                           `json:"speech_transition_applied,omitempty"`
 	StopBurstApplied        bool                           `json:"stop_burst_applied,omitempty"`
 	StopBurstGain           float64                        `json:"stop_burst_gain,omitempty"`
 	StopBurstReason         string                         `json:"stop_burst_reason,omitempty"`
@@ -164,7 +163,6 @@ type Unit struct {
 	Pan                     int                            `json:"pan,omitempty"`
 	Flags                   string                         `json:"flags,omitempty"`
 	EffectiveFlags          string                         `json:"effective_flags,omitempty"`
-	FlagsOverride           bool                           `json:"-"`
 	TimingScale             float64                        `json:"timing_scale"`
 	EffectivePreutteranceMS float64                        `json:"effective_preutterance_ms"`
 	EffectiveConsonantMS    float64                        `json:"effective_consonant_ms"`
@@ -229,10 +227,10 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 		prediction := prosody.Prediction{PitchFactor: 1, EnergyFactor: 1}
 		if position < len(cfg.Predictions) {
 			prediction = cfg.Predictions[position]
-			if prediction.PitchFactor <= 0 {
+			if !finite(prediction.PitchFactor) || prediction.PitchFactor <= 0 {
 				prediction.PitchFactor = 1
 			}
-			if prediction.EnergyFactor <= 0 {
+			if !finite(prediction.EnergyFactor) || prediction.EnergyFactor <= 0 {
 				prediction.EnergyFactor = 1
 			}
 		}
@@ -318,12 +316,15 @@ func ValidatePlanDuration(p *Plan) error {
 		return fmt.Errorf("synthesis duration is outside the supported range: %v ms", p.DurationMS)
 	}
 	for _, unit := range p.Units {
+		if math.IsNaN(unit.NoteStartMS) || math.IsInf(unit.NoteStartMS, 0) || unit.NoteStartMS < 0 || unit.NoteStartMS > MaxPlanDurationMS {
+			return fmt.Errorf("unit at position %d starts outside the supported range: %v ms", unit.Position, unit.NoteStartMS)
+		}
+		if math.IsNaN(unit.DurationMS) || math.IsInf(unit.DurationMS, 0) || unit.DurationMS < 0 || unit.DurationMS > MaxPlanDurationMS {
+			return fmt.Errorf("unit at position %d has an invalid duration: %v ms", unit.Position, unit.DurationMS)
+		}
 		end := unit.NoteStartMS + unit.DurationMS + math.Max(0, unit.PreutteranceMS) + math.Max(0, unit.OverlapMS)
 		if math.IsNaN(end) || math.IsInf(end, 0) || end < 0 || end > MaxPlanDurationMS {
 			return fmt.Errorf("unit at position %d ends outside the supported range: %v ms", unit.Position, end)
-		}
-		if math.IsNaN(unit.DurationMS) || unit.DurationMS < 0 {
-			return fmt.Errorf("unit at position %d has an invalid duration", unit.Position)
 		}
 	}
 	return nil
@@ -478,7 +479,7 @@ func transitionTarget(alias string) string {
 
 // ValidateMoraDurationsは手動のモーラ長が、休止を含む全モーラ数と一致するか確かめる。
 // 休止を飛ばした配列を渡すと、値が後ろへずれて別のモーラが伸びるため、黙って受け付けない。
-// 日本語の波形合成は従来どおり部分的な配列を許すので、参照照合でのみ使う。
+// 日本語の波形合成は部分的な配列を許すので、参照照合でのみ使う。
 func ValidateMoraDurations(morae []linguistics.Mora, durations []float64) error {
 	if len(durations) == 0 {
 		return nil

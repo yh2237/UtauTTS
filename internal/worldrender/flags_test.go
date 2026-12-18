@@ -34,6 +34,13 @@ func makeSyntheticFeatures(sampleRate, fftSize, frames int, f0Hz float64) worldF
 	return worldFeatures{Frames: frames, FFTSize: fftSize, F0: f0, Spectrum: sp, Aperiodicity: ap, FramePeriodMS: FramePeriodMS}
 }
 
+func TestComputePhraseEndRampSkipsNonFiniteF0(t *testing.T) {
+	ramp := computePhraseEndRamp([]float64{math.NaN(), 200, math.NaN()})
+	if len(ramp) != 3 {
+		t.Fatalf("ramp length = %d, want 3", len(ramp))
+	}
+}
+
 func TestApplyWorldFlagsNeutralIsBitExact(t *testing.T) {
 	orig := makeSyntheticFeatures(44100, 2048, 4, 220)
 	got := makeSyntheticFeatures(44100, 2048, 4, 220)

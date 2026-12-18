@@ -76,6 +76,23 @@ func TestDiscoverToolsFindsResamplersAndWavtools(t *testing.T) {
 	}
 }
 
+func TestDiscoverToolsIncludesWindowsCmdBatch(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows command scripts only")
+	}
+	root := t.TempDir()
+	resPath := filepath.Join(root, "resamplers", "cmdres", "resampler.cmd")
+	if err := os.MkdirAll(filepath.Dir(resPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(resPath, []byte("@exit /b 0"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if catalog := DiscoverTools([]string{root}); len(catalog.Resamplers) != 1 || catalog.Resamplers[0].Path != resPath {
+		t.Fatalf("catalog = %+v", catalog.Resamplers)
+	}
+}
+
 func TestSanitizeClassicEnvelopeHandlesShortMora(t *testing.T) {
 	// 短いモーラでp4 < p2になり得る極端なエンベロープ。
 	raw := []base.EnvelopePoint{
@@ -220,7 +237,7 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 		DurationMS: 200,
 		Units: []plan.Unit{
 			{Position: 0, Role: "mora", Alias: "a", Source: srcWAV, NoteStartMS: 0, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1},
-			{Position: 1, Role: "mora", Alias: "i", Source: srcWAV, NoteStartMS: 100, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, Flags: "Mt+20", FlagsOverride: true},
+			{Position: 1, Role: "mora", Alias: "i", Source: srcWAV, NoteStartMS: 100, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, Flags: "Mt+20"},
 		},
 	}
 
@@ -370,7 +387,7 @@ func TestClassicResamplerDiskCacheAndLeadingRest(t *testing.T) {
 		DurationMS: 260,
 		Units: []plan.Unit{
 			{Position: 0, Role: "mora", Alias: "a", Source: srcWAV, NoteStartMS: 60, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1},
-			{Position: 1, Role: "mora", Alias: "i", Source: srcWAV, NoteStartMS: 160, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, Flags: "Mt+20", FlagsOverride: true},
+			{Position: 1, Role: "mora", Alias: "i", Source: srcWAV, NoteStartMS: 160, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, Flags: "Mt+20"},
 		},
 	}
 
@@ -513,6 +530,12 @@ func TestAmbiguousToolReportsSelectableIDs(t *testing.T) {
 	got, err := matchTool(tools, "two\\tool.exe", "resampler")
 	if err != nil || got.ID != tools[1].ID {
 		t.Fatalf("selected %q: %v", got.ID, err)
+	}
+}
+
+func TestAutoVelocityClampsHugeRatio(t *testing.T) {
+	if got := autoVelocity(1e300, 10, true); got != 200 {
+		t.Fatalf("velocity = %d, want 200", got)
 	}
 }
 

@@ -50,7 +50,6 @@ func (b worldPlanner) prepare() {
 		unit := &synthesisPlan.Units[i]
 		unit.SpeechRetimeApplied = false
 		unit.SpeechJoinApplied = false
-		unit.SpeechTransitionApplied = false
 		unit.StopBurstApplied = false
 		unit.StopBurstGain = 0
 		unit.StopBurstReason = "not-required"
@@ -72,7 +71,7 @@ func (b worldPlanner) prepare() {
 		codaRelease := worldCodaReleaseEligible(synthesisPlan, *unit)
 		if codaRelease {
 			phone.Envelope, proc.FadeOutMS = codaReleaseEnvelope(*unit, phone.Envelope, proc.FadeOutMS)
-			if closure, release, ok := worldCodaReleaseSplit(synthesisPlan, *unit, cfg.World); ok {
+			if closure, release, ok := worldCodaReleaseSplit(synthesisPlan, *unit); ok {
 				unit.CodaClosureMS = closure
 				unit.CodaReleaseMS = release
 				unit.CodaReleaseSeparated = true
@@ -101,7 +100,7 @@ func (proc *WorldPhone) prepareWorldRange(phone *RenderPhone, singleCV bool) {
 	} else {
 		proc.SkipMS = math.Max(0, phone.Input.PreutteranceMS-t.Preutter)
 	}
-	correction := t.Preutter - t.TailIntrude + t.TailOverlap
+	correction := t.DurationCorrection()
 	length := math.Max(phone.DurationMS+correction, phone.Envelope[4].XMS+t.Preutter)
 	proc.RequiredLengthMS = math.Max(length+proc.SkipMS, fixed)
 	if phone.PositionMS < 0 {
@@ -120,12 +119,12 @@ type worldSpeechStrategy struct {
 }
 
 func (b worldPlanner) resolveWorldSpeechStrategy(i int, codaRelease, singleCVUnit, vcvUnit bool) worldSpeechStrategy {
-	synthesisPlan, options := b.plan, b.cfg.World
+	synthesisPlan := b.plan
 	unit := &synthesisPlan.Units[i]
 	strategy := worldSpeechStrategy{
 		codaRelease:   codaRelease,
 		singleCV:      singleCVUnit,
-		stopProtected: worldStopProtection(synthesisPlan, *unit, options),
+		stopProtected: worldStopProtection(synthesisPlan, *unit),
 	}
 	if SpeechStop(synthesisPlan, *unit) {
 		if strategy.stopProtected {
@@ -135,8 +134,8 @@ func (b worldPlanner) resolveWorldSpeechStrategy(i int, codaRelease, singleCVUni
 		}
 	}
 	strategy.preserveStopOnly = !b.legacyMix && unit.Role == "mora" && !singleCVUnit &&
-		(!vcvUnit || e2bStopGeneralization(synthesisPlan, *unit, options)) && strategy.stopProtected
-	strategy.legacyE2BStop = e2bLegacyStopPreserve(synthesisPlan, *unit, b.legacyMix, options) && !singleCVUnit
+		(!vcvUnit || e2bStopGeneralization(synthesisPlan, *unit)) && strategy.stopProtected
+	strategy.legacyE2BStop = e2bLegacyStopPreserve(synthesisPlan, *unit, b.legacyMix) && !singleCVUnit
 	// 固定部の補正をbridgeにも渡し、母音の伸びを抑える。
 	strategy.stretch = unit.Role == "mora" && unit.StretchAdapted && !codaRelease
 	return strategy
@@ -167,11 +166,6 @@ func (b worldPlanner) speechTiming(i int, phone *RenderPhone, strategy worldSpee
 			if strategy.singleCV && SingleCVMoraBoundaryEligible(synthesisPlan, i) {
 				speech.VowelJoin = !SingleCVProtectedOnset(synthesisPlan, *unit)
 				speech.TargetJoinMS = timing.PreutteranceMS
-				speech.TransitionLeftPhone = synthesisPlan.Morae[i-1].Vowel
-				speech.TransitionRightPhone = SingleCVOnset(synthesisPlan, *unit)
-				if speech.TransitionRightPhone == "" {
-					speech.TransitionRightPhone = synthesisPlan.Morae[i].Vowel
-				}
 			} else {
 				speech.VowelJoin = !synthesisPlan.Units[i-1].Silent && SpeechVowelJoin(synthesisPlan,
 					RenderedUnit{Index: i - 1, Unit: synthesisPlan.Units[i-1]}, RenderedUnit{Index: i, Unit: *unit})
@@ -213,7 +207,7 @@ func worldGapRepairEligible(synthesisPlan *plan.Plan, unitIndex int) bool {
 		previousMora.Vowel != "" && previousMora.Vowel == currentMora.Vowel
 }
 
-func worldStopProtection(synthesisPlan *plan.Plan, unit plan.Unit, options WorldOptions) bool {
+func worldStopProtection(synthesisPlan *plan.Plan, unit plan.Unit) bool {
 	if synthesisPlan == nil {
 		return false
 	}
@@ -242,18 +236,18 @@ func worldStopProtection(synthesisPlan *plan.Plan, unit plan.Unit, options World
 	return true
 }
 
-func e2bStopGeneralization(synthesisPlan *plan.Plan, unit plan.Unit, options WorldOptions) bool {
+func e2bStopGeneralization(synthesisPlan *plan.Plan, unit plan.Unit) bool {
 	if synthesisPlan == nil || unit.Silent || unit.Role != "mora" {
 		return false
 	}
 	return linguistics.JapanesePlan(synthesisPlan.Language, synthesisPlan.Phonemizer)
 }
 
-func e2bLegacyStopPreserve(synthesisPlan *plan.Plan, unit plan.Unit, legacyMix bool, options WorldOptions) bool {
-	if !legacyMix || !e2bStopGeneralization(synthesisPlan, unit, options) {
+func e2bLegacyStopPreserve(synthesisPlan *plan.Plan, unit plan.Unit, legacyMix bool) bool {
+	if !legacyMix || !e2bStopGeneralization(synthesisPlan, unit) {
 		return false
 	}
-	return worldStopProtection(synthesisPlan, unit, options)
+	return worldStopProtection(synthesisPlan, unit)
 }
 
 // VCVはoto.iniの境界を使い、壊れた境界だけを補正する。
@@ -334,7 +328,6 @@ func applySpeechResults(synthesisPlan *plan.Plan, speechResults []worldrender.Sp
 		unit := &synthesisPlan.Units[result.UnitIndex]
 		unit.SpeechRetimeApplied = result.RetimeApplied
 		unit.SpeechJoinApplied = result.JoinApplied
-		unit.SpeechTransitionApplied = result.TransitionApplied
 		unit.StopBurstApplied = result.StopBurstApplied
 		unit.StopBurstGain = result.StopBurstGain
 		if result.StopBurstApplied {

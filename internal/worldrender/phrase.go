@@ -1,5 +1,7 @@
 package worldrender
 
+import "math"
+
 // FramePeriodMSはF0曲線とWORLD解析のフレーム間隔。
 const FramePeriodMS = 10.0
 
@@ -9,6 +11,18 @@ func SourceEndMS(sourceDurationMS, offsetMS, cutoffMS float64) float64 {
 		return offsetMS - cutoffMS
 	}
 	return sourceDurationMS - cutoffMS
+}
+
+func sourceExactBaseMS(offsetMS float64) float64 {
+	return math.Max(0, offsetMS)
+}
+
+func sourceFrameBaseMS(offsetMS float64) float64 {
+	return math.Floor(sourceExactBaseMS(offsetMS)/FramePeriodMS) * FramePeriodMS
+}
+
+func sourceShiftMS(offsetMS float64) float64 {
+	return sourceExactBaseMS(offsetMS) - sourceFrameBaseMS(offsetMS)
 }
 
 // Phraseは1つの句をWORLDで描画するための入力。
@@ -53,10 +67,6 @@ func (f FrameFlags) IsNeutral() bool {
 	return f == (FrameFlags{})
 }
 
-func (f FrameFlags) isNeutral() bool {
-	return f.IsNeutral()
-}
-
 func LerpFrameFlags(a, b FrameFlags, t float64) FrameFlags {
 	var out FrameFlags
 	for i := FlagID(0); i < NumFlags; i++ {
@@ -96,18 +106,15 @@ type SpeechTiming struct {
 	VowelJoin                 bool           `json:"vowel_join,omitempty"`
 	TargetFixedMS             float64        `json:"target_fixed_ms,omitempty"`
 	TargetJoinMS              float64        `json:"target_join_ms,omitempty"`
-	TransitionLeftPhone       string         `json:"transition_left_phone,omitempty"`
-	TransitionRightPhone      string         `json:"transition_right_phone,omitempty"`
 }
 
 type SpeechResult struct {
-	UnitIndex         int     `json:"unit_index"`
-	RetimeApplied     bool    `json:"retime_applied"`
-	TargetFixedMS     float64 `json:"target_fixed_ms"`
-	JoinApplied       bool    `json:"join_applied"`
-	TransitionApplied bool    `json:"transition_applied,omitempty"`
-	StopBurstApplied  bool    `json:"stop_burst_applied,omitempty"`
-	StopBurstGain     float64 `json:"stop_burst_gain,omitempty"`
+	UnitIndex        int     `json:"unit_index"`
+	RetimeApplied    bool    `json:"retime_applied"`
+	TargetFixedMS    float64 `json:"target_fixed_ms"`
+	JoinApplied      bool    `json:"join_applied"`
+	StopBurstApplied bool    `json:"stop_burst_applied,omitempty"`
+	StopBurstGain    float64 `json:"stop_burst_gain,omitempty"`
 }
 
 // TimingWarpは時間伸縮の入力。タイムラインは本体で計算し、bridgeは消費するだけ。

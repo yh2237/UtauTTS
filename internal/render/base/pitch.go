@@ -137,10 +137,10 @@ func EstimateUnitPitch(unit plan.Unit, mono *wav.PCM) (float64, error) {
 	if err != nil {
 		return 0, err
 	}
-	start := trimStart + min(trimEnd-trimStart, msToFrames(unit.ConsonantMS, mono.SampleRate))
-	end := min(trimEnd, start+msToFrames(180, mono.SampleRate))
+	start := trimStart + min(trimEnd-trimStart, MsToFrames(unit.ConsonantMS, mono.SampleRate))
+	end := min(trimEnd, start+MsToFrames(180, mono.SampleRate))
 	value := 0.0
-	if end-start >= msToFrames(30, mono.SampleRate) {
+	if end-start >= MsToFrames(30, mono.SampleRate) {
 		value = pitch.EstimateMedian(pcmFloats(mono.Data[start:end]), mono.SampleRate)
 	}
 
@@ -172,14 +172,7 @@ func PitchCurveFactorAt(curve *PitchCurve, timeMS float64) float64 {
 	if curve == nil || curve.FrameMS <= 0 || len(curve.Cents) == 0 {
 		return 1
 	}
-	position := math.Max(0, timeMS) / curve.FrameMS
-	left := int(math.Floor(position))
-	if left >= len(curve.Cents)-1 {
-		return math.Pow(2, curve.Cents[len(curve.Cents)-1]/1200)
-	}
-	progress := position - float64(left)
-	cents := curve.Cents[left]*(1-progress) + curve.Cents[left+1]*progress
-	return math.Pow(2, cents/1200)
+	return math.Pow(2, curve.CentsAt(timeMS)/1200)
 }
 
 func MedianFloat(values []float64) float64 {
@@ -224,6 +217,12 @@ func AnalyzeIntonationFromPitches(synthesisPlan *plan.Plan, phones []RenderPhone
 	} else {
 		pitches = StabilizeWorldPitches(pitches)
 	}
+	pitches = append([]float64(nil), pitches...)
+	for i, value := range pitches {
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			pitches[i] = 0
+		}
+	}
 	voiced := NonzeroFloats(pitches)
 	reference := MedianFloat(voiced)
 	if reference <= 0 {
@@ -238,6 +237,10 @@ func AnalyzeIntonationFromPitches(synthesisPlan *plan.Plan, phones []RenderPhone
 		}
 		for pitches[i] < reference/1.6 {
 			pitches[i] *= 2
+			if math.IsInf(pitches[i], 0) {
+				pitches[i] = reference
+				break
+			}
 		}
 	}
 

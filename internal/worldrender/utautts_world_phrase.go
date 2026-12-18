@@ -14,9 +14,8 @@ import (
 )
 
 type cachedWorldUnit struct {
-	features      worldFeatures
-	duration      float64
-	sourceShiftMS float64
+	features worldFeatures
+	duration float64
 }
 
 type preparedWorldUnit struct {
@@ -63,9 +62,9 @@ type worldPhrasePipeline struct {
 }
 
 // ctxは段の間と原音の解析ごとに確かめる。WORLDの合成の呼び出し自体は途中で止められない。
-func renderUtauTTSWorldPhrase(ctx context.Context, engine worldEngine, input phraseInput, cache *worldFeatureCache) (worldAudio, error) {
+func renderUtauTTSWorldPhrase(ctx context.Context, engine worldEngine, input phraseInput, cache *worldFeatureCache) (worldAudio, []SpeechResult, error) {
 	if len(input.F0Curve) < 2 {
-		return worldAudio{}, fmt.Errorf("WORLD phrase has no frames")
+		return worldAudio{}, nil, fmt.Errorf("WORLD phrase has no frames")
 	}
 	pipeline := &worldPhrasePipeline{ctx: ctx, engine: engine, cache: cache, input: input, report: map[int]SpeechResult{}}
 	stages := []worldPhraseStage{
@@ -81,19 +80,19 @@ func renderUtauTTSWorldPhrase(ctx context.Context, engine worldEngine, input phr
 	started := time.Now()
 	for _, stage := range stages {
 		if err := ctx.Err(); err != nil {
-			return worldAudio{}, err
+			return worldAudio{}, nil, err
 		}
 		stageStart := time.Now()
 		if err := stage.run(pipeline); err != nil {
-			return worldAudio{}, fmt.Errorf("WORLD %s: %w", stage.name, err)
+			return worldAudio{}, nil, fmt.Errorf("WORLD %s: %w", stage.name, err)
 		}
 		timings[stage.name] = float64(time.Since(stageStart).Microseconds()) / 1000
 	}
-	pipeline.publish()
+	results := pipeline.publish()
 	if err := writeWorldProfile(input, timings, time.Since(started)); err != nil {
-		return worldAudio{}, err
+		return worldAudio{}, nil, err
 	}
-	return pipeline.output(), nil
+	return pipeline.output(), results, nil
 }
 
 func (p *worldPhrasePipeline) analyze() error {
@@ -168,10 +167,8 @@ func (p *worldPhrasePipeline) bursts() error {
 	return nil
 }
 
-func (p *worldPhrasePipeline) publish() {
-	if p.input.SpeechResults == nil {
-		return
-	}
+func (p *worldPhrasePipeline) publish() []SpeechResult {
+	var results []SpeechResult
 	for _, item := range p.input.Units {
 		if item.Speech == nil {
 			continue
@@ -181,8 +178,9 @@ func (p *worldPhrasePipeline) publish() {
 			entry.StopBurstApplied = true
 			entry.StopBurstGain = gain
 		}
-		*p.input.SpeechResults = append(*p.input.SpeechResults, entry)
+		results = append(results, entry)
 	}
+	return results
 }
 
 // worldAudioは句の波形。channelsが2なら左右を交互に並べる。
@@ -284,18 +282,14 @@ func prepareWorldUnits(ctx context.Context, engine worldEngine, input phraseInpu
 		}
 		var features worldFeatures
 		var duration float64
-		sourceShiftMS := 0.0
 		if err == nil {
 			features, duration, err = analyzeWorldUnit(engine, job.item, samples, sampleRate)
 			if err != nil {
 				err = fmt.Errorf("analyze WORLD unit %q: %w", job.item.Source, err)
-			} else {
-				offsetMS := math.Max(0, job.item.OffsetMS)
-				sourceShiftMS = offsetMS - math.Floor(offsetMS/worldFramePeriodMS)*worldFramePeriodMS
 			}
 		}
 		results[jobIndex] = worldAnalysisResult{
-			entry: cachedWorldUnit{features: features, duration: duration, sourceShiftMS: sourceShiftMS}, err: err,
+			entry: cachedWorldUnit{features: features, duration: duration}, err: err,
 		}
 	})
 	for jobIndex, result := range results {
@@ -544,11 +538,11 @@ func mapWorldFeatureTime(item Unit, entry cachedWorldUnit, localMS float64) floa
 
 func mapWorldFeatureTimePrepared(item Unit, entry cachedWorldUnit, localMS float64, mapping worldSpeechMap, retimed bool) float64 {
 	sourceMS := mapWorldSourceTimePrepared(item, entry.duration, localMS, mapping, retimed)
-	if item.LegacyMix || entry.sourceShiftMS == 0 {
+	if item.LegacyMix {
 		return sourceMS
 	}
 	if !retimed {
-		sourceMS += entry.sourceShiftMS
+		sourceMS += sourceShiftMS(item.OffsetMS)
 	}
 	return sourceMS
 }
@@ -595,7 +589,7 @@ func analyzeWorldUnit(engine worldEngine, item Unit, samples []float64, sampleRa
 		return worldFeatures{}, 0, fmt.Errorf("WORLD unit sample count is out of range: %d", len(samples))
 	}
 	fullFrames := len(samples)/hopSize + 1
-	startFrame := max(0, int(item.OffsetMS/worldFramePeriodMS))
+	startFrame := int(sourceFrameBaseMS(item.OffsetMS) / worldFramePeriodMS)
 	endMS := SourceEndMS(float64(len(samples))*1000/float64(sampleRate), item.OffsetMS, item.CutoffMS)
 	endFrame := min(fullFrames, int(math.Ceil(endMS/worldFramePeriodMS)))
 	if endFrame <= startFrame || endFrame-startFrame < 2 {

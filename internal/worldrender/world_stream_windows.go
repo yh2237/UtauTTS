@@ -51,8 +51,12 @@ func (engine *windowsWorldEngine) f0(samples []float64, sampleRate int, frameMS 
 	if procs.f0 == nil {
 		return nil, errors.New("WORLD engine export UtauTTSWorldF0 is missing")
 	}
+	length, err := worldF0OutputLength(len(samples), sampleRate, frameMS)
+	if err != nil {
+		return nil, err
+	}
 	errorBuffer := make([]byte, 512)
-	output := make([]float64, int(float64(len(samples))*1000/float64(sampleRate)/frameMS)+2)
+	output := make([]float64, length)
 	count, _, _ := procs.f0.Call(windowsSlicePointer(samples), uintptr(len(samples)), uintptr(sampleRate),
 		uintptr(math.Float64bits(frameMS)), windowsSlicePointer(output), uintptr(len(output)),
 		windowsSlicePointer(errorBuffer), uintptr(len(errorBuffer)))
@@ -61,7 +65,10 @@ func (engine *windowsWorldEngine) f0(samples []float64, sampleRate int, frameMS 
 	if int32(count) <= 0 {
 		return nil, fmt.Errorf("WORLD F0: %s", worldError(errorBuffer))
 	}
-	return output[:int32(count)], nil
+	if int(count) > len(output) {
+		return nil, fmt.Errorf("WORLD F0 returned too many frames: %d > %d", count, len(output))
+	}
+	return output[:int(count)], nil
 }
 
 type windowsWorldStream struct {
@@ -90,6 +97,9 @@ func (s *windowsWorldStream) add(f0, spectrum, aperiodicity []float64) bool {
 }
 
 func (s *windowsWorldStream) synthesize(output []float64) bool {
+	if len(output) == 0 {
+		return false
+	}
 	ok, _, _ := s.procs.synthesize.Call(s.handle, uintptr(unsafe.Pointer(&output[0])))
 	runtime.KeepAlive(output)
 	return int32(ok) == 1

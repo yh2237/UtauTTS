@@ -120,7 +120,6 @@ func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
 		}
 		if override.Flags != nil {
 			unit.Flags, _ = flags.Normalize(*override.Flags)
-			unit.FlagsOverride = true
 		}
 	}
 	return nil

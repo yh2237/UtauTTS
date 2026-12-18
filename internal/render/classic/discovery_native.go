@@ -148,7 +148,12 @@ func pathKey(path string) string {
 func isToolExecutable(path string, entry fs.DirEntry) bool {
 	ext := strings.ToLower(filepath.Ext(path))
 	if runtime.GOOS == "windows" {
-		return ext == ".exe" || ext == ".bat"
+		switch ext {
+		case ".exe", ".bat", ".cmd":
+			return true
+		default:
+			return false
+		}
 	}
 	if windowsTool(path) {
 		_, err := wineLauncher()

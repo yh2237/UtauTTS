@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,7 +135,7 @@ func (b worldUnitBuilder) build(i int) (worldrender.Unit, error) {
 	phone := &b.timing.Phones[i]
 	proc := &b.timing.Processing[i]
 	envelopePoints := phone.Envelope
-	requiredLength := math.Ceil(proc.RequiredLengthMS/50+0.5) * 50
+	requiredLength := base.RoundRequiredLengthMS(proc.RequiredLengthMS)
 	originalSource := phone.Path
 	source, frqPath := originalSource, findFRQPath(originalSource)
 	if normalized, ok := b.normalizedSources[phone.Path]; ok {
@@ -157,7 +156,7 @@ func (b worldUnitBuilder) build(i int) (worldrender.Unit, error) {
 		FadeOutMS: proc.FadeOutMS, OffsetMS: phone.Input.OffsetMS, RequiredLengthMS: requiredLength,
 		ConsonantMS: phone.Input.FixedMS, CutoffMS: phone.Input.CutoffMS, ConsonantVelocity: 100,
 		Volume: phone.Volume, VolumeSet: true, EnergyFactor: proc.EnergyFactor,
-		Pan: float64(phone.Pan), Envelope: worldEnvelope(envelopePoints),
+		Pan: float64(phone.Pan), Envelope: envelopePoints,
 	}
 	if speech != nil && proc.Legato {
 		duration, err := b.sourceDurationMS(phone)
@@ -199,14 +198,6 @@ func renderPhrase(cfg base.WorldConfig, phrase worldrender.Phrase, enginePath st
 	return &base.WorldOutput{Audio: pcm, Speech: speechResults}, nil
 }
 
-func worldEnvelope(points []base.EnvelopePoint) []worldrender.EnvelopePoint {
-	envelope := make([]worldrender.EnvelopePoint, len(points))
-	for index, point := range points {
-		envelope[index] = worldrender.EnvelopePoint{XMS: point.XMS, Y: point.Y}
-	}
-	return envelope
-}
-
 func findFRQPath(wavPath string) string {
 	extension := filepath.Ext(wavPath)
 	candidates := []string{
@@ -245,6 +236,6 @@ func worldAnalysisCacheKey(source, frqPath string, offsetMS, cutoffMS float64) s
 		}
 		return fmt.Sprintf("%s:%d:%d", path, info.Size(), info.ModTime().UnixNano())
 	}
-	return fmt.Sprintf("%s|%s|%.6f|%.6f|100.000000|86",
+	return fmt.Sprintf("%s|%s|%.6f|%.6f",
 		identity(source), identity(frqPath), offsetMS, cutoffMS)
 }
