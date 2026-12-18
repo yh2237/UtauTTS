@@ -23,7 +23,13 @@ endif()
 qt_standard_project_setup(REQUIRES 6.5)
 qt_policy(SET QTP0004 NEW)
 
-set(UTAUTTS_NATIVE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../build/native" CACHE PATH "Directory containing utautts_native shared library")
+if(ANDROID)
+    set(UTAUTTS_NATIVE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../build/android-runtime/lib/arm64-v8a" CACHE PATH "Directory containing Android arm64 native libraries")
+    set(UTAUTTS_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../android" CACHE PATH "Android package source directory")
+    set(UTAUTTS_ANDROID_RUNTIME_ID "dev" CACHE STRING "Identifier of the packaged Android runtime assets")
+else()
+    set(UTAUTTS_NATIVE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../build/native" CACHE PATH "Directory containing utautts_native shared library")
+endif()
 
 set(UTAUTTS_ICON_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../icons/utautts.ico")
 if(WIN32)
@@ -61,6 +67,9 @@ else()
     target_sources(utautts PRIVATE src/platform/engine_native.cpp ${utautts_media_sources})
 endif()
 target_sources(utautts PRIVATE src/platform/media_register.cpp src/platform/platform.cpp)
+if(ANDROID)
+    target_sources(utautts PRIVATE src/platform/android_platform.cpp src/platform/android_platform.h)
+endif()
 
 if(WIN32)
     target_sources(utautts PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/utautts.rc")
@@ -296,18 +305,25 @@ set_source_files_properties(
     "${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES-ANDROID.txt"
     PROPERTIES QT_RESOURCE_ALIAS "THIRD_PARTY_NOTICES-ANDROID.txt"
 )
-file(GLOB legal_notice_files CONFIGURE_DEPENDS
+file(GLOB_RECURSE legal_notice_files CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/../licenses/*.txt"
 )
 foreach(notice_file ${legal_notice_files})
-    get_filename_component(notice_name "${notice_file}" NAME)
+    file(RELATIVE_PATH notice_name "${CMAKE_CURRENT_SOURCE_DIR}/../licenses" "${notice_file}")
+    file(TO_CMAKE_PATH "${notice_name}" notice_name)
     set_source_files_properties("${notice_file}" PROPERTIES QT_RESOURCE_ALIAS "licenses/${notice_name}")
 endforeach()
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../models/README.md" PROPERTIES QT_RESOURCE_ALIAS "models/README.md")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../voice/README.md" PROPERTIES QT_RESOURCE_ALIAS "voice/README.md")
+set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/../docs/voicebank.md" PROPERTIES QT_RESOURCE_ALIAS "voicebank.md")
 set(legal_files
     "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE"
     "${CMAKE_CURRENT_SOURCE_DIR}/../LICENSE-SCOPE.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES.txt"
     "${CMAKE_CURRENT_SOURCE_DIR}/../THIRD_PARTY_NOTICES-ANDROID.txt"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../models/README.md"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../voice/README.md"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../docs/voicebank.md"
     ${legal_notice_files}
 )
 if(WIN32)
@@ -410,6 +426,32 @@ target_compile_definitions(utautts PRIVATE
     UTAUTTS_APP_ORGANIZATION="${UTAUTTS_APP_ORGANIZATION}"
     UTAUTTS_APP_REPOSITORY="${UTAUTTS_APP_REPOSITORY}"
 )
+if(ANDROID)
+    target_compile_definitions(utautts PRIVATE
+        UTAUTTS_ANDROID_RUNTIME_ID="${UTAUTTS_ANDROID_RUNTIME_ID}"
+    )
+    if(NOT EXISTS "${UTAUTTS_NATIVE_DIR}/libutautts_native.so")
+        message(FATAL_ERROR "Android native libraries were not found in ${UTAUTTS_NATIVE_DIR}; run the Android build script first")
+    endif()
+    string(REGEX MATCH "^v?([0-9]+)\\.([0-9]+)\\.([0-9]+)" _android_version "${UTAUTTS_APP_VERSION}")
+    set(UTAUTTS_ANDROID_VERSION_NAME "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}.${CMAKE_MATCH_3}")
+    math(EXPR UTAUTTS_ANDROID_VERSION_CODE "${CMAKE_MATCH_1} * 10000 + ${CMAKE_MATCH_2} * 100 + ${CMAKE_MATCH_3}")
+    if(TARGET Qt6::Multimedia)
+        get_target_property(_qt_multimedia_plugins Qt6::Multimedia _qt_plugins)
+        if(_qt_multimedia_plugins)
+            list(FILTER _qt_multimedia_plugins EXCLUDE REGEX "QFFmpegMediaPlugin")
+            set_property(TARGET Qt6::Multimedia PROPERTY _qt_plugins "${_qt_multimedia_plugins}")
+        endif()
+    endif()
+    set_target_properties(utautts PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${UTAUTTS_ANDROID_PACKAGE_SOURCE_DIR}"
+        QT_ANDROID_EXTRA_LIBS "${UTAUTTS_NATIVE_DIR}/libutautts_native.so;${UTAUTTS_NATIVE_DIR}/libutautts-world-engine.so;${UTAUTTS_NATIVE_DIR}/libutautts-openjtalk-engine.so"
+        QT_ANDROID_VERSION_CODE "${UTAUTTS_ANDROID_VERSION_CODE}"
+        QT_ANDROID_VERSION_NAME "${UTAUTTS_ANDROID_VERSION_NAME}"
+        QT_ANDROID_MIN_SDK_VERSION 26
+        QT_ANDROID_TARGET_SDK_VERSION 35
+    )
+endif()
 target_link_libraries(utautts PRIVATE Qt6::Quick Qt6::QuickControls2)
 if(EMSCRIPTEN)
     target_link_libraries(utautts PRIVATE Qt6::QuickControls2Fusion)
@@ -419,7 +461,7 @@ else()
 endif()
 
 option(UTAUTTS_BUILD_QML_TESTS "Build the desktop Qt Quick tests" OFF)
-if(UTAUTTS_BUILD_QML_TESTS AND NOT EMSCRIPTEN)
+if(UTAUTTS_BUILD_QML_TESTS AND NOT EMSCRIPTEN AND NOT ANDROID)
     enable_testing()
     find_package(Qt6 REQUIRED COMPONENTS QuickTest)
     qt_add_executable(utautts_qmltests
@@ -458,4 +500,4 @@ if(UTAUTTS_BUILD_QML_TESTS AND NOT EMSCRIPTEN)
     add_test(NAME utautts_qmltests COMMAND utautts_qmltests -platform offscreen)
 endif()
 
-install(TARGETS utautts RUNTIME DESTINATION . BUNDLE DESTINATION .)
+install(TARGETS utautts RUNTIME DESTINATION . LIBRARY DESTINATION lib BUNDLE DESTINATION .)

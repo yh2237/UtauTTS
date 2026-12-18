@@ -62,7 +62,7 @@ Web (WebAssembly):
   web-serve      Serve build/web-release locally with COOP/COEP headers for testing
 
 Android:
-  android        Stage Web/WASM assets and build the Android APK with Gradle
+  android        Build native WORLD/Open JTalk, the Go engine, and the Qt Quick Android APK
 
 Assets & Checks:
   models              Download and verify reference-matching models into models/reference

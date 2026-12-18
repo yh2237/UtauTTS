@@ -2,6 +2,7 @@
 
 #include "utautts_abi.h"
 #include "startuptrace.h"
+#include "platform/android_platform.h"
 
 #include <QJsonDocument>
 #include <QProcess>
@@ -42,6 +43,16 @@ QVariantMap callNative(uintptr_t handle, const QByteArray &method,
 
 QVariantMap initializeNative(const QByteArray &encoded,
                              const std::function<void(int)> &progress) {
+#ifdef Q_OS_ANDROID
+    QString runtimeError;
+    startupTrace("android runtime begin");
+    if (!androidEnsureRuntime(&runtimeError)) {
+        return {{"_error", runtimeError.isEmpty()
+                                      ? QStringLiteral("could not extract Android runtime data")
+                                      : runtimeError}};
+    }
+    startupTrace("android runtime ready");
+#endif
     QByteArray config = encoded;
     startupTrace("native create begin");
     const uintptr_t handle = UtauTTSCreate(config.data());

@@ -556,7 +556,7 @@ ApplicationWindow {
 
     Loader {
         id: onboardingWindowLoader
-        active: !Platform.isWeb
+        active: Platform.isDesktop
         sourceComponent: OnboardingWindow {
             hostWindow: window
             hostPalette: window.palette
@@ -760,7 +760,7 @@ ApplicationWindow {
         else
             addUtterance(false);
         window.resetHistory(false);
-        if (!window.injectedSelfTest && window.appBackend.updateCheckEnabled)
+        if (!window.injectedSelfTest && !Platform.isAndroid && window.appBackend.updateCheckEnabled)
             updateCheckTimer.start();
     }
 
@@ -2692,6 +2692,8 @@ ApplicationWindow {
         const newIndex = utterances.count - 1;
         selectUtterance(newIndex);
         editorContent.utteranceList.positionViewAtEnd();
+        if (markDirty === false)
+            return;
         Qt.callLater(() => {
             const newCard = editorContent.utteranceList.itemAtIndex(newIndex);
             if (!newCard || !newCard.textEditor)

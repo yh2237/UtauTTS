@@ -7,6 +7,7 @@ class Platform : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool isDesktop READ isDesktop CONSTANT)
     Q_PROPERTY(bool isWeb READ isWeb CONSTANT)
+    Q_PROPERTY(bool isAndroid READ isAndroid CONSTANT)
     Q_PROPERTY(bool isMobile READ isMobile NOTIFY layoutChanged)
     Q_PROPERTY(bool hasNativeFileDialog READ hasNativeFileDialog CONSTANT)
     Q_PROPERTY(bool hasExternalTools READ hasExternalTools CONSTANT)
@@ -17,6 +18,7 @@ public:
 
     bool isDesktop() const;
     bool isWeb() const;
+    bool isAndroid() const;
     bool isMobile() const;
     bool hasNativeFileDialog() const;
     bool hasExternalTools() const;

@@ -1,0 +1,62 @@
+UtauTTS Android addendum
+========================
+
+The Android package is a native Qt Quick application. It runs the same Go
+engine, WORLD and Open JTalk native libraries as the desktop version on the
+device. It does not use Android WebView, WebAssembly, or a remote service.
+The notices in THIRD_PARTY_NOTICES.txt, LICENSE-SCOPE.md, and licenses/
+apply to those components. This addendum lists the Android-specific
+components.
+
+Qt 6.8.3 for Android (arm64-v8a)
+--------------------------------
+
+The application UI is built from Qt 6.8.3 for Android (Qt Core, Qt GUI,
+Qt QML, Qt Quick, Qt Quick Controls, Qt Multimedia, Qt Concurrent, Qt Widgets,
+Qt SVG, Qt Quick Dialogs, and the Fusion style). Qt is available under the
+GNU Lesser General Public License v3 and the GNU General Public License v3;
+the license texts are in licenses/Qt/LGPL-3.0.txt and
+licenses/Qt/GPL-3.0.txt. Qt source code is available from
+https://download.qt.io/official_releases/qt/6.8/6.8.3/ and the UtauTTS build
+scripts in qt/ rebuild the Android UI against that source release.
+
+Written offer for Qt source: the complete corresponding source of the
+LGPL-covered Qt modules used by the Android UI can be requested from the
+UtauTTS project for at least three years after distribution:
+https://github.com/yh2237/UtauTTS/issues/new?title=Qt%20source%20request
+Include the UtauTTS release version and Qt version 6.8.3 in the request.
+The UtauTTS source is at https://github.com/yh2237/UtauTTS.
+
+Qt third-party attributions for this Qt version are available from the Qt
+Project (https://doc.qt.io/qt-6/licenses-used-in-qt.html), in the Qt source
+offer above, and in the SPDX SBOM files shipped with the Qt Android package.
+
+Go runtime and Android engine
+-----------------------------
+
+libutautts_native.so embeds the Go runtime and the Go modules listed in
+THIRD_PARTY_NOTICES.txt (utauio, audiodsp, UtauIDX, gograd, go-pinyin,
+golang.org/x/text, gopkg.in/yaml.v3, and their dependencies). Copyright and
+license notices for the Go runtime and those modules are in
+THIRD_PARTY_NOTICES.txt and licenses/Go/ and licenses/.
+
+WORLD and Open JTalk are built for Android arm64-v8a from third_party/ and
+run in-process as libutautts-world-engine.so and
+libutautts-openjtalk-engine.so. Their notices and license texts are in
+THIRD_PARTY_NOTICES.txt and licenses/openjtalk/.
+
+Android NDK libc++_shared.so
+----------------------------
+
+The native libraries use libc++_shared.so from the Android NDK (LLVM Project,
+Apache License 2.0 with LLVM Exceptions). The license text is
+licenses/APACHE-2.0.txt; the LLVM exception is at
+https://llvm.org/LICENSE.txt.
+
+AndroidX
+--------
+
+The Android build includes AndroidX Core (FileProvider) from the Android Open
+Source Project, licensed under the Apache License, Version 2.0
+(licenses/APACHE-2.0.txt). Android, Google Play, and the Google Play logo are
+trademarks of Google LLC.

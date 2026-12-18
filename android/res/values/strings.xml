@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">UtauTTS</string>
+    <string name="save_done_title">保存しました</string>
+    <string name="save_failed_title">保存に失敗しました</string>
+    <string name="save_failed_message">保存できませんでした: %1$s</string>
+    <string name="action_share">共有</string>
+    <string name="action_close">閉じる</string>
+    <string name="share_chooser_title">共有先を選択</string>
+    <string name="no_app_for_action">利用できるアプリがありません</string>
+    <string name="pick_file_title">ファイルを選択</string>
+</resources>

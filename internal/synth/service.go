@@ -197,6 +197,7 @@ type Service struct {
 	catalog             *plugin.Catalog
 	openJTalkPath       string
 	openJTalkDictionary string
+	worldEnginePath     string
 	renderers           *render.Registry
 	voicebanks          VoicebankResolver
 	scope               *lifecycle.Scope
@@ -466,8 +467,11 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 	}
 	cfg.VoicebankPath = voicebankPath
 	cfg.ReferenceDir = s.referenceDir()
-	// 見つからなければ空のまま渡し、WORLDを使うときに知らせる。
-	cfg.WorldEnginePath, _ = worldrender.ResolveEnginePath()
+	if s.worldEnginePath != "" {
+		cfg.WorldEnginePath = s.worldEnginePath
+	} else {
+		cfg.WorldEnginePath, _ = worldrender.ResolveEnginePath()
+	}
 	return cfg, diagnostics, nil
 }
 

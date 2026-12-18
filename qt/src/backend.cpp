@@ -1,5 +1,6 @@
 #include "backend.h"
 #include "startuptrace.h"
+#include "platform/android_platform.h"
 #include "platform/engine.h"
 #ifdef UTAUTTS_WASM
 #include <emscripten.h>
@@ -254,6 +255,13 @@ void removePendingUpdateLock(const QDir &root, const QString &token) {
 }
 
 QDir resourceRoot() {
+#ifdef Q_OS_ANDROID
+    const QString androidRoot = androidResourceRoot();
+    if (!androidRoot.isEmpty()) {
+        QDir().mkpath(androidRoot);
+        return QDir(androidRoot);
+    }
+#endif
     QDir application(QCoreApplication::applicationDirPath());
     if (application.dirName().compare("app", Qt::CaseInsensitive) == 0) {
         application.cdUp();
@@ -288,8 +296,23 @@ QByteArray nativeConfigJSON() {
     const QDir root = resourceRoot();
     QJsonObject config{{"voice_dir", root.filePath("voice")}};
     config.insert("model_directories", QJsonArray{root.filePath("models")});
-    config.insert("tool_directories", QJsonArray{root.absolutePath()});
     const QString runtime = root.filePath("runtime");
+#ifdef Q_OS_ANDROID
+    const QString openJTalkPath =
+            QDir(androidNativeLibraryDir()).filePath("libutautts-openjtalk-engine.so");
+    if (QFileInfo(openJTalkPath).isFile()) {
+        config.insert("openjtalk_path", openJTalkPath);
+    }
+    const QString worldEnginePath =
+            QDir(androidNativeLibraryDir()).filePath("libutautts-world-engine.so");
+    if (QFileInfo(worldEnginePath).isFile()) {
+        config.insert("world_engine_path", worldEnginePath);
+    }
+    const QString tempDir = root.filePath(QStringLiteral("tmp"));
+    QDir().mkpath(tempDir);
+    config.insert("temp_dir", tempDir);
+#else
+    config.insert("tool_directories", QJsonArray{root.absolutePath()});
 #if defined(Q_OS_WIN)
     const QString openJTalkName = QStringLiteral("utautts-openjtalk-engine.dll");
 #elif defined(Q_OS_MACOS)
@@ -298,10 +321,11 @@ QByteArray nativeConfigJSON() {
     const QString openJTalkName = QStringLiteral("utautts-openjtalk-engine.so");
 #endif
     const QString openJTalkPath = QDir(runtime).filePath(openJTalkName);
-    const QString openJTalkDictionary = QDir(runtime).filePath("open_jtalk_dic_utf_8-1.11");
     if (QFileInfo(openJTalkPath).isFile()) {
         config.insert("openjtalk_path", openJTalkPath);
     }
+#endif
+    const QString openJTalkDictionary = QDir(runtime).filePath("open_jtalk_dic_utf_8-1.11");
     if (QFileInfo(openJTalkDictionary).isDir()) {
         config.insert("openjtalk_dictionary", openJTalkDictionary);
     }
@@ -510,6 +534,12 @@ Backend::Backend(QObject *parent)
       m_exportAllShortcut(portableSettingValue("shortcuts/exportAll", QStringLiteral("Ctrl+Shift+E")).toString()),
       m_recentProjects(portableSettingValue("projects/recent", QStringList()).toStringList()),
       m_updateNetwork(new QNetworkAccessManager(this)) {
+#ifdef Q_OS_ANDROID
+    m_updateCheckEnabled = false;
+    m_androidPickTimer = new QTimer(this);
+    m_androidPickTimer->setInterval(150);
+    connect(m_androidPickTimer, &QTimer::timeout, this, &Backend::pollAndroidPick);
+#endif
 #ifdef UTAUTTS_WASM
     g_wasmBackend = this;
     emscripten::val asyncFlag = emscripten::val::global("utauttsAsyncMode");
@@ -583,7 +613,7 @@ Backend::Backend(QObject *parent)
         settings.sync();
     }
     runStartupMigrations();
-#ifndef Q_OS_LINUX
+#if !defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
     if (m_ffmpegPath.isEmpty()) {
         m_ffmpegPath = detectFfmpegPath();
         if (!m_ffmpegPath.isEmpty()) {
@@ -647,6 +677,11 @@ Backend::~Backend() {
     if (m_referenceIndexTimer) {
         m_referenceIndexTimer->stop();
     }
+#ifdef Q_OS_ANDROID
+    if (m_androidPickTimer) {
+        m_androidPickTimer->stop();
+    }
+#endif
     if (m_updateReply) {
         m_updateReply->abort();
     }
@@ -1063,10 +1098,14 @@ void Backend::setExportSettings(bool writeText, bool writeLab, const QString &te
 }
 
 QString Backend::defaultExportDirectory() const {
+#ifdef Q_OS_ANDROID
+    return QDir::toNativeSeparators(resourceRoot().filePath(QStringLiteral("exports")));
+#else
     QString documents = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     if (documents.isEmpty())
         documents = QDir::homePath();
     return QDir::toNativeSeparators(QDir(documents).filePath(QStringLiteral("UtauTTS")));
+#endif
 }
 
 // 初期値と同じ場所は保存しない（ドキュメントの場所が変わっても追従する）。
@@ -1816,6 +1855,19 @@ void Backend::applyMetadata(const QVariantMap &voices, const QVariantMap &models
     if (m_defaultModelId != QStringLiteral("none") && !containsId(m_models, m_defaultModelId))
         m_defaultModelId = m_models.isEmpty()
                 ? QStringLiteral("none") : m_models.constFirst().toMap().value(QStringLiteral("id")).toString();
+#ifdef Q_OS_ANDROID
+    QStringList modelIds;
+    for (const QVariant &value : m_models)
+        modelIds.append(value.toMap().value(QStringLiteral("id")).toString());
+    QStringList rendererIds;
+    for (const QVariant &value : m_renderers)
+        rendererIds.append(value.toMap().value(QStringLiteral("id"), value.toString()).toString());
+    qInfo().noquote() << "UtauTTS metadata loaded"
+                      << "voicebanks=" + QString::number(m_voicebanks.size())
+                      << "models=" + modelIds.join(QLatin1Char(','))
+                      << "default_model_id=" + m_defaultModelId
+                      << "renderers=" + rendererIds.join(QLatin1Char(','));
+#endif
     emit synthesisDefaultsChanged();
     emit metadataChanged();
 }
@@ -2209,6 +2261,83 @@ bool Backend::openResourceDirectory(const QString &name, const QString &createEr
 #endif
 }
 
+void Backend::startAndroidPick(const QString &kind) {
+#ifdef Q_OS_ANDROID
+    if (m_busy) {
+        return;
+    }
+    QString pickError;
+    if (!androidPickFile(kind, QString(), &pickError)) {
+        setError(pickError.isEmpty() ? tr("ファイルを選択できませんでした") : pickError);
+        return;
+    }
+    m_androidPickKind = kind;
+    if (m_androidPickTimer) {
+        m_androidPickTimer->start();
+    }
+#else
+    Q_UNUSED(kind);
+#endif
+}
+
+void Backend::pollAndroidPick() {
+#ifdef Q_OS_ANDROID
+    const QString raw = androidTakePickResult();
+    if (raw.isEmpty() || raw == QStringLiteral("pending")) {
+        return;
+    }
+    if (m_androidPickTimer) {
+        m_androidPickTimer->stop();
+    }
+    finishAndroidPick(raw);
+#else
+#endif
+}
+
+void Backend::finishAndroidPick(const QString &raw) {
+#ifdef Q_OS_ANDROID
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(raw.toUtf8(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+        setError(tr("ファイルを選択できませんでした"));
+        return;
+    }
+    const QJsonObject object = document.object();
+    if (!object.value(QStringLiteral("ok")).toBool()) {
+        if (object.value(QStringLiteral("canceled")).toBool()) {
+            return;
+        }
+        setError(object.value(QStringLiteral("error")).toString(tr("ファイルを選択できませんでした")));
+        return;
+    }
+    const QString path = object.value(QStringLiteral("path")).toString();
+    const QString kind = m_androidPickKind;
+    m_androidPickKind.clear();
+    if (kind == QStringLiteral("voicebank")) {
+        installVoicebankArchives(QVariantList{QUrl::fromLocalFile(path)});
+        return;
+    }
+    if (kind == QStringLiteral("project")) {
+        QFile file(path);
+        QVariantMap project;
+        if (!file.open(QIODevice::ReadOnly)) {
+            setError(tr("プロジェクトファイルを開けませんでした"));
+            return;
+        }
+        const QByteArray data = file.readAll();
+        file.close();
+        QFile::remove(path);
+        if (!validateProject(data, &project)) {
+            appendLog(error());
+            return;
+        }
+        emit projectPicked(project);
+    }
+#else
+    Q_UNUSED(raw);
+#endif
+}
+
 void Backend::beginAddVoicebanks() {
 #ifdef UTAUTTS_WASM
     emscripten::val function = emscripten::val::global("utauttsPickVoicebankArchives");
@@ -2217,6 +2346,8 @@ void Backend::beginAddVoicebanks() {
     } else {
         setError(tr("音源のZIPを選択できませんでした"));
     }
+#elif defined(Q_OS_ANDROID)
+    startAndroidPick(QStringLiteral("voicebank"));
 #else
     setError(tr("音源のZIPを選択できませんでした"));
 #endif
@@ -2260,8 +2391,15 @@ void Backend::installVoicebankArchives(const QVariantList &archives) {
     emit metadataReloadStageChanged(QStringLiteral("voicebanks"));
     appendLog(tr("音源を追加しています..."));
     auto completed = std::make_shared<std::function<void(const QVariantMap &)>>(
-        [this](const QVariantMap &result) {
+        [this, paths](const QVariantMap &result) {
             setBusy(false);
+#ifdef Q_OS_ANDROID
+            for (const QString &path : paths) {
+                if (QDir::fromNativeSeparators(path).contains(QStringLiteral("/cache/picked/"))) {
+                    QFile::remove(path);
+                }
+            }
+#endif
             if (result.contains("_error")) {
                 const QString error = setEngineError(result);
                 appendLog(tr("音源を追加できませんでした: %1").arg(error));
@@ -2382,6 +2520,7 @@ void Backend::synthesize(const QVariantMap &input) {
     QVariantMap request = input;
     request.remove(QStringLiteral("output_path"));
     const QByteArray cacheKey = previewCacheKey(request);
+    const QString requestedModelId = request.value(QStringLiteral("model_id")).toString();
     if (restorePreviewCache(cacheKey)) {
         setLogOperation(QStringLiteral("synthesis"), QStringLiteral("completed"));
         return;
@@ -2409,7 +2548,7 @@ void Backend::synthesize(const QVariantMap &input) {
     setBusy(true);
     setError({});
     startReferenceIndexTracking();
-    callAsync("synthesize", request, [this, outputPath, previewText, cacheKey, requestedMethod](const QVariantMap &result) {
+    callAsync("synthesize", request, [this, outputPath, previewText, cacheKey, requestedMethod, requestedModelId](const QVariantMap &result) {
                 const bool canceled = std::exchange(m_synthesisCancelRequested, false);
                 setBusy(false);
                 if (result.contains("_error") && canceled) {
@@ -2444,6 +2583,13 @@ void Backend::synthesize(const QVariantMap &input) {
                         m_synthesisDevice = device;
                         appendLog(tr("使用デバイス: %1").arg(device));
                     }
+#ifdef Q_OS_ANDROID
+                    qInfo().noquote() << "UtauTTS synthesis completed"
+                                      << "model_id=" + requestedModelId
+                                      << "prosody_model_applied=" + (result.value(QStringLiteral("prosody_model_applied")).toBool() ? QStringLiteral("true") : QStringLiteral("false"))
+                                      << "duration_ms=" + QString::number(result.value(QStringLiteral("duration_ms")).toDouble(), 'f', 1)
+                                      << "sample_rate=" + QString::number(result.value(QStringLiteral("waveform_sample_rate")).toInt());
+#endif
                     appendLog(tr("音声合成が完了しました。"));
                     setLogOperation(QStringLiteral("synthesis"), QStringLiteral("completed"));
                     emit previewReady();
@@ -2525,7 +2671,78 @@ void Backend::clearPreviewCache() {
     emit synthesisChanged();
 }
 
+bool Backend::savePreviewAndroid(const QUrl &destination, bool withSidecars) {
+#ifdef Q_OS_ANDROID
+    const bool writeText = withSidecars || m_exportTextWithWav;
+    const bool writeLab = withSidecars || m_exportLabWithWav;
+    if (m_previewPath.isEmpty()) {
+        setError(tr("保存できるプレビュー音声がありません"));
+        return false;
+    }
+    QString name = destination.fileName();
+    if (name.isEmpty()) {
+        name = QStringLiteral("utautts.wav");
+    }
+    QString location;
+    QString saveError;
+    if (!androidSaveFile(m_previewPath, name, QStringLiteral("audio/wav"),
+                         &location, &saveError, true)) {
+        setError(saveError.isEmpty() ? tr("WAVを保存できませんでした") : saveError);
+        return false;
+    }
+    if (writeText || writeLab) {
+        QString sidecarPath = destination.isLocalFile() && !destination.toLocalFile().isEmpty()
+                ? destination.toLocalFile()
+                : QDir(resourceRoot().filePath(QStringLiteral("documents"))).filePath(name);
+        QDir().mkpath(QFileInfo(sidecarPath).absolutePath());
+        try {
+            call("writeSidecars", QVariantMap{
+                {"wav_path", sidecarPath},
+                {"text", m_previewText},
+                {"lab", m_previewLab},
+                {"encoding", m_exportTextEncoding},
+                {"write_text", writeText},
+                {"write_lab", writeLab},
+            });
+        } catch (const std::exception &exception) {
+            setError(tr("付随するTXT／LABファイルを保存できませんでした: %1")
+                         .arg(QString::fromUtf8(exception.what())));
+            return false;
+        }
+        const int sidecarDot = sidecarPath.lastIndexOf('.');
+        const QString sidecarBase = sidecarDot > 0 ? sidecarPath.left(sidecarDot) : sidecarPath;
+        const int nameDot = name.lastIndexOf('.');
+        const QString nameBase = nameDot > 0 ? name.left(nameDot) : name;
+        if (writeText && QFileInfo::exists(sidecarBase + QStringLiteral(".txt"))) {
+            QString ignoredLocation, ignoredError;
+            if (!androidSaveFile(sidecarBase + QStringLiteral(".txt"), nameBase + QStringLiteral(".txt"),
+                                 QStringLiteral("text/plain"), &ignoredLocation, &ignoredError, false)) {
+                setError(ignoredError);
+                return false;
+            }
+        }
+        if (writeLab && QFileInfo::exists(sidecarBase + QStringLiteral(".lab"))) {
+            QString ignoredLocation, ignoredError;
+            if (!androidSaveFile(sidecarBase + QStringLiteral(".lab"), nameBase + QStringLiteral(".lab"),
+                                 QStringLiteral("text/plain"), &ignoredLocation, &ignoredError, false)) {
+                setError(ignoredError);
+                return false;
+            }
+        }
+    }
+    setError({});
+    return true;
+#else
+    Q_UNUSED(destination);
+    Q_UNUSED(withSidecars);
+    return false;
+#endif
+}
+
 bool Backend::savePreview(const QUrl &destination, bool withSidecars) {
+#ifdef Q_OS_ANDROID
+    return savePreviewAndroid(destination, withSidecars);
+#endif
     const bool writeText = withSidecars || m_exportTextWithWav;
     const bool writeLab = withSidecars || m_exportLabWithWav;
 #ifdef UTAUTTS_WASM
@@ -2620,9 +2837,22 @@ bool Backend::savePreview(const QUrl &destination, bool withSidecars) {
     return true;
 }
 
-// Web版の一括書き出しは、1件ずつダウンロードせずZIPにまとめて最後に1回だけ保存する。
+#ifdef UTAUTTS_WASM
+static QByteArray readPreviewBytes(const QString &path) {
+    return readGoFsBytes(path);
+}
+#else
+static QByteArray readPreviewBytes(const QString &path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    return file.readAll();
+}
+#endif
+
 bool Backend::beginBatchArchive(const QString &fileName) {
-#ifndef UTAUTTS_WASM
+#if !defined(UTAUTTS_WASM) && !defined(Q_OS_ANDROID)
     Q_UNUSED(fileName);
     return false;
 #else
@@ -2644,7 +2874,7 @@ bool Backend::beginBatchArchive(const QString &fileName) {
 }
 
 bool Backend::addPreviewToBatchArchive(const QString &fileName, bool withSidecars) {
-#ifndef UTAUTTS_WASM
+#if !defined(UTAUTTS_WASM) && !defined(Q_OS_ANDROID)
     Q_UNUSED(fileName);
     Q_UNUSED(withSidecars);
     return false;
@@ -2660,7 +2890,7 @@ bool Backend::addPreviewToBatchArchive(const QString &fileName, bool withSidecar
     QString name = fileName.trimmed();
     if (name.isEmpty())
         name = QStringLiteral("utautts.wav");
-    const QByteArray data = readGoFsBytes(m_previewPath);
+    const QByteArray data = readPreviewBytes(m_previewPath);
     if (data.isEmpty()) {
         setError(tr("プレビューWAVを読み込めませんでした"));
         return false;
@@ -2691,12 +2921,12 @@ bool Backend::addPreviewToBatchArchive(const QString &fileName, bool withSidecar
             return;
         if (!result.contains("_error") && m_batchArchiveWriter) {
             if (writeText) {
-                const QByteArray text = readGoFsBytes(sidecarBase + QStringLiteral(".txt"));
+                const QByteArray text = readPreviewBytes(sidecarBase + QStringLiteral(".txt"));
                 if (!text.isEmpty())
                     m_batchArchiveWriter->addFile(downloadBase + QStringLiteral(".txt"), text);
             }
             if (writeLab) {
-                const QByteArray lab = readGoFsBytes(sidecarBase + QStringLiteral(".lab"));
+                const QByteArray lab = readPreviewBytes(sidecarBase + QStringLiteral(".lab"));
                 if (!lab.isEmpty())
                     m_batchArchiveWriter->addFile(downloadBase + QStringLiteral(".lab"), lab);
             }
@@ -2710,7 +2940,7 @@ bool Backend::addPreviewToBatchArchive(const QString &fileName, bool withSidecar
 }
 
 bool Backend::finishBatchArchive() {
-#ifndef UTAUTTS_WASM
+#if !defined(UTAUTTS_WASM) && !defined(Q_OS_ANDROID)
     return false;
 #else
     if (!m_batchArchiveWriter)
@@ -2729,9 +2959,21 @@ bool Backend::finishBatchArchive() {
         setError(tr("書き出し用のZIPを作成できませんでした"));
         return false;
     }
+#ifdef Q_OS_ANDROID
+    QString location;
+    QString saveError;
+    if (!androidSaveBytes(data, m_batchArchiveName, QStringLiteral("application/zip"),
+                          &location, &saveError, true)) {
+        setError(saveError.isEmpty() ? tr("書き出し用のZIPを作成できませんでした") : saveError);
+        return false;
+    }
+    setError({});
+    return true;
+#else
     wasmDownloadBytes(m_batchArchiveName, data);
     setError({});
     return true;
+#endif
 #endif
 }
 
@@ -2802,11 +3044,17 @@ QUrl Backend::defaultSaveFile(const QString &fileName) const {
     if (fileName.isEmpty() || fileInfo.fileName() != fileName) {
         return {};
     }
+#ifdef Q_OS_ANDROID
+    const QString directoryPath = resourceRoot().filePath(QStringLiteral("documents"));
+    QDir().mkpath(directoryPath);
+    return QUrl::fromLocalFile(QDir(directoryPath).filePath(fileName));
+#else
     QString directoryPath = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     if (directoryPath.isEmpty()) {
         directoryPath = QDir::homePath();
     }
     return QUrl::fromLocalFile(QDir(directoryPath).filePath(fileName));
+#endif
 }
 
 QUrl Backend::fileInDirectory(const QUrl &directory, const QString &fileName) const {
@@ -2949,6 +3197,8 @@ void Backend::beginOpenProject() {
         return;
     }
     pick();
+#elif defined(Q_OS_ANDROID)
+    startAndroidPick(QStringLiteral("project"));
 #else
     setError(tr("プロジェクトを開けませんでした"));
 #endif

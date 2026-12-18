@@ -25,6 +25,8 @@ type Config struct {
 	VoiceDir            string   `json:"voice_dir"`
 	OpenJTalkPath       string   `json:"openjtalk_path"`
 	OpenJTalkDictionary string   `json:"openjtalk_dictionary"`
+	WorldEnginePath     string   `json:"world_engine_path,omitempty"`
+	TempDir             string   `json:"temp_dir,omitempty"`
 	ModelDirectories    []string `json:"model_directories,omitempty"`
 	ToolDirectories     []string `json:"tool_directories,omitempty"`
 }
@@ -44,11 +46,20 @@ type Engine struct {
 }
 
 func New(config Config) (*Engine, error) {
+	if config.TempDir != "" {
+		if err := os.MkdirAll(config.TempDir, 0o755); err != nil {
+			return nil, fmt.Errorf("create temp directory: %w", err)
+		}
+		if err := os.Setenv("TMPDIR", config.TempDir); err != nil {
+			return nil, fmt.Errorf("set TMPDIR: %w", err)
+		}
+	}
 	config.VoiceDir = voicebank.ResolveDirectory(config.VoiceDir)
 	engine := &Engine{config: config, voicebanks: voicebank.NewLibrary(config.VoiceDir)}
 	engine.ctx, engine.cancel = context.WithCancel(context.Background())
 	runtime, err := synth.NewRuntime(synth.RuntimeConfig{
 		OpenJTalkPath: config.OpenJTalkPath, OpenJTalkDictionary: config.OpenJTalkDictionary,
+		WorldEnginePath:  config.WorldEnginePath,
 		ModelDirectories: config.ModelDirectories,
 		ToolDirectories:  config.ToolDirectories,
 	}, nativeVoicebankResolver{library: engine.voicebanks})

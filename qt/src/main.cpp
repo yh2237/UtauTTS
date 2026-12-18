@@ -1,9 +1,11 @@
 #include "backend.h"
+#include "platform/android_platform.h"
 #include "platform/media.h"
 #include "platform/platform.h"
 #include "selftest.h"
 #include "startuptrace.h"
 #include <QDir>
+#include <QDirIterator>
 #include <QDebug>
 #include <QEventLoop>
 #include <QLibrary>
@@ -191,7 +193,7 @@ QVariantList legalDocuments() {
                                      {"text", macOSGuiAddendum}});
     }
 #endif
-#if defined(Q_OS_LINUX) && !defined(UTAUTTS_WASM)
+#if defined(Q_OS_LINUX) && !defined(UTAUTTS_WASM) && !defined(Q_OS_ANDROID)
     const QString linuxGuiAddendum =
         readTextResource(":/legal/THIRD_PARTY_NOTICES-LINUX-GUI.txt");
     if (!linuxGuiAddendum.isEmpty()) {
@@ -199,13 +201,41 @@ QVariantList legalDocuments() {
                                      {"text", linuxGuiAddendum}});
     }
 #endif
-#ifdef UTAUTTS_WASM
+#if defined(UTAUTTS_WASM) || defined(Q_OS_ANDROID)
     const QString wasmAddendum =
         readTextResource(":/legal/THIRD_PARTY_NOTICES-ANDROID.txt");
     if (!wasmAddendum.isEmpty()) {
-        documents.append(QVariantMap{{"name", "WebAssembly / Android addendum"},
+        documents.append(QVariantMap{{"name", "Android addendum"},
                                      {"text", wasmAddendum}});
     }
+#ifdef Q_OS_ANDROID
+    const QString modelReadme = readTextResource(":/legal/models/README.md");
+    if (!modelReadme.isEmpty()) {
+        documents.append(QVariantMap{{"name", "Models"}, {"text", modelReadme}});
+    }
+    const QString voiceReadme = readTextResource(":/legal/voice/README.md");
+    if (!voiceReadme.isEmpty()) {
+        documents.append(QVariantMap{{"name", "Voicebank"}, {"text", voiceReadme}});
+    }
+    const QString voicebankTerms = readTextResource(":/legal/voicebank.md");
+    if (!voicebankTerms.isEmpty()) {
+        documents.append(QVariantMap{{"name", "Voicebank terms"}, {"text", voicebankTerms}});
+    }
+    QStringList noticeFiles;
+    QDirIterator iterator(QStringLiteral(":/legal/licenses"), QDir::Files, QDirIterator::Subdirectories);
+    while (iterator.hasNext()) {
+        const QString path = iterator.next();
+        noticeFiles.append(path.mid(QStringLiteral(":/legal/licenses/").size()));
+    }
+    noticeFiles.sort();
+    for (const QString &noticeName : noticeFiles) {
+        const QString text = readTextResource(QStringLiteral(":/legal/licenses/") + noticeName);
+        if (!text.isEmpty()) {
+            documents.append(QVariantMap{{"name", QStringLiteral("licenses/") + noticeName},
+                                         {"text", text}});
+        }
+    }
+#else
     const QDir licenseDir(QStringLiteral(":/legal/licenses"));
     const QStringList noticeFiles = licenseDir.entryList(QDir::Files, QDir::Name);
     for (const QString &noticeName : noticeFiles) {
@@ -215,6 +245,7 @@ QVariantList legalDocuments() {
                                          {"text", text}});
         }
     }
+#endif
 #endif
     return documents;
 }
@@ -300,6 +331,9 @@ void reportStartupFailure(const QStringList &errors, bool showWindow) {
 }
 
 bool updateInProgress() {
+#ifdef Q_OS_ANDROID
+    return false;
+#endif
     if (qEnvironmentVariable("UTAUTTS_UPDATE_RELAUNCH") == QLatin1String("1"))
         return false;
     QDir root(QCoreApplication::applicationDirPath());
@@ -378,7 +412,7 @@ int main(int argc, char *argv[]) {
     startupTrace("main");
     if (qEnvironmentVariableIsSet("UTAUTTS_QML_PROFILE"))
         QQmlDebuggingEnabler::enableDebugging(true);
-#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS) && !defined(Q_OS_ANDROID)
     // Linuxデスクトップ統合（特にKDE Plasmaのplatform theme）が
     // QQuickStyle::setStyleを上書きしてBreeze等に切り替えるため、
     // 起動前にデスクトップ統合を無効化しWindows版と同一のUIを維持する。
@@ -387,7 +421,7 @@ int main(int argc, char *argv[]) {
     qputenv("DESKTOP_SESSION", "default");
     qputenv("KDE_FULL_SESSION", "");
 #endif
-#if defined(Q_OS_LINUX) && !defined(UTAUTTS_WASM)
+#if defined(Q_OS_LINUX) && !defined(UTAUTTS_WASM) && !defined(Q_OS_ANDROID)
     const QByteArray imModule = qgetenv("QT_IM_MODULE");
     if (!qEnvironmentVariableIsSet("QT_IM_MODULES") && !imModule.isEmpty() && imModule != "none")
         qputenv("QT_IM_MODULES", imModule + ";wayland;ibus");
@@ -396,6 +430,7 @@ int main(int argc, char *argv[]) {
     registerMediaTypes();
     registerPlatformSingleton();
     QApplication app(argc, argv);
+    androidPlatformInitialize();
 #ifndef UTAUTTS_WASM
 #ifdef Q_OS_WIN
     WindowsTimerResolution timerResolution;

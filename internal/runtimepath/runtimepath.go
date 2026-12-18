@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 )
 
 // LibraryNameは、OSに合わせた共有ライブラリのファイル名。
@@ -15,6 +16,8 @@ func LibraryName(base string) string {
 		return base + ".dll"
 	case "darwin":
 		return base + ".dylib"
+	case "android":
+		return "lib" + base + ".so"
 	}
 	return base + ".so"
 }
@@ -26,6 +29,11 @@ func Find(explicit, name string, directory bool) (string, error) {
 			return filepath.Abs(explicit)
 		}
 		return "", fmt.Errorf("%s not found: %s", name, explicit)
+	}
+	if runtimeDir := strings.TrimSpace(os.Getenv("UTAUTTS_RUNTIME_DIR")); runtimeDir != "" {
+		if candidate := filepath.Join(runtimeDir, name); exists(candidate, directory) {
+			return filepath.Abs(candidate)
+		}
 	}
 	for _, root := range roots() {
 		if candidate := filepath.Join(root, "runtime", name); exists(candidate, directory) {

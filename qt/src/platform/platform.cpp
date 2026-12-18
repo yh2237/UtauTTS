@@ -9,6 +9,9 @@
 
 Platform::Platform(QObject *parent)
     : QObject(parent) {
+#ifdef Q_OS_ANDROID
+    m_mobile = true;
+#endif
 #ifdef UTAUTTS_WASM
     const auto window = emscripten::val::global("window");
     const QString search = QString::fromStdString(window["location"]["search"].as<std::string>());
@@ -31,8 +34,16 @@ bool Platform::isWeb() const {
 #endif
 }
 
+bool Platform::isAndroid() const {
+#ifdef Q_OS_ANDROID
+    return true;
+#else
+    return false;
+#endif
+}
+
 bool Platform::isDesktop() const {
-    return !isWeb();
+    return !isWeb() && !isAndroid();
 }
 
 bool Platform::isMobile() const {
@@ -68,7 +79,7 @@ void Platform::updateViewportWidth(qreal width) {
         width = viewport.as<double>();
 #endif
     // タッチ端末は向きに関係なくモバイル扱いにする。幅はタッチ非対応の端末だけで使う。
-    const bool mobile = m_mobilePreview || (isWeb() && (m_mobileOverride >= 0
+    const bool mobile = m_mobilePreview || isAndroid() || (isWeb() && (m_mobileOverride >= 0
             ? m_mobileOverride == 1
             : hasCoarsePointer() || (width > 0 && width < 768)));
 #ifdef UTAUTTS_WASM
@@ -93,7 +104,7 @@ bool Platform::hasExternalTools() const {
 }
 
 bool Platform::hasFfmpegBackend() const {
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) || defined(Q_OS_ANDROID)
     return false;
 #else
     return isDesktop();
@@ -101,6 +112,8 @@ bool Platform::hasFfmpegBackend() const {
 }
 
 QString Platform::name() const {
+    if (isAndroid())
+        return QStringLiteral("android");
     if (!isWeb())
         return QStringLiteral("desktop");
     return isMobile() ? QStringLiteral("web-mobile") : QStringLiteral("web");

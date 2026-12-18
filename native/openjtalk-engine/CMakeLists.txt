@@ -21,6 +21,10 @@ set_target_properties(utautts-openjtalk-engine PROPERTIES
     PREFIX ""
     WINDOWS_EXPORT_ALL_SYMBOLS ON
 )
+if(ANDROID)
+    set_target_properties(utautts-openjtalk-engine PROPERTIES PREFIX "lib")
+    target_link_options(utautts-openjtalk-engine PRIVATE "-Wl,-z,max-page-size=16384")
+endif()
 
 if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_link_options(utautts-openjtalk-engine PRIVATE -static -static-libgcc -static-libstdc++ -s)

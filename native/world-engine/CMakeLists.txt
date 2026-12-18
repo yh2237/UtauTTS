@@ -24,6 +24,10 @@ set_target_properties(utautts-world-engine PROPERTIES
     OUTPUT_NAME "utautts-world-engine"
     PREFIX ""
 )
+if(ANDROID)
+    set_target_properties(utautts-world-engine PROPERTIES PREFIX "lib")
+    target_link_options(utautts-world-engine PRIVATE "-Wl,-z,max-page-size=16384")
+endif()
 
 if(MSVC)
     target_compile_options(utautts-world-engine PRIVATE /W4 /EHsc)

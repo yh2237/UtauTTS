@@ -460,4 +460,10 @@ private:
     QHash<QString, QString> languageDisplayNames() const;
     void applyLanguage();
     void configureFfmpegPath(const QString &path);
+    void startAndroidPick(const QString &kind);
+    void pollAndroidPick();
+    void finishAndroidPick(const QString &result);
+    bool savePreviewAndroid(const QUrl &destination, bool withSidecars);
+    QTimer *m_androidPickTimer = nullptr;
+    QString m_androidPickKind;
 };

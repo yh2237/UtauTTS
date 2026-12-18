@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,105 +17,108 @@ func writeAndroidFixtureFile(t *testing.T, path, content string) {
 	}
 }
 
-func TestStageAndroidAssetsCopiesOnlyRuntimeFiles(t *testing.T) {
+func TestCreateAndroidRuntimeZip(t *testing.T) {
 	root := t.TempDir()
-	for _, rel := range []string{"LICENSE", "LICENSE-SCOPE.md", "THIRD_PARTY_NOTICES.txt", "THIRD_PARTY_NOTICES-ANDROID.txt", "licenses/APACHE-2.0.txt", "licenses/Qt/LGPL-3.0.txt", "models/README.md", "voice/README.md"} {
+	runtimeDir := filepath.Join(root, "runtime")
+	writeAndroidFixtureFile(t, filepath.Join(runtimeDir, "models", "frame-intonation-tcn-v12.json"), "{}")
+	writeAndroidFixtureFile(t, filepath.Join(runtimeDir, "runtime", "open_jtalk_dic_utf_8-1.11", "sys.dic"), "dic")
+	writeAndroidFixtureFile(t, filepath.Join(runtimeDir, "voice", "足立レイver3.5.0", "oto.ini"), "oto")
+	zipPath := filepath.Join(root, "out", "utautts-runtime.zip")
+	id, err := createAndroidRuntimeZip(runtimeDir, zipPath)
+	if err != nil {
+		t.Fatalf("createAndroidRuntimeZip: %v", err)
+	}
+	if len(id) != 16 {
+		t.Fatalf("runtime id length = %d, want 16", len(id))
+	}
+	secondZip := filepath.Join(root, "out2", "utautts-runtime.zip")
+	secondID, err := createAndroidRuntimeZip(runtimeDir, secondZip)
+	if err != nil {
+		t.Fatalf("second createAndroidRuntimeZip: %v", err)
+	}
+	if secondID != id {
+		t.Fatalf("runtime id is not deterministic: %s != %s", secondID, id)
+	}
+	archive, err := zip.OpenReader(zipPath)
+	if err != nil {
+		t.Fatalf("open runtime zip: %v", err)
+	}
+	defer archive.Close()
+	wanted := map[string]bool{
+		"models/frame-intonation-tcn-v12.json":      false,
+		"runtime/open_jtalk_dic_utf_8-1.11/sys.dic": false,
+		"voice/足立レイver3.5.0/oto.ini":                false,
+	}
+	for _, file := range archive.File {
+		if _, ok := wanted[file.Name]; ok {
+			wanted[file.Name] = true
+		}
+	}
+	for name, found := range wanted {
+		if !found {
+			t.Errorf("runtime zip is missing %s", name)
+		}
+	}
+}
+
+func TestStageAndroidPackageCopiesTemplateAssetsAndLegal(t *testing.T) {
+	root := t.TempDir()
+	for _, rel := range []string{
+		"LICENSE", "LICENSE-SCOPE.md", "THIRD_PARTY_NOTICES.txt", "THIRD_PARTY_NOTICES-ANDROID.txt",
+		"licenses/APACHE-2.0.txt", "licenses/Qt/LGPL-3.0.txt",
+		"models/README.md", "voice/README.md", "docs/voicebank.md",
+		"android/AndroidManifest.xml", "android/res/values/strings.xml",
+		"android/src/contact/yh/utautts/MainActivity.java",
+	} {
 		writeAndroidFixtureFile(t, filepath.Join(root, filepath.FromSlash(rel)), "fixture "+rel)
 	}
-
-	webRelease := filepath.Join(root, "build", "web-release")
-	for _, name := range androidAppFiles {
-		writeAndroidFixtureFile(t, filepath.Join(webRelease, name), "app "+name)
-	}
-	writeAndroidFixtureFile(t, filepath.Join(webRelease, "web", "dist", "reference", "huge.onnx"), "excluded")
-
-	webDist := filepath.Join(root, "web", "dist")
-	for _, name := range androidEngineFiles {
-		writeAndroidFixtureFile(t, filepath.Join(webDist, name), "engine "+name)
+	runtimeZip := filepath.Join(root, "build", "android-assets", androidRuntimeZipName)
+	writeAndroidFixtureFile(t, runtimeZip, "zip")
+	out := filepath.Join(root, "build", "android-package")
+	if err := stageAndroidPackage(root, out, runtimeZip); err != nil {
+		t.Fatalf("stageAndroidPackage: %v", err)
 	}
 	for _, rel := range []string{
-		"models/manifest.json", "models/frame-intonation-tcn-v12.json",
-		"openjtalk/utautts-openjtalk.js", "openjtalk/dict-manifest.json", "openjtalk/dict/sys.dic",
-		"world/utautts-world.js", "world/utautts-world.wasm",
-		"voice/manifest.json", "voice/足立レイver3.5.0/a.wav",
-	} {
-		writeAndroidFixtureFile(t, filepath.Join(webDist, filepath.FromSlash(rel)), "engine "+rel)
-	}
-	for _, excluded := range []string{"ort/ort.wasm", "reference/fs/inference.json", "out/tmp.bin", "theme.css"} {
-		writeAndroidFixtureFile(t, filepath.Join(webDist, filepath.FromSlash(excluded)), "excluded")
-	}
-
-	out := filepath.Join(root, "build", "android-assets")
-	if err := stageAndroidAssets(root, webRelease, webDist, out); err != nil {
-		t.Fatalf("stageAndroidAssets: %v", err)
-	}
-
-	for _, rel := range []string{
-		"site/index.html", "site/utautts.wasm", "site/web/dist/utautts.wasm",
-		"site/web/dist/reference-inference.js",
-		"site/web/dist/models/frame-intonation-tcn-v12.json",
-		"site/web/dist/openjtalk/dict/sys.dic",
-		"site/web/dist/world/utautts-world.wasm",
-		"site/web/dist/voice/足立レイver3.5.0/a.wav",
-		"legal/LICENSE", "legal/THIRD_PARTY_NOTICES-ANDROID.txt",
-		"legal/licenses/APACHE-2.0.txt", "legal/licenses/Qt/LGPL-3.0.txt",
-		"legal/models/README.md", "legal/voice/README.md",
+		"AndroidManifest.xml",
+		"res/values/strings.xml",
+		"src/contact/yh/utautts/MainActivity.java",
+		"assets/" + androidRuntimeZipName,
+		"assets/legal/LICENSE",
+		"assets/legal/THIRD_PARTY_NOTICES-ANDROID.txt",
+		"assets/legal/licenses/APACHE-2.0.txt",
+		"assets/legal/licenses/Qt/LGPL-3.0.txt",
+		"assets/legal/models/README.md",
+		"assets/legal/voice/README.md",
+		"assets/legal/docs/voicebank.md",
 	} {
 		if !fileExists(filepath.Join(out, filepath.FromSlash(rel))) {
-			t.Errorf("staged asset is missing: %s", rel)
-		}
-	}
-	for _, rel := range []string{
-		"site/web/dist/ort", "site/web/dist/reference", "site/web/dist/out", "site/theme.css",
-	} {
-		exists := fileExists(filepath.Join(out, filepath.FromSlash(rel))) || dirExists(filepath.Join(out, filepath.FromSlash(rel)))
-		if exists {
-			t.Errorf("non-runtime asset was staged: %s", rel)
+			t.Errorf("staged Android package file is missing: %s", rel)
 		}
 	}
 }
 
-func TestStageAndroidAssetsRejectsUnbuiltWeb(t *testing.T) {
+func TestStageAndroidPackageRejectsMissingTemplate(t *testing.T) {
 	root := t.TempDir()
-	webDist := filepath.Join(root, "web", "dist")
-	writeAndroidFixtureFile(t, filepath.Join(webDist, "utautts.wasm"), "wasm")
-	writeAndroidFixtureFile(t, filepath.Join(webDist, "models", "manifest.json"), "{}")
-	writeAndroidFixtureFile(t, filepath.Join(webDist, "voice", "manifest.json"), "{}")
-	if err := stageAndroidAssets(root, filepath.Join(root, "build", "web-release"), webDist, filepath.Join(root, "out")); err == nil {
-		t.Fatal("expected an error when index.html is missing")
+	runtimeZip := filepath.Join(root, "build", "runtime.zip")
+	writeAndroidFixtureFile(t, runtimeZip, "zip")
+	if err := stageAndroidPackage(root, filepath.Join(root, "build", "package"), runtimeZip); err == nil {
+		t.Fatal("expected an error when AndroidManifest.xml is missing")
 	}
 }
 
-func TestStageAndroidAssetsRequiresOpenJTalkDictionary(t *testing.T) {
-	root := t.TempDir()
-	for _, rel := range []string{"LICENSE", "LICENSE-SCOPE.md", "THIRD_PARTY_NOTICES.txt", "THIRD_PARTY_NOTICES-ANDROID.txt", "licenses/APACHE-2.0.txt", "models/README.md", "voice/README.md"} {
-		writeAndroidFixtureFile(t, filepath.Join(root, filepath.FromSlash(rel)), "fixture")
+func TestResolveAndroidNDKUsesHighestInstalledVersion(t *testing.T) {
+	sdk := t.TempDir()
+	for _, version := range []string{"26.1.10909125", "27.0.12077973"} {
+		writeAndroidFixtureFile(t, filepath.Join(sdk, "ndk", version, "build", "cmake", "android.toolchain.cmake"), "toolchain")
 	}
-	webRelease := filepath.Join(root, "build", "web-release")
-	for _, name := range androidAppFiles {
-		writeAndroidFixtureFile(t, filepath.Join(webRelease, name), "app")
+	t.Setenv("ANDROID_NDK_ROOT", "")
+	t.Setenv("ANDROID_NDK_HOME", "")
+	got, err := resolveAndroidNDK(sdk, "")
+	if err != nil {
+		t.Fatalf("resolveAndroidNDK: %v", err)
 	}
-	webDist := filepath.Join(root, "web", "dist")
-	for _, name := range androidEngineFiles {
-		writeAndroidFixtureFile(t, filepath.Join(webDist, name), "engine")
-	}
-	for _, rel := range []string{"models/manifest.json", "world/utautts-world.js", "voice/manifest.json", "openjtalk/utautts-openjtalk.js"} {
-		writeAndroidFixtureFile(t, filepath.Join(webDist, filepath.FromSlash(rel)), "engine")
-	}
-	err := stageAndroidAssets(root, webRelease, webDist, filepath.Join(root, "out"))
-	if err == nil {
-		t.Fatal("expected an error when the Open JTalk dictionary is missing")
-	}
-}
-
-func TestAndroidEngineFilesKeepHostBridgeDependency(t *testing.T) {
-	found := false
-	for _, name := range androidEngineFiles {
-		if name == "reference-inference.js" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("reference-inference.js is imported unconditionally by engine-worker.js and must be staged")
+	want := filepath.Join(sdk, "ndk", "27.0.12077973")
+	if filepath.Clean(got) != filepath.Clean(want) {
+		t.Fatalf("resolveAndroidNDK = %q, want %q", got, want)
 	}
 }

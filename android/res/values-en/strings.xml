@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">UtauTTS</string>
+    <string name="save_done_title">Saved</string>
+    <string name="save_failed_title">Save failed</string>
+    <string name="save_failed_message">Could not save: %1$s</string>
+    <string name="action_share">Share</string>
+    <string name="action_close">Close</string>
+    <string name="share_chooser_title">Share with</string>
+    <string name="no_app_for_action">No app available for this action</string>
+    <string name="pick_file_title">Choose a file</string>
+</resources>
