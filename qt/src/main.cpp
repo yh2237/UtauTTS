@@ -1,3 +1,4 @@
+#include "../style/fusionstyle.h"
 #include "backend.h"
 #include "platform/host.h"
 #include "platform/media.h"
@@ -199,6 +200,7 @@ int main(int argc, char *argv[]) {
     registerPlatformSingleton();
     QApplication app(argc, argv);
     platformInitialize();
+    FusionStyle::setTouch(Platform::instance()->isTouch());
     PlatformTimerResolution timerResolution;
     app.setApplicationName(UTAUTTS_APP_NAME);
     app.setApplicationDisplayName(UTAUTTS_APP_NAME);

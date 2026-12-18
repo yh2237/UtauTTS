@@ -4,8 +4,10 @@ import QtQuick.Templates as T
 T.TabButton {
     id: control
 
-    implicitWidth: implicitContentWidth + leftPadding + rightPadding
-    implicitHeight: implicitContentHeight + topPadding + bottomPadding
+    implicitWidth: Math.max(implicitContentWidth + leftPadding + rightPadding,
+                            compact && glyph ? Theme.mobileControlHeight : 0)
+    implicitHeight: Math.max(implicitContentHeight + topPadding + bottomPadding,
+                             compact ? Theme.mobileControlHeight : 0)
     leftPadding: Theme.spacingLarge
     rightPadding: Theme.spacingLarge
     topPadding: Theme.spacingMedium + (checked ? 0 : inactiveInset)
@@ -16,11 +18,12 @@ T.TabButton {
     readonly property int inactiveInset: 2
     // glyph を入れると、文字の代わりにアイコンを出す。
     property string glyph
+    property bool compact: false
 
     contentItem: Text {
         text: control.glyph || control.text
         font.family: control.glyph ? Theme.iconFont : control.font.family
-        font.pixelSize: control.glyph ? Theme.iconSmall : control.font.pixelSize
+        font.pixelSize: control.glyph ? (control.compact ? Theme.icon : Theme.iconSmall) : control.font.pixelSize
         color: control.checked ? Theme.viewText : Theme.inactiveText
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter

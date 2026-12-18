@@ -314,6 +314,10 @@ bool hasCoarsePointer() {
 
 } // namespace
 
+bool Platform::isTouch() const {
+    return isAndroid() || (isWeb() && (m_mobileOverride >= 0 ? m_mobileOverride == 1 : hasCoarsePointer()));
+}
+
 void Platform::updateViewportWidth(qreal width) {
 #ifdef UTAUTTS_WASM
     // QMLの初期サイズや拡大率に左右されないよう、ブラウザの表示幅を使う。
@@ -322,9 +326,8 @@ void Platform::updateViewportWidth(qreal width) {
         width = viewport.as<double>();
 #endif
     // タッチ端末は画面幅に関係なくモバイルにする。幅はタッチ非対応の端末だけで使う。
-    const bool mobile = m_mobilePreview || isAndroid() || (isWeb() && (m_mobileOverride >= 0
-            ? m_mobileOverride == 1
-            : hasCoarsePointer() || (width > 0 && width < 768)));
+    const bool mobile = m_mobilePreview || isTouch()
+            || (isWeb() && m_mobileOverride < 0 && width > 0 && width < 768);
 #ifdef UTAUTTS_WASM
     const auto screen = emscripten::val::global("document")
             .call<emscripten::val>("getElementById", std::string("screen"));

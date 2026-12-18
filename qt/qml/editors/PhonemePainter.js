@@ -8,7 +8,7 @@ function paintKeyboard(ctx, root, theme, width, height) {
     ctx.fillRect(0, 0, width, height);
     const first = Math.max(root.lowestMidi, Math.floor(root.yToMidi(height)) - 1);
     const last = Math.min(root.highestMidi, Math.ceil(root.yToMidi(0)) + 1);
-    ctx.font = theme.fontXSmall + "px sans-serif";
+    ctx.font = root.labelFontSize + "px sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     for (let midi = first; midi <= last; ++midi) {
@@ -33,7 +33,7 @@ function paintKeyboard(ctx, root, theme, width, height) {
     ctx.beginPath();
     ctx.rect(0, root.lanesTop, width, root.lanesViewHeight);
     ctx.clip();
-    ctx.font = theme.fontXSmall + "px sans-serif";
+    ctx.font = root.labelFontSize + "px sans-serif";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     for (let lane = 0; lane < root.exprLanes.length; ++lane) {

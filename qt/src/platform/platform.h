@@ -38,6 +38,7 @@ public:
     bool isWeb() const;
     bool isAndroid() const;
     bool isMobile() const;
+    bool isTouch() const;
     bool hasNativeFileDialog() const;
     bool hasExternalTools() const;
     bool hasFfmpegBackend() const;

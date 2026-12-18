@@ -66,6 +66,7 @@ Item {
     readonly property int minimumRowHeight: 8
     readonly property int maximumRowHeight: 64
     readonly property real keyboardWidth: 48
+    readonly property int labelFontSize: compact ? Theme.fontMedium : Theme.fontXSmall
     readonly property real waveformHeight: 40
     // 半音の線に吸い付く範囲（半音単位）。
     readonly property real pitchSnapRadius: 0.3
@@ -1882,7 +1883,7 @@ Item {
                                 anchors.margins: Theme.spacingSmall
                                 text: root.displayName(unitBand.unitData)
                                 color: Theme.accentText
-                                font.pixelSize: Theme.fontXSmall
+                                font.pixelSize: root.labelFontSize
                                 elide: Text.ElideRight
                                 visible: parent.width >= 28 && unitBand.editable
                             }

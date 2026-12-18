@@ -11,8 +11,8 @@ import UtauTTS.Platform 1.0
         readonly property bool mobileLayout: window.mobileLayout
         readonly property int cardControlHeight: mobileLayout ? Theme.mobileControlHeight : Theme.cardHeight
         readonly property int paramComboHeight: mobileLayout ? Theme.mobileControlHeight : -1
-        readonly property int paramSpinHeight: mobileLayout ? Theme.largeButton : -1
-        readonly property int paramSpinWidth: mobileLayout ? 116 : Theme.fieldWidthSmall
+        readonly property int paramSpinHeight: mobileLayout ? Theme.mobileControlHeight : -1
+        readonly property int paramSpinWidth: mobileLayout ? Theme.fieldWidthSmall + Theme.touchTarget : Theme.fieldWidthSmall
         readonly property int paramSliderHeight: mobileLayout ? 36 : -1
         readonly property int labelFontSize: mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
         readonly property int controlFontSize: mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
@@ -393,7 +393,7 @@ import UtauTTS.Platform 1.0
             id: pitchPane
             SplitView.fillHeight: window.intonationLab
             SplitView.preferredHeight: window.intonationLab ? 0 : editorSplitView.mobileLayout
-                    ? Math.min(352, Math.max(150, editorSplitView.height - 96)) : 330
+                    ? Math.min(400, Math.max(150, editorSplitView.height - 96)) : 330
             SplitView.minimumHeight: 150
             padding: 0
             clip: true
@@ -429,18 +429,20 @@ import UtauTTS.Platform 1.0
                         objectName: "pitchModeTabs"
                         anchors.left: parent.left
                         anchors.top: parent.top
-                        font.pixelSize: Theme.fontMedium
+                        font.pixelSize: editorSplitView.mobileLayout ? Theme.fontMobileBody : Theme.fontMedium
                         z: 3
                         spacing: -1
 
                         DocumentTabButton {
                             id: basicPitchTab
                             width: implicitWidth
+                            compact: editorSplitView.mobileLayout
                             text: window.translator.tr("main.pitch.basic")
                         }
                         DocumentTabButton {
                             id: extendedPitchTab
                             width: implicitWidth
+                            compact: editorSplitView.mobileLayout
                             text: window.translator.tr("main.pitch.extended")
                             onCheckedChanged: {
                                 if (checked)
@@ -459,6 +461,7 @@ import UtauTTS.Platform 1.0
                         DocumentTabButton {
                             id: handTool
                             height: pitchModeTabs.height
+                            compact: editorSplitView.mobileLayout
                             ButtonGroup.group: pitchToolMode
                             checked: true
                             glyph: "\ue925"
@@ -468,6 +471,7 @@ import UtauTTS.Platform 1.0
                         DocumentTabButton {
                             id: penTool
                             height: pitchModeTabs.height
+                            compact: editorSplitView.mobileLayout
                             ButtonGroup.group: pitchToolMode
                             glyph: "\ue3c9"
                             ToolTip.visible: hovered
@@ -477,6 +481,7 @@ import UtauTTS.Platform 1.0
                             id: eraserTool
                             objectName: "eraserTool"
                             height: pitchModeTabs.height
+                            compact: editorSplitView.mobileLayout
                             ButtonGroup.group: pitchToolMode
                             glyph: ""
                             ToolTip.visible: hovered
