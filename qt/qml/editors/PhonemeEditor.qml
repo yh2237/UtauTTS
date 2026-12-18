@@ -1300,6 +1300,54 @@ Item {
                             root.scrollTimelineVertically(event.angleDelta.y, event.y);
                     }
                 }
+
+                MouseArea {
+                    id: keyboardDrag
+                    objectName: "keyboardDrag"
+                    anchors.fill: parent
+                    property bool touchInput: false
+                    property bool lanes: false
+                    property bool dragging: false
+                    property real pressY: 0
+                    property real startScroll: 0
+                    property var samples: []
+                    cursorShape: dragging ? Qt.ClosedHandCursor : Qt.ArrowCursor
+
+                    onPressed: mouse => {
+                        flickTimer.stop();
+                        rollScrollAnimation.stop();
+                        lanesScrollAnimation.stop();
+                        touchInput = mouse.source !== Qt.MouseEventNotSynthesized;
+                        lanes = mouse.y >= root.lanesTop;
+                        dragging = false;
+                        pressY = mouse.y;
+                        startScroll = lanes ? root.lanesScrollY : root.rollScrollY;
+                        samples = [{t: Date.now(), x: 0, y: mouse.y}];
+                    }
+                    onPositionChanged: mouse => {
+                        if (!dragging && Math.abs(mouse.y - pressY) < (touchInput ? 8 : 3))
+                            return;
+                        dragging = true;
+                        const value = startScroll - (mouse.y - pressY);
+                        if (lanes)
+                            root.setLanesScroll(value);
+                        else
+                            root.setRollScroll(value);
+                        const now = Date.now();
+                        samples = samples.filter(sample => now - sample.t <= 100)
+                                .concat([{t: now, x: 0, y: mouse.y}]);
+                    }
+                    onReleased: {
+                        if (dragging && touchInput)
+                            flickTimer.fling(samples, lanes);
+                        dragging = false;
+                        samples = [];
+                    }
+                    onCanceled: {
+                        dragging = false;
+                        samples = [];
+                    }
+                }
             }
 
             Flickable {
@@ -1439,17 +1487,6 @@ Item {
                         frameLast = frameErasing ? root.eraseFrameTo(lastPX, frameLast)
                                                  : root.paintFrameTo(lastPX, lastPY, frameLast, lastModifiers);
                     }
-                }
-
-                function startFlick() {
-                    const velocity = PhonemeGestures.releaseVelocity(panSamples, Date.now());
-                    panSamples = [];
-                    if (Math.abs(velocity.x) < 0.1 && Math.abs(velocity.y) < 0.1)
-                        return;
-                    flickTimer.vx = velocity.x;
-                    flickTimer.vy = velocity.y;
-                    flickTimer.lanes = panLanes;
-                    flickTimer.restart();
                 }
 
                 onPressed: mouse => {
@@ -1666,7 +1703,8 @@ Item {
                     else if (activeKind === "timing")
                         root.finishDrag(false);
                     else if (activeKind === "background" && touchInput)
-                        startFlick();
+                        flickTimer.fling(panSamples, panLanes);
+                    panSamples = [];
                     activeKind = "";
                     dragCursor = 0;
                     if (!pressMoved && pendingSelect >= 0)
@@ -1773,6 +1811,17 @@ Item {
                 property real vx: 0
                 property real vy: 0
                 property bool lanes: false
+
+                function fling(samples, inLanes) {
+                    const velocity = PhonemeGestures.releaseVelocity(samples, Date.now());
+                    if (Math.abs(velocity.x) < 0.1 && Math.abs(velocity.y) < 0.1)
+                        return;
+                    vx = velocity.x;
+                    vy = velocity.y;
+                    lanes = inLanes;
+                    restart();
+                }
+
                 onTriggered: {
                     const x = Math.max(0, Math.min(root.horizontalMaximum, timelineViewport.contentX - vx * interval));
                     if (x === timelineViewport.contentX)

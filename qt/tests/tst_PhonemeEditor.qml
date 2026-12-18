@@ -725,6 +725,30 @@ TestCase {
         verify(editor.rowHeight > before);
     }
 
+    function test_draggingTheKeyboardColumnScrolls() {
+        const x = editor.contentMargin + editor.frameInset + editor.keyboardWidth / 2;
+        const touch = touchEvent(editor);
+        editor.setRollScroll(editor.rollScrollMaximum / 2);
+        const roll = editor.rollScrollY;
+        const y = rollYAt(editor.rollHeight / 2);
+        touch.press(0, editor, x, y).commit();
+        touch.move(0, editor, x, y + 20).commit();
+        touch.move(0, editor, x, y + 40).commit();
+        touch.release(0, editor, x, y + 40).commit();
+        compare(editor.rollScrollY, roll - 40);
+
+        editor.lanesPreferredHeight = editor.lanesMinimumHeight;
+        waitForRendering(editor);
+        verify(editor.lanesScrollMaximum > 0);
+        editor.setLanesScroll(0);
+        const laneY = rollYAt(editor.lanesTop + editor.lanesViewHeight / 2);
+        touch.press(0, editor, x, laneY).commit();
+        touch.move(0, editor, x, laneY - 10).commit();
+        touch.move(0, editor, x, laneY - 20).commit();
+        touch.release(0, editor, x, laneY - 20).commit();
+        compare(editor.lanesScrollY, Math.min(editor.lanesScrollMaximum, 20));
+    }
+
     function test_touchFlickKeepsScrolling() {
         editor.zoomFactor = 3;
         editor.horizontalOffset = 0;
