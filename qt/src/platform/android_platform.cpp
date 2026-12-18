@@ -1,17 +1,15 @@
 #include "platform/android_platform.h"
 
+#include <QCoreApplication>
+#include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QJniEnvironment>
+#include <QJniObject>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
 #include <QUuid>
-
-#ifdef Q_OS_ANDROID
-#include <QCoreApplication>
-#include <QDebug>
-#include <QJniEnvironment>
-#include <QJniObject>
 #include <QtCore/qcoreapplication_platform.h>
 #include <QtCore/qnativeinterface.h>
 
@@ -31,19 +29,9 @@ QString bridgeCallOneString(const char *method) {
                                                  "(Landroid/content/Context;)Ljava/lang/String;",
                                                  context.object<jobject>());
 }
-}
-#endif
-
-bool androidPlatformUsed() {
-#ifdef Q_OS_ANDROID
-    return true;
-#else
-    return false;
-#endif
-}
+} // namespace
 
 bool androidPlatformInitialize() {
-#ifdef Q_OS_ANDROID
     static bool initialized = false;
     if (initialized) {
         return true;
@@ -59,13 +47,9 @@ bool androidPlatformInitialize() {
     qputenv("UTAUTTS_RUNTIME_DIR", nativeLibraryDir.toUtf8());
     initialized = true;
     return true;
-#else
-    return true;
-#endif
 }
 
 QString androidResourceRoot() {
-#ifdef Q_OS_ANDROID
     const QString path = bridgeCallOneString("getFilesDir");
     if (!path.isEmpty() && !path.startsWith(QStringLiteral("AndroidBridge"))) {
         QDir().mkpath(path);
@@ -74,25 +58,17 @@ QString androidResourceRoot() {
     const QString fallback = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
     QDir().mkpath(fallback);
     return fallback;
-#else
-    return {};
-#endif
 }
 
 QString androidNativeLibraryDir() {
-#ifdef Q_OS_ANDROID
     const QString path = bridgeCallOneString("getNativeLibraryDir");
     if (!path.isEmpty() && !path.startsWith(QStringLiteral("AndroidBridge"))) {
         return path;
     }
     return {};
-#else
-    return {};
-#endif
 }
 
 bool androidEnsureRuntime(QString *error) {
-#ifdef Q_OS_ANDROID
 #ifndef UTAUTTS_ANDROID_RUNTIME_ID
 #define UTAUTTS_ANDROID_RUNTIME_ID "dev"
 #endif
@@ -125,15 +101,10 @@ bool androidEnsureRuntime(QString *error) {
         return false;
     }
     return true;
-#else
-    Q_UNUSED(error);
-    return true;
-#endif
 }
 
 bool androidSaveFile(const QString &localPath, const QString &displayName, const QString &mime,
                      QString *location, QString *error, bool showDialog) {
-#ifdef Q_OS_ANDROID
     QJniObject context = androidContext();
     if (!context.isValid()) {
         if (error) {
@@ -170,22 +141,10 @@ bool androidSaveFile(const QString &localPath, const QString &displayName, const
         error->clear();
     }
     return true;
-#else
-    Q_UNUSED(localPath);
-    Q_UNUSED(displayName);
-    Q_UNUSED(mime);
-    Q_UNUSED(location);
-    Q_UNUSED(showDialog);
-    if (error) {
-        *error = QStringLiteral("Android platform is unavailable");
-    }
-    return false;
-#endif
 }
 
 bool androidSaveBytes(const QByteArray &data, const QString &displayName, const QString &mime,
                       QString *location, QString *error, bool showDialog) {
-#ifdef Q_OS_ANDROID
     const QString tempPath = QDir(QDir::tempPath()).filePath(
             QStringLiteral("utautts-export-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
     QFile file(tempPath);
@@ -199,21 +158,9 @@ bool androidSaveBytes(const QByteArray &data, const QString &displayName, const 
     const bool ok = androidSaveFile(tempPath, displayName, mime, location, error, showDialog);
     QFile::remove(tempPath);
     return ok;
-#else
-    Q_UNUSED(data);
-    Q_UNUSED(displayName);
-    Q_UNUSED(mime);
-    Q_UNUSED(location);
-    Q_UNUSED(showDialog);
-    if (error) {
-        *error = QStringLiteral("Android platform is unavailable");
-    }
-    return false;
-#endif
 }
 
 bool androidPickFile(const QString &kind, const QString &mime, QString *error) {
-#ifdef Q_OS_ANDROID
     QJniObject context = androidContext();
     if (!context.isValid()) {
         if (error) {
@@ -234,20 +181,8 @@ bool androidPickFile(const QString &kind, const QString &mime, QString *error) {
         return false;
     }
     return true;
-#else
-    Q_UNUSED(kind);
-    Q_UNUSED(mime);
-    if (error) {
-        *error = QStringLiteral("Android platform is unavailable");
-    }
-    return false;
-#endif
 }
 
 QString androidTakePickResult() {
-#ifdef Q_OS_ANDROID
     return QJniObject::callStaticMethod<QString>(bridgeClass, "takePickResult", "()Ljava/lang/String;");
-#else
-    return {};
-#endif
 }

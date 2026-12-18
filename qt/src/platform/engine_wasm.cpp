@@ -4,12 +4,13 @@
 #include <QJsonObject>
 #include <QJsonParseError>
 #include <QString>
+#include <string>
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten/val.h>
 #endif
 
-// 同期モード用。Qtのイベントループを中断しないよう、失敗は_errorで返す。
+// wasm用。Qtのイベントループを中断しないよう、実行中は_errorで返す。
 
 QVariantMap callNative(uintptr_t, const QByteArray &method, const QVariantMap &request) {
 #ifdef __EMSCRIPTEN__
@@ -20,7 +21,8 @@ QVariantMap callNative(uintptr_t, const QByteArray &method, const QVariantMap &r
     const QByteArray requestJSON =
         QJsonDocument::fromVariant(request).toJson(QJsonDocument::Compact);
     emscripten::val response = api.call<emscripten::val>(
-        "call", std::string(method.constData()), std::string(requestJSON.constData()));
+        "call", std::string(method.constData(), method.size()),
+        std::string(requestJSON.constData(), requestJSON.size()));
     const QString text = QString::fromStdString(response.as<std::string>());
     QJsonParseError parseError;
     const QJsonDocument document = QJsonDocument::fromJson(text.toUtf8(), &parseError);

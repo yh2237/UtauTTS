@@ -3,7 +3,6 @@
 #include <QByteArray>
 #include <QString>
 
-bool androidPlatformUsed();
 bool androidPlatformInitialize();
 QString androidResourceRoot();
 QString androidNativeLibraryDir();

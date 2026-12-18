@@ -28,6 +28,7 @@ class QTranslator;
 class QZipWriter;
 
 QStringList updateLockPaths(const QString &target);
+bool updateInProgress();
 
 class Backend final : public QObject {
     Q_OBJECT
@@ -387,11 +388,9 @@ private:
     QFuture<QVariantMap> m_initializationFuture;
     QFuture<void> m_initializationTask;
 #endif
-#ifdef UTAUTTS_WASM
     bool m_wasmAsync = false;
     qulonglong m_wasmCallSerial = 0;
     QHash<qulonglong, std::function<void(const QVariantMap &)>> m_wasmCallbacks;
-#endif
     int m_activeCallCount = 0;
     QVariantList m_voicebanks, m_models, m_settingDefinitions, m_dictionaryEntries;
     QVariantList m_renderers, m_resamplers, m_wavtools;
@@ -460,10 +459,10 @@ private:
     QHash<QString, QString> languageDisplayNames() const;
     void applyLanguage();
     void configureFfmpegPath(const QString &path);
-    void startAndroidPick(const QString &kind);
-    void pollAndroidPick();
-    void finishAndroidPick(const QString &result);
+    void startFilePick(const QString &kind);
+    void pollFilePick();
+    void finishFilePick(const QString &result);
     bool savePreviewAndroid(const QUrl &destination, bool withSidecars);
-    QTimer *m_androidPickTimer = nullptr;
-    QString m_androidPickKind;
+    QTimer *m_filePickTimer = nullptr;
+    QString m_filePickKind;
 };

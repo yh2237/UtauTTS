@@ -1,7 +1,25 @@
 #pragma once
 
+#include <QByteArray>
+#include <QDir>
 #include <QObject>
 #include <QString>
+
+bool platformIsWeb();
+bool platformIsAndroid();
+bool platformHasFfmpegBackend();
+bool platformPathsEqual(const QString &a, const QString &b);
+void platformConfigureStartupEnvironment();
+void platformPrependSearchPath(const QString &path);
+QDir platformResourceRoot();
+QByteArray platformNativeConfig();
+QString platformDocumentsDirectory();
+QString platformDefaultExportDirectory();
+QString platformPathKey(const QString &path);
+QString platformExecutableSuffix();
+bool platformSetExecutable(const QString &path);
+QDir platformInstallationRoot();
+bool platformUpdaterProcessAlive(qint64 pid);
 
 class Platform : public QObject {
     Q_OBJECT

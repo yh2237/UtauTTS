@@ -47,11 +47,21 @@ qt_add_executable(utautts
     src/main.cpp
     src/backend.cpp
     src/backend.h
+    src/backend_internal.h
+    src/backend_settings.cpp
+    src/backend_engine.cpp
+    src/backend_voicebank.cpp
+    src/backend_reference_index.cpp
+    src/backend_export.cpp
+    src/backend_update.cpp
+    src/backend_dictionary.cpp
+    src/backend_log.cpp
     src/selftest.cpp
     src/selftest.h
     src/startuptrace.h
     src/utautts_abi.h
     src/platform/engine.h
+    src/platform/host.h
     src/platform/media.h
     src/platform/platform.h
 )
@@ -62,9 +72,9 @@ else()
     set(utautts_media_sources src/platform/media_devices.cpp src/platform/media_native.cpp)
 endif()
 if(EMSCRIPTEN)
-    target_sources(utautts PRIVATE src/platform/engine_wasm.cpp src/platform/media_wasm.cpp)
+    target_sources(utautts PRIVATE src/platform/engine_wasm.cpp src/platform/host_wasm.cpp src/platform/media_wasm.cpp)
 else()
-    target_sources(utautts PRIVATE src/platform/engine_native.cpp ${utautts_media_sources})
+    target_sources(utautts PRIVATE src/platform/engine_native.cpp src/platform/host_native.cpp ${utautts_media_sources})
 endif()
 target_sources(utautts PRIVATE src/platform/media_register.cpp src/platform/platform.cpp)
 if(ANDROID)

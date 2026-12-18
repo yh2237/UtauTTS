@@ -1,5 +1,5 @@
 #include "backend.h"
-#include "platform/android_platform.h"
+#include "platform/host.h"
 #include "platform/media.h"
 #include "platform/platform.h"
 #include "selftest.h"
@@ -8,7 +8,6 @@
 #include <QDirIterator>
 #include <QDebug>
 #include <QEventLoop>
-#include <QLibrary>
 #include <QTimer>
 #include <QDateTime>
 #include <QFile>
@@ -36,99 +35,6 @@
 #include <utility>
 
 Q_IMPORT_QML_PLUGIN(UtauTTSStylePlugin)
-
-#ifdef UTAUTTS_WASM
-#include <emscripten.h>
-
-EM_JS(void, installWasmWindowTitleFont, (const char *data, int size), {
-    const font = new FontFace("LINE Seed JP", HEAPU8.slice(data, data + size));
-    document.fonts.add(font);
-    font.load().catch(error => console.warn("window title font could not be loaded", error));
-});
-
-EM_JS(void, syncWasmWindowChrome, (int dark), {
-    const css = [
-        '.qt-screen { --border-width: 1px; }',
-        '.qt-window.frameless {',
-        '  border-radius: 8px;',
-        '  overflow: hidden;',
-        '  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14), 0 12px 32px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.12);',
-        '}',
-        '.qt-window.frameless .qt-window-contents { border-radius: 8px; }',
-        '.qt-window.frameless.inactive {',
-        '  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.10), 0 6px 18px rgba(0, 0, 0, 0.14), 0 1px 4px rgba(0, 0, 0, 0.08);',
-        '}',
-        '.qt-screen.utautts-dark .qt-window.frameless {',
-        '  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14), 0 14px 36px rgba(0, 0, 0, 0.56), 0 2px 10px rgba(0, 0, 0, 0.34);',
-        '}',
-        '.qt-screen.utautts-dark .qt-window.frameless.inactive {',
-        '  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.10), 0 8px 20px rgba(0, 0, 0, 0.38), 0 1px 6px rgba(0, 0, 0, 0.24);',
-        '}',
-        '.qt-window.has-border:not(.maximized) {',
-        '  background-color: #f3f3f3;',
-        '  border-color: rgba(0, 0, 0, 0.16);',
-        '  border-radius: 8px;',
-        '  overflow: hidden;',
-        '}',
-        '.qt-window.has-border.has-shadow {',
-        '  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22), 0 2px 8px rgba(0, 0, 0, 0.12);',
-        '}',
-        '.qt-window.has-border > .title-bar {',
-        '  height: 36px;',
-        '  padding: 0 0 0 12px;',
-        '  background-color: #f3f3f3;',
-        '  border-bottom: 1px solid #d4d4d4;',
-        '}',
-        '.qt-window .title-bar .window-name {',
-        '  font-family: "LINE Seed JP", system-ui, sans-serif;',
-        '  font-size: 13px;',
-        '  color: #1a1a1a;',
-        '}',
-        '.qt-window.has-border > .title-bar .image-button { width: 42px; height: 36px; }',
-        '.qt-window.has-border > .title-bar .action-button:hover { background-color: rgba(0, 0, 0, 0.06); }',
-        '.qt-window.has-border > .title-bar .action-button:hover img { filter: none; }',
-        '.qt-window.has-border > .title-bar .action-button:last-child:hover { background-color: #c42b1c; }',
-        '.qt-window.has-border > .title-bar .action-button:last-child:hover img { filter: brightness(0) invert(1); }',
-        '.qt-screen.utautts-dark .qt-window.has-border:not(.maximized) {',
-        '  background-color: #202020;',
-        '  border-color: rgba(255, 255, 255, 0.14);',
-        '}',
-        '.qt-screen.utautts-dark .qt-window.has-border.has-shadow {',
-        '  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56), 0 2px 10px rgba(0, 0, 0, 0.34);',
-        '}',
-        '.qt-screen.utautts-dark .qt-window.has-border > .title-bar {',
-        '  background-color: #202020;',
-        '  border-bottom-color: #353535;',
-        '}',
-        '.qt-screen.utautts-dark .qt-window.has-border > .title-bar .window-name { color: #ffffff; }',
-        '.qt-screen.utautts-dark .qt-window.has-border > .title-bar .image-button img { filter: brightness(0) invert(1); }',
-        '.qt-screen.utautts-dark .qt-window.has-border > .title-bar .action-button:hover { background-color: rgba(255, 255, 255, 0.08); }',
-        '.qt-screen.utautts-dark .qt-window.has-border > .title-bar .action-button:last-child:hover { background-color: #c42b1c; }'
-    ].join('\n');
-    for (const container of document.querySelectorAll("#qt-shadow-container")) {
-        const root = container.shadowRoot;
-        if (!root) continue;
-        let style = root.querySelector("#utautts-window-chrome");
-        if (!style) {
-            style = document.createElement("style");
-            style.id = "utautts-window-chrome";
-            root.appendChild(style);
-        }
-        if (style.textContent !== css) style.textContent = css;
-        for (const screen of root.querySelectorAll(".qt-screen")) {
-            screen.classList.toggle("utautts-dark", !!dark);
-        }
-    }
-});
-#endif
-
-#ifdef Q_OS_WIN
-#include <windows.h>
-#else
-#include <cerrno>
-#include <signal.h>
-#include <sys/types.h>
-#endif
 
 namespace {
 QString readTextResource(const QString &path) {
@@ -250,55 +156,6 @@ QVariantList legalDocuments() {
     return documents;
 }
 
-bool updateProcessAlive(qint64 pid) {
-    if (pid <= 0)
-        return false;
-#ifdef Q_OS_WIN
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
-                                 static_cast<DWORD>(pid));
-    if (!process)
-        return false;
-    DWORD exitCode = 0;
-    const bool alive = GetExitCodeProcess(process, &exitCode) && exitCode == STILL_ACTIVE;
-    CloseHandle(process);
-    return alive;
-#elif defined(Q_OS_LINUX)
-    // PIDは再利用されるため、番号だけでなく実行ファイル名も確かめる。
-    QFile file(QStringLiteral("/proc/%1/cmdline").arg(pid));
-    if (!file.open(QIODevice::ReadOnly))
-        return false;
-    return file.readAll().contains("utautts-updater");
-#else
-    if (::kill(static_cast<pid_t>(pid), 0) == 0)
-        return true;
-    return errno == EPERM;
-#endif
-}
-
-// さすがに30分は超えん
-constexpr qint64 maxUpdateLockAgeMS = 30 * 60 * 1000;
-
-bool updateLockActive(const QFileInfo &info) {
-    QFile file(info.absoluteFilePath());
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-        return info.lastModified().msecsTo(QDateTime::currentDateTimeUtc()) < 60 * 1000;
-    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
-    const QJsonObject state = document.isObject() ? document.object() : QJsonObject{};
-    QDateTime startedAt = QDateTime::fromString(
-        state.value(QStringLiteral("started_at")).toString(), Qt::ISODateWithMs);
-    if (!startedAt.isValid())
-        startedAt = info.lastModified();
-    if (!startedAt.isValid())
-        return false;
-    const qint64 ageMS = startedAt.toUTC().msecsTo(QDateTime::currentDateTimeUtc());
-    const qint64 pid = state.value(QStringLiteral("updater_pid")).toInteger();
-    if (pid > 0 && updateProcessAlive(pid))
-        return true;
-    if (ageMS >= maxUpdateLockAgeMS)
-        return false;
-    return ageMS >= -5000 && ageMS < 60 * 1000;
-}
-
 void reportStartupFailure(const QStringList &errors, bool showWindow) {
     QStringList lines{
         QStringLiteral("UtauTTSを起動できませんでした。"),
@@ -330,114 +187,19 @@ void reportStartupFailure(const QStringList &errors, bool showWindow) {
     fallback.loadData(qml, QUrl(QStringLiteral("qrc:/startup-error.qml")));
 }
 
-bool updateInProgress() {
-#ifdef Q_OS_ANDROID
-    return false;
-#endif
-    if (qEnvironmentVariable("UTAUTTS_UPDATE_RELAUNCH") == QLatin1String("1"))
-        return false;
-    QDir root(QCoreApplication::applicationDirPath());
-    if (root.dirName().compare(QLatin1String("app"), Qt::CaseInsensitive) == 0)
-        root.cdUp();
-#ifdef Q_OS_MACOS
-    if (root.dirName().compare(QLatin1String("MacOS"), Qt::CaseInsensitive) == 0) {
-        root.cdUp();
-        root.cdUp();
-        root.cdUp();
-    }
-#endif
-    const QStringList lockPaths = updateLockPaths(root.absolutePath());
-    bool active = false;
-    QStringList stalePaths;
-    QStringList activePaths;
-    for (const QString &path : lockPaths) {
-        if (QFileInfo::exists(path)) {
-            const QFileInfo info(path);
-            if (updateLockActive(info)) {
-                active = true;
-                activePaths.append(path);
-            } else {
-                stalePaths.append(path);
-            }
-        }
-    }
-    for (const QString &path : stalePaths)
-        QFile::remove(path);
-    if (!active)
-        return false;
-    const QString message = QStringLiteral(
-            "更新中のロックが残っているため起動しませんでした: %1\n"
-            "更新が中断された場合は、このファイルを削除してから起動してください。")
-            .arg(activePaths.join(QStringLiteral(", ")));
-    qCritical().noquote() << message;
-    QFile log(QDir(QCoreApplication::applicationDirPath())
-                  .filePath(QStringLiteral("startup-error.log")));
-    if (log.open(QIODevice::WriteOnly | QIODevice::Text))
-        QTextStream(&log) << message << '\n';
-#ifdef Q_OS_WIN
-    const QString title = QStringLiteral("UtauTTS 更新中");
-    const QString text = QStringLiteral(
-        "UtauTTSを更新しています。完了すると自動的に再起動します。\n\n"
-        "更新が中断された場合は、インストール先のutautts.exeから起動して復旧してください。");
-    MessageBoxW(nullptr, reinterpret_cast<LPCWSTR>(text.utf16()),
-                reinterpret_cast<LPCWSTR>(title.utf16()), MB_OK | MB_ICONINFORMATION);
-#endif
-    return true;
-}
-
-#ifndef UTAUTTS_WASM
-#ifdef Q_OS_WIN
-struct WindowsTimerResolution {
-    using TimePeriodFn = unsigned int(__stdcall *)(unsigned int);
-    TimePeriodFn endPeriod = nullptr;
-    bool active = false;
-    WindowsTimerResolution() {
-        if (auto *beginPeriod = reinterpret_cast<TimePeriodFn>(
-                    QLibrary::resolve(QStringLiteral("winmm"), "timeBeginPeriod"))) {
-            endPeriod = reinterpret_cast<TimePeriodFn>(
-                    QLibrary::resolve(QStringLiteral("winmm"), "timeEndPeriod"));
-            active = (beginPeriod(1) == 0);
-        }
-    }
-    ~WindowsTimerResolution() {
-        if (active && endPeriod)
-            endPeriod(1);
-    }
-};
-#endif
-#endif
 }
 
 int main(int argc, char *argv[]) {
     startupTrace("main");
     if (qEnvironmentVariableIsSet("UTAUTTS_QML_PROFILE"))
         QQmlDebuggingEnabler::enableDebugging(true);
-#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS) && !defined(Q_OS_ANDROID)
-    // Linuxデスクトップ統合（特にKDE Plasmaのplatform theme）が
-    // QQuickStyle::setStyleを上書きしてBreeze等に切り替えるため、
-    // 起動前にデスクトップ統合を無効化しWindows版と同一のUIを維持する。
-    qputenv("XDG_CURRENT_DESKTOP", "X-Generic");
-    qputenv("XDG_SESSION_DESKTOP", "X-Generic");
-    qputenv("DESKTOP_SESSION", "default");
-    qputenv("KDE_FULL_SESSION", "");
-#endif
-#if defined(Q_OS_LINUX) && !defined(UTAUTTS_WASM) && !defined(Q_OS_ANDROID)
-    const QByteArray imModule = qgetenv("QT_IM_MODULE");
-    if (!qEnvironmentVariableIsSet("QT_IM_MODULES") && !imModule.isEmpty() && imModule != "none")
-        qputenv("QT_IM_MODULES", imModule + ";wayland;ibus");
-#endif
+    platformConfigureStartupEnvironment();
     QQuickStyle::setStyle(QStringLiteral("UtauTTSStyle"));
     registerMediaTypes();
     registerPlatformSingleton();
     QApplication app(argc, argv);
-#ifdef Q_OS_ANDROID
-    androidPlatformInitialize();
-#endif
-#ifndef UTAUTTS_WASM
-#ifdef Q_OS_WIN
-    WindowsTimerResolution timerResolution;
-#endif
-#endif
+    platformInitialize();
+    PlatformTimerResolution timerResolution;
     app.setApplicationName(UTAUTTS_APP_NAME);
     app.setApplicationDisplayName(UTAUTTS_APP_NAME);
     app.setApplicationVersion(UTAUTTS_VERSION);
@@ -470,7 +232,7 @@ int main(int argc, char *argv[]) {
         QFile titleFont(QStringLiteral(":/fonts/LINESeedJP-Regular.ttf"));
         if (titleFont.open(QIODevice::ReadOnly)) {
             const QByteArray bytes = titleFont.readAll();
-            installWasmWindowTitleFont(bytes.constData(), static_cast<int>(bytes.size()));
+            platformInstallWindowTitleFont(bytes);
         }
     }
 #endif
@@ -490,7 +252,7 @@ int main(int argc, char *argv[]) {
         selfTestSettings = std::make_unique<QTemporaryDir>();
         if (!selfTestSettings->isValid())
             return 2;
-        qputenv("UTAUTTS_SELF_TEST_DIRECTORY", selfTestSettings->path().toUtf8());
+        qputenv("UTAUTTS_SELF_TEST_DIRECTORY", selfTestSettings->path().toLocal8Bit());
     }
 
     if (updateInProgress())
@@ -541,12 +303,10 @@ int main(int argc, char *argv[]) {
     QObject::connect(&backend, &Backend::languageChanged, &app, [&backend, applyUiFont] {
         applyUiFont(backend.resolvedLanguage());
     });
-#ifdef UTAUTTS_WASM
-    syncWasmWindowChrome(backend.darkMode() ? 1 : 0);
+    platformSyncWindowChrome(backend.darkMode());
     QObject::connect(&backend, &Backend::themeChanged, &app, [&backend] {
-        syncWasmWindowChrome(backend.darkMode() ? 1 : 0);
+        platformSyncWindowChrome(backend.darkMode());
     });
-#endif
     QQmlApplicationEngine engine;
     QStringList startupErrors;
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
