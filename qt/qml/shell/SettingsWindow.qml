@@ -33,7 +33,6 @@ AdaptiveDialogWindow {
         id: settingsView
         anchors.fill: parent
         hostWindow: root.hostWindow
-        hostPalette: root.hostPalette
         backend: root.backend
         translator: root.translator
         audioOutputDevices: root.audioOutputDevices

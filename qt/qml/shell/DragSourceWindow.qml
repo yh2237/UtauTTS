@@ -27,8 +27,6 @@ Window {
     palette: hostPalette
     color: palette.window
 
-    property bool exoDrag: root.files.length === 1 && String(root.files[0]).toLowerCase().endsWith(".exo")
-
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: Theme.spacingXLarge

@@ -12,7 +12,6 @@ import UtauTTSStyle
 Item {
     id: root
     required property var hostWindow
-    required property var hostPalette
     required property var backend
     required property var translator
     readonly property bool compact: width < 600
@@ -56,13 +55,7 @@ Item {
     property alias pendingExportAllShortcut: draftObject.exportAllShortcut
     property var languageCodes: root.backend.languageCodes()
     function languageLabels() {
-        const labels = [];
-        for (let index = 0; index < root.languageCodes.length; ++index) {
-            const code = root.languageCodes[index];
-            labels.push(code === "auto" ? root.translator.tr("settings.language.auto")
-                                        : root.backend.languageDisplayName(code));
-        }
-        return labels;
+        return SettingsIO.languageLabels(root.backend, root.translator);
     }
 
     function settingsPageLabels() {
@@ -182,7 +175,7 @@ Item {
                       settingRow.modelData.label
                       || settingRow.modelData.id)
         }
-        SpinBox {
+        ValueSpinBox {
             id: settingSpinBox
             visible: settingRow.settingType === "integer"
                      || settingRow.settingType === "number"
@@ -194,13 +187,7 @@ Item {
                            * settingRow.factor)
             stepSize: settingRow.stepSize()
             value: settingRow.scaledValue()
-            editable: true
             textFromValue: value => settingRow.textValue(value)
-            Binding {
-                target: settingSpinBox.contentItem
-                property: "text"
-                value: settingSpinBox.textFromValue(settingSpinBox.value, settingSpinBox.locale)
-            }
             valueFromText: text => settingRow.parsedValue(text)
             onValueModified: settingRow.applyValue(value)
         }
@@ -299,36 +286,9 @@ Item {
         });
     }
 
-    function resetDefaultVoicebank() { SettingsIO.reset(draftObject, "defaultVoicebankId"); }
-    function resetDefaultAliasPolicy() { SettingsIO.reset(draftObject, "defaultAliasPolicy"); }
-    function resetDefaultModel() { SettingsIO.reset(draftObject, "defaultModelId", root.backend); }
-    function resetDefaultTone() { SettingsIO.reset(draftObject, "defaultTone"); }
-    function resetDefaultRenderer() { SettingsIO.reset(draftObject, "defaultRenderer"); }
-    function resetDefaultResampler() { SettingsIO.reset(draftObject, "defaultResampler"); }
-    function resetDefaultWavtool() { SettingsIO.reset(draftObject, "defaultWavtool"); }
-    function resetPreviewCacheFileCount() { SettingsIO.reset(draftObject, "previewCacheFileCount"); }
-    function resetExportTextEncoding() { SettingsIO.reset(draftObject, "exportTextEncoding"); }
-    function resetExportDirectory() { SettingsIO.reset(draftObject, "exportDirectory", root.backend); }
-    function resetExportOverwrite() { SettingsIO.reset(draftObject, "exportOverwrite"); }
-    function resetTheme() { SettingsIO.reset(draftObject, "darkMode"); }
-    function resetLanguage() { SettingsIO.reset(draftObject, "language"); }
-    function resetFfmpegPath() { SettingsIO.reset(draftObject, "ffmpegPath"); }
-    function resetAudioOutputDevice() { SettingsIO.reset(draftObject, "audioOutputDeviceId"); }
-    function resetUpdateCheckEnabled() { SettingsIO.reset(draftObject, "updateCheckEnabled"); }
-    function resetPreReleaseUpdateCheckEnabled() { SettingsIO.reset(draftObject, "preReleaseUpdateCheckEnabled"); }
-    function resetAutoPreviewEnabled() { SettingsIO.reset(draftObject, "autoPreviewEnabled"); }
-    function resetExtendedDetailsVisible() { SettingsIO.reset(draftObject, "extendedDetailsVisible"); }
-    function resetTachieVisible() { SettingsIO.reset(draftObject, "tachieVisible"); }
-    function resetCloseLogOnSuccess() { SettingsIO.reset(draftObject, "closeLogOnSuccess"); }
-    function resetSynthesizeShortcut() { SettingsIO.reset(draftObject, "synthesizeShortcut"); }
-    function resetSaveProjectShortcut() { SettingsIO.reset(draftObject, "saveProjectShortcut"); }
-    function resetReloadVoicebanksShortcut() { SettingsIO.reset(draftObject, "reloadVoicebanksShortcut"); }
-    function resetAddUtteranceShortcut() { SettingsIO.reset(draftObject, "addUtteranceShortcut"); }
-    function resetRemoveUtteranceShortcut() { SettingsIO.reset(draftObject, "removeUtteranceShortcut"); }
-    function resetUndoShortcut() { SettingsIO.reset(draftObject, "undoShortcut"); }
-    function resetRedoShortcut() { SettingsIO.reset(draftObject, "redoShortcut"); }
-    function resetExportShortcut() { SettingsIO.reset(draftObject, "exportShortcut"); }
-    function resetExportAllShortcut() { SettingsIO.reset(draftObject, "exportAllShortcut"); }
+    function resetField(field) {
+        SettingsIO.reset(root.draft, field, root.backend);
+    }
 
     function defaultVoicebankIndex() {
         let id = String(root.pendingDefaultVoicebankId || "");
@@ -372,17 +332,6 @@ Item {
         return root.backend.models.length ? 1 : 0;
     }
 
-    function audioOutputDeviceKey(device) {
-        if (!device)
-            return "";
-        let key = "";
-        if (device.id !== undefined && device.id !== null)
-            key = String(root.backend.audioOutputDeviceKey(device.id) || "");
-        if (!key.length && device.description)
-            key = "description:" + String(device.description);
-        return key;
-    }
-
     function audioOutputDeviceModel() {
         const rows = [{
             id: "",
@@ -391,7 +340,7 @@ Item {
         const devices = root.audioOutputDevices || [];
         for (let index = 0; index < devices.length; ++index) {
             const device = devices[index];
-            const id = root.audioOutputDeviceKey(device);
+            const id = SettingsIO.audioOutputDeviceKey(root.backend, device);
             if (!id.length)
                 continue;
             rows.push({
@@ -412,55 +361,6 @@ Item {
                 return index;
         }
         return 0;
-    }
-
-    function shortcutFromEvent(event) {
-        const key = event.key;
-        if (key === Qt.Key_Control || key === Qt.Key_Shift || key === Qt.Key_Alt || key === Qt.Key_Meta)
-            return "";
-
-        const parts = [];
-        if (event.modifiers & Qt.ControlModifier)
-            parts.push("Ctrl");
-        if (event.modifiers & Qt.AltModifier)
-            parts.push("Alt");
-        if (event.modifiers & Qt.ShiftModifier)
-            parts.push("Shift");
-        if (event.modifiers & Qt.MetaModifier)
-            parts.push("Meta");
-
-        let keyName = "";
-        if (key >= Qt.Key_A && key <= Qt.Key_Z)
-            keyName = String.fromCharCode(key);
-        else if (key >= Qt.Key_0 && key <= Qt.Key_9)
-            keyName = String.fromCharCode(key);
-        else if (key >= Qt.Key_F1 && key <= Qt.Key_F35)
-            keyName = "F" + (key - Qt.Key_F1 + 1);
-        else {
-            switch (key) {
-            case Qt.Key_Return:
-            case Qt.Key_Enter: keyName = "Enter"; break;
-            case Qt.Key_Space: keyName = "Space"; break;
-            case Qt.Key_Tab:
-            case Qt.Key_Backtab: keyName = "Tab"; break;
-            case Qt.Key_Escape: keyName = "Esc"; break;
-            case Qt.Key_Left: keyName = "Left"; break;
-            case Qt.Key_Right: keyName = "Right"; break;
-            case Qt.Key_Up: keyName = "Up"; break;
-            case Qt.Key_Down: keyName = "Down"; break;
-            case Qt.Key_Home: keyName = "Home"; break;
-            case Qt.Key_End: keyName = "End"; break;
-            case Qt.Key_PageUp: keyName = "PageUp"; break;
-            case Qt.Key_PageDown: keyName = "PageDown"; break;
-            case Qt.Key_Insert: keyName = "Insert"; break;
-            case Qt.Key_Delete: keyName = "Delete"; break;
-            case Qt.Key_Plus: keyName = "Plus"; break;
-            case Qt.Key_Minus: keyName = "Minus"; break;
-            case Qt.Key_Comma: keyName = "Comma"; break;
-            case Qt.Key_Period: keyName = "Period"; break;
-            }
-        }
-        return keyName ? parts.concat([keyName]).join("+") : "";
     }
 
     ColumnLayout {
@@ -522,7 +422,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetTheme()
+                                onResetRequested: root.resetField("darkMode")
                             }
                         }
 
@@ -541,7 +441,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetLanguage()
+                                onResetRequested: root.resetField("language")
                             }
                         }
 
@@ -559,7 +459,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetTachieVisible()
+                                onResetRequested: root.resetField("tachieVisible")
                             }
                         }
                     }
@@ -582,7 +482,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetAudioOutputDevice()
+                                onResetRequested: root.resetField("audioOutputDeviceId")
                             }
                         }
 
@@ -613,7 +513,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetFfmpegPath()
+                                onResetRequested: root.resetField("ffmpegPath")
                             }
                         }
                     }
@@ -634,7 +534,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetUpdateCheckEnabled()
+                                onResetRequested: root.resetField("updateCheckEnabled")
                             }
                         }
 
@@ -653,7 +553,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetPreReleaseUpdateCheckEnabled()
+                                onResetRequested: root.resetField("preReleaseUpdateCheckEnabled")
                             }
                         }
 
@@ -671,7 +571,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetAutoPreviewEnabled()
+                                onResetRequested: root.resetField("autoPreviewEnabled")
                             }
                         }
 
@@ -689,7 +589,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetExtendedDetailsVisible()
+                                onResetRequested: root.resetField("extendedDetailsVisible")
                             }
                         }
 
@@ -707,7 +607,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetCloseLogOnSuccess()
+                                onResetRequested: root.resetField("closeLogOnSuccess")
                             }
                         }
 
@@ -717,33 +617,25 @@ Item {
                                 text: root.translator.tr("settings.previewCacheFileCount")
                                 Layout.fillWidth: true
                             }
-                            SpinBox {
+                            ValueSpinBox {
                                 id: previewCacheSpin
                                 Layout.preferredWidth: Theme.fieldWidthLarge
                                 from: 1
                                 to: 256
                                 value: root.pendingPreviewCacheFileCount
-                                editable: true
                                 property string unitText: root.translator.tr("settings.previewCacheFileCount.unit")
                                 textFromValue: value => value + " " + previewCacheSpin.unitText
-                                Binding {
-                                    target: previewCacheSpin.contentItem
-                                    property: "text"
-                                    value: previewCacheSpin.textFromValue(
-                                               previewCacheSpin.value,
-                                               previewCacheSpin.locale)
-                                }
                                 valueFromText: text => parseInt(text)
                                 onValueModified: root.pendingPreviewCacheFileCount = value
                                 TapHandler {
                                     acceptedButtons: Qt.LeftButton
                                     grabPermissions: PointerHandler.CanTakeOverFromAnything
-                                    onDoubleTapped: root.resetPreviewCacheFileCount()
+                                    onDoubleTapped: root.resetField("previewCacheFileCount")
                                 }
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetPreviewCacheFileCount()
+                                onResetRequested: root.resetField("previewCacheFileCount")
                             }
                         }
                     }
@@ -764,7 +656,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetExportTextEncoding()
+                                onResetRequested: root.resetField("exportTextEncoding")
                             }
                         }
 
@@ -794,7 +686,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetExportDirectory()
+                                onResetRequested: root.resetField("exportDirectory")
                             }
                         }
 
@@ -813,7 +705,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetExportOverwrite()
+                                onResetRequested: root.resetField("exportOverwrite")
                             }
                         }
                     }
@@ -844,7 +736,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetDefaultVoicebank()
+                                onResetRequested: root.resetField("defaultVoicebankId")
                             }
                         }
                         RowLayout {
@@ -864,7 +756,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetDefaultTone()
+                                onResetRequested: root.resetField("defaultTone")
                             }
                         }
                         Repeater {
@@ -883,12 +775,7 @@ Item {
                             ComboBox {
                                 id: defaultAliasPolicyCombo
                                 Layout.preferredWidth: Theme.fieldWidthLarge
-                                model: [
-                                    { id: "auto", display_name: root.translator.tr("main.aliasPolicy.auto") },
-                                    { id: "vcv-prefer", display_name: root.translator.tr("main.aliasPolicy.vcvPrefer") },
-                                    { id: "cvvc-prefer", display_name: root.translator.tr("main.aliasPolicy.cvvcPrefer") },
-                                    { id: "cv-only", display_name: root.translator.tr("main.aliasPolicy.cvOnly") }
-                                ]
+                                model: root.hostWindow.aliasPolicyOptions()
                                 textRole: "display_name"
                                 valueRole: "id"
                                 currentIndex: count > 0 ? indexOfValue(root.pendingDefaultAliasPolicy) : -1
@@ -896,7 +783,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetDefaultAliasPolicy()
+                                onResetRequested: root.resetField("defaultAliasPolicy")
                             }
                         }
                         RowLayout {
@@ -919,7 +806,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetDefaultModel()
+                                onResetRequested: root.resetField("defaultModelId")
                             }
                         }
                         RowLayout {
@@ -941,7 +828,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetDefaultRenderer()
+                                onResetRequested: root.resetField("defaultRenderer")
                             }
                         }
                         RowLayout {
@@ -961,7 +848,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetDefaultResampler()
+                                onResetRequested: root.resetField("defaultResampler")
                             }
                         }
                         RowLayout {
@@ -981,7 +868,7 @@ Item {
                             }
                             SettingsResetButton {
                                 translator: root.translator
-                                onResetRequested: root.resetDefaultWavtool()
+                                onResetRequested: root.resetField("defaultWavtool")
                             }
                         }
                         ColumnLayout {
@@ -1044,294 +931,79 @@ Item {
                             wrapMode: Text.WordWrap
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.translator.tr("settings.shortcut.undo")
-                            }
-                            TextField {
-                                id: undoShortcutField
-                                Layout.preferredWidth: Theme.fieldWidth
-                                text: root.pendingUndoShortcut
-                                readOnly: true
-                                selectByMouse: false
-                                onActiveFocusChanged: if (activeFocus) selectAll()
-                                Keys.onPressed: event => {
-                                    if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) {
-                                        root.pendingUndoShortcut = "";
-                                        event.accepted = true;
-                                        return;
-                                    }
-                                    const sequence = root.shortcutFromEvent(event);
-                                    if (sequence.length) {
-                                        root.pendingUndoShortcut = sequence;
-                                        event.accepted = true;
-                                    }
-                                }
-                            }
-                            SettingsResetButton {
-                                translator: root.translator
-                                onResetRequested: root.resetUndoShortcut()
-                            }
+                        ShortcutRow {
+                            labelText: root.translator.tr("settings.shortcut.undo")
+                            value: root.pendingUndoShortcut
+                            translator: root.translator
+                            onValueEdited: root.pendingUndoShortcut = value
+                            onResetRequested: root.resetField("undoShortcut")
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.translator.tr("settings.shortcut.redo")
-                            }
-                            TextField {
-                                id: redoShortcutField
-                                Layout.preferredWidth: Theme.fieldWidth
-                                text: root.pendingRedoShortcut
-                                readOnly: true
-                                selectByMouse: false
-                                onActiveFocusChanged: if (activeFocus) selectAll()
-                                Keys.onPressed: event => {
-                                    if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) {
-                                        root.pendingRedoShortcut = "";
-                                        event.accepted = true;
-                                        return;
-                                    }
-                                    const sequence = root.shortcutFromEvent(event);
-                                    if (sequence.length) {
-                                        root.pendingRedoShortcut = sequence;
-                                        event.accepted = true;
-                                    }
-                                }
-                            }
-                            SettingsResetButton {
-                                translator: root.translator
-                                onResetRequested: root.resetRedoShortcut()
-                            }
+                        ShortcutRow {
+                            labelText: root.translator.tr("settings.shortcut.redo")
+                            value: root.pendingRedoShortcut
+                            translator: root.translator
+                            onValueEdited: root.pendingRedoShortcut = value
+                            onResetRequested: root.resetField("redoShortcut")
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.translator.tr("settings.shortcut.synthesize")
-                            }
-                            TextField {
-                                id: synthesizeShortcutField
-                                Layout.preferredWidth: Theme.fieldWidth
-                                text: root.pendingSynthesizeShortcut
-                                readOnly: true
-                                selectByMouse: false
-                                onActiveFocusChanged: if (activeFocus) selectAll()
-                                Keys.onPressed: event => {
-                                    if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) {
-                                        root.pendingSynthesizeShortcut = "";
-                                        event.accepted = true;
-                                        return;
-                                    }
-                                    const sequence = root.shortcutFromEvent(event);
-                                    if (sequence.length) {
-                                        root.pendingSynthesizeShortcut = sequence;
-                                        event.accepted = true;
-                                    }
-                                }
-                            }
-                            SettingsResetButton {
-                                translator: root.translator
-                                onResetRequested: root.resetSynthesizeShortcut()
-                            }
+                        ShortcutRow {
+                            labelText: root.translator.tr("settings.shortcut.synthesize")
+                            value: root.pendingSynthesizeShortcut
+                            translator: root.translator
+                            onValueEdited: root.pendingSynthesizeShortcut = value
+                            onResetRequested: root.resetField("synthesizeShortcut")
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.translator.tr("settings.shortcut.saveProject")
-                            }
-                            TextField {
-                                id: saveProjectShortcutField
-                                Layout.preferredWidth: Theme.fieldWidth
-                                text: root.pendingSaveProjectShortcut
-                                readOnly: true
-                                selectByMouse: false
-                                onActiveFocusChanged: if (activeFocus) selectAll()
-                                Keys.onPressed: event => {
-                                    if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) {
-                                        root.pendingSaveProjectShortcut = "";
-                                        event.accepted = true;
-                                        return;
-                                    }
-                                    const sequence = root.shortcutFromEvent(event);
-                                    if (sequence.length) {
-                                        root.pendingSaveProjectShortcut = sequence;
-                                        event.accepted = true;
-                                    }
-                                }
-                            }
-                            SettingsResetButton {
-                                translator: root.translator
-                                onResetRequested: root.resetSaveProjectShortcut()
-                            }
+                        ShortcutRow {
+                            labelText: root.translator.tr("settings.shortcut.saveProject")
+                            value: root.pendingSaveProjectShortcut
+                            translator: root.translator
+                            onValueEdited: root.pendingSaveProjectShortcut = value
+                            onResetRequested: root.resetField("saveProjectShortcut")
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.translator.tr("settings.shortcut.reloadVoicebanks")
-                            }
-                            TextField {
-                                id: reloadVoicebanksShortcutField
-                                Layout.preferredWidth: Theme.fieldWidth
-                                text: root.pendingReloadVoicebanksShortcut
-                                readOnly: true
-                                selectByMouse: false
-                                onActiveFocusChanged: if (activeFocus) selectAll()
-                                Keys.onPressed: event => {
-                                    if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) {
-                                        root.pendingReloadVoicebanksShortcut = "";
-                                        event.accepted = true;
-                                        return;
-                                    }
-                                    const sequence = root.shortcutFromEvent(event);
-                                    if (sequence.length) {
-                                        root.pendingReloadVoicebanksShortcut = sequence;
-                                        event.accepted = true;
-                                    }
-                                }
-                            }
-                            SettingsResetButton {
-                                translator: root.translator
-                                onResetRequested: root.resetReloadVoicebanksShortcut()
-                            }
+                        ShortcutRow {
+                            labelText: root.translator.tr("settings.shortcut.reloadVoicebanks")
+                            value: root.pendingReloadVoicebanksShortcut
+                            translator: root.translator
+                            onValueEdited: root.pendingReloadVoicebanksShortcut = value
+                            onResetRequested: root.resetField("reloadVoicebanksShortcut")
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.translator.tr("settings.shortcut.addUtterance")
-                            }
-                            TextField {
-                                id: addUtteranceShortcutField
-                                Layout.preferredWidth: Theme.fieldWidth
-                                text: root.pendingAddUtteranceShortcut
-                                readOnly: true
-                                selectByMouse: false
-                                onActiveFocusChanged: if (activeFocus) selectAll()
-                                Keys.onPressed: event => {
-                                    if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) {
-                                        root.pendingAddUtteranceShortcut = "";
-                                        event.accepted = true;
-                                        return;
-                                    }
-                                    const sequence = root.shortcutFromEvent(event);
-                                    if (sequence.length) {
-                                        root.pendingAddUtteranceShortcut = sequence;
-                                        event.accepted = true;
-                                    }
-                                }
-                            }
-                            SettingsResetButton {
-                                translator: root.translator
-                                onResetRequested: root.resetAddUtteranceShortcut()
-                            }
+                        ShortcutRow {
+                            labelText: root.translator.tr("settings.shortcut.addUtterance")
+                            value: root.pendingAddUtteranceShortcut
+                            translator: root.translator
+                            onValueEdited: root.pendingAddUtteranceShortcut = value
+                            onResetRequested: root.resetField("addUtteranceShortcut")
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.translator.tr("settings.shortcut.removeUtterance")
-                            }
-                            TextField {
-                                id: removeUtteranceShortcutField
-                                Layout.preferredWidth: Theme.fieldWidth
-                                text: root.pendingRemoveUtteranceShortcut
-                                readOnly: true
-                                selectByMouse: false
-                                onActiveFocusChanged: if (activeFocus) selectAll()
-                                Keys.onPressed: event => {
-                                    if (event.key === Qt.Key_Backspace) {
-                                        root.pendingRemoveUtteranceShortcut = "";
-                                        event.accepted = true;
-                                        return;
-                                    }
-                                    const sequence = root.shortcutFromEvent(event);
-                                    if (sequence.length) {
-                                        root.pendingRemoveUtteranceShortcut = sequence;
-                                        event.accepted = true;
-                                    }
-                                }
-                            }
-                            SettingsResetButton {
-                                translator: root.translator
-                                onResetRequested: root.resetRemoveUtteranceShortcut()
-                            }
+                        ShortcutRow {
+                            labelText: root.translator.tr("settings.shortcut.removeUtterance")
+                            value: root.pendingRemoveUtteranceShortcut
+                            clearOnDelete: false
+                            translator: root.translator
+                            onValueEdited: root.pendingRemoveUtteranceShortcut = value
+                            onResetRequested: root.resetField("removeUtteranceShortcut")
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
+                        ShortcutRow {
+                            labelText: root.translator.tr("settings.shortcut.export")
+                            value: root.pendingExportShortcut
                             visible: Platform.hasNativeFileDialog
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.translator.tr("settings.shortcut.export")
-                            }
-                            TextField {
-                                id: exportShortcutField
-                                Layout.preferredWidth: Theme.fieldWidth
-                                text: root.pendingExportShortcut
-                                readOnly: true
-                                selectByMouse: false
-                                onActiveFocusChanged: if (activeFocus) selectAll()
-                                Keys.onPressed: event => {
-                                    if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) {
-                                        root.pendingExportShortcut = "";
-                                        event.accepted = true;
-                                        return;
-                                    }
-                                    const sequence = root.shortcutFromEvent(event);
-                                    if (sequence.length) {
-                                        root.pendingExportShortcut = sequence;
-                                        event.accepted = true;
-                                    }
-                                }
-                            }
-                            SettingsResetButton {
-                                translator: root.translator
-                                onResetRequested: root.resetExportShortcut()
-                            }
+                            translator: root.translator
+                            onValueEdited: root.pendingExportShortcut = value
+                            onResetRequested: root.resetField("exportShortcut")
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
+                        ShortcutRow {
+                            labelText: root.translator.tr("settings.shortcut.exportAll")
+                            value: root.pendingExportAllShortcut
                             visible: Platform.hasNativeFileDialog
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.translator.tr("settings.shortcut.exportAll")
-                            }
-                            TextField {
-                                id: exportAllShortcutField
-                                Layout.preferredWidth: Theme.fieldWidth
-                                text: root.pendingExportAllShortcut
-                                readOnly: true
-                                selectByMouse: false
-                                onActiveFocusChanged: if (activeFocus) selectAll()
-                                Keys.onPressed: event => {
-                                    if (event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete) {
-                                        root.pendingExportAllShortcut = "";
-                                        event.accepted = true;
-                                        return;
-                                    }
-                                    const sequence = root.shortcutFromEvent(event);
-                                    if (sequence.length) {
-                                        root.pendingExportAllShortcut = sequence;
-                                        event.accepted = true;
-                                    }
-                                }
-                            }
-                            SettingsResetButton {
-                                translator: root.translator
-                                onResetRequested: root.resetExportAllShortcut()
-                            }
+                            translator: root.translator
+                            onValueEdited: root.pendingExportAllShortcut = value
+                            onResetRequested: root.resetField("exportAllShortcut")
                         }
                     }
                 }

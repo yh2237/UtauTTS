@@ -2,6 +2,25 @@
 .import "FlagUtils.js" as FlagUtils
 .import "UnitOverrides.js" as UnitOverrides
 
+function fileName(path) {
+    const normalized = String(path || "").replace(/\\/g, "/");
+    const slash = normalized.lastIndexOf("/");
+    return slash >= 0 ? normalized.slice(slash + 1) : normalized;
+}
+
+function displayPath(value) {
+    let text = String(value || "");
+    if (text.indexOf("file:///") === 0)
+        text = text.slice(8);
+    else if (text.indexOf("file://") === 0)
+        text = text.slice(7);
+    try {
+        text = decodeURIComponent(text);
+    } catch (error) {
+    }
+    return text;
+}
+
 // hashStringは、入力の一致判定に使う指紋を作る。暗号用途ではない。
 function hashString(value) {
     let first = 0;

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 
 // 音高の入力。最小値は指定なし（自動）で、ほかはMIDIノート番号を音名で表示する。
-SpinBox {
+ValueSpinBox {
     id: root
     property string automaticText: ""
     readonly property int automaticValue: 35
@@ -10,7 +10,6 @@ SpinBox {
 
     from: automaticValue
     to: 84
-    editable: true
 
     function toneToValue(tone) {
         const match = /^\s*([A-Ga-g])([#b]?)(-?\d+)\s*$/.exec(String(tone || ""));
@@ -36,11 +35,6 @@ SpinBox {
     valueFromText: text => toneToValue(text)
     validator: RegularExpressionValidator {
         regularExpression: /.*/
-    }
-    Binding {
-        target: root.contentItem
-        property: "text"
-        value: root.textFromValue(root.value, root.locale)
     }
     onValueModified: toneModified(valueToTone(value))
 }

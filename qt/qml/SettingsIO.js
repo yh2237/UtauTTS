@@ -2,6 +2,42 @@
 
 // shortcutConflictは、同じショートカットが2つ以上あるかを返す。
 // normalizeは、比較用の文字列へ直す関数。
+function audioOutputDeviceKey(backend, device) {
+    if (!device)
+        return "";
+    let key = "";
+    if (device.id !== undefined && device.id !== null)
+        key = String(backend.audioOutputDeviceKey(device.id) || "");
+    if (!key.length && device.description)
+        key = "description:" + String(device.description);
+    return key;
+}
+
+function languageLabels(backend, translator) {
+    const codes = backend.languageCodes();
+    const labels = [];
+    for (let index = 0; index < codes.length; ++index) {
+        const code = codes[index];
+        labels.push(code === "auto" ? translator.tr("settings.language.auto")
+                                    : backend.languageDisplayName(code));
+    }
+    return labels;
+}
+
+function languageOptions(backend, translator) {
+    const codes = backend.languageCodes();
+    const options = [];
+    for (let index = 0; index < codes.length; ++index) {
+        const code = codes[index];
+        options.push({
+            id: code,
+            label: code === "auto" ? translator.tr("settings.language.auto")
+                                   : backend.languageDisplayName(code)
+        });
+    }
+    return options;
+}
+
 function shortcutConflict(shortcuts, normalize) {
     const used = [];
     for (let index = 0; index < shortcuts.length; ++index) {

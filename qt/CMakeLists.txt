@@ -130,6 +130,10 @@ set_source_files_properties(qml/HistoryCore.js PROPERTIES QT_QML_SKIP_QMLDIR_ENT
 set_source_files_properties(qml/IntonationLab.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 set_source_files_properties(qml/SelfTest.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 set_source_files_properties(qml/FlagUtils.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(qml/UpdateCheck.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(qml/UtteranceEdit.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(qml/ProjectFlow.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
+set_source_files_properties(qml/SynthesisFlow.js PROPERTIES QT_QML_SKIP_QMLDIR_ENTRY TRUE)
 set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_add_qml_module(utautts
     URI UtauTTS
@@ -155,6 +159,10 @@ qt_add_qml_module(utautts
         qml/IntonationLab.js
         qml/SelfTest.js
         qml/FlagUtils.js
+        qml/UpdateCheck.js
+        qml/UtteranceEdit.js
+        qml/ProjectFlow.js
+        qml/SynthesisFlow.js
         qml/Translator.qml
         qml/shell/AdaptiveDialogWindow.qml
         qml/shell/SettingsWindow.qml
@@ -165,6 +173,7 @@ qt_add_qml_module(utautts
         qml/shell/SynthesisLogWindow.qml
         qml/shell/DragSourceWindow.qml
         qml/views/EditorContent.qml
+        qml/views/EditorParameters.qml
         qml/views/TachiePanel.qml
         qml/views/SynthesisLogContent.qml
         qml/views/LicenseContent.qml
@@ -192,8 +201,11 @@ qt_add_qml_module(utautts
         qml/controls/FlagLayerEditor.qml
         qml/controls/ToolComboBox.qml
         qml/controls/ToneSpinBox.qml
+        qml/controls/ValueSpinBox.qml
+        qml/controls/LabeledProgressBar.qml
         qml/controls/DragHud.qml
         qml/controls/SmoothWheelArea.qml
+        qml/controls/ShortcutRow.qml
         qml/editors/PitchEditor.qml
         qml/editors/PhonemeEditor.qml
         qml/editors/PitchHorizontalScrollBar.qml

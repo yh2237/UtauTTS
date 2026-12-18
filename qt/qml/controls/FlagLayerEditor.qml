@@ -165,7 +165,6 @@ ColumnLayout {
                 readonly property real flagMin: modelData.min !== undefined ? Number(modelData.min) : -100
                 readonly property real flagMax: modelData.max !== undefined ? Number(modelData.max) : 100
                 readonly property var currentValue: FlagUtils.valueFor(root.entries, modelData, root.fallbackEntries)
-                readonly property bool modified: FlagUtils.isModified(root.entries, modelData, root.fallbackEntries)
 
                 Layout.fillWidth: true
                 spacing: 2

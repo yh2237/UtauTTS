@@ -1,18 +1,9 @@
 .pragma library
-
-function copySequence(sequence) {
-    const result = [];
-    if (!sequence)
-        return result;
-    const size = sequence.length !== undefined ? sequence.length : sequence.count;
-    for (let index = 0; index < size; ++index)
-        result.push(sequence.get ? sequence.get(index) : sequence[index]);
-    return result;
-}
+.import "QmlCore.js" as QmlCore
 
 // 保存形式の中心時刻を開始時刻へ戻す。nullは保つ。
 function normalizedMoraPositions(positions) {
-    const normalized = copySequence(positions);
+    const normalized = QmlCore.copySequence(positions);
     if (!normalized.length)
         return normalized;
     if (normalized[0] === null || normalized[0] === undefined)

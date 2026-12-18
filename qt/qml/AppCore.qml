@@ -114,6 +114,15 @@ QtObject {
         return ["auto", "vcv-prefer", "cvvc-prefer", "cv-only"].indexOf(policy) >= 0 ? policy : "auto";
     }
 
+    function aliasPolicyOptions() {
+        return [
+            { id: "auto", display_name: core.translator.tr("main.aliasPolicy.auto") },
+            { id: "vcv-prefer", display_name: core.translator.tr("main.aliasPolicy.vcvPrefer") },
+            { id: "cvvc-prefer", display_name: core.translator.tr("main.aliasPolicy.cvvcPrefer") },
+            { id: "cv-only", display_name: core.translator.tr("main.aliasPolicy.cvOnly") }
+        ];
+    }
+
     function rendererOptions() {
         const list = core.backend.renderers || [];
         return Array.from(list).map(info => info && info.deprecated

@@ -61,7 +61,7 @@ ListFrame {
         } else {
             root.order = rows;
         }
-        if (root.selectedRow >= root.rowCount())
+        if (root.selectedRow >= root.rowCount() || root.order.indexOf(root.selectedRow) < 0)
             root.selectedRow = -1;
     }
 

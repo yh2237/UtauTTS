@@ -81,7 +81,10 @@ Item {
 
     Dialog {
         id: frameRateDialog
-        onAboutToShow: root.translateStandardButtons(frameRateDialog)
+        onAboutToShow: {
+            root.translateStandardButtons(frameRateDialog);
+            frameRateSpin.value = host.dragExportFrameRate;
+        }
         title: host.translator.tr("main.exoFrameRateTitle")
         modal: true
         width: Math.min(host.width - Theme.spacingXLarge * 2, Theme.dialogWidth)
@@ -122,8 +125,6 @@ Item {
             }
         }
     }
-
-    readonly property var dragTargetWindow: dragTargetWindowLoader.item
 
     FileDialog {
         id: projectSaveDialog
@@ -489,47 +490,6 @@ Item {
         }
     }
 
-    component DialogProgressBar: Item {
-        id: barContainer
-        property alias from: bar.from
-        property alias to: bar.to
-        property alias value: bar.value
-        property alias indeterminate: bar.indeterminate
-        property string text: ""
-        implicitHeight: bar.implicitHeight
-
-        ProgressBar {
-            id: bar
-            anchors.fill: parent
-        }
-
-        Label {
-            id: baseText
-            anchors.centerIn: parent
-            text: barContainer.text
-            font.pixelSize: Theme.fontSmall
-            color: Theme.windowText
-            visible: !bar.indeterminate && barContainer.text.length > 0
-        }
-
-        Item {
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            width: Math.round(bar.visualPosition * parent.width)
-            clip: true
-            visible: !bar.indeterminate && barContainer.text.length > 0
-
-            Label {
-                x: baseText.x
-                anchors.verticalCenter: parent.verticalCenter
-                text: barContainer.text
-                font.pixelSize: Theme.fontSmall
-                color: Theme.selectionText
-            }
-        }
-    }
-
     Dialog {
         id: updateProgressDialog
         title: host.translator.tr("update.title")
@@ -548,7 +508,7 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
-            DialogProgressBar {
+            LabeledProgressBar {
                 Layout.fillWidth: true
                 from: 0
                 to: 1
@@ -584,7 +544,7 @@ Item {
         contentItem: ColumnLayout {
             spacing: Theme.spacingLarge
 
-            DialogProgressBar {
+            LabeledProgressBar {
                 Layout.fillWidth: true
                 from: 0
                 to: 1
@@ -621,7 +581,7 @@ Item {
         contentItem: ColumnLayout {
             spacing: Theme.spacingLarge
 
-            DialogProgressBar {
+            LabeledProgressBar {
                 Layout.fillWidth: true
                 from: 0
                 to: Math.max(1, root.host.batchExportQueue.length)

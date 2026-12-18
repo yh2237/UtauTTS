@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../SettingsIO.js" as SettingsIO
 
 Item {
     id: root
@@ -300,10 +301,7 @@ Item {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.mobileControlHeight
                                     font.pixelSize: Theme.fontMobileBody
-                                    model: root.backend.languageCodes().map(code => ({
-                                        id: code, label: code === "auto" ? root.window.translator.tr("settings.language.auto")
-                                                                       : root.backend.languageDisplayName(code)
-                                    }))
+                                    model: SettingsIO.languageOptions(root.backend, root.window.translator)
                                     textRole: "label"
                                     valueRole: "id"
                                     currentIndex: root.backend.languageCodes().indexOf(settingsDialog.draftLanguage)

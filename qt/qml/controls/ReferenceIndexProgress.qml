@@ -63,47 +63,6 @@ ColumnLayout {
         function onMetadataChanged() { root.syncActiveJobs(); }
     }
 
-    component LabeledProgressBar: Item {
-        id: barContainer
-        property alias from: bar.from
-        property alias to: bar.to
-        property alias value: bar.value
-        property alias indeterminate: bar.indeterminate
-        property string text: ""
-        implicitHeight: bar.implicitHeight
-
-        ProgressBar {
-            id: bar
-            anchors.fill: parent
-        }
-
-        Label {
-            id: baseText
-            anchors.centerIn: parent
-            text: barContainer.text
-            font.pixelSize: Theme.fontSmall
-            color: Theme.windowText
-            visible: !bar.indeterminate && barContainer.text.length > 0
-        }
-
-        Item {
-            anchors.left: parent.left
-            anchors.top: parent.top
-            anchors.bottom: parent.bottom
-            width: Math.round(bar.visualPosition * parent.width)
-            clip: true
-            visible: !bar.indeterminate && barContainer.text.length > 0
-
-            Label {
-                x: baseText.x
-                anchors.verticalCenter: parent.verticalCenter
-                text: barContainer.text
-                font.pixelSize: Theme.fontSmall
-                color: Theme.selectionText
-            }
-        }
-    }
-
     Repeater {
         model: activeJobsModel
         delegate: RowLayout {

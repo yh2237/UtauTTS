@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../SettingsIO.js" as SettingsIO
 
 ColumnLayout {
     id: content
@@ -12,14 +13,7 @@ ColumnLayout {
     signal closeRequested()
 
     function languageLabels() {
-        const labels = [];
-        const codes = content.backend.languageCodes();
-        for (let index = 0; index < codes.length; ++index) {
-            const code = codes[index];
-            labels.push(code === "auto" ? content.translator.tr("settings.language.auto")
-                                        : content.backend.languageDisplayName(code));
-        }
-        return labels;
+        return SettingsIO.languageLabels(content.backend, content.translator);
     }
 
     anchors.margins: content.compact ? 0 : Theme.spacingXLarge
