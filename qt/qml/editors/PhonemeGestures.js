@@ -153,6 +153,22 @@ function edgeScrollSpeed(x, width, edge) {
     return 0;
 }
 
+// 指を離す直前の動きから、慣性で流す速さ（px / ms）を求める。止めてから離したら流さない。
+function releaseVelocity(samples, now) {
+    if (!samples || samples.length < 2)
+        return {x: 0, y: 0};
+    const last = samples[samples.length - 1];
+    if (now - last.t > 60)
+        return {x: 0, y: 0};
+    let first = last;
+    for (let index = samples.length - 1; index >= 0 && last.t - samples[index].t <= 100; --index)
+        first = samples[index];
+    const elapsed = last.t - first.t;
+    if (elapsed < 10)
+        return {x: 0, y: 0};
+    return {x: (last.x - first.x) / elapsed, y: (last.y - first.y) / elapsed};
+}
+
 function beginNoteDrag(editor, position, x, y, following, lock) {
     if (!editor.timingEditor)
         return;

@@ -118,6 +118,7 @@ Item {
     readonly property real trailingMs: 200
     readonly property real contentDuration: Math.max(1000, root.waveformDuration,
             root.leadingMargin + (root.timingEditor ? root.timingEditor.totalDuration() : 0) + root.trailingMs)
+    readonly property real touchSlop: Theme.touchTarget / 2
     readonly property real autoScrollEdge: 40
     readonly property real pixelsPerMs: root.timingEditor && root.timingEditor.durationScale > 0
             ? root.timingEditor.durationScale : 0.5
@@ -207,16 +208,10 @@ Item {
 
     // y の位置にある音程を動かさずに、行の高さを変える。
     function zoomRowsAt(steps, y) {
-        const midi = root.yToMidi(y);
         let next = Math.round(root.rowHeight * Math.pow(1.15, steps));
         if (next === root.rowHeight)
             next = root.rowHeight + (steps > 0 ? 1 : -1);
-        next = Math.max(root.minimumRowHeight, Math.min(root.maximumRowHeight, next));
-        if (next === root.rowHeight)
-            return;
-        rollScrollAnimation.stop();
-        root.rowHeight = next;
-        root.setRollScroll((root.highestMidi + 0.5 - midi) * next - y);
+        root.setRowHeightAt(next, y);
     }
 
     function setLanesScroll(value) {
@@ -633,7 +628,10 @@ Item {
         root.repaintTimeline();
     }
 
-    function noteHit(canvasX, canvasY) {
+    // 指では、ノートの上下と右端の外も少し広く拾う。右端の外は、そこに別のノートがないときだけ。
+    function noteHit(canvasX, canvasY, touch) {
+        const reach = touch === true ? root.touchSlop : 0;
+        let outside = null;
         for (let i = 0; i < root.units.length; ++i) {
             const unit = root.units[i];
             if (!unit || unit.silent || String(unit.role || "") !== "mora")
@@ -641,23 +639,24 @@ Item {
             const startX = root.timeToX(root.unitNoteStart(unit) + root.leadingMargin);
             const endX = root.timeToX(root.unitNoteStart(unit) + root.leadingMargin
                     + Math.max(1, root.unitDuration(unit)));
-            if (canvasX < startX || canvasX > endX || canvasY < 0 || canvasY > root.rollHeight)
+            if (canvasX < startX || canvasX > endX + reach / 2 || canvasY < 0 || canvasY > root.rollHeight)
                 continue;
-            if (Math.abs(canvasY - root.noteY(Number(unit.position))) > root.rowHeight / 2)
+            if (Math.abs(canvasY - root.noteY(Number(unit.position))) > Math.max(root.rowHeight / 2, reach))
                 continue;
             const w = Math.max(1, endX - startX);
-            return {
-                pos: Number(unit.position),
-                unit: i,
-                edge: canvasX >= endX - Math.min(8, Math.max(4, w * 0.3))
-            };
+            const edgeWidth = reach > 0 ? Math.min(reach / 2, Math.max(6, w * 0.4))
+                                        : Math.min(8, Math.max(4, w * 0.3));
+            const hit = {pos: Number(unit.position), unit: i, edge: canvasX >= endX - edgeWidth};
+            if (canvasX <= endX)
+                return hit;
+            outside = hit;
         }
-        return null;
+        return outside;
     }
 
-    function boundaryHit(canvasX) {
+    function boundaryHit(canvasX, touch) {
         let best = -1;
-        let bestDistance = 7;
+        let bestDistance = touch === true ? root.touchSlop * 2 / 3 : 7;
         for (let i = 1; i < root.morae.length; ++i) {
             const distance = Math.abs(root.timeToX(root.boundaryTime(i)) - canvasX);
             if (distance <= bestDistance) {
@@ -812,6 +811,16 @@ Item {
         const end = Number(layout.positions[last]) + Number(layout.durations[last]);
         if (Number.isFinite(end))
             root.gestureDuration = Math.max(root.gestureDuration, root.leadingMargin + end + root.trailingMs);
+    }
+
+    function setRowHeightAt(height, y) {
+        const midi = root.yToMidi(y);
+        const next = Math.max(root.minimumRowHeight, Math.min(root.maximumRowHeight, Math.round(height)));
+        if (next === root.rowHeight)
+            return;
+        rollScrollAnimation.stop();
+        root.rowHeight = next;
+        root.setRollScroll((root.highestMidi + 0.5 - midi) * next - y);
     }
 
     // 100 ms が詰まりすぎる倍率では、1 秒ごとに引く。
@@ -1134,6 +1143,8 @@ Item {
         MouseArea {
             id: lanesSplitMouse
             anchors.fill: parent
+            anchors.topMargin: root.compact ? -8 : 0
+            anchors.bottomMargin: root.compact ? -8 : 0
             hoverEnabled: true
             cursorShape: Qt.SplitVCursor
             property real pressY: 0
@@ -1396,11 +1407,21 @@ Item {
                 property var frameBackup: []
                 property int frameLast: -1
                 property bool frameErasing: false
+                property bool touchInput: false
+                // 指の長押しは Shift と同じに扱う。
+                property bool held: false
+                property int pendingUnit: -1
+                property var selectionBefore: ({index: -1, indices: []})
+                property var panSamples: []
                 readonly property real edgeSpeed: pressed && (activeKind === "timing" || activeKind === "frame"
                         || activeKind === "note" && !!root.gesture && root.gesture.lock !== "pitch")
                         ? PhonemeGestures.edgeScrollSpeed(lastViewX, timelineViewport.width, root.autoScrollEdge) : 0
                 cursorShape: dragCursor !== 0 ? dragCursor : root.timelineCursor
                 hoverEnabled: true
+
+                function effectiveModifiers(mouse) {
+                    return mouse.modifiers | (held ? Qt.ShiftModifier : 0);
+                }
 
                 // ドラッグ中に表示が動いたら、止まっているポインターの位置でドラッグを計算し直す。
                 function followPointer() {
@@ -1416,10 +1437,26 @@ Item {
                     }
                 }
 
+                function startFlick() {
+                    const velocity = PhonemeGestures.releaseVelocity(panSamples, Date.now());
+                    panSamples = [];
+                    if (Math.abs(velocity.x) < 0.1 && Math.abs(velocity.y) < 0.1)
+                        return;
+                    flickTimer.vx = velocity.x;
+                    flickTimer.vy = velocity.y;
+                    flickTimer.lanes = panLanes;
+                    flickTimer.restart();
+                }
+
                 onPressed: mouse => {
                     root.forceActiveFocus();
+                    flickTimer.stop();
                     doublePending = seekTimer.running;
                     seekTimer.stop();
+                    touchInput = mouse.source !== Qt.MouseEventNotSynthesized;
+                    held = false;
+                    pendingUnit = -1;
+                    selectionBefore = {index: root.selectedUnitIndex, indices: root.selectedUnitIndices.slice()};
                     if (!!root.gesture || !!root.valueGesture)
                         return;
                     const p = mapToItem(timelineViewport.contentItem, mouse.x, mouse.y);
@@ -1460,9 +1497,10 @@ Item {
                         return;
                     }
                     root.updateTimelineHover(p.x, p.y, mouse.modifiers);
-                    const b = root.boundaryHit(p.x);
-                    const n = root.noteHit(p.x, p.y);
-                    if (b >= 0 && (!n || Math.abs(p.x - root.timeToX(root.boundaryTime(b))) <= 4)) {
+                    const b = root.boundaryHit(p.x, touchInput);
+                    const n = root.noteHit(p.x, p.y, touchInput);
+                    if (b >= 0 && (!n || Math.abs(p.x - root.timeToX(root.boundaryTime(b)))
+                                   <= (touchInput ? root.touchSlop / 2 : 4))) {
                         root.selectedBoundary = b;
                         const ui = root.unitIndexForPosition(b);
                         if (ui >= 0)
@@ -1484,11 +1522,8 @@ Item {
                         root.selectedBoundary = n.pos;
                         pendingKind = "note";
                         pendingPos = n.pos;
-                        const w = Math.max(1, root.timeToX(root.unitNoteStart(root.units[n.unit])
-                                + root.leadingMargin + Math.max(1, root.unitDuration(root.units[n.unit])))
-                                - root.timeToX(root.unitNoteStart(root.units[n.unit]) + root.leadingMargin));
-                        pendingEdge = p.x >= root.timeToX(root.unitNoteStart(root.units[n.unit])
-                                + root.leadingMargin) + w - Math.min(8, Math.max(4, w * 0.3));
+                        pendingUnit = n.unit;
+                        pendingEdge = n.edge;
                     } else {
                         const e = root.exprHit(p.x, p.y);
                         if (e) {
@@ -1507,36 +1542,50 @@ Item {
                         panLanes = p.y >= root.lanesTop;
                         panStartContentY = panLanes ? root.lanesScrollY : root.rollScrollY;
                         panStartFingerY = finger.y;
+                        panSamples = [{t: Date.now(), x: finger.x, y: finger.y}];
+                    }
+                }
+                onPressAndHold: {
+                    if (!touchInput || pressMoved || activeKind !== ""
+                            || (pendingKind !== "note" && pendingKind !== "boundary"))
+                        return;
+                    held = true;
+                    pendingSelect = -1;
+                    if (pendingKind === "note") {
+                        root.selectedUnitIndices = selectionBefore.indices;
+                        root.selectedUnitIndex = selectionBefore.index;
+                        root.selectUnitWithModifiers(pendingUnit, Qt.ShiftModifier);
                     }
                 }
                 onPositionChanged: mouse => {
                     const p = mapToItem(timelineViewport.contentItem, mouse.x, mouse.y);
+                    const modifiers = effectiveModifiers(mouse);
                     lastPX = p.x;
                     lastPY = p.y;
                     lastViewX = p.x - timelineViewport.contentX;
-                    lastModifiers = mouse.modifiers;
+                    lastModifiers = modifiers;
                     if (!pressed) {
-                        root.updateTimelineHover(p.x, p.y, mouse.modifiers);
+                        root.updateTimelineHover(p.x, p.y, modifiers);
                         return;
                     }
                     if (activeKind === "expr") {
-                        root.previewUnitValueDrag(p.x, p.y, mouse.modifiers);
+                        root.previewUnitValueDrag(p.x, p.y, modifiers);
                         return;
                     }
                     if (activeKind === "timing" || activeKind === "note") {
-                        root.previewDrag(p.x, p.y, mouse.modifiers);
+                        root.previewDrag(p.x, p.y, modifiers);
                         return;
                     }
                     if (activeKind === "frame" || pendingKind === "frame") {
                         activeKind = "frame";
                         dragCursor = frameErasing ? Qt.CrossCursor : Qt.SizeVerCursor;
                         frameLast = frameErasing ? root.eraseFrameTo(p.x, frameLast)
-                                                 : root.paintFrameTo(p.x, p.y, frameLast, mouse.modifiers);
+                                                 : root.paintFrameTo(p.x, p.y, frameLast, modifiers);
                         return;
                     }
                     if (!!root.gesture || !!root.valueGesture)
                         return;
-                    if (Math.max(Math.abs(p.x - pressCX), Math.abs(p.y - pressCY)) < 3)
+                    if (Math.max(Math.abs(p.x - pressCX), Math.abs(p.y - pressCY)) < (touchInput ? 8 : 3))
                         return;
                     pressMoved = true;
                     if (pendingKind === "expr") {
@@ -1546,7 +1595,7 @@ Item {
                         dragCursor = Qt.SizeHorCursor;
                     } else if (pendingKind === "boundary") {
                         root.beginDrag(pendingPos, "start", p.x, p.y,
-                                (mouse.modifiers & Qt.ShiftModifier) === 0);
+                                (modifiers & Qt.ShiftModifier) === 0);
                         activeKind = "timing";
                         dragCursor = Qt.SizeHorCursor;
                     } else if (pendingKind === "note") {
@@ -1560,7 +1609,7 @@ Item {
                         } else {
                             const firstNote = pendingPos === 0;
                             root.beginNoteDrag(pendingPos, p.x, p.y,
-                                    (mouse.modifiers & Qt.ShiftModifier) !== 0,
+                                    (modifiers & Qt.ShiftModifier) !== 0,
                                     firstNote ? "pitch"
                                               : dy >= 2 * dx ? "pitch"
                                               : dx > 2 * dy ? "timing" : "both");
@@ -1577,13 +1626,16 @@ Item {
                             root.setLanesScroll(scrollY);
                         else
                             root.setRollScroll(scrollY);
+                        const now = Date.now();
+                        panSamples = panSamples.filter(sample => now - sample.t <= 100)
+                                .concat([{t: now, x: finger.x, y: finger.y}]);
                         activeKind = "background";
                         dragCursor = Qt.OpenHandCursor;
                     }
                     if (activeKind === "expr")
-                        root.previewUnitValueDrag(p.x, p.y, mouse.modifiers);
+                        root.previewUnitValueDrag(p.x, p.y, modifiers);
                     else if (activeKind === "timing" || activeKind === "note")
-                        root.previewDrag(p.x, p.y, mouse.modifiers);
+                        root.previewDrag(p.x, p.y, modifiers);
                 }
                 onReleased: {
                     if (activeKind === "frame" || pendingKind === "frame") {
@@ -1606,19 +1658,24 @@ Item {
                         root.finishNoteDrag(false);
                     else if (activeKind === "timing")
                         root.finishDrag(false);
+                    else if (activeKind === "background" && touchInput)
+                        startFlick();
                     activeKind = "";
                     dragCursor = 0;
                     if (!pressMoved && pendingSelect >= 0)
                         root.selectUnitWithModifiers(pendingSelect, pendingSelectModifiers);
                     pendingSelect = -1;
-                    if (!pressMoved && !doublePending) {
+                    if (!pressMoved && !doublePending && !held) {
                         pendingSeekX = lastPX;
                         seekTimer.restart();
                     }
                     pressMoved = false;
+                    held = false;
                     root.updateTimelineHover(lastPX, lastPY, 0);
                 }
                 onCanceled: {
+                    held = false;
+                    panSamples = [];
                     if (activeKind === "frame" || pendingKind === "frame") {
                         root.manualFrames = frameBackup.slice();
                         activeKind = "";
@@ -1699,6 +1756,33 @@ Item {
                             timelineViewport.contentX + timelineMouse.edgeSpeed));
                     if (next !== timelineViewport.contentX)
                         timelineViewport.contentX = next;
+                }
+            }
+
+            Timer {
+                id: flickTimer
+                interval: 16
+                repeat: true
+                property real vx: 0
+                property real vy: 0
+                property bool lanes: false
+                onTriggered: {
+                    const x = Math.max(0, Math.min(root.horizontalMaximum, timelineViewport.contentX - vx * interval));
+                    if (x === timelineViewport.contentX)
+                        vx = 0;
+                    else
+                        timelineViewport.contentX = x;
+                    const before = lanes ? root.lanesScrollY : root.rollScrollY;
+                    if (lanes)
+                        root.setLanesScroll(before - vy * interval);
+                    else
+                        root.setRollScroll(before - vy * interval);
+                    if ((lanes ? root.lanesScrollY : root.rollScrollY) === before)
+                        vy = 0;
+                    vx *= 0.94;
+                    vy *= 0.94;
+                    if (Math.abs(vx) < 0.02 && Math.abs(vy) < 0.02)
+                        stop();
                 }
             }
 
@@ -1856,6 +1940,7 @@ Item {
                 onWheel: event => handle(event)
                 function handle(event) {
                     event.accepted = true;
+                    flickTimer.stop();
                     if (root.altWheelZoom(event, Math.max(0, event.y - root.frameInset - root.rulerHeight)))
                         return;
                     const delta = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x;
@@ -1890,6 +1975,61 @@ Item {
                         }
                     }
                 }
+            }
+
+            // 2本指で、左の鍵盤の上なら行の高さを、それ以外は時間の倍率を変え、指の動きに合わせて表示を送る。
+            PinchHandler {
+                id: timelinePinch
+                objectName: "timelinePinch"
+                target: null
+                property bool rows: false
+                property bool lanes: false
+                property real startZoom: 1
+                property real startRowHeight: 0
+                property real startTime: 0
+                property real startY: 0
+                property real startScrollY: 0
+
+                function viewPoint() {
+                    return timelineViewport.mapFromItem(null, centroid.scenePosition);
+                }
+
+                function follow() {
+                    if (!active)
+                        return;
+                    const point = viewPoint();
+                    if (rows) {
+                        root.setRowHeightAt(startRowHeight * activeScale, point.y);
+                        return;
+                    }
+                    root.zoomFactor = EditorCommon.clamp(startZoom * activeScale, root.minimumZoom, root.maximumZoom);
+                    timelineViewport.contentX = EditorCommon.clamp(root.timeToX(startTime) - point.x,
+                                                                   0, root.horizontalMaximum);
+                    const scrollY = startScrollY - (point.y - startY);
+                    if (lanes)
+                        root.setLanesScroll(scrollY);
+                    else
+                        root.setRollScroll(scrollY);
+                }
+
+                onActiveChanged: {
+                    if (!active)
+                        return;
+                    flickTimer.stop();
+                    timelineScrollAnimation.stop();
+                    rollScrollAnimation.stop();
+                    lanesScrollAnimation.stop();
+                    const point = viewPoint();
+                    rows = point.x < 0 && point.y < root.rollHeight;
+                    lanes = point.y >= root.lanesTop;
+                    startZoom = root.zoomFactor;
+                    startRowHeight = root.rowHeight;
+                    startTime = root.xToTime(timelineViewport.contentX + point.x);
+                    startY = point.y;
+                    startScrollY = lanes ? root.lanesScrollY : root.rollScrollY;
+                }
+                onCentroidChanged: follow()
+                onScaleChanged: follow()
             }
 
             NumberAnimation {

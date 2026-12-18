@@ -660,4 +660,85 @@ TestCase {
         compare(timing.moraDurations, [400, 400, 1000]);
         editor.horizontalOffset = 0;
     }
+
+    function test_touchGrabsTheLastNoteJustPastItsEnd() {
+        timingSpy.clear();
+        editor.zoomFactor = 1;
+        editor.horizontalOffset = 0;
+        const y = rollYAt(editor.noteY(2));
+        const end = viewXAt(300);
+        const touch = touchEvent(editor);
+        touch.press(0, editor, end + 8, y).commit();
+        touch.move(0, editor, end + 30, y).commit();
+        touch.move(0, editor, end + 60, y).commit();
+        touch.release(0, editor, end + 60, y).commit();
+        compare(timingSpy.count, 1);
+        compare(timing.moraDurations, [100, 100, 210]);
+    }
+
+    function test_touchLongPressActsAsShift() {
+        editor.zoomFactor = 1;
+        editor.horizontalOffset = 0;
+        editor.selectUnitWithModifiers(0, 0);
+        seekSpy.clear();
+        const x = viewXAt(240);
+        const y = rollYAt(editor.noteY(2));
+        const touch = touchEvent(editor);
+        touch.press(0, editor, x, y).commit();
+        wait(1000);
+        touch.release(0, editor, x, y).commit();
+        compare(editor.selectedUnitIndices, [0, 1, 2]);
+        wait(350);
+        compare(seekSpy.count, 0);
+    }
+
+    function test_twoFingerPinchZoomsAroundTheFingers() {
+        editor.zoomFactor = 1;
+        editor.horizontalOffset = 0;
+        const left = editor.contentMargin + editor.frameInset + editor.keyboardWidth;
+        const x = viewXAt(150);
+        const y = rollYAt(editor.rollHeight / 2);
+        const time = editor.xToTime(editor.horizontalOffset + x - left);
+        const touch = touchEvent(editor);
+        touch.press(0, editor, x - 30, y).press(1, editor, x + 30, y).commit();
+        for (let step = 1; step <= 8; ++step)
+            touch.move(0, editor, x - 30 - step * 8, y).move(1, editor, x + 30 + step * 8, y).commit();
+        touch.release(0, editor, x - 94, y).release(1, editor, x + 94, y).commit();
+        verify(editor.zoomFactor > 1.5);
+        fuzzyCompare(editor.xToTime(editor.horizontalOffset + x - left), time, 5);
+        compare(timing.moraPositions, [0, 100, 200]);
+        compare(timing.points, [100, 0, -100]);
+        editor.zoomFactor = 1;
+        editor.horizontalOffset = 0;
+    }
+
+    function test_pinchOnTheKeyboardChangesRowHeight() {
+        const x = editor.contentMargin + editor.frameInset + editor.keyboardWidth / 2;
+        const y = rollYAt(editor.rollHeight / 2);
+        const before = editor.rowHeight;
+        const touch = touchEvent(editor);
+        touch.press(0, editor, x, y - 20).press(1, editor, x, y + 20).commit();
+        for (let step = 1; step <= 8; ++step)
+            touch.move(0, editor, x, y - 20 - step * 6).move(1, editor, x, y + 20 + step * 6).commit();
+        touch.release(0, editor, x, y - 68).release(1, editor, x, y + 68).commit();
+        verify(editor.rowHeight > before);
+    }
+
+    function test_touchFlickKeepsScrolling() {
+        editor.zoomFactor = 3;
+        editor.horizontalOffset = 0;
+        const y = rollYAt(Math.abs(editor.noteY(1) - 6) > editor.rollHeight / 2 ? 6 : editor.rollHeight - 6);
+        const x = viewXAt(250);
+        const touch = touchEvent(editor);
+        touch.press(0, editor, x, y).commit();
+        for (let step = 1; step <= 5; ++step) {
+            wait(16);
+            touch.move(0, editor, x - step * 30, y).commit();
+        }
+        touch.release(0, editor, x - 150, y).commit();
+        const released = editor.horizontalOffset;
+        tryVerify(() => editor.horizontalOffset > released + 20, 1000);
+        editor.zoomFactor = 1;
+        editor.horizontalOffset = 0;
+    }
 }
