@@ -725,6 +725,58 @@ TestCase {
         verify(editor.rowHeight > before);
     }
 
+    function test_uprightPinchOnTheRollChangesRowHeight() {
+        editor.zoomFactor = 1;
+        const x = viewXAt(150);
+        const y = rollYAt(editor.rollHeight / 2);
+        const before = editor.rowHeight;
+        const touch = touchEvent(editor);
+        touch.press(0, editor, x, y - 20).press(1, editor, x + 4, y + 20).commit();
+        for (let step = 1; step <= 8; ++step)
+            touch.move(0, editor, x, y - 20 - step * 6).move(1, editor, x + 4, y + 20 + step * 6).commit();
+        touch.release(0, editor, x, y - 68).release(1, editor, x + 4, y + 68).commit();
+        verify(editor.rowHeight > before);
+        compare(editor.zoomFactor, 1);
+        compare(timing.moraPositions, [0, 100, 200]);
+        compare(timing.points, [100, 0, -100]);
+        editor.rowHeight = editor.defaultRowHeight;
+    }
+
+    function pinchOnTheRoll(from, to) {
+        const x = viewXAt(150);
+        const y = rollYAt(editor.rollHeight / 2);
+        const touch = touchEvent(editor);
+        touch.press(0, editor, x - from.x, y - from.y).press(1, editor, x + from.x, y + from.y).commit();
+        for (let step = 1; step <= 8; ++step) {
+            const dx = from.x + (to.x - from.x) * step / 8;
+            const dy = from.y + (to.y - from.y) * step / 8;
+            touch.move(0, editor, x - dx, y - dy).move(1, editor, x + dx, y + dy).commit();
+        }
+        touch.release(0, editor, x - to.x, y - to.y).release(1, editor, x + to.x, y + to.y).commit();
+    }
+
+    function test_diagonalPinchZoomsBothAxes() {
+        editor.zoomFactor = 1;
+        const before = editor.rowHeight;
+        pinchOnTheRoll({x: 30, y: 30}, {x: 90, y: 90});
+        verify(editor.zoomFactor > 1.5);
+        verify(editor.rowHeight > before * 1.5);
+        compare(timing.moraPositions, [0, 100, 200]);
+        compare(timing.points, [100, 0, -100]);
+        editor.zoomFactor = 1;
+        editor.rowHeight = editor.defaultRowHeight;
+    }
+
+    function test_turningTheFingersMovesTheZoomToTheOtherAxis() {
+        editor.zoomFactor = 1;
+        const before = editor.rowHeight;
+        pinchOnTheRoll({x: 40, y: 40}, {x: 90, y: 0});
+        verify(editor.zoomFactor > 1.5);
+        verify(editor.rowHeight < before);
+        editor.zoomFactor = 1;
+        editor.rowHeight = editor.defaultRowHeight;
+    }
+
     function test_draggingTheKeyboardColumnScrolls() {
         const x = editor.contentMargin + editor.frameInset + editor.keyboardWidth / 2;
         const touch = touchEvent(editor);

@@ -818,14 +818,14 @@ Item {
             root.gestureDuration = Math.max(root.gestureDuration, root.leadingMargin + end + root.trailingMs);
     }
 
-    function setRowHeightAt(height, y) {
-        const midi = root.yToMidi(y);
+    function setRowHeightAt(height, y, midi) {
+        const anchor = midi === undefined ? root.yToMidi(y) : midi;
         const next = Math.max(root.minimumRowHeight, Math.min(root.maximumRowHeight, Math.round(height)));
-        if (next === root.rowHeight)
+        if (next === root.rowHeight && midi === undefined)
             return;
         rollScrollAnimation.stop();
         root.rowHeight = next;
-        root.setRollScroll((root.highestMidi + 0.5 - midi) * next - y);
+        root.setRollScroll((root.highestMidi + 0.5 - anchor) * next - y);
     }
 
     // 100 ms が詰まりすぎる倍率では、1 秒ごとに引く。
@@ -2034,16 +2034,18 @@ Item {
                 }
             }
 
-            // 2本指で、左の鍵盤の上なら行の高さを、それ以外は時間の倍率を変え、指の動きに合わせて表示を送る。
             PinchHandler {
                 id: timelinePinch
                 objectName: "timelinePinch"
                 target: null
-                property bool rows: false
+                property var fingers: ({})
+                property var startSpan: null
+                property bool keyboard: false
                 property bool lanes: false
                 property real startZoom: 1
                 property real startRowHeight: 0
                 property real startTime: 0
+                property real startMidi: 0
                 property real startY: 0
                 property real startScrollY: 0
 
@@ -2051,22 +2053,28 @@ Item {
                     return timelineViewport.mapFromItem(null, centroid.scenePosition);
                 }
 
+                function scales() {
+                    if (startSpan)
+                        return EditorCommon.pinchAxisScales(startSpan, activeScale, activeRotation, Theme.touchTarget);
+                    return keyboard ? {x: 1, y: activeScale} : {x: activeScale, y: 1};
+                }
+
                 function follow() {
                     if (!active)
                         return;
                     const point = viewPoint();
-                    if (rows) {
-                        root.setRowHeightAt(startRowHeight * activeScale, point.y);
+                    const scale = scales();
+                    if (keyboard) {
+                        root.setRowHeightAt(startRowHeight * scale.y, point.y);
                         return;
                     }
-                    root.zoomFactor = EditorCommon.clamp(startZoom * activeScale, root.minimumZoom, root.maximumZoom);
+                    root.zoomFactor = EditorCommon.clamp(startZoom * scale.x, root.minimumZoom, root.maximumZoom);
                     timelineViewport.contentX = EditorCommon.clamp(root.timeToX(startTime) - point.x,
                                                                    0, root.horizontalMaximum);
-                    const scrollY = startScrollY - (point.y - startY);
                     if (lanes)
-                        root.setLanesScroll(scrollY);
+                        root.setLanesScroll(startScrollY - (point.y - startY));
                     else
-                        root.setRollScroll(scrollY);
+                        root.setRowHeightAt(startRowHeight * scale.y, point.y, startMidi);
                 }
 
                 onActiveChanged: {
@@ -2077,16 +2085,26 @@ Item {
                     rollScrollAnimation.stop();
                     lanesScrollAnimation.stop();
                     const point = viewPoint();
-                    rows = point.x < 0 && point.y < root.rollHeight;
+                    keyboard = point.x < 0 && point.y < root.rollHeight;
                     lanes = point.y >= root.lanesTop;
+                    startSpan = EditorCommon.fingerSpan(fingers);
                     startZoom = root.zoomFactor;
                     startRowHeight = root.rowHeight;
                     startTime = root.xToTime(timelineViewport.contentX + point.x);
+                    startMidi = root.yToMidi(point.y);
                     startY = point.y;
-                    startScrollY = lanes ? root.lanesScrollY : root.rollScrollY;
+                    startScrollY = root.lanesScrollY;
+                }
+                onGrabChanged: (transition, point) => {
+                    if (transition === PointerDevice.GrabExclusive)
+                        fingers[point.id] = {x: point.scenePosition.x, y: point.scenePosition.y};
+                    else if (transition === PointerDevice.UngrabExclusive
+                             || transition === PointerDevice.CancelGrabExclusive)
+                        delete fingers[point.id];
                 }
                 onCentroidChanged: follow()
                 onScaleChanged: follow()
+                onRotationChanged: follow()
             }
 
             NumberAnimation {

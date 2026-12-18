@@ -42,6 +42,14 @@ function fingersUpright(fingers) {
     return span !== null && Math.abs(span.y) > Math.abs(span.x);
 }
 
+function pinchAxisScales(start, scale, rotation, span) {
+    const angle = rotation * Math.PI / 180;
+    const x = scale * (start.x * Math.cos(angle) - start.y * Math.sin(angle));
+    const y = scale * (start.x * Math.sin(angle) + start.y * Math.cos(angle));
+    return {x: Math.max(Math.abs(x), span) / Math.max(Math.abs(start.x), span),
+            y: Math.max(Math.abs(y), span) / Math.max(Math.abs(start.y), span)};
+}
+
 function showHud(editor, x, y, text) {
     editor.hudText = text;
     editor.hudX = x;
