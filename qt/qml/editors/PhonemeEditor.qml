@@ -115,8 +115,10 @@ Item {
     property real hudY: 0
     signal seekRequested(real positionMs)
     readonly property var otoKeys: ["offset_ms", "cutoff_ms", "consonant_ms", "preutterance_ms", "overlap_ms"]
+    readonly property real trailingMs: 200
     readonly property real contentDuration: Math.max(1000, root.waveformDuration,
-            root.leadingMargin + (root.timingEditor ? root.timingEditor.totalDuration() : 0) + 200)
+            root.leadingMargin + (root.timingEditor ? root.timingEditor.totalDuration() : 0) + root.trailingMs)
+    readonly property real autoScrollEdge: 40
     readonly property real pixelsPerMs: root.timingEditor && root.timingEditor.durationScale > 0
             ? root.timingEditor.durationScale : 0.5
     readonly property var numericalFrameDescriptors: root.flagsEnabled ? FlagUtils.filterDescriptorsByScope(
@@ -794,9 +796,22 @@ Item {
     }
 
     function xToTime(value) {
-        return Math.max(0, Math.min(root.timelineDuration,
-                EditorCommon.xToPosition(value, root.sidePadding,
-                                         root.pixelsPerMs * root.zoomFactor)));
+        return Math.max(0, Math.min(root.timelineDuration, root.xToDragTime(value)));
+    }
+
+    // ドラッグでは表示の右端で止めない。伸ばした分は growGestureTimeline で表示を広げる。
+    function xToDragTime(value) {
+        return Math.max(0, EditorCommon.xToPosition(value, root.sidePadding,
+                                                    root.pixelsPerMs * root.zoomFactor));
+    }
+
+    function growGestureTimeline(layout) {
+        const last = layout.positions.length - 1;
+        if (last < 0)
+            return;
+        const end = Number(layout.positions[last]) + Number(layout.durations[last]);
+        if (Number.isFinite(end))
+            root.gestureDuration = Math.max(root.gestureDuration, root.leadingMargin + end + root.trailingMs);
     }
 
     // 100 ms が詰まりすぎる倍率では、1 秒ごとに引く。
@@ -1381,15 +1396,24 @@ Item {
                 property var frameBackup: []
                 property int frameLast: -1
                 property bool frameErasing: false
+                readonly property real edgeSpeed: pressed && (activeKind === "timing" || activeKind === "frame"
+                        || activeKind === "note" && !!root.gesture && root.gesture.lock !== "pitch")
+                        ? PhonemeGestures.edgeScrollSpeed(lastViewX, timelineViewport.width, root.autoScrollEdge) : 0
                 cursorShape: dragCursor !== 0 ? dragCursor : root.timelineCursor
                 hoverEnabled: true
 
                 // ドラッグ中に表示が動いたら、止まっているポインターの位置でドラッグを計算し直す。
                 function followPointer() {
-                    if (!pressed || (activeKind !== "note" && activeKind !== "timing"))
+                    if (!pressed)
                         return;
-                    lastPX = timelineViewport.contentX + lastViewX;
-                    root.previewDrag(lastPX, lastPY, lastModifiers);
+                    if (activeKind === "note" || activeKind === "timing") {
+                        lastPX = timelineViewport.contentX + lastViewX;
+                        root.previewDrag(lastPX, lastPY, lastModifiers);
+                    } else if (activeKind === "frame") {
+                        lastPX = timelineViewport.contentX + lastViewX;
+                        frameLast = frameErasing ? root.eraseFrameTo(lastPX, frameLast)
+                                                 : root.paintFrameTo(lastPX, lastPY, frameLast, lastModifiers);
+                    }
                 }
 
                 onPressed: mouse => {
@@ -1663,6 +1687,19 @@ Item {
                 interval: 260
                 repeat: false
                 onTriggered: root.seekRequested(Math.max(0, root.xToTime(timelineMouse.pendingSeekX)))
+            }
+
+            Timer {
+                id: edgeScrollTimer
+                interval: 16
+                repeat: true
+                running: timelineMouse.edgeSpeed !== 0
+                onTriggered: {
+                    const next = Math.max(0, Math.min(root.horizontalMaximum,
+                            timelineViewport.contentX + timelineMouse.edgeSpeed));
+                    if (next !== timelineViewport.contentX)
+                        timelineViewport.contentX = next;
+                }
             }
 
             Item {

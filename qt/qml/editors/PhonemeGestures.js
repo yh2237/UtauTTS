@@ -40,7 +40,7 @@ function beginDrag(editor, position, mode, x, y, following) {
         pitch: editor.timingEditor.pitchAt(position),
         midi: editor.noteMidi(position),
         // 押した所の時刻と音程。表示が動いても、ポインターの下の時刻と音程で動かす。
-        anchorTime: editor.xToTime(x),
+        anchorTime: editor.xToDragTime(x),
         anchorMidi: editor.yToMidi(y),
         moraCount: editor.timingEditor.morae.length
     };
@@ -59,7 +59,7 @@ function previewDrag(editor, x, y, snap, shift) {
     const g = editor.gesture;
     if (!g)
         return;
-    const pointerTime = editor.xToTime(x) - editor.leadingMargin;
+    const pointerTime = editor.xToDragTime(x) - editor.leadingMargin;
     // ドラッグ中は timingEditor を書き換えず、離したときに確定する。書き換えると、発話の原音の並びから作り直すことになる。
     if (g.mode === "start") {
         editor.gestureLayout = editor.timingEditor.timingWithPositionAt(g.position,
@@ -77,7 +77,7 @@ function previewDrag(editor, x, y, snap, shift) {
             const last = g.notes[g.notes.length - 1];
             const count = editor.timingEditor.morae.length;
             const base = g.positions.slice();
-            let delta = editor.xToTime(x) - g.anchorTime;
+            let delta = editor.xToDragTime(x) - g.anchorTime;
             if (!Number.isFinite(delta))
                 delta = 0;
             if (snap)
@@ -112,6 +112,7 @@ function previewDrag(editor, x, y, snap, shift) {
         }
         editor.timingEditor.points = values;
     }
+    editor.growGestureTimeline(editor.gestureLayout);
     if (g.drawn) {
         editor.manualFrames = editor.framesFollowingNotes(g.frames,
                 {points: g.points, positions: g.positions, durations: g.durations},
@@ -138,6 +139,18 @@ function previewDrag(editor, x, y, snap, shift) {
                 + Math.round(editor.gestureDurations[g.position]) + " ms");
     }
     editor.repaintTimeline();
+}
+
+// ドラッグ中のポインターが表示の端に近いほど速く送る（px / 回）。端の外では最大の速さ。
+function edgeScrollSpeed(x, width, edge) {
+    const maximum = 18;
+    if (!(width > edge * 2))
+        return 0;
+    if (x < edge)
+        return -maximum * Math.min(1, (edge - x) / edge);
+    if (x > width - edge)
+        return maximum * Math.min(1, (x - (width - edge)) / edge);
+    return 0;
 }
 
 function beginNoteDrag(editor, position, x, y, following, lock) {

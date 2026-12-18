@@ -609,4 +609,55 @@ TestCase {
         fuzzyCompare(cursor.mapToItem(editor, 0, 0).y, ruler.mapToItem(editor, 0, 0).y, 0.5);
         editor.playbackMs = -1;
     }
+
+    function viewXAt(time) {
+        return editor.contentMargin + editor.frameInset + editor.keyboardWidth
+                + editor.timeToX(time) - editor.horizontalOffset;
+    }
+
+    function rollYAt(y) {
+        return findChild(editor, "rollScrollBar").mapToItem(editor, 0, y).y;
+    }
+
+    // 最後のノートの終わり（1200 ms）が表示の右端の近くに来るようにする。
+    function useLongNotes() {
+        timing.moraDurations = [400, 400, 400];
+        timing.moraPositions = [0, 400, 800];
+        editor.moraDurations = timing.moraDurations;
+        editor.moraPositions = timing.moraPositions;
+        editor.zoomFactor = 1;
+        waitForRendering(editor);
+        editor.horizontalOffset = editor.horizontalMaximum;
+    }
+
+    function test_lastNoteGrowsPastTheTimelineEnd() {
+        timingSpy.clear();
+        useLongNotes();
+        const y = editor.noteY(2);
+        editor.beginDrag(2, "duration", editor.timeToX(1200), y, false);
+        editor.previewDrag(editor.timeToX(1500), y, 0);
+        compare(editor.gestureDurations[2], 700);
+        verify(editor.timelineDuration >= 1700);
+        editor.finishDrag(false);
+        compare(timingSpy.count, 1);
+        compare(timing.moraDurations, [400, 400, 700]);
+        editor.horizontalOffset = 0;
+    }
+
+    function test_holdingAtTheRightEdgeKeepsGrowingTheLastNote() {
+        timingSpy.clear();
+        useLongNotes();
+        const start = editor.horizontalOffset;
+        const y = rollYAt(editor.noteY(2));
+        const end = viewXAt(1200);
+        const edge = findChild(editor, "rollScrollBar").mapToItem(editor, 0, 0).x - 6;
+        mousePress(editor, end - 2, y);
+        mouseMove(editor, end + 10, y);
+        mouseMove(editor, edge, y);
+        tryVerify(() => editor.gestureDurations[2] === editor.timingEditor.maximumMoraDuration, 5000);
+        verify(editor.horizontalOffset > start);
+        mouseRelease(editor, edge, y);
+        compare(timing.moraDurations, [400, 400, 1000]);
+        editor.horizontalOffset = 0;
+    }
 }
