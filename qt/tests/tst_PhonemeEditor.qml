@@ -335,6 +335,36 @@ TestCase {
         compare(timing.moraDurations, [150, 50, 100]);
     }
 
+    function test_boundaryDragMovesFollowingByDefault() {
+        timingSpy.clear();
+        editor.horizontalOffset = 0;
+        const rollBar = findChild(editor, "rollScrollBar");
+        const xAt = time => editor.contentMargin + editor.frameInset + editor.keyboardWidth
+                + editor.timeToX(time) - editor.horizontalOffset;
+        const y = rollBar.mapToItem(editor, 0, editor.rollHeight / 2).y;
+        mousePress(editor, xAt(100), y);
+        mouseMove(editor, xAt(150), y);
+        mouseRelease(editor, xAt(150), y);
+        compare(timingSpy.count, 1);
+        compare(timing.moraPositions, [0, 150, 250]);
+        compare(timing.moraDurations, [150, 100, 100]);
+    }
+
+    function test_shiftBoundaryDragMovesOnlyBoundary() {
+        timingSpy.clear();
+        editor.horizontalOffset = 0;
+        const rollBar = findChild(editor, "rollScrollBar");
+        const xAt = time => editor.contentMargin + editor.frameInset + editor.keyboardWidth
+                + editor.timeToX(time) - editor.horizontalOffset;
+        const y = rollBar.mapToItem(editor, 0, editor.rollHeight / 2).y;
+        mousePress(editor, xAt(100), y, Qt.LeftButton, Qt.ShiftModifier);
+        mouseMove(editor, xAt(150), y, -1, Qt.LeftButton, Qt.ShiftModifier);
+        mouseRelease(editor, xAt(150), y, Qt.LeftButton, Qt.ShiftModifier);
+        compare(timingSpy.count, 1);
+        compare(timing.moraPositions, [0, 150, 200]);
+        compare(timing.moraDurations, [150, 50, 100]);
+    }
+
     function test_frameStepChangeKeepsDrawnTimes() {
         compare(editor.framesAtStep([0, 0, 30, 30], 10, 5), [0, 0, 0, 30, 30, 30, 30]);
         compare(editor.framesAtStep([0, 0, 0, 30, 30, 30, 30], 5, 10), [0, 0, 30, 30]);

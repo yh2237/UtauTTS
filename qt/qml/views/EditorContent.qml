@@ -69,19 +69,6 @@ import UtauTTS.Platform 1.0
             window.selectCombo(rendererCombo, window.normalizeRenderer(item ? item.renderer : ""));
         }
 
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Shift && !event.isAutoRepeat) {
-                pitchEditor.setShiftPreview(true);
-                phonemeEditor.setShiftPreview(true);
-            }
-        }
-        Keys.onReleased: event => {
-            if (event.key === Qt.Key_Shift && !event.isAutoRepeat) {
-                pitchEditor.setShiftPreview(false);
-                phonemeEditor.setShiftPreview(false);
-            }
-        }
-
         anchors.fill: parent
         orientation: Qt.Vertical
         SplitView {

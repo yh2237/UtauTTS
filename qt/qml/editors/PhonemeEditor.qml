@@ -50,7 +50,6 @@ Item {
     property int selectedUnitIndex: -1
     property real zoomFactor: 1
     property int hoveredBoundary: -1
-    property bool hoveredEdgeFollowing: false
     property int hoveredUnit: -1
     property int timelineCursor: Qt.PointingHandCursor
     // 合成で使った音程の基準（{start_ms, frame_ms, hz}）。0 cent がこの音程になる。
@@ -874,21 +873,6 @@ Item {
         root.repaintTimeline();
     }
 
-    function syncEdgeModifiers(mods) {
-        const shift = (mods & Qt.ShiftModifier) !== 0;
-        if (shift !== root.hoveredEdgeFollowing) {
-            root.hoveredEdgeFollowing = shift;
-            root.repaintTimeline();
-        }
-    }
-
-    function setShiftPreview(down) {
-        if (!!root.gesture || !!root.valueGesture || root.hoveredBoundary < 0)
-            return;
-        root.hoveredEdgeFollowing = down;
-        root.repaintTimeline();
-    }
-
     function noteHit(canvasX, canvasY) {
         for (let i = 0; i < root.units.length; ++i) {
             const unit = root.units[i];
@@ -957,7 +941,6 @@ Item {
 
     function updateTimelineHover(canvasX, canvasY, mods) {
         const prevBoundary = root.hoveredBoundary;
-        const prevEdgeFollowing = root.hoveredEdgeFollowing;
         const prevExprU = root.hoveredExpr ? root.hoveredExpr.u : -1;
         const prevExprL = root.hoveredExpr ? root.hoveredExpr.l : -1;
         const lineX = (index) => root.timeToX(root.boundaryTime(index));
@@ -965,19 +948,14 @@ Item {
         const b = root.boundaryHit(canvasX);
         const n = root.noteHit(canvasX, canvasY);
         root.hoveredUnit = n ? n.unit : -1;
-        if (frameTool) {
+        if (frameTool)
             root.hoveredBoundary = -1;
-            root.hoveredEdgeFollowing = false;
-        } else if (b >= 0 && (!n || Math.abs(canvasX - lineX(b)) <= 4)) {
+        else if (b >= 0 && (!n || Math.abs(canvasX - lineX(b)) <= 4))
             root.hoveredBoundary = b;
-            root.syncEdgeModifiers(mods);
-        } else if (n) {
+        else if (n)
             root.hoveredBoundary = n.pos;
-            root.syncEdgeModifiers(mods);
-        } else {
+        else
             root.hoveredBoundary = -1;
-            root.hoveredEdgeFollowing = false;
-        }
         root.hoveredUnit = n ? n.unit : -1;
         if (!n) {
             for (let i = 0; i < root.units.length; ++i) {
@@ -1011,7 +989,6 @@ Item {
         else
             root.timelineCursor = Qt.PointingHandCursor;
         if (root.hoveredBoundary !== prevBoundary
-                || root.hoveredEdgeFollowing !== prevEdgeFollowing
                 || root.hoveredExpr.u !== prevExprU
                 || root.hoveredExpr.l !== prevExprL)
             root.repaintTimeline();
@@ -1296,7 +1273,7 @@ Item {
         } else if (g.mode === "start") {
             root.updateHud(x, y, root.translator.tr("main.pitch.position") + "  "
                     + Math.round(root.gesturePositions[g.position]) + " ms"
-                    + (g.following ? "  (Shift)" : ""));
+                    + (!g.following ? "  (Shift)" : ""));
         } else if (g.mode === "duration") {
             root.updateHud(x, y, root.translator.tr("main.pitch.duration") + "  "
                     + Math.round(root.gestureDurations[g.position]) + " ms");
@@ -1902,9 +1879,7 @@ Item {
                     ctx.restore();
 
                     for (let mi = 1; mi < root.morae.length; ++mi) {
-                        const hot = mi === root.selectedBoundary || mi === root.hoveredBoundary
-                                || (root.hoveredEdgeFollowing && root.hoveredBoundary >= 0
-                                    && mi > root.hoveredBoundary);
+                        const hot = mi === root.selectedBoundary || mi === root.hoveredBoundary;
                         if (!hot)
                             continue;
                         const bx = root.timeToX(root.boundaryTime(mi));
@@ -2092,9 +2067,7 @@ Item {
                     ctx.clip();
                     ctx.fillStyle = root.accentLineColor;
                     for (let mi = 1; mi < root.morae.length; ++mi) {
-                        const hot = mi === root.selectedBoundary || mi === root.hoveredBoundary
-                                || (root.hoveredEdgeFollowing && root.hoveredBoundary >= 0
-                                    && mi > root.hoveredBoundary);
+                        const hot = mi === root.selectedBoundary || mi === root.hoveredBoundary;
                         const bx = root.timeToX(root.boundaryTime(mi));
                         if (hot && inView(bx))
                             ctx.fillRect(Math.round(bx) - 1, root.lanesTop, 2, root.lanesViewHeight);
@@ -2278,7 +2251,7 @@ Item {
                         dragCursor = Qt.SizeHorCursor;
                     } else if (pendingKind === "boundary") {
                         root.beginDrag(pendingPos, "start", p.x, p.y,
-                                (mouse.modifiers & Qt.ShiftModifier) !== 0);
+                                (mouse.modifiers & Qt.ShiftModifier) === 0);
                         activeKind = "timing";
                         dragCursor = Qt.SizeHorCursor;
                     } else if (pendingKind === "note") {

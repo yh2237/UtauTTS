@@ -430,7 +430,9 @@ int main(int argc, char *argv[]) {
     registerMediaTypes();
     registerPlatformSingleton();
     QApplication app(argc, argv);
+#ifdef Q_OS_ANDROID
     androidPlatformInitialize();
+#endif
 #ifndef UTAUTTS_WASM
 #ifdef Q_OS_WIN
     WindowsTimerResolution timerResolution;

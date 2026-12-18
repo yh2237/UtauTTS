@@ -13,7 +13,6 @@ Item {
     property real hudY: 0
     property int hoveredStrip: -1
     property int hoveredPoint: -1
-    property bool hoveredFollowing: false
     property bool hoveredEnd: false
     property var points: []
     property var autoPoints: []
@@ -695,21 +694,6 @@ Item {
         return root.grabbablePoint(canvasX, canvasY) === index ? index : -1;
     }
 
-    function setShiftPreview(down) {
-        if (root.hudText.length > 0 || root.hoveredStrip < 0)
-            return;
-        root.hoveredFollowing = down;
-        canvas.requestPaint();
-    }
-
-    function syncHoverModifiers(mods) {
-        const shift = (mods & Qt.ShiftModifier) !== 0;
-        if (shift !== root.hoveredFollowing) {
-            root.hoveredFollowing = shift;
-            canvas.requestPaint();
-        }
-    }
-
     Flickable {
         id: viewport
         anchors.fill: parent
@@ -754,8 +738,7 @@ Item {
                     for (let index = 1; index < root.morae.length; ++index) {
                         if (!root.durationIsEditable(index))
                             continue;
-                        const hot = index === root.hoveredStrip
-                                || (root.hoveredFollowing && index > root.hoveredStrip);
+                        const hot = index === root.hoveredStrip;
                         ctx.strokeStyle = hot ? root.accentColor : root.axisColor;
                         ctx.globalAlpha = hot ? 0.9 : 0.45;
                         ctx.lineWidth = hot ? 2 : 1;
@@ -1010,22 +993,19 @@ Item {
                         anchors.fill: parent
                         property real pressX: 0
                         property bool dragging: false
-                        property bool shiftFollowing: false
+                        property bool moveFollowing: true
                         cursorShape: Qt.SizeHorCursor
                         hoverEnabled: true
                         onContainsMouseChanged: {
                             if (!containsMouse) {
                                 const prevStrip = root.hoveredStrip;
                                 const prevPoint = root.hoveredPoint;
-                                const prevFollowing = root.hoveredFollowing;
                                 if (root.hoveredStrip === index)
                                     root.hoveredStrip = -1;
-                                root.hoveredFollowing = false;
                                 if (root.hoveredPoint === index)
                                     root.hoveredPoint = -1;
                                 if (root.hoveredStrip !== prevStrip
-                                        || root.hoveredPoint !== prevPoint
-                                        || root.hoveredFollowing !== prevFollowing)
+                                        || root.hoveredPoint !== prevPoint)
                                     canvas.requestPaint();
                             }
                         }
@@ -1038,24 +1018,20 @@ Item {
                             const point = mapToItem(graph, mouse.x, mouse.y);
                             pressX = point.x;
                             dragging = false;
-                            shiftFollowing = false;
+                            moveFollowing = true;
                             root.hoveredStrip = index;
-                            root.syncHoverModifiers(mouse.modifiers);
                             canvas.requestPaint();
                         }
                         onPositionChanged: mouse => {
                             if (!pressed) {
                                 const prevStrip = root.hoveredStrip;
                                 const prevPoint = root.hoveredPoint;
-                                const prevFollowing = root.hoveredFollowing;
                                 root.hoveredStrip = index;
-                                root.syncHoverModifiers(mouse.modifiers);
                                 const canvasPoint = mapToItem(graph, mouse.x, mouse.y);
                                 root.hoveredPoint = root.hoverPointForStrip(
                                         index, canvasPoint.x, canvasPoint.y);
                                 if (root.hoveredStrip !== prevStrip
-                                        || root.hoveredPoint !== prevPoint
-                                        || root.hoveredFollowing !== prevFollowing)
+                                        || root.hoveredPoint !== prevPoint)
                                     canvas.requestPaint();
                                 return;
                             }
@@ -1064,27 +1040,25 @@ Item {
                                 return;
                             if (!dragging) {
                                 dragging = true;
-                                shiftFollowing = (mouse.modifiers & Qt.ShiftModifier) !== 0;
-                                root.hoveredFollowing = shiftFollowing;
+                                moveFollowing = (mouse.modifiers & Qt.ShiftModifier) === 0;
                             }
-                            root.updatePositionAt(index, point.x, shiftFollowing);
+                            root.updatePositionAt(index, point.x, moveFollowing);
                             root.showHud(point.x + 14, point.y - 40,
                                     root.timingTextAt(index)
-                                    + (shiftFollowing ? "  (Shift)" : ""));
+                                    + (!moveFollowing ? "  (Shift)" : ""));
                         }
-                        onReleased: mouse => {
+                        onReleased: {
                             if (dragging) {
                                 root.timingEdited(root.moraDurations.slice(),
                                                   root.moraPositions.slice());
                             }
                             dragging = false;
-                            shiftFollowing = false;
+                            moveFollowing = true;
                             root.hideHud();
-                            root.syncHoverModifiers(mouse.modifiers);
                         }
                         onCanceled: {
                             dragging = false;
-                            shiftFollowing = false;
+                            moveFollowing = true;
                             root.hideHud();
                         }
                     }

@@ -61,6 +61,21 @@ TestCase {
         compare(edits.count, 0);
     }
 
+    function test_boundaryDragMovesFollowingByDefault() {
+        mouseDrag(editor, editor.pointX(1), 20, 15, 0);
+        verify(editor.moraPositions[1] > 120);
+        compare(editor.moraPositions[2] - editor.moraPositions[1], 120);
+        verify(editor.moraPositions[2] > 240);
+        compare(timingEdits.count, 1);
+    }
+
+    function test_shiftBoundaryDragMovesOnlyBoundary() {
+        mouseDrag(editor, editor.pointX(1), 20, 15, 0, Qt.LeftButton, Qt.ShiftModifier);
+        verify(editor.moraPositions[1] > 120);
+        compare(editor.moraPositions[2], 240);
+        compare(timingEdits.count, 1);
+    }
+
     function test_backgroundStillPans() {
         const morae = [];
         const points = [];
