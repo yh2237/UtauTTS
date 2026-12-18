@@ -32,7 +32,6 @@ func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*
 	}
 	language, phonemizerID, reading, morae := utterance.Language, utterance.Phonemizer, utterance.Reading, utterance.Morae
 	profile := languageProfileFor(language)
-	profile.ApplySpeechProfile(&cfg)
 	traceMark(&start, "phonemize")
 	loadedProsody, err := resolveProsodyModelForProfile(cfg, profile)
 	if err != nil {
@@ -150,23 +149,31 @@ func (waveformMethod) PredictProsody(cfg Config, utterance linguistics.Utterance
 	}
 
 	totalDurationMS := cursor + cfg.ReleaseMS
-	if curve, _ := profile.AutomaticPitchCurve(cfg, loadedProsody, morae, timings, totalDurationMS); curve != nil {
-		result.FramePitchCurve = curve
-	}
-	if result.FramePitchCurve == nil && applyPitchEnabled(cfg) {
-		unified := predictUnifiedProsody(cfg.Context, unifiedF0Head(loadedProsody), language, prosodyFeatures, timings, totalDurationMS, previewPlan(morae, timings, cursor), finalPhraseIsQuestion(cfg.Text), false)
-		result.FramePitchCurve = f0HeadPitchCurve(cfg, loadedProsody, morae, prosodyFeatures, timings, totalDurationMS, unified.contour)
-	}
-	if result.FramePitchCurve == nil && shouldPredictFrameContour(cfg, loadedProsody) {
-		question := finalPhraseIsQuestion(cfg.Text)
-		if contour := loadedProsody.PredictFrameContour(morae, prosodyFeatures, timings, totalDurationMS, question); contour != nil {
-			curve := scaleAutomaticPitchCurve(&render.PitchCurve{FrameMS: contour.FrameMS, Cents: contour.Cents}, cfg.IntonationStrength)
-			result.FramePitchCurve = curve
+	if applyPitchEnabled(cfg) {
+		if cfg.PitchCurve != nil {
+			result.FramePitchCurve = &render.PitchCurve{FrameMS: cfg.PitchCurve.FrameMS, Cents: append([]float64(nil), cfg.PitchCurve.Cents...)}
 		}
-	}
-	if result.FramePitchCurve != nil {
-		// 合成と同じく、自動輪郭へ境界音調を加える。
-		result.FramePitchCurve = profile.ApplyBoundaryTone(cfg, result.FramePitchCurve, finalPhraseEndMS(morae, timings), finalPhraseIsQuestion(cfg.Text))
+		if result.FramePitchCurve == nil {
+			unified := predictUnifiedProsody(cfg.Context, unifiedF0Head(loadedProsody), language, prosodyFeatures, timings, totalDurationMS, previewPlan(morae, timings, cursor), finalPhraseIsQuestion(cfg.Text), false)
+			result.FramePitchCurve = f0HeadPitchCurve(cfg, loadedProsody, morae, prosodyFeatures, timings, totalDurationMS, unified.contour)
+		}
+		if result.FramePitchCurve == nil && shouldPredictFrameContour(cfg, loadedProsody) {
+			question := finalPhraseIsQuestion(cfg.Text)
+			if contour := loadedProsody.PredictFrameContour(morae, prosodyFeatures, timings, totalDurationMS, question); contour != nil {
+				result.FramePitchCurve = scaleAutomaticPitchCurve(&render.PitchCurve{FrameMS: contour.FrameMS, Cents: contour.Cents}, cfg.IntonationStrength)
+			}
+		}
+		if result.FramePitchCurve != nil && cfg.PitchCurve == nil {
+			// 合成と同じく、自動輪郭へ境界音調を加える。
+			result.FramePitchCurve = profile.ApplyBoundaryTone(cfg, result.FramePitchCurve, finalPhraseEndMS(morae, timings), finalPhraseIsQuestion(cfg.Text))
+		}
+		manualContour, manualMode, err := ResolveManualPitchCurve(cfg, reading, morae, timings, totalDurationMS)
+		if err != nil {
+			return nil, err
+		}
+		if manualContour != nil {
+			result.FramePitchCurve = mergeManualPitchCurve(result.FramePitchCurve, manualContour, manualMode)
+		}
 	}
 	if result.FramePitchCurve != nil {
 		for index, mora := range morae {

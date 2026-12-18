@@ -22,14 +22,6 @@ func resolveSynthesisPitch(cfg Config, profile languageProfile, loadedProsody *p
 	applyPitch := applyPitchEnabled(cfg)
 	curveTimings := moraTimings(morae, synthesisPlan)
 	curveDurationMS := synthesisPlan.DurationMS + cfg.ReleaseMS
-	if pitchCurve == nil {
-		if curve, enablePitch := profile.AutomaticPitchCurve(cfg, loadedProsody, morae, curveTimings, curveDurationMS); curve != nil {
-			pitchCurve = curve
-			if enablePitch {
-				applyPitch = true
-			}
-		}
-	}
 	predictFramePitch := pitchCurve == nil && applyPitchEnabled(cfg)
 	f0Head := unifiedF0Head(loadedProsody)
 	predictEnergy := f0Head != nil && loadedProsody.F0HeadEnergy && !cfg.ProsodyPitchOnly

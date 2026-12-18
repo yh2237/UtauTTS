@@ -96,7 +96,7 @@ func WarpF0(warp *Warp, leadingMS float64, f0 []float64) []float64 {
 	return out
 }
 
-// warpQuery maps the feature frames and WORLD rows to the same output timeline.
+// warpQueryは特徴量のフレームとWORLDの行を同じ出力の時間軸へ引き伸ばす。
 func warpQuery(warp *Warp, leadingMS float64, channels map[string][]float32, channelDims map[string]int, analysis *vocoder.ReferenceAnalysis) {
 	if warp == nil || analysis.Frames == 0 {
 		return

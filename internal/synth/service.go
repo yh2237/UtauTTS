@@ -11,6 +11,7 @@ import (
 
 	"github.com/yh2237/UtauIDX/encoder"
 	"github.com/yh2237/UtauTTS/internal/lifecycle"
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/plugin"
 	"github.com/yh2237/UtauTTS/internal/prosody"
@@ -342,13 +343,11 @@ func (s *Service) AnalyzeContext(ctx context.Context, request Request) (*tts.Pro
 		return nil, fmt.Errorf("language is required: ja, en, zh, es, or pt")
 	}
 	dictionary := DictionaryMap(request.Dictionary)
-	voicebankPath := request.VoicebankPath
-	if voicebankPath == "" && s.voicebanks != nil && request.VoicebankID != "" {
-		if path, ok := s.voicebanks.Resolve(request.VoicebankID); ok {
-			voicebankPath = path
-		}
+	voicebankPath, err := s.resolveVoicebankPath(request, false)
+	if err != nil {
+		return nil, err
 	}
-	if request.Language == "en" && voicebankPath != "" {
+	if linguistics.NormalizeLanguage(request.Language) == linguistics.LanguageEnglish && voicebankPath != "" {
 		arpasing, _, err := voicebank.LoadARPAsingDictionary(voicebankPath)
 		if err != nil {
 			return nil, err
@@ -366,6 +365,22 @@ func (s *Service) AnalyzeContext(ctx context.Context, request Request) (*tts.Pro
 		Dictionary:    dictionary, OpenJTalkPath: s.openJTalkPath,
 		OpenJTalkDictionaryPath: s.openJTalkDictionary,
 	})
+}
+
+func (s *Service) resolveVoicebankPath(request Request, required bool) (string, error) {
+	path := request.VoicebankPath
+	if path == "" && s.voicebanks != nil && (required || request.VoicebankID != "") {
+		if resolved, ok := s.voicebanks.Resolve(request.VoicebankID); ok {
+			path = resolved
+		}
+	}
+	if required && path == "" {
+		if s.voicebanks == nil {
+			return "", fmt.Errorf("%w: voicebank resolver is not configured", ErrUnavailable)
+		}
+		return "", fmt.Errorf("%w: voicebank not found", ErrUnavailable)
+	}
+	return path, nil
 }
 
 func (s *Service) bind(ctx context.Context) context.Context {
@@ -445,25 +460,16 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 	if !request.ReleaseSet {
 		cfg.ReleaseMS = 0
 	}
-	if err := tts.ValidateConfig(cfg); err != nil {
+	cfg, err := tts.ResolveConfig(cfg)
+	if err != nil {
 		return tts.Config{}, nil, err
 	}
 	if err := plan.ValidateUnitOverrides(cfg.UnitOverrides); err != nil {
 		return tts.Config{}, nil, err
 	}
-	voicebankPath := request.VoicebankPath
-	if voicebankPath == "" && s.voicebanks != nil && (requireVoicebank || request.VoicebankID != "") {
-		if path, ok := s.voicebanks.Resolve(request.VoicebankID); ok {
-			voicebankPath = path
-		}
-	}
-	if requireVoicebank {
-		if voicebankPath == "" {
-			if s.voicebanks == nil {
-				return tts.Config{}, nil, fmt.Errorf("%w: voicebank resolver is not configured", ErrUnavailable)
-			}
-			return tts.Config{}, nil, fmt.Errorf("%w: voicebank not found", ErrUnavailable)
-		}
+	voicebankPath, err := s.resolveVoicebankPath(request, requireVoicebank)
+	if err != nil {
+		return tts.Config{}, nil, err
 	}
 	cfg.VoicebankPath = voicebankPath
 	cfg.ReferenceDir = s.referenceDir()
@@ -475,17 +481,14 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 	return cfg, diagnostics, nil
 }
 
-// ReferenceIndexProgressは索引の作成の進み具合を返す。
 func (s *Service) ReferenceIndexProgress() refspeech.Progress {
 	return reference.ReferenceIndexProgress()
 }
 
-// ReferenceIndexesは保存済みの索引を返す。
 func (s *Service) ReferenceIndexes() ([]refspeech.IndexInfo, error) {
 	return reference.ReferenceIndexes()
 }
 
-// DeleteReferenceIndexは保存済みの索引を名前で消す。作成中の索引があれば消さない。
 func (s *Service) DeleteReferenceIndex(name string) (bool, error) {
 	return reference.DeleteReferenceIndex(name)
 }
@@ -494,7 +497,6 @@ func (s *Service) CancelReferenceIndex(jobID string) bool {
 	return reference.CancelReferenceIndex(jobID)
 }
 
-// BuildReferenceIndexは指定した音源・音高・声色の索引を裏で準備する。
 func (s *Service) BuildReferenceIndex(request Request) (bool, error) {
 	cfg, _, err := s.config(request, true)
 	if err != nil {
@@ -507,12 +509,10 @@ func (s *Service) BuildReferenceIndex(request Request) (bool, error) {
 	return reference.PrepareReferenceIndexStatus(cfg.ReferenceDir, bank, cfg.Tone, cfg.Color, cfg.WorldEnginePath)
 }
 
-// FeatureDeviceは、直近の特徴量計算に使ったデバイスを返す。
 func (s *Service) FeatureDevice() string {
 	return encoder.LastDevice()
 }
 
-// ProvideReferenceInferenceは、Web版で外に頼んだ推論の結果を渡す。
 func (s *Service) ProvideReferenceInference(reads []reference.ReferenceRead, features []reference.ReferenceFeatures, prefetched []string) error {
 	return reference.ProvideReferenceInference(s.referenceDir(), reads, features, prefetched)
 }
@@ -560,7 +560,7 @@ func (s *Service) ResolveModel(id string) (string, error) {
 }
 
 func (s *Service) ModelAvailable(id string) bool {
-	if id == "" || id == "none" {
+	if id == "" || id == "none" || s.catalog == nil {
 		return false
 	}
 	_, found := s.catalog.Model(id)

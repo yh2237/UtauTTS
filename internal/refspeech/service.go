@@ -38,12 +38,9 @@ type Service struct {
 	cacheDir    string
 	mu          sync.Mutex
 	engineMu    sync.Mutex
-	foreground  sync.RWMutex
 	engine      *Engine
 	idxServices map[string]*idxservice.Service
 	worlds      map[string]*worldrender.World
-	cleanupOnce sync.Once
-	cleanupLog  string
 }
 
 var (
@@ -207,18 +204,6 @@ func CloseAll() error {
 	return err
 }
 
-func (s *Service) CleanupCache() string {
-	s.cleanupOnce.Do(func() {
-		result, err := Cleanup(s.cacheDir)
-		if err != nil {
-			s.cleanupLog = fmt.Sprintf("索引のキャッシュを整理できませんでした: %v", err)
-			return
-		}
-		s.cleanupLog = result.Summary()
-	})
-	return s.cleanupLog
-}
-
 func DefaultCacheDir() (string, error) {
 	base, err := os.UserCacheDir()
 	if err != nil {
@@ -292,12 +277,8 @@ func (s *Service) indexService(worldEnginePath string) (*idxservice.Service, err
 	return idxsvc, nil
 }
 
-func indexSpec(root, color string, entries []speechpool.Entry, tone []string) idxservice.IndexSpec {
-	spec := idxservice.IndexSpec{BankRoot: root, Color: color, Entries: entries}
-	if len(tone) > 0 {
-		spec.Tone = tone[0]
-	}
-	return spec
+func indexSpec(root, color string, entries []speechpool.Entry, tone string) idxservice.IndexSpec {
+	return idxservice.IndexSpec{BankRoot: root, Color: color, Entries: entries, Tone: tone}
 }
 
 func statusFromJob(job idxservice.Job) IndexStatus {
@@ -309,14 +290,6 @@ func statusFromJob(job idxservice.Job) IndexStatus {
 		state = IndexFailed
 	}
 	return IndexStatus{State: state, Progress: job.Progress, Error: job.Error}
-}
-
-func (s *Service) Prepare(root, color string, entries []speechpool.Entry, world string, tone ...string) {
-	_ = s.PrepareStatus(root, color, entries, world, tone...)
-}
-
-func (s *Service) Index(ctx context.Context, root, color string, entries []speechpool.Entry, world string, tone ...string) (*index.Index, error) {
-	return s.index(ctx, root, color, entries, world, nil, tone...)
 }
 
 func (s *Service) hasCachedIndex(spec idxservice.IndexSpec) bool {
@@ -340,48 +313,34 @@ func filesPrefetchKey(spec idxservice.IndexSpec) string {
 	return fmt.Sprintf("%s|%s|%s|%d", filepath.Clean(spec.BankRoot), spec.Color, spec.Tone, len(spec.Entries))
 }
 
-func (s *Service) index(ctx context.Context, root, color string, entries []speechpool.Entry, world string, logf func(string), tone ...string) (*index.Index, error) {
+func (s *Service) index(ctx context.Context, root, color string, entries []speechpool.Entry, world string, logf func(string), tone string) (*index.Index, *idxservice.Service, error) {
 	idxsvc, err := s.indexService(world)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	spec := indexSpec(root, color, entries, tone)
 	if s.engine.external && !s.hasCachedIndex(spec) {
 		if err := s.engine.filesJob(filesPrefetchKey(spec), entries); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	idx, err := idxsvc.EnsureIndex(ctx, spec, false, logf)
 	if err == nil && s.engine.external && s.cacheDir != "" {
 		_ = os.RemoveAll(filepath.Join(s.cacheDir, "parts"))
 	}
-	return idx, wrapNeedInference(err)
+	return idx, idxsvc, wrapNeedInference(err)
 }
 
-func (s *Service) Speak(ctx context.Context, id, root, color string, entries []speechpool.Entry, world string, pieces []Piece, options Options) (Speech, error) {
-	reference, err := s.Read(id, pieces, options.Speed, options.Durations)
-	if err != nil {
-		return Speech{}, err
-	}
-	return s.SpeakReference(ctx, root, color, entries, world, reference, options)
-}
-
-func (s *Service) Read(id string, pieces []Piece, speed float32, durations []int) (Reference, error) {
+func (s *Service) Read(id string, pieces []Piece, speed float32) (Reference, error) {
 	engine, err := s.openEngine()
 	if err != nil {
 		return Reference{}, err
 	}
-	s.foreground.RLock()
-	defer s.foreground.RUnlock()
-	return engine.Read(id, pieces, speed, durations)
+	return engine.Read(id, pieces, speed)
 }
 
-func (s *Service) SpeakReference(ctx context.Context, root, color string, entries []speechpool.Entry, world string, reference Reference, options Options, tone ...string) (Speech, error) {
-	idx, err := s.index(ctx, root, color, entries, world, options.Logf, tone...)
-	if err != nil {
-		return Speech{}, err
-	}
-	idxsvc, err := s.indexService(world)
+func (s *Service) SpeakReference(ctx context.Context, root, color string, entries []speechpool.Entry, world string, reference Reference, options Options, tone string) (Speech, error) {
+	idx, idxsvc, err := s.index(ctx, root, color, entries, world, options.Logf, tone)
 	if err != nil {
 		return Speech{}, err
 	}
@@ -398,7 +357,7 @@ func (s *Service) SpeakReference(ctx context.Context, root, color string, entrie
 		ReferenceF0: reference.F0, ReferenceF0FrameMS: kokoroF0FrameMS,
 		CenterHz: options.CenterHz, PitchScale: options.PitchScale,
 		PitchCents: options.PitchCents, PitchLeadingMS: reference.LeadingMS(),
-		ReplacePitch: options.ReplacePitch, ContinuityBonus: options.ContinuityBonus,
+		ReplacePitch: options.ReplacePitch,
 		Warp: func(channels map[string][]float32, dims map[string]int, analysis *vocoder.ReferenceAnalysis) {
 			warpQuery(options.Warp, reference.LeadingMS(), channels, dims, analysis)
 		},
@@ -410,33 +369,12 @@ func (s *Service) SpeakReference(ctx context.Context, root, color string, entrie
 	return Speech{Audio: result.Audio, SampleRate: result.SampleRate, Timing: reference.Timing, F0: result.F0, AutomaticF0: result.AutomaticF0}, nil
 }
 
-func (s *Service) SpeakAudio(ctx context.Context, root, color string, entries []speechpool.Entry, world string, audio []float64, rate int, options AudioOptions, tone ...string) (Speech, error) {
-	idx, err := s.index(ctx, root, color, entries, world, options.Logf, tone...)
-	if err != nil {
-		return Speech{}, err
-	}
-	idxsvc, err := s.indexService(world)
-	if err != nil {
-		return Speech{}, err
-	}
-	result, err := idxsvc.ConvertWithIndex(idx, idxservice.ConvertRequest{
-		Audio: audio, SampleRate: rate, CenterHz: options.CenterHz, PitchScale: options.PitchScale,
-		PitchSemitones: options.PitchSemitones, ContinuityBonus: options.ContinuityBonus, Logf: options.Logf,
-	})
-	if err != nil {
-		return Speech{}, wrapNeedInference(err)
-	}
-	return Speech{Audio: result.Audio, SampleRate: result.SampleRate, F0: result.F0, AutomaticF0: result.AutomaticF0}, nil
-}
-
-func (s *Service) ReadProsody(id string, pieces []Piece, speed float32, durations []int) (Reference, error) {
+func (s *Service) ReadProsody(id string, pieces []Piece, speed float32) (Reference, error) {
 	engine, err := s.openEngine()
 	if err != nil {
 		return Reference{}, err
 	}
-	s.foreground.RLock()
-	defer s.foreground.RUnlock()
-	return engine.ReadProsody(id, pieces, speed, durations)
+	return engine.ReadProsody(id, pieces, speed)
 }
 
 func (s *Service) ProvideRead(key string, durations []int, f0, audio []float32) error {

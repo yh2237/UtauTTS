@@ -1,4 +1,4 @@
-// Package refspeechは英語の文を参照TTS（Kokoro）で読み、音源のフレームで合成し直す。
+// Package refspeechは文を参照TTS（Kokoro）で読み、音源のフレームで合成し直す。
 package refspeech
 
 import (

@@ -118,6 +118,9 @@ func TestBuildPhonePlansSplitsConsonantAndVowel(t *testing.T) {
 	if plans[1].consonantMS != 0 || plans[1].vowelMS != 0 {
 		t.Fatalf("pause plan = %v", plans[1])
 	}
+	if _, err := buildPhonePlans(tts.Config{VowelMS: []float64{160, 0}}, morae); err == nil {
+		t.Fatal("vowel_ms without consonant_ms was accepted")
+	}
 }
 
 func TestEnglishPitchCurveStartsAtFirstMoraAndBridgesUnvoiced(t *testing.T) {

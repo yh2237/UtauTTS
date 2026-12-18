@@ -16,9 +16,9 @@ type Provider interface {
 	Language() string
 	Pieces(utterance linguistics.Utterance) ([]Piece, error)
 	// Readは音素列を読み、参照の音声とF0を返す。
-	Read(pieces []Piece, speed float32, durations []int) (Reference, error)
+	Read(pieces []Piece, speed float32) (Reference, error)
 	// ReadProsodyは波形を作らず、長さとF0だけを返す。
-	ReadProsody(pieces []Piece, speed float32, durations []int) (Reference, error)
+	ReadProsody(pieces []Piece, speed float32) (Reference, error)
 	// AlignMoraTokensは参照TTSの入力記号列をモーラごとの番号へ割り当てる。
 	AlignMoraTokens(pieces []Piece, timing Timing, utterance linguistics.Utterance) [][]int
 }
@@ -26,7 +26,6 @@ type Provider interface {
 // ProviderConfigは言語別Providerを生成するときの依存をまとめる。
 type ProviderConfig struct {
 	Service     *Service
-	Lexicon     *Lexicon
 	LoadLexicon func() (*Lexicon, error)
 	Dictionary  map[string]string
 }
@@ -84,8 +83,8 @@ func NewProvider(language string, cfg ProviderConfig) (Provider, error) {
 
 func init() {
 	RegisterProvider(linguistics.LanguageEnglish, func(cfg ProviderConfig) (Provider, error) {
-		lexicon := cfg.Lexicon
-		if lexicon == nil && cfg.LoadLexicon != nil {
+		var lexicon *Lexicon
+		if cfg.LoadLexicon != nil {
 			var err error
 			lexicon, err = cfg.LoadLexicon()
 			if err != nil {
@@ -113,18 +112,18 @@ type kokoroVoice struct {
 
 func (v kokoroVoice) ID() string { return v.id }
 
-func (v kokoroVoice) Read(pieces []Piece, speed float32, durations []int) (Reference, error) {
+func (v kokoroVoice) Read(pieces []Piece, speed float32) (Reference, error) {
 	if v.service == nil {
 		return Reference{}, fmt.Errorf("kokoro provider has no service")
 	}
-	return v.service.Read(v.id, pieces, speed, durations)
+	return v.service.Read(v.id, pieces, speed)
 }
 
-func (v kokoroVoice) ReadProsody(pieces []Piece, speed float32, durations []int) (Reference, error) {
+func (v kokoroVoice) ReadProsody(pieces []Piece, speed float32) (Reference, error) {
 	if v.service == nil {
 		return Reference{}, fmt.Errorf("kokoro provider has no service")
 	}
-	return v.service.ReadProsody(v.id, pieces, speed, durations)
+	return v.service.ReadProsody(v.id, pieces, speed)
 }
 
 // KokoroProviderは英語の参照TTS（Kokoro-82M）。

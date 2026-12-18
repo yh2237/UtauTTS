@@ -10,31 +10,24 @@ type japaneseProfile struct{}
 
 func (japaneseProfile) Language() string { return linguistics.LanguageJapanese }
 
-func (japaneseProfile) ApplySpeechProfile(*Config) {}
-
 func (japaneseProfile) SupportsStretchAdapt() bool { return true }
 
-func (japaneseProfile) PhoneTiming(cfg Config, morae []linguistics.Mora, singleCV bool) ([][]float64, string) {
-	if singleCV {
-		japaneseSpeechPhones(morae)
-	}
-	if !shouldUseLanguagePhoneTiming(linguistics.LanguageJapanese, singleCV) {
+func (japaneseProfile) PhoneTiming(_ Config, morae []linguistics.Mora, singleCV bool) ([][]float64, string) {
+	if !singleCV {
 		return nil, ""
 	}
-	return languagePhoneWeights(linguistics.LanguageJapanese, morae), "language-phone-v1"
+	japaneseSpeechPhones(morae)
+	return languagePhoneWeights(morae), "language-phone-v1"
 }
-
-func (japaneseProfile) Predict([]linguistics.Mora) []prosody.Prediction { return nil }
 
 func (japaneseProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) []prosody.Prediction {
 	if model != nil && model.HasMoraDuration() {
 		return predictions
 	}
-	return applyJapaneseSpeechRhythm(cfg, morae, predictions, features)
-}
-
-func (japaneseProfile) AutomaticPitchCurve(Config, *prosody.Model, []linguistics.Mora, []prosody.MoraTiming, float64) (*render.PitchCurve, bool) {
-	return nil, false
+	if cfg.ProsodyPitchOnly {
+		return predictions
+	}
+	return applyJapaneseContextDuration(cfg, morae, features, predictions, finalPhraseIsQuestion(cfg.Text))
 }
 
 func (japaneseProfile) ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, durationMS float64, question bool) *render.PitchCurve {
@@ -42,4 +35,19 @@ func (japaneseProfile) ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, d
 		return curve
 	}
 	return applyBoundaryTone(curve, durationMS, question, cfg.BoundaryToneStrength)
+}
+
+func japaneseSpeechPhones(morae []linguistics.Mora) {
+	for i := range morae {
+		m := &morae[i]
+		if m.Pause {
+			continue
+		}
+		m.Language = linguistics.LanguageJapanese
+		m.Phones = nil
+		if m.Consonant != "" && m.Vowel != "n" && m.Vowel != "cl" {
+			m.Phones = append(m.Phones, linguistics.Phone{Symbol: m.Consonant, Role: "onset"})
+		}
+		m.Phones = append(m.Phones, linguistics.Phone{Symbol: m.Vowel, Role: "nucleus"})
+	}
 }

@@ -28,7 +28,7 @@ func externalTestEngine(t *testing.T, ids ...string) *Engine {
 func TestExternalReadAsksThenUsesProvidedResult(t *testing.T) {
 	engine := externalTestEngine(t)
 	pieces := []Piece{{Symbols: "ab"}, {Symbols: " a"}}
-	_, err := engine.ReadProsody(kokoroSpanish, pieces, 1, nil)
+	_, err := engine.ReadProsody(kokoroSpanish, pieces, 1)
 	var need *NeedInference
 	if !errors.As(err, &need) || len(need.Jobs) != 1 {
 		t.Fatalf("err=%v", err)
@@ -42,28 +42,32 @@ func TestExternalReadAsksThenUsesProvidedResult(t *testing.T) {
 	if err := engine.ProvideRead(job.Key, durations, []float32{100, 110}, nil); err != nil {
 		t.Fatal(err)
 	}
-	prosody, err := engine.ReadProsody(kokoroSpanish, pieces, 1, nil)
+	prosody, err := engine.ReadProsody(kokoroSpanish, pieces, 1)
 	if err != nil || !reflect.DeepEqual(prosody.Durations, durations) || !reflect.DeepEqual(prosody.PieceTokens, [][2]int{{1, 3}, {3, 5}}) {
 		t.Fatalf("prosody=%+v err=%v", prosody, err)
 	}
 	// 波形が要るときは、同じ長さで読むよう頼む。
-	_, err = engine.Read(kokoroSpanish, pieces, 1, nil)
+	_, err = engine.Read(kokoroSpanish, pieces, 1)
 	if !errors.As(err, &need) || !need.Jobs[0].Audio || !reflect.DeepEqual(need.Jobs[0].Durations, durations) || need.Jobs[0].Key != job.Key {
 		t.Fatalf("err=%v", err)
 	}
 	if err := engine.ProvideRead(job.Key, durations, []float32{100, 110}, []float32{0.1, 0.2}); err != nil {
 		t.Fatal(err)
 	}
-	reference, err := engine.Read(kokoroSpanish, pieces, 1, nil)
+	reference, err := engine.Read(kokoroSpanish, pieces, 1)
 	if err != nil || !reflect.DeepEqual(reference.Audio, []float32{0.1, 0.2}) {
 		t.Fatalf("reference=%+v err=%v", reference, err)
+	}
+	prosody, err = engine.ReadProsody(kokoroSpanish, pieces, 1)
+	if err != nil || prosody.Audio != nil {
+		t.Fatalf("ReadProsody returned cached audio: %+v err=%v", prosody, err)
 	}
 }
 
 func TestExternalProvideReadClearsPendingAfterAudioUpgrade(t *testing.T) {
 	engine := externalTestEngine(t)
 	pieces := []Piece{{Symbols: "ab"}}
-	_, err := engine.ReadProsody(kokoroSpanish, pieces, 1, nil)
+	_, err := engine.ReadProsody(kokoroSpanish, pieces, 1)
 	var need *NeedInference
 	if !errors.As(err, &need) || len(need.Jobs) != 1 {
 		t.Fatalf("err=%v", err)
@@ -73,7 +77,7 @@ func TestExternalProvideReadClearsPendingAfterAudioUpgrade(t *testing.T) {
 	if err := engine.ProvideRead(job.Key, durations, []float32{100, 110}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := engine.Read(kokoroSpanish, pieces, 1, nil); !errors.As(err, &need) {
+	if _, err := engine.Read(kokoroSpanish, pieces, 1); !errors.As(err, &need) {
 		t.Fatalf("expected an audio request, got %v", err)
 	}
 	if err := engine.ProvideRead(job.Key, durations, []float32{100, 110}, []float32{0.1, 0.2}); err != nil {

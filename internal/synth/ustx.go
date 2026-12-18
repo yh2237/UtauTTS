@@ -111,28 +111,24 @@ func (s *Service) completeProject(ctx context.Context, project *openutau.UtauTTS
 		if !needsAnalysis && !needsCurve {
 			continue
 		}
-		strength := utterance.Intonation
-		if strength <= 0 {
-			strength = 1
-		}
 		language := utterance.Language
 		if language == "" {
 			language = linguistics.LanguageJapanese
 		}
 		// 曲線は波形合成の抑揚モデルで作るため、発話の方式によらず波形合成で予測する。
-		preview, err := s.PredictProsodyContext(ctx, Request{
-			Text:               utterance.Text,
-			Kana:               utterance.AnalysisCache.Reading,
-			Language:           language,
-			Phonemizer:         utterance.Phonemizer,
-			Method:             MethodWaveformSynthesis,
-			ModelID:            utterance.ModelID,
-			MoraDurationMS:     utterance.MoraDurationMS,
-			PauseDurationMS:    utterance.PauseDurationMS,
-			MoraDurationsMS:    utterance.MoraDurationsMS,
-			IntonationStrength: strength,
-			ApplyPitch:         true,
-		})
+		request := DefaultRequest()
+		request.Text = utterance.Text
+		request.Kana = utterance.AnalysisCache.Reading
+		request.Language = language
+		request.Phonemizer = utterance.Phonemizer
+		request.Method = MethodWaveformSynthesis
+		request.ModelID = utterance.ModelID
+		request.MoraDurationMS = utterance.MoraDurationMS
+		request.PauseDurationMS = utterance.PauseDurationMS
+		request.MoraDurationsMS = utterance.MoraDurationsMS
+		request.IntonationStrength = utterance.Intonation
+		request.ApplyPitch = needsCurve
+		preview, err := s.PredictProsodyContext(ctx, request)
 		if err != nil || preview == nil {
 			continue
 		}

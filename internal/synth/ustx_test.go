@@ -1,10 +1,16 @@
 package synth
 
 import (
+	"context"
 	"math"
+	"os"
+	"path/filepath"
+	"reflect"
 	"testing"
 
+	"github.com/yh2237/UtauTTS/internal/openutau"
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/plugin"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/tts"
 )
@@ -74,5 +80,52 @@ func TestProjectFromPlanCarriesPlanTiming(t *testing.T) {
 		if got := utterance.AutomaticMoraPosMS[index]; got != want {
 			t.Fatalf("AutomaticMoraPosMS[%d] = %v, want %v", index, got, want)
 		}
+	}
+}
+
+func TestCompleteProjectUsesDefaultSynthesisSettings(t *testing.T) {
+	modelPath := filepath.Join(t.TempDir(), "model.json")
+	modelJSON := `{
+  "id":"test-model","display_name":"test-model","version":8,"feature_version":1,"mode":"intonation_frame_tcn_accent_bounded",
+  "frame_pitch":{"feature_names":["vowel=a","mora_progress","frame_position","question_distance"],
+    "input_weights":[[0.5,0.2,-0.3,0.4],[-0.1,0.6,0.2,-0.3]],"input_bias":[0.1,-0.2],
+    "layers":[{"dilation":1,"weights":[[[0.1,0.2,-0.1],[0.2,-0.1,0.3]],[[-0.2,0.1,0.2],[0.1,0.3,-0.1]]],"bias":[0.03,-0.02]}],
+    "output_weight":[70,-40],"output_bias":10,"frame_ms":10,"low_cents":-250,"high_cents":250}
+}`
+	if err := os.WriteFile(modelPath, []byte(modelJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(&plugin.Catalog{Models: []plugin.Model{{ID: "test-model", Path: modelPath}}}, "", "", nil)
+	project := &openutau.UtauTTSProject{Utterances: []openutau.UtauTTSUtterance{{
+		Language: "ja", Method: MethodWaveformSynthesis, ModelID: "test-model",
+		MoraDurationMS: 120, PauseDurationMS: 180, Intonation: 4, ApplyPitch: true,
+		AnalysisCache: openutau.UtauTTSAnalysisCache{Reading: "あ"},
+	}}}
+	curves := service.completeProject(context.Background(), project, []*openutau.Rendition{nil})
+	request := DefaultRequest()
+	request.Kana = "あ"
+	request.Language = "ja"
+	request.Method = MethodWaveformSynthesis
+	request.ModelID = "test-model"
+	request.MoraDurationMS = 120
+	request.PauseDurationMS = 180
+	request.IntonationStrength = 4
+	request.ApplyPitch = true
+	preview, err := service.PredictProsodyContext(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.FramePitchCurve == nil || !reflect.DeepEqual(curves[0], openutau.FrameCurve{FrameMS: preview.FramePitchCurve.FrameMS, Cents: preview.FramePitchCurve.Cents}) {
+		t.Fatalf("curve = %+v, want %+v", curves[0], preview.FramePitchCurve)
+	}
+
+	project = &openutau.UtauTTSProject{Utterances: []openutau.UtauTTSUtterance{{
+		Language: "ja", Method: MethodWaveformSynthesis, ModelID: "test-model",
+		MoraDurationMS: 120, PauseDurationMS: 180, Intonation: 4, ApplyPitch: false,
+		AnalysisCache: openutau.UtauTTSAnalysisCache{Reading: "あ"},
+	}}}
+	curves = service.completeProject(context.Background(), project, []*openutau.Rendition{nil})
+	if curves[0].FrameMS != 0 || len(curves[0].Cents) != 0 || len(project.Utterances[0].AnalysisCache.Morae) != 1 {
+		t.Fatalf("disabled pitch curve = %+v, analysis = %+v", curves[0], project.Utterances[0].AnalysisCache)
 	}
 }

@@ -1,15 +1,12 @@
 package refspeech
 
 import (
-	"errors"
 	"fmt"
-	"math"
 	"strings"
 	"sync"
 
 	"github.com/yh2237/UtauIDX/encoder"
 	"github.com/yh2237/UtauIDX/index"
-	idxservice "github.com/yh2237/UtauIDX/service"
 	"github.com/yh2237/UtauIDX/vocoder"
 	"github.com/yh2237/UtauTTS/internal/kokoro"
 	"github.com/yh2237/gograd/torchrng"
@@ -112,7 +109,7 @@ func Open(models Models) (engine *Engine, err error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{voices: voices, registry: reg}, nil
+	return &Engine{voices: voices, registry: reg, pending: map[string]Reference{}, prefetched: map[string]bool{}}, nil
 }
 
 // loadVoiceSetは、1つのKokoroのモデルと声を読む。
@@ -141,14 +138,9 @@ func (e *Engine) voiceSetFor(id string) (*voiceSet, error) {
 }
 
 type Options struct {
-	// ContinuityBonusは同じ録音の続きのフレームを優先する強さ。nilなら既定値を使う。
-	ContinuityBonus *float64
-	// SpeedはKokoroの話速。1が標準。Durationsを指定したときは使わない。
+	// SpeedはKokoroの話速。1が標準。
 	Speed float32
-	// Durationsは入力記号ごとの長さ（Timing.Durationsと同じ並び）。nilならKokoroが予測する。
-	Durations []int
 	// Warpは参照の時間軸を出力の時間軸へ引き伸ばす対応。nilなら参照の時間軸のまま。
-	// Durationsと違い、読み直さずに長さを変えられる。
 	Warp *Warp
 	// CenterHzは出力のF0の中心。0なら音源のF0の中央値。
 	CenterHz float64
@@ -212,21 +204,21 @@ func (r Reference) ReferenceF0() []float64 {
 	return vocoder.ReferenceF0(r.F0, kokoroF0FrameMS, frames)
 }
 
-// Readは音素列を参照TTSで読む。durationsを渡すと、その長さで読む。返す値は書き換えない。
-func (e *Engine) Read(id string, pieces []Piece, speed float32, durations []int) (Reference, error) {
-	return e.read(id, pieces, speed, durations, true)
+// Readは音素列を参照TTSで読む。返す値は書き換えない。
+func (e *Engine) Read(id string, pieces []Piece, speed float32) (Reference, error) {
+	return e.read(id, pieces, speed, true)
 }
 
 // readKeyは、Kokoroの読みと、その音声から作る特徴量を使い回すためのキー。
-func readKey(id string, symbols []string, speed float32, durations []int) string {
-	return fmt.Sprint(id, "\x02", strings.Join(symbols, "\x00"), "\x01", speed, "\x01", durations)
+func readKey(id string, symbols []string, speed float32) string {
+	return fmt.Sprint(id, "\x02", strings.Join(symbols, "\x00"), "\x01", speed)
 }
 
-func (e *Engine) ReadProsody(id string, pieces []Piece, speed float32, durations []int) (Reference, error) {
-	return e.read(id, pieces, speed, durations, false)
+func (e *Engine) ReadProsody(id string, pieces []Piece, speed float32) (Reference, error) {
+	return e.read(id, pieces, speed, false)
 }
 
-func (e *Engine) read(id string, pieces []Piece, speed float32, durations []int, withAudio bool) (Reference, error) {
+func (e *Engine) read(id string, pieces []Piece, speed float32, withAudio bool) (Reference, error) {
 	set, err := e.voiceSetFor(id)
 	if err != nil {
 		return Reference{}, err
@@ -240,7 +232,7 @@ func (e *Engine) read(id string, pieces []Piece, speed float32, durations []int,
 	if speed <= 0 {
 		speed = 1
 	}
-	key := readKey(id, symbols, speed, durations)
+	key := readKey(id, symbols, speed)
 	e.readsMu.Lock()
 	var entry *cachedRead
 	for _, cached := range e.reads {
@@ -251,10 +243,10 @@ func (e *Engine) read(id string, pieces []Piece, speed float32, durations []int,
 	e.readsMu.Unlock()
 	if entry == nil && e.external {
 		skeleton := Reference{SampleRate: kokoroRate, Key: key, Timing: Timing{PieceTokens: pieceTokens(set.model, pieces)}}
-		return Reference{}, e.readJob(set, key, phonemes.String(), speed, durations, withAudio, skeleton)
+		return Reference{}, e.readJob(set, key, phonemes.String(), speed, nil, withAudio, skeleton)
 	}
 	if entry == nil {
-		prosody, err := set.model.ReadProsody(phonemes.String(), set.voice, speed, durations)
+		prosody, err := set.model.ReadProsody(phonemes.String(), set.voice, speed, nil)
 		if err != nil {
 			return Reference{}, err
 		}
@@ -270,7 +262,11 @@ func (e *Engine) read(id string, pieces []Piece, speed float32, durations []int,
 	e.readsMu.Lock()
 	reference := entry.reference
 	e.readsMu.Unlock()
-	if !withAudio || reference.Audio != nil {
+	if !withAudio {
+		reference.Audio = nil
+		return reference, nil
+	}
+	if reference.Audio != nil {
 		return reference, nil
 	}
 	if e.external {
@@ -287,15 +283,6 @@ func (e *Engine) read(id string, pieces []Piece, speed float32, durations []int,
 	return reference, nil
 }
 
-// Speakは音素列を参照TTSで読み、その特徴量に近い音源のフレームで合成し直す。
-func (e *Engine) Speak(id string, idx *index.Index, world index.World, pieces []Piece, options Options) (Speech, error) {
-	reference, err := e.Read(id, pieces, options.Speed, options.Durations)
-	if err != nil {
-		return Speech{}, err
-	}
-	return e.SpeakReference(idx, world, reference, options)
-}
-
 func (e *Engine) Close() error {
 	if e == nil || e.registry == nil {
 		return nil
@@ -303,59 +290,6 @@ func (e *Engine) Close() error {
 	registry := e.registry
 	e.registry = nil
 	return registry.Close()
-}
-
-func (e *Engine) convertService(world index.World) (*idxservice.Service, error) {
-	if world == nil {
-		return nil, errors.New("reference synthesis needs an index and WORLD engine")
-	}
-	if e.registry == nil {
-		return nil, errors.New("reference synthesis needs encoders")
-	}
-	return idxservice.New(idxservice.Config{World: world, Encoders: e.registry})
-}
-
-func (e *Engine) SpeakReference(idx *index.Index, world index.World, reference Reference, options Options) (Speech, error) {
-	if err := validateSynthesis(idx, world, options.ContinuityBonus); err != nil {
-		return Speech{}, err
-	}
-	svc, err := e.convertService(world)
-	if err != nil {
-		return Speech{}, err
-	}
-	rate := reference.SampleRate
-	if rate <= 0 {
-		rate = kokoroRate
-	}
-	samples := make([]float64, len(reference.Audio))
-	for i, v := range reference.Audio {
-		samples[i] = float64(v)
-	}
-	result, err := svc.ConvertWithIndex(idx, idxservice.ConvertRequest{
-		Audio: samples, SampleRate: rate, QueryKey: reference.Key,
-		ReferenceF0: reference.F0, ReferenceF0FrameMS: kokoroF0FrameMS,
-		CenterHz: options.CenterHz, PitchScale: options.PitchScale,
-		PitchCents: options.PitchCents, PitchLeadingMS: reference.LeadingMS(),
-		ReplacePitch: options.ReplacePitch, ContinuityBonus: options.ContinuityBonus,
-		Warp: func(channels map[string][]float32, dims map[string]int, analysis *vocoder.ReferenceAnalysis) {
-			warpQuery(options.Warp, reference.LeadingMS(), channels, dims, analysis)
-		},
-		Logf: options.Logf,
-	})
-	if err != nil {
-		return Speech{}, wrapNeedInference(err)
-	}
-	return Speech{Audio: result.Audio, SampleRate: result.SampleRate, Timing: reference.Timing, F0: result.F0, AutomaticF0: result.AutomaticF0}, nil
-}
-
-func validateSynthesis(idx *index.Index, world index.World, continuity *float64) error {
-	if idx == nil || world == nil {
-		return errors.New("reference synthesis needs an index and WORLD engine")
-	}
-	if continuity != nil && (*continuity < 0 || math.IsNaN(*continuity) || math.IsInf(*continuity, 0)) {
-		return errors.New("continuity bonus must be finite and nonnegative")
-	}
-	return nil
 }
 
 // pieceTokensは、区切りごとの記号の範囲（先頭の0を数えた位置）を返す。

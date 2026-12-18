@@ -12,8 +12,6 @@ const (
 	MaxLeadingPreutteranceMS = 300
 	MaxCorrectionStrength    = 8
 	MaxOutputDurationMS      = 600000
-	MaxUnitTimingMS          = 600000
-	MaxUnitPlacementMS       = 10000
 )
 
 func validateConfig(cfg Config) error {
@@ -83,6 +81,3 @@ func validateConfig(cfg Config) error {
 	}
 	return nil
 }
-
-// ValidateConfigは、入口を問わず共通の合成設定の範囲を確かめる。
-func ValidateConfig(cfg Config) error { return validateConfig(cfg) }

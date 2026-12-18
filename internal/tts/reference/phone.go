@@ -2,11 +2,12 @@ package reference
 
 import (
 	"fmt"
-	"github.com/yh2237/UtauTTS/internal/tts"
 	"math"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	planlib "github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/refspeech"
+	"github.com/yh2237/UtauTTS/internal/tts"
 )
 
 // phonePlanは、1モーラのなかの音素をどう配分するかの指定。
@@ -24,7 +25,7 @@ func buildPhonePlans(cfg tts.Config, morae []linguistics.Mora) ([]phonePlan, err
 	if len(cfg.ConsonantMS) == 0 && len(cfg.VowelMS) == 0 && len(cfg.PhoneWeights) == 0 {
 		return nil, nil
 	}
-	if len(cfg.ConsonantMS) != 0 && (len(cfg.ConsonantMS) != len(morae) || len(cfg.VowelMS) != len(morae)) {
+	if (len(cfg.ConsonantMS) != 0 || len(cfg.VowelMS) != 0) && (len(cfg.ConsonantMS) != len(morae) || len(cfg.VowelMS) != len(morae)) {
 		return nil, fmt.Errorf("consonant_ms and vowel_ms must have %d entries including pauses", len(morae))
 	}
 	plans := make([]phonePlan, len(morae))
@@ -202,7 +203,7 @@ func referencePhonePlans(morae []linguistics.Mora, moraTokens [][]int, timing re
 			result[i] = moraPhonePlan{phoneDurations: durations, total: sumDurations(durations)}
 			continue
 		}
-		target, ok := configuredMoraDuration(i, manual)
+		target, ok := planlib.ConfiguredMoraDuration(i, manual)
 		if !ok {
 			continue
 		}
@@ -218,15 +219,4 @@ func sumDurations(values []float64) float64 {
 		total += value
 	}
 	return total
-}
-
-func configuredMoraDuration(position int, durations []float64) (float64, bool) {
-	if position < 0 || position >= len(durations) {
-		return 0, false
-	}
-	duration := durations[position]
-	if duration <= 0 {
-		return 0, false
-	}
-	return duration, true
 }

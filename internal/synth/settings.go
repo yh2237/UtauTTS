@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/render"
@@ -70,44 +71,7 @@ func resolveSettings(request Request, cfg *tts.Config) []render.RenderDiagnostic
 		target := settingTargets[setting.ID]
 		target.apply(target.typed(request), cfg)
 	}
-	diagnostics := applySettingsMap(request.Settings, cfg)
-	settleDefaults(request.Language, cfg)
-	return diagnostics
-}
-
-// settleDefaultsは、強度の0を既定値に直し、言語に効かない設定を切る。
-// 合成の下の層は、ここで決めた値をそのまま使う。
-func settleDefaults(language string, cfg *tts.Config) {
-	for _, strength := range []struct {
-		id    string
-		value *float64
-	}{
-		{"context_duration_strength", &cfg.ContextDurationStrength},
-		{"boundary_tone_strength", &cfg.BoundaryToneStrength},
-		{"stretch_adapt_strength", &cfg.StretchAdaptStrength},
-		{"pause_context_strength", &cfg.PauseContextStrength},
-	} {
-		if *strength.value == 0 {
-			*strength.value = settings.Number(strength.id)
-		}
-	}
-	normalized := linguistics.NormalizeLanguage(language)
-	for _, target := range []struct {
-		id    string
-		value *bool
-	}{
-		{"boundary_tone", &cfg.BoundaryTone},
-		{"stretch_adapt", &cfg.StretchAdapt},
-		{"context_duration", &cfg.ContextDuration},
-		{"pause_context", &cfg.PauseContext},
-		{"timing_warp", &cfg.World.TimingWarp},
-		{"microprosody", &cfg.World.Microprosody},
-	} {
-		setting, ok := settings.Lookup(target.id)
-		if ok && !setting.AppliesTo(cfg.Method, cfg.Renderer, normalized) {
-			*target.value = false
-		}
-	}
+	return applySettingsMap(request.Settings, cfg)
 }
 
 // 未知のID、型の合わない値、範囲外の値は使わず、診断を返す。
@@ -127,7 +91,12 @@ func applySettingsMap(values map[string]json.RawMessage, cfg *tts.Config) []rend
 			ignore(fmt.Sprintf("unknown setting %q was ignored", id))
 			continue
 		}
-		value, err := setting.Decode(values[id])
+		raw := values[id]
+		if strings.TrimSpace(string(raw)) == "null" {
+			ignore(fmt.Sprintf("setting %q expects %s", id, setting.Type))
+			continue
+		}
+		value, err := setting.Decode(raw)
 		if err != nil {
 			ignore(err.Error())
 			continue

@@ -72,19 +72,19 @@ func TestAnalyzeResolvesPronunciationWithoutLoadingProsodyModel(t *testing.T) {
 
 func TestAliasProfilesBundleSelectionAndTimingSettings(t *testing.T) {
 	automatic := Config{AliasPolicy: voicebank.AliasPolicyAuto}
-	applyAliasProfile(nil, &automatic)
+	applyAliasProfileForLanguage(nil, &automatic, "")
 	if automatic.AliasPolicy != voicebank.AliasPolicyAuto || automatic.CVVCTiming != render.CVVCTimingSequential {
 		t.Fatalf("automatic profile = %+v", automatic)
 	}
 
 	enhanced := Config{AliasPolicy: voicebank.AliasPolicyEnhanced}
-	applyAliasProfile(nil, &enhanced)
+	applyAliasProfileForLanguage(nil, &enhanced, "")
 	if enhanced.AliasPolicy != voicebank.AliasPolicyCVVCPrefer || enhanced.CVVCTiming != render.CVVCTimingSequential || enhanced.CVVCTransitionGain != 0.35 || enhanced.CVVCPreBoundaryFade {
 		t.Fatalf("enhanced profile = %+v", enhanced)
 	}
 
 	preferred := Config{AliasPolicy: voicebank.AliasPolicyCVVCPrefer}
-	applyAliasProfile(nil, &preferred)
+	applyAliasProfileForLanguage(nil, &preferred, "")
 	if preferred.AliasPolicy != voicebank.AliasPolicyCVVCPrefer || preferred.CVVCTransitionGain != 0.35 {
 		t.Fatalf("cvvc-prefer profile = %+v", preferred)
 	}
@@ -115,15 +115,15 @@ func TestAliasProfilesBundleSelectionAndTimingSettings(t *testing.T) {
 	}
 
 	muted := Config{AliasPolicy: voicebank.AliasPolicyEnhanced, CVVCTransitionGainSet: true, CVVCPreBoundaryFade: true}
-	if err := applyAliasProfile(nil, &muted); err != nil || muted.CVVCTransitionGain != 0 || !muted.CVVCPreBoundaryFade {
+	if err := applyAliasProfileForLanguage(nil, &muted, ""); err != nil || muted.CVVCTransitionGain != 0 || !muted.CVVCPreBoundaryFade {
 		t.Fatalf("explicit CVVC settings: %+v, %v", muted, err)
 	}
 	invalid := Config{AliasPolicy: voicebank.AliasPolicyEnhanced, CVVCTransitionGain: 2}
-	if applyAliasProfile(nil, &invalid) == nil {
+	if applyAliasProfileForLanguage(nil, &invalid, "") == nil {
 		t.Fatal("invalid gain accepted")
 	}
 	expert := Config{AliasPolicy: voicebank.AliasPolicyVCVPrefer, CVVCTiming: render.CVVCTimingSequential, CVVCTransitionGain: 0.6}
-	applyAliasProfile(nil, &expert)
+	applyAliasProfileForLanguage(nil, &expert, "")
 	if expert.AliasPolicy != voicebank.AliasPolicyVCVPrefer || expert.CVVCTiming != render.CVVCTimingSequential || expert.CVVCTransitionGain != 0.6 {
 		t.Fatalf("expert settings were overwritten: %+v", expert)
 	}
@@ -330,6 +330,17 @@ func TestPredictProsodyUsesDefaultPauseDuration(t *testing.T) {
 	}
 }
 
+func TestPredictProsodyAppliesFixedPitchCurve(t *testing.T) {
+	curve := &render.PitchCurve{FrameMS: 10, Cents: []float64{100, 100}}
+	preview, err := PredictProsody(Config{Method: MethodWaveformSynthesis, Reading: "あ", ApplyPitch: true, PitchCurve: curve})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(preview.PitchPoints, []float64{100}) || preview.FramePitchCurve == nil || preview.FramePitchCurve == curve {
+		t.Fatalf("preview curve = %+v, points = %v", preview.FramePitchCurve, preview.PitchPoints)
+	}
+}
+
 func testSynthesisBank(t *testing.T, aliases ...string) string {
 	t.Helper()
 	root := t.TempDir()
@@ -515,23 +526,6 @@ func testAlignRuntimeProsodyFeaturesSkipsExtraOpenJTalkMorae(t *testing.T) {
 	}
 	if len(aligned) != 2 || aligned[0]["source"] != 0 || aligned[1]["source"] != 3 {
 		t.Fatalf("aligned features = %#v", aligned)
-	}
-}
-
-func TestValidateConfig(t *testing.T) {
-	if err := validateConfig(Config{IntonationStrength: MaxIntonationStrength}); err != nil {
-		t.Fatalf("maximum intonation strength rejected: %v", err)
-	}
-	for _, cfg := range []Config{
-		{IntonationStrength: MaxIntonationStrength + 0.01},
-		{MoraDurationMS: math.NaN()},
-		{PauseDurationMS: math.Inf(1)},
-		{ReleaseMS: math.Inf(-1)},
-		{PitchFactors: []float64{math.NaN()}},
-	} {
-		if err := validateConfig(cfg); err == nil {
-			t.Fatalf("accepted invalid config: %#v", cfg)
-		}
 	}
 }
 

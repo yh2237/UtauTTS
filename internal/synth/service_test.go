@@ -135,8 +135,8 @@ func TestApplySettingsInvalidValuesAreIgnored(t *testing.T) {
 			map[string]json.RawMessage{"mora_duration_ms": json.RawMessage(`100000000`), "pause_duration_ms": json.RawMessage(`-1`)},
 			2, func(cfg tts.Config) bool { return cfg.MoraDurationMS == 140 && cfg.PauseDurationMS == 180 }},
 		{"type mismatch", tts.Config{MoraDurationMS: 140, ContextDuration: true, Method: tts.MethodWaveformSynthesis, Language: "ja", RenderSettings: render.RenderSettings{Renderer: "world"}},
-			map[string]json.RawMessage{"mora_duration_ms": json.RawMessage(`true`), "context_duration": json.RawMessage(`"yes"`), "intonation_strength": json.RawMessage(`"high"`)},
-			3, func(cfg tts.Config) bool {
+			map[string]json.RawMessage{"mora_duration_ms": json.RawMessage(`true`), "context_duration": json.RawMessage(`"yes"`), "intonation_strength": json.RawMessage(`"high"`), "boundary_tone": json.RawMessage(`null`)},
+			4, func(cfg tts.Config) bool {
 				return cfg.MoraDurationMS == 140 && cfg.ContextDuration
 			}},
 	} {
@@ -180,22 +180,28 @@ func TestSettingsDiagnoseInapplicableTargets(t *testing.T) {
 	}
 }
 
-func TestSettleDefaultsClearsInapplicableSettings(t *testing.T) {
-	reference := tts.Config{
+func TestResolveConfigClearsInapplicableSettings(t *testing.T) {
+	reference, err := tts.ResolveConfig(tts.Config{
 		Method: tts.MethodReferenceMatching, Language: "ja", ApplyPitch: true,
 		BoundaryTone: true, StretchAdapt: true, PauseContext: true, World: render.WorldOptions{TimingWarp: true, Microprosody: true},
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	settleDefaults("ja", &reference)
 	if reference.BoundaryTone || reference.StretchAdapt || reference.PauseContext || reference.World.TimingWarp || reference.World.Microprosody {
 		t.Fatalf("reference defaults = %+v", reference)
 	}
-	classic := tts.Config{Method: tts.MethodWaveformSynthesis, Language: "ja", RenderSettings: render.RenderSettings{Renderer: "classic"}, World: render.WorldOptions{TimingWarp: true, Microprosody: true}}
-	settleDefaults("ja", &classic)
+	classic, err := tts.ResolveConfig(tts.Config{Method: tts.MethodWaveformSynthesis, Language: "ja", RenderSettings: render.RenderSettings{Renderer: "classic"}, World: render.WorldOptions{TimingWarp: true, Microprosody: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if classic.World.TimingWarp || classic.World.Microprosody {
 		t.Fatalf("classic world options = %+v", classic.World)
 	}
-	english := tts.Config{Method: tts.MethodWaveformSynthesis, Language: "en", BoundaryTone: true, StretchAdapt: true, PauseContext: true, World: render.WorldOptions{TimingWarp: true, Microprosody: true}}
-	settleDefaults("en", &english)
+	english, err := tts.ResolveConfig(tts.Config{Method: tts.MethodWaveformSynthesis, Language: "en", BoundaryTone: true, StretchAdapt: true, PauseContext: true, World: render.WorldOptions{TimingWarp: true, Microprosody: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if english.BoundaryTone || english.StretchAdapt || english.World.Microprosody || !english.PauseContext || !english.World.TimingWarp {
 		t.Fatalf("English defaults = %+v", english)
 	}

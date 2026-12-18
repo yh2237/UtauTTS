@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/yh2237/UtauTTS/internal/tts"
 	"math"
 	"os"
 	"path/filepath"
@@ -19,6 +18,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/refspeech"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
+	"github.com/yh2237/UtauTTS/internal/tts"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 	"github.com/yh2237/audiodsp/wav"
 )
@@ -257,10 +257,10 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 		return nil, err
 	}
 	refspeech.SetStage("参照音声を生成しています")
+	defer refspeech.SetStage("")
 	readStarted := time.Now()
-	reference, err := provider.Read(pieces, options.Speed, nil)
+	reference, err := provider.Read(pieces, options.Speed)
 	if err != nil {
-		refspeech.SetStage("")
 		return nil, fmt.Errorf("reference synthesis: %w", err)
 	}
 	rate := reference.SampleRate
@@ -270,7 +270,7 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 	log(fmt.Sprintf("参照音声: %d Hz、%.2f 秒（生成 %d ms）",
 		rate, float64(len(reference.Audio))/float64(rate), time.Since(readStarted).Milliseconds()))
 	// 手動の長さがあれば、読み直さずに参照の時間軸を引き伸ばす。
-	_, _, sourceDurations, planned, err := referenceTiming(cfg, provider, pieces, reference.Timing, utterance)
+	sourceDurations, planned, err := referenceTiming(cfg, provider, pieces, reference.Timing, utterance)
 	if err != nil {
 		return nil, fmt.Errorf("reference synthesis: %w", err)
 	}
@@ -287,7 +287,6 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 	applyReferencePitch(cfg, &options, manualPitch, replacePitch, planned, unitCents)
 	refspeech.SetStage("索引を準備しています")
 	speech, err := service.SpeakReference(ctx, bank.Root, cfg.Color, referenceRecordings(bank, cfg.Tone, cfg.Color), cfg.WorldEnginePath, reference, options, cfg.Tone)
-	refspeech.SetStage("")
 	if err != nil {
 		return nil, fmt.Errorf("reference synthesis: %w", err)
 	}
@@ -340,11 +339,11 @@ func predictReference(cfg tts.Config, utterance linguistics.Utterance) (*tts.Pro
 	if err != nil {
 		return nil, fmt.Errorf("reference prosody: %w", err)
 	}
-	reference, err := provider.ReadProsody(pieces, options.Speed, nil)
+	reference, err := provider.ReadProsody(pieces, options.Speed)
 	if err != nil {
 		return nil, fmt.Errorf("reference prosody: %w", err)
 	}
-	_, _, sourceDurations, durations, err := referenceTiming(cfg, provider, pieces, reference.Timing, utterance)
+	sourceDurations, durations, err := referenceTiming(cfg, provider, pieces, reference.Timing, utterance)
 	if err != nil {
 		return nil, fmt.Errorf("reference prosody: %w", err)
 	}
@@ -389,19 +388,19 @@ func referenceMoraCents(f0 []float64, center, leadingMS float64, morae []linguis
 	return points
 }
 
-// referenceTimingは、参照の記号の範囲と、参照・出力それぞれのモーラの長さを求める。
-func referenceTiming(cfg tts.Config, provider refspeech.Provider, pieces []refspeech.Piece, timing refspeech.Timing, utterance linguistics.Utterance) (moraTokens [][]int, plans []phonePlan, source []float64, target []float64, err error) {
+// referenceTimingは、参照・出力それぞれのモーラの長さを求める。
+func referenceTiming(cfg tts.Config, provider refspeech.Provider, pieces []refspeech.Piece, timing refspeech.Timing, utterance linguistics.Utterance) (source []float64, target []float64, err error) {
 	morae := utterance.Morae
-	moraTokens = provider.AlignMoraTokens(pieces, timing, utterance)
-	plans, err = buildPhonePlans(cfg, morae)
+	moraTokens := provider.AlignMoraTokens(pieces, timing, utterance)
+	plans, err := buildPhonePlans(cfg, morae)
 	if err != nil {
-		return nil, nil, nil, nil, err
+		return nil, nil, err
 	}
 	source = referenceMoraDurations(morae, moraTokens, timing, nil)
 	stretch := len(plans) > 0 || slices.ContainsFunc(cfg.MoraDurationsMS, func(d float64) bool { return d > 0 })
 	target = referencePlannedDurations(morae, moraTokens, timing, cfg.MoraDurationsMS,
 		referencePhonePlans(morae, moraTokens, timing, cfg.MoraDurationsMS, plans), stretch)
-	return moraTokens, plans, source, target, nil
+	return source, target, nil
 }
 
 func referenceMoraDurations(morae []linguistics.Mora, moraTokens [][]int, timing refspeech.Timing, manual []float64) []float64 {
@@ -451,7 +450,7 @@ func referencePlannedDurations(morae []linguistics.Mora, moraTokens [][]int, tim
 			durations[i] = plans[i].total
 		}
 		if stretch && i < len(morae) && morae[i].Pause {
-			if _, ok := configuredMoraDuration(i, manual); !ok {
+			if _, ok := plan.ConfiguredMoraDuration(i, manual); !ok {
 				durations[i] = math.Max(durations[i], referencePauseFloor(morae[i].PauseKind))
 			}
 		}

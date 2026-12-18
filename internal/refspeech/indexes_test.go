@@ -10,6 +10,30 @@ import (
 	"github.com/yh2237/UtauIDX/index"
 )
 
+func testIndex(model string, frames, dims int) *index.Index {
+	const apBands = 1
+	return &index.Index{
+		Header: index.Header{
+			Version: index.Version, SampleRate: 16000, APBands: apBands, FFTSize: 512, Frames: frames,
+			Channels: []index.ChannelMeta{{ID: model, Dims: dims}},
+		},
+		Channels:     map[string][]float32{model: make([]float32, frames*dims)},
+		Spectrum:     make([]float32, frames*index.SubFrames*index.SpectrumDims),
+		Aperiodicity: make([]float32, frames*index.SubFrames*apBands),
+		F0:           make([]float32, frames*index.SubFrames),
+		FileID:       make([]int32, frames), Position: make([]int32, frames), GlitchPenalty: make([]float32, frames),
+	}
+}
+
+func writeIndex(t *testing.T, dir, name, model string) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	if err := testIndex(model, 2, 4).Save(path); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestListAndDeleteIndexes(t *testing.T) {
 	dir := t.TempDir()
 	path := writeIndex(t, dir, "sample.utsp", encoder.IDWavLMBasePlusL6)

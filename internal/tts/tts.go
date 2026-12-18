@@ -146,8 +146,12 @@ func Analyze(cfg Config) (*ProsodyPreview, error) {
 	if err := synthesisContextError(cfg.Context); err != nil {
 		return nil, err
 	}
-	if err := validateConfig(cfg); err != nil {
+	cfg, err := ResolveConfig(cfg)
+	if err != nil {
 		return nil, err
+	}
+	if cfg.Voicebank != nil || strings.TrimSpace(cfg.VoicebankPath) != "" {
+		_, _ = ensureVoicebank(&cfg)
 	}
 	utterance, err := resolvePronunciation(cfg)
 	if err != nil {
@@ -254,24 +258,19 @@ func Synthesize(cfg Config) (*Result, error) {
 	if err := synthesisContextError(cfg.Context); err != nil {
 		return nil, err
 	}
-	if err := validateConfig(cfg); err != nil {
+	cfg, err := ResolveConfig(cfg)
+	if err != nil {
 		return nil, err
 	}
 	start := time.Now()
-	bank := cfg.Voicebank
-	var err error
-	if bank == nil {
-		bank, err = loadVoicebankCachedContext(cfg.Context, cfg.VoicebankPath)
-		if err != nil {
-			return nil, fmt.Errorf("load voicebank: %w", err)
-		}
+	bank, err := ensureVoicebank(&cfg)
+	if err != nil {
+		return nil, fmt.Errorf("load voicebank: %w", err)
 	}
-	cfg.Voicebank = bank
 	requestedAliasPolicy := cfg.AliasPolicy
 	if requestedAliasPolicy == "" {
 		requestedAliasPolicy = voicebank.AliasPolicyAuto
 	}
-	applyVoicebankDictionary(bank, &cfg)
 	traceMark(&start, "setup")
 	utterance, err := resolvePronunciation(cfg)
 	if err != nil {
@@ -291,6 +290,18 @@ func Synthesize(cfg Config) (*Result, error) {
 	return method.Synthesize(cfg, utterance)
 }
 
+func ensureVoicebank(cfg *Config) (*voicebank.Bank, error) {
+	if cfg.Voicebank == nil {
+		bank, err := loadVoicebankCachedContext(cfg.Context, cfg.VoicebankPath)
+		if err != nil {
+			return nil, err
+		}
+		cfg.Voicebank = bank
+	}
+	applyVoicebankDictionary(cfg.Voicebank, cfg)
+	return cfg.Voicebank, nil
+}
+
 func applyVoicebankDictionary(bank *voicebank.Bank, cfg *Config) {
 	if len(bank.ARPAsing) == 0 {
 		return
@@ -303,10 +314,6 @@ func applyVoicebankDictionary(bank *voicebank.Bank, cfg *Config) {
 		dictionary[key] = value
 	}
 	cfg.Dictionary = dictionary
-}
-
-func applyAliasProfile(bank *voicebank.Bank, cfg *Config) error {
-	return applyAliasProfileForLanguage(bank, cfg, "")
 }
 
 func applyAliasProfileForLanguage(bank *voicebank.Bank, cfg *Config, language string) error {
@@ -355,17 +362,15 @@ func PredictProsody(cfg Config) (*ProsodyPreview, error) {
 	if err := synthesisContextError(cfg.Context); err != nil {
 		return nil, err
 	}
-	if err := validateConfig(cfg); err != nil {
+	cfg, err := ResolveConfig(cfg)
+	if err != nil {
 		return nil, err
-	}
-	if cfg.MoraDurationMS <= 0 {
-		cfg.MoraDurationMS = plan.DefaultMoraDurationMS
-	}
-	if cfg.PauseDurationMS <= 0 && !cfg.PauseDurationSet {
-		cfg.PauseDurationMS = plan.DefaultPauseDurationMS
 	}
 	if cfg.ReleaseMS <= 0 && !cfg.ReleaseSet {
 		cfg.ReleaseMS = render.DefaultReleaseMS
+	}
+	if cfg.Voicebank != nil || strings.TrimSpace(cfg.VoicebankPath) != "" {
+		_, _ = ensureVoicebank(&cfg)
 	}
 
 	utterance, err := resolvePronunciation(cfg)

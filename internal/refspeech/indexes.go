@@ -13,7 +13,7 @@ type IndexInfo = idxservice.IndexInfo
 
 func ListIndexes(dir string) ([]IndexInfo, error) { return idxservice.ListIndexes(dir) }
 
-func (s *Service) PrepareStatus(root, color string, entries []speechpool.Entry, world string, tone ...string) IndexStatus {
+func (s *Service) PrepareStatus(root, color string, entries []speechpool.Entry, world, tone string) IndexStatus {
 	idxsvc, err := s.indexService(world)
 	if err != nil {
 		return IndexStatus{State: IndexFailed, Error: err.Error()}

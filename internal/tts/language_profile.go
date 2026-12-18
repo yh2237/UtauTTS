@@ -11,14 +11,10 @@ import (
 // 波形合成での言語固有の韻律・音素長処理をまとめる。G2Pとエイリアス解決は別層が担当する。
 type languageProfile interface {
 	Language() string
-	ApplySpeechProfile(cfg *Config)
 	SupportsStretchAdapt() bool
 	// 無効時はnilを返す。
 	PhoneTiming(cfg Config, morae []linguistics.Mora, singleCV bool) ([][]float64, string)
-	Predict(morae []linguistics.Mora) []prosody.Prediction
 	AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) []prosody.Prediction
-	// enablePitchはピッチ適用を強制するかを表す。
-	AutomaticPitchCurve(cfg Config, model *prosody.Model, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64) (*render.PitchCurve, bool)
 	ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, durationMS float64, question bool) *render.PitchCurve
 }
 
@@ -36,24 +32,14 @@ type defaultWaveformProfile struct {
 
 func (p defaultWaveformProfile) Language() string { return p.language }
 
-func (defaultWaveformProfile) ApplySpeechProfile(*Config) {}
-
 func (defaultWaveformProfile) SupportsStretchAdapt() bool { return false }
 
 func (defaultWaveformProfile) PhoneTiming(Config, []linguistics.Mora, bool) ([][]float64, string) {
 	return nil, ""
 }
 
-func (defaultWaveformProfile) Predict(morae []linguistics.Mora) []prosody.Prediction {
-	return make([]prosody.Prediction, len(morae))
-}
-
 func (defaultWaveformProfile) AdjustPredictions(_ Config, _ *prosody.Model, _ []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame) []prosody.Prediction {
 	return predictions
-}
-
-func (defaultWaveformProfile) AutomaticPitchCurve(Config, *prosody.Model, []linguistics.Mora, []prosody.MoraTiming, float64) (*render.PitchCurve, bool) {
-	return nil, false
 }
 
 func (defaultWaveformProfile) ApplyBoundaryTone(_ Config, curve *render.PitchCurve, _ float64, _ bool) *render.PitchCurve {
@@ -61,7 +47,7 @@ func (defaultWaveformProfile) ApplyBoundaryTone(_ Config, curve *render.PitchCur
 }
 
 func predictMorae(cfg Config, profile languageProfile, model *prosody.Model, morae []linguistics.Mora, features []prosody.FeatureFrame) ([]prosody.Prediction, error) {
-	predictions := profile.Predict(morae)
+	var predictions []prosody.Prediction
 	if model != nil {
 		if model.RequiresExternalFeatures() && len(features) != len(morae) {
 			return nil, fmt.Errorf("prosody model %d/%s requires %d mora-level accent feature frames, got %d", model.Version, model.Mode, len(morae), len(features))

@@ -140,7 +140,6 @@ func (e *Engine) ProvideRead(key string, durations []int, f0, audio []float32) e
 	return nil
 }
 
-// ProvideFeatures supplies one external encoder result.
 func (e *Engine) ProvideFeatures(encoderID, key string, values []float32, frames, dims int) error {
 	if dims <= 0 || frames < 0 || frames > math.MaxInt/dims || frames*dims != len(values) {
 		return fmt.Errorf("features %q: %d values for %d×%d", key, len(values), frames, dims)

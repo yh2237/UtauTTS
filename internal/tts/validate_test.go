@@ -17,7 +17,7 @@ func TestValidateConfigRejectsUnboundedValues(t *testing.T) {
 		"consonant":         {ConsonantMS: []float64{1e15}},
 		"vowel":             {VowelMS: []float64{-1}},
 	} {
-		if err := ValidateConfig(cfg); err == nil {
+		if err := validateConfig(cfg); err == nil {
 			t.Fatalf("%s: unbounded config accepted", name)
 		}
 	}
@@ -32,7 +32,7 @@ func TestValidateConfigAcceptsBoundaryValues(t *testing.T) {
 		ContextDurationStrength: MaxCorrectionStrength,
 		IntonationStrength:      MaxIntonationStrength,
 	}
-	if err := ValidateConfig(cfg); err != nil {
+	if err := validateConfig(cfg); err != nil {
 		t.Fatal(err)
 	}
 }

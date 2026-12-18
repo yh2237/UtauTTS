@@ -27,12 +27,12 @@ func SynthesisSourcePaths(cfg Config) ([]string, error) {
 		}
 	}
 	cfg.Voicebank = bank
-	if err := applyAliasProfile(bank, &cfg); err != nil {
-		return nil, err
-	}
 	applyVoicebankDictionary(bank, &cfg)
 	utterance, err := resolvePronunciation(cfg)
 	if err != nil {
+		return nil, err
+	}
+	if err := applyAliasProfileForLanguage(bank, &cfg, utterance.Language); err != nil {
 		return nil, err
 	}
 	var aliases []voicebank.AliasHints
