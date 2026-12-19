@@ -57,7 +57,6 @@ type manifest struct {
 	DeploymentID string  `json:"deployment_id"`
 	AssetBaseURL string  `json:"asset_base_url"`
 	R2Prefix     string  `json:"r2_prefix"`
-	Site         bool    `json:"site,omitempty"`
 	Assets       []asset `json:"assets,omitempty"`
 }
 
@@ -206,38 +205,8 @@ func contentType(file string) string {
 	return "application/octet-stream"
 }
 
-// copySiteはビルド済みのサイトをPagesの/へ置く。エディタと配備情報の場所は使わせず、404.htmlはサイトのものにする。
-func copySite(siteDir, pages string) error {
-	if _, err := os.Stat(filepath.Join(siteDir, "index.html")); err != nil {
-		return fmt.Errorf("%s has no index.html: %w", siteDir, err)
-	}
-	return filepath.Walk(siteDir, func(file string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() {
-			return err
-		}
-		rel, err := filepath.Rel(siteDir, file)
-		if err != nil {
-			return err
-		}
-		rel = filepath.ToSlash(rel)
-		if rel == "_headers" || rel == "deployment.json" || strings.HasPrefix(rel, "editor/") || strings.HasPrefix(rel, "app/") {
-			return fmt.Errorf("site must not provide %s", rel)
-		}
-		if !info.Mode().IsRegular() {
-			return fmt.Errorf("site file is not a regular file: %s", rel)
-		}
-		dst := filepath.Join(pages, filepath.FromSlash(rel))
-		if rel == "404.html" {
-			if err := os.Remove(dst); err != nil && !os.IsNotExist(err) {
-				return err
-			}
-		}
-		return toolutil.CopyFileExclusive(file, dst)
-	})
-}
-
-// assembleはPages（/にsiteDirのサイト、/editor/にエディタ）とR2の配置を作る。siteDirが空ならサイトは置かない。
-func assemble(source, output, publicURL, id, version, revision, channel, siteDir string) (manifest, error) {
+// assembleはPages（/editor/にエディタ）とR2の配置を作る。サイト（/）はprofileリポジトリのPagesプロジェクトが出し、/editor/と/app/をここへ転送する。
+func assemble(source, output, publicURL, id, version, revision, channel string) (manifest, error) {
 	var result manifest
 	if err := toolutil.RequireUnderOut(output, "output", false); err != nil {
 		return result, err
@@ -315,12 +284,6 @@ func assemble(source, output, publicURL, id, version, revision, channel, siteDir
 		if err := os.WriteFile(filepath.Join(pages, filepath.FromSlash(file)), []byte(value), 0644); err != nil {
 			return result, err
 		}
-	}
-	if siteDir != "" {
-		if err := copySite(siteDir, pages); err != nil {
-			return result, fmt.Errorf("copy site: %w", err)
-		}
-		result.Site = true
 	}
 	for _, name := range deps {
 		file, _ := checkedFile(source, name)
@@ -463,15 +426,6 @@ func checkPublic(output, pagesURL string, client *http.Client) error {
 	if !strings.Contains(string(html), "app/"+m.DeploymentID+"/bootstrap.js") {
 		return errors.New("Pages editor does not reference the packaged runtime")
 	}
-	if m.Site {
-		_, site, err := requestPublic(client, base, "GET", "")
-		if err != nil {
-			return err
-		}
-		if !strings.Contains(strings.ToLower(string(site)), "<html") {
-			return errors.New("Pages website did not return an HTML page")
-		}
-	}
 	for _, name := range hostFiles {
 		if _, _, err := requestPublic(client, base+path.Join("app", m.DeploymentID, name), "HEAD", ""); err != nil {
 			return err
@@ -521,11 +475,10 @@ func run(args []string) error {
 		version := f.String("version", "", "")
 		revision := f.String("revision", "", "")
 		channel := f.String("channel", "", "")
-		site := f.String("site", "", "")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
-		_, err := assemble(*source, *output, *publicURL, *id, *version, *revision, *channel, *site)
+		_, err := assemble(*source, *output, *publicURL, *id, *version, *revision, *channel)
 		return err
 	case "package-reference":
 		source := f.String("source", "web/dist/reference", "")

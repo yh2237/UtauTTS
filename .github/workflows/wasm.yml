@@ -58,11 +58,6 @@ jobs:
         run: |
           node --test web/tests/test-wasm-regressions.cjs web/tests/test-asset-paths.cjs
           go test ./cmd/tools/build-voice ./cmd/tools/cloudflare
-      - name: Build and test website
-        run: |
-          npm ci --prefix web/site
-          npm run build --prefix web/site
-          npm test --prefix web/site
 
   build:
     needs: check
@@ -177,11 +172,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build and test website
-        run: |
-          npm ci --prefix web/site
-          npm run build --prefix web/site
-          npm test --prefix web/site
       - name: Check real browser startup and synthesis with split origins
         run: |
           npm install --prefix "$RUNNER_TEMP/wasm-browser" --no-package-lock --no-save playwright@1.51.1
@@ -202,8 +192,7 @@ jobs:
           CHANNEL: ${{ steps.plan.outputs.channel }}
         run: |
           go run ./cmd/tools/cloudflare package --output out/cloudflare --public-url "$R2_PUBLIC_BASE_URL" \
-            --deployment-id "$DEPLOYMENT_ID" --version "$VERSION" --revision "$GITHUB_SHA" --channel "$CHANNEL" \
-            --site web/site/dist
+            --deployment-id "$DEPLOYMENT_ID" --version "$VERSION" --revision "$GITHUB_SHA" --channel "$CHANNEL"
       - uses: actions/upload-artifact@v4
         with:
           name: utautts-cloudflare
@@ -254,5 +243,4 @@ jobs:
         run: |
           go run ./cmd/tools/cloudflare verify --pages-url "$DEPLOYMENT_URL"
           echo "### wasm deployment" >> "$GITHUB_STEP_SUMMARY"
-          echo "Website: $DEPLOYMENT_URL" >> "$GITHUB_STEP_SUMMARY"
           echo "Editor: ${DEPLOYMENT_URL%/}/editor/" >> "$GITHUB_STEP_SUMMARY"

@@ -81,20 +81,6 @@ async function capturePhone(browser, pagesURL) {
   }
 }
 
-async function checkWebsite(browser, pagesURL) {
-  const page = await browser.newPage();
-  try {
-    await page.route("**/*", route => new URL(route.request().url()).origin === pagesURL
-      ? route.continue() : route.abort());
-    const response = await page.goto(pagesURL + "/", { waitUntil: "domcontentloaded" });
-    assert.equal(response.status(), 200);
-    await page.getByRole("main").waitFor({ state: "visible" });
-    console.log("Website visible alongside /editor/");
-  } finally {
-    await page.close();
-  }
-}
-
 async function installTestCalls(page) {
   await page.evaluate(() => {
     const pending = new Map();
@@ -348,13 +334,12 @@ async function checkResponsiveState(page) {
     const revision = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
     execFileSync("go", ["run", "./cmd/tools/cloudflare", "package",
       "--output", path.relative(root, output), "--public-url", assetURL, "--deployment-id", "browser-smoke",
-      "--version", "smoke", "--revision", revision, "--channel", "previews", "--site", "web/site/dist"],
+      "--version", "smoke", "--revision", revision, "--channel", "previews"],
     { cwd: root, stdio: "inherit" });
     manifest = JSON.parse(fs.readFileSync(path.join(output, "upload-manifest.json"), "utf8"));
     browser = await chromium.launch({ headless: true, args: [
       "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
     ] });
-    await checkWebsite(browser, pagesURL);
     for (const mode of ["desktop", "mobile", "responsive", "automatic-mobile"]) {
       const mobile = mode === "mobile" || mode === "automatic-mobile";
       const page = await browser.newPage({ locale: "ja-JP",

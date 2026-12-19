@@ -4,39 +4,28 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
-func TestPublicWebsiteWithoutEditorLink(t *testing.T) {
+func TestCheckPublic(t *testing.T) {
 	source, output := fixture(t)
-	site := t.TempDir()
-	const index = "<!DOCTYPE html><html><head><title>Website</title></head><body>Profile</body></html>"
-	if err := os.WriteFile(filepath.Join(site, "index.html"), []byte(index), 0644); err != nil {
-		t.Fatal(err)
-	}
-	m, err := assemble(source, output, "https://assets.example.test", "site", "v1.2.3", strings.Repeat("a", 40), "previews", site)
+	m, err := assemble(source, output, "https://assets.example.test", "verify", "v1.2.3", strings.Repeat("a", 40), "previews")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, test := range []struct {
-		name, html, editor, wantError string
-		noCORS                        bool
+		name, editor, wantError string
+		noCORS                  bool
 	}{
-		{name: "website without editor link", html: index},
-		{name: "non-HTML homepage", html: "not a website", wantError: "HTML page"},
-		{name: "wrong editor runtime", html: index, editor: "<html>wrong runtime</html>", wantError: "packaged runtime"},
-		{name: "asset without CORS", html: index, noCORS: true, wantError: "CORS"},
+		{name: "packaged editor"},
+		{name: "wrong editor runtime", editor: "<html>wrong runtime</html>", wantError: "packaged runtime"},
+		{name: "asset without CORS", noCORS: true, wantError: "CORS"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			pages := http.FileServer(http.Dir(filepath.Join(output, "pages")))
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path == "/" {
-					fmt.Fprint(w, test.html)
-					return
-				}
 				if r.URL.Path == "/editor/" && test.editor != "" {
 					fmt.Fprint(w, test.editor)
 					return
