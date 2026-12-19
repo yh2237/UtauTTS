@@ -349,6 +349,45 @@ func TestEngineWritesDragExo(t *testing.T) {
 	}
 }
 
+func TestEnginePredictProsodyUsesVoicebankEnglishDictionary(t *testing.T) {
+	root := t.TempDir()
+	bankDir := filepath.Join(root, "bank")
+	if err := os.Mkdir(bankDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	samples := make([]int16, 8000)
+	for index := range samples {
+		samples[index] = 4000
+	}
+	if err := wavfile.Write(filepath.Join(bankDir, "a.wav"), &wav.PCM{SampleRate: 8000, Channels: 1, Data: samples}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bankDir, "oto.ini"), []byte("a.wav=hh,0,0,0,0,0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	arpasing := "entries:\n  - grapheme: Hello\n    phonemes: [hh, ah, l, ow]\n"
+	if err := os.WriteFile(filepath.Join(bankDir, "arpasing.yaml"), []byte(arpasing), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	engine := newTestEngine(t, Config{VoiceDir: root})
+	response, err := engine.Call("predictProsody", []byte(`{"text":"hello","language":"en","voicebank_id":"bank","method":"waveform-synthesis","apply_pitch":false}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var preview struct {
+		Reading string `json:"reading"`
+		Morae   []struct {
+			Mora string `json:"mora"`
+		} `json:"morae"`
+	}
+	if err := json.Unmarshal(response, &preview); err != nil {
+		t.Fatalf("prosody preview=%s: %v", response, err)
+	}
+	if preview.Reading != "hh ah l ow" || len(preview.Morae) != 4 {
+		t.Fatalf("prosody preview did not use voicebank dictionary: %s", response)
+	}
+}
+
 func TestNativeRequestsUseSharedFields(t *testing.T) {
 	root := t.TempDir()
 	bankDir := filepath.Join(root, "bank")

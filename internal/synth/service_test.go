@@ -2,6 +2,8 @@ package synth
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -71,6 +73,64 @@ func TestResolveSynthesisUsesDirectVoicebankPathAndNormalizesKana(t *testing.T) 
 	if !resolved.Config.ReleaseSet || resolved.Config.ReleaseMS != 20 ||
 		resolved.Config.CVVCTiming != "sequential" {
 		t.Fatalf("CLI settings were not preserved: %#v", resolved.Config)
+	}
+}
+
+func TestResolveSynthesisDefaultsOmittedRelease(t *testing.T) {
+	service := NewService(&plugin.Catalog{}, "", "", testVoicebankResolver{path: "voicebank"})
+	request := DefaultRequest()
+	request.Method = tts.MethodWaveformSynthesis
+	request.Language = "ja"
+	request.VoicebankID = "bank"
+	resolved, err := service.ResolveSynthesis(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.Config.ReleaseMS != DefaultReleaseMS || resolved.Config.ReleaseSet {
+		t.Fatalf("resolved default release = %v (set %v), want %v (set false)", resolved.Config.ReleaseMS, resolved.Config.ReleaseSet, DefaultReleaseMS)
+	}
+	predictConfig, _, err := service.config(request, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if predictConfig.ReleaseMS != DefaultReleaseMS || predictConfig.ReleaseSet {
+		t.Fatalf("prosody default release = %v (set %v), want %v (set false)", predictConfig.ReleaseMS, predictConfig.ReleaseSet, DefaultReleaseMS)
+	}
+
+	explicit := request
+	explicit.ReleaseMS = 0
+	explicit.ReleaseSet = true
+	resolvedZero, err := service.ResolveSynthesis(explicit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolvedZero.Config.ReleaseMS != 0 || !resolvedZero.Config.ReleaseSet {
+		t.Fatalf("resolved explicit zero release = %v (set %v), want 0 (set true)", resolvedZero.Config.ReleaseMS, resolvedZero.Config.ReleaseSet)
+	}
+	predictZeroConfig, _, err := service.config(explicit, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if predictZeroConfig.ReleaseMS != 0 || !predictZeroConfig.ReleaseSet {
+		t.Fatalf("prosody explicit zero release = %v (set %v), want 0 (set true)", predictZeroConfig.ReleaseMS, predictZeroConfig.ReleaseSet)
+	}
+}
+
+func TestBuildReferenceIndexDefaultsLanguageAndMethod(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(&plugin.Catalog{}, "", "", testVoicebankResolver{path: root})
+	started, err := service.BuildReferenceIndex(Request{VoicebankID: "bank", Tone: "C4", Color: "normal"})
+	if err == nil {
+		t.Fatalf("expected missing reference models error, started=%v", started)
+	}
+	if strings.Contains(err.Error(), "method is required") || strings.Contains(err.Error(), "language is required") {
+		t.Fatalf("defaults were not applied before validation: %v", err)
+	}
+	if !strings.Contains(err.Error(), "reference synthesis models") {
+		t.Fatalf("unexpected error after config resolution: %v", err)
 	}
 }
 

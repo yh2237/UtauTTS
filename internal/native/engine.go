@@ -212,7 +212,7 @@ func (e *Engine) Call(method string, requestJSON []byte) ([]byte, error) {
 			Color       string `json:"color"`
 		}
 		if err = json.Unmarshal(requestJSON, &request); err == nil {
-			_, err = e.synth.BuildReferenceIndex(synth.Request{VoicebankID: request.VoicebankID, Tone: request.Tone, Color: request.Color, Language: "en", Method: synth.MethodReferenceMatching})
+			_, err = e.synth.BuildReferenceIndex(synth.Request{VoicebankID: request.VoicebankID, Tone: request.Tone, Color: request.Color})
 			result = map[string]bool{"started": true}
 		}
 	case "installVoicebank":

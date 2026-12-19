@@ -2,12 +2,16 @@ package tts
 
 import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
 )
 
 // ResolveConfigは、既定値と方式・レンダラー・言語による適用を決めてから範囲を確かめる。
 func ResolveConfig(cfg Config) (Config, error) {
 	settleDefaults(&cfg)
+	if !cfg.ReleaseSet && cfg.ReleaseMS == 0 {
+		cfg.ReleaseMS = render.DefaultReleaseMS
+	}
 	if err := validateConfig(cfg); err != nil {
 		return Config{}, err
 	}

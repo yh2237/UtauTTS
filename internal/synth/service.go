@@ -457,9 +457,6 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		CVVCPreBoundaryFade:     request.CVVCPreBoundaryFade,
 	}
 	diagnostics := resolveSettings(request, &cfg)
-	if !request.ReleaseSet {
-		cfg.ReleaseMS = 0
-	}
 	cfg, err := tts.ResolveConfig(cfg)
 	if err != nil {
 		return tts.Config{}, nil, err
@@ -498,6 +495,12 @@ func (s *Service) CancelReferenceIndex(jobID string) bool {
 }
 
 func (s *Service) BuildReferenceIndex(request Request) (bool, error) {
+	if strings.TrimSpace(request.Language) == "" {
+		request.Language = linguistics.LanguageJapanese
+	}
+	if request.Method == "" {
+		request.Method = tts.MethodReferenceMatching
+	}
 	cfg, _, err := s.config(request, true)
 	if err != nil {
 		return false, err

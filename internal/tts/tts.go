@@ -366,9 +366,6 @@ func PredictProsody(cfg Config) (*ProsodyPreview, error) {
 	if err != nil {
 		return nil, err
 	}
-	if cfg.ReleaseMS <= 0 && !cfg.ReleaseSet {
-		cfg.ReleaseMS = render.DefaultReleaseMS
-	}
 	if cfg.Voicebank != nil || strings.TrimSpace(cfg.VoicebankPath) != "" {
 		_, _ = ensureVoicebank(&cfg)
 	}
