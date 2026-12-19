@@ -136,14 +136,15 @@ bool Backend::savePreview(const QUrl &destination, bool withSidecars) {
         QString name = destination.fileName();
         if (name.isEmpty())
             name = QStringLiteral("utautts.wav");
+        QByteArray previewData;
         {
-            const QByteArray data = platformReadFile(m_previewPath);
-            if (data.isEmpty()) {
+            previewData = platformReadFile(m_previewPath);
+            if (previewData.isEmpty()) {
                 setError(tr("プレビューWAVを読み込めませんでした"));
                 return false;
             }
-            platformDownloadBytes(name, data);
         }
+        platformDownloadBytes(name, previewData);
         if (writeText || writeLab) {
             const QString sidecarBase = m_previewPath.left(m_previewPath.lastIndexOf('.'));
             const QString downloadBase = name.left(name.lastIndexOf('.'));
@@ -154,22 +155,41 @@ bool Backend::savePreview(const QUrl &destination, bool withSidecars) {
                 {"encoding", m_exportTextEncoding},
                 {"write_text", writeText},
                 {"write_lab", writeLab},
-            }, [writeText, writeLab, sidecarBase, downloadBase](const QVariantMap &result) {
-                if (result.contains("_error"))
-                    return;
-                if (writeText) {
+            }, [this, name, writeText, writeLab, sidecarBase, downloadBase](const QVariantMap &result) {
+                QString error;
+                if (result.contains("_error")) {
+                    error = translateEngineError(result.value("_error").toString());
+                }
+                if (error.isEmpty() && writeText) {
                     const QByteArray text = platformReadFile(sidecarBase + QStringLiteral(".txt"));
-                    if (!text.isEmpty())
+                    if (text.isEmpty()) {
+                        error = tr("付随するTXT／LABファイルを保存できませんでした");
+                    } else {
                         platformDownloadBytes(downloadBase + QStringLiteral(".txt"), text);
+                    }
                 }
-                if (writeLab) {
+                if (error.isEmpty() && writeLab) {
                     const QByteArray lab = platformReadFile(sidecarBase + QStringLiteral(".lab"));
-                    if (!lab.isEmpty())
+                    if (lab.isEmpty()) {
+                        error = tr("付随するTXT／LABファイルを保存できませんでした");
+                    } else {
                         platformDownloadBytes(downloadBase + QStringLiteral(".lab"), lab);
+                    }
                 }
+                if (!error.isEmpty()) {
+                    setError(error);
+                    emit savePreviewFinished(false, name, error);
+                    return;
+                }
+                setError({});
+                emit savePreviewFinished(true, name, QString());
             });
+        } else {
+            setError({});
+            QMetaObject::invokeMethod(this, [this, name] {
+                emit savePreviewFinished(true, name, QString());
+            }, Qt::QueuedConnection);
         }
-        setError({});
         return true;
     }
     if (m_previewPath.isEmpty() || !destination.isLocalFile()) {
@@ -252,12 +272,13 @@ bool Backend::addPreviewToBatchArchive(const QString &fileName, bool withSidecar
     QString name = fileName.trimmed();
     if (name.isEmpty())
         name = QStringLiteral("utautts.wav");
-    const QByteArray data = platformReadFile(m_previewPath);
-    if (data.isEmpty()) {
+    QByteArray previewData;
+    previewData = platformReadFile(m_previewPath);
+    if (previewData.isEmpty()) {
         setError(tr("プレビューWAVを読み込めませんでした"));
         return false;
     }
-    m_batchArchiveWriter->addFile(name, data);
+    m_batchArchiveWriter->addFile(name, previewData);
     if (m_batchArchiveWriter->status() != QZipWriter::NoError) {
         setError(tr("書き出し用のZIPを作成できませんでした"));
         return false;
@@ -281,17 +302,35 @@ bool Backend::addPreviewToBatchArchive(const QString &fileName, bool withSidecar
     }, [this, generation, writeText, writeLab, sidecarBase, downloadBase](const QVariantMap &result) {
         if (generation != m_batchArchiveGeneration)
             return;
-        if (!result.contains("_error") && m_batchArchiveWriter) {
-            if (writeText) {
-                const QByteArray text = platformReadFile(sidecarBase + QStringLiteral(".txt"));
-                if (!text.isEmpty())
-                    m_batchArchiveWriter->addFile(downloadBase + QStringLiteral(".txt"), text);
+        if (result.contains("_error")) {
+            m_batchArchiveFailed = true;
+            if (m_batchArchiveError.isEmpty()) {
+                m_batchArchiveError =
+                        translateEngineError(result.value("_error").toString());
             }
-            if (writeLab) {
-                const QByteArray lab = platformReadFile(sidecarBase + QStringLiteral(".lab"));
-                if (!lab.isEmpty())
-                    m_batchArchiveWriter->addFile(downloadBase + QStringLiteral(".lab"), lab);
-            }
+        } else if (m_batchArchiveWriter) {
+            const auto addSidecar = [this, &sidecarBase, &downloadBase](const QString &suffix) {
+                if (m_batchArchiveFailed)
+                    return;
+                const QByteArray data =
+                        platformReadFile(sidecarBase + suffix);
+                if (data.isEmpty()) {
+                    m_batchArchiveFailed = true;
+                    m_batchArchiveError =
+                            tr("付随するTXT／LABファイルを保存できませんでした");
+                    return;
+                }
+                m_batchArchiveWriter->addFile(downloadBase + suffix, data);
+                if (m_batchArchiveWriter->status() != QZipWriter::NoError) {
+                    m_batchArchiveFailed = true;
+                    m_batchArchiveError =
+                            tr("書き出し用のZIPを作成できませんでした");
+                }
+            };
+            if (writeText)
+                addSidecar(QStringLiteral(".txt"));
+            if (writeLab)
+                addSidecar(QStringLiteral(".lab"));
         }
         --m_batchArchivePending;
         if (m_batchArchiveFinishRequested && m_batchArchivePending == 0)
@@ -310,28 +349,50 @@ bool Backend::finishBatchArchive() {
         m_batchArchiveFinishRequested = true;
         return true;
     }
+    const QString archiveName = m_batchArchiveName;
+    m_batchArchiveFinishRequested = false;
     m_batchArchiveWriter->close();
-    const bool written = m_batchArchiveWriter->status() == QZipWriter::NoError;
+    const bool written = m_batchArchiveWriter->status() == QZipWriter::NoError
+            && !m_batchArchiveFailed;
+    const QString archiveError = m_batchArchiveError;
+    m_batchArchiveFailed = false;
+    m_batchArchiveError.clear();
     m_batchArchiveWriter.reset();
     const QByteArray data = m_batchArchiveBuffer ? m_batchArchiveBuffer->data() : QByteArray();
     m_batchArchiveBuffer.reset();
     if (!written || data.isEmpty()) {
-        setError(tr("書き出し用のZIPを作成できませんでした"));
+        const QString error = !archiveError.isEmpty()
+                ? archiveError : tr("書き出し用のZIPを作成できませんでした");
+        setError(error);
+        QMetaObject::invokeMethod(this, [this, archiveName, error] {
+            emit batchArchiveFinished(false, archiveName, error);
+        }, Qt::QueuedConnection);
         return false;
     }
     if (platformIsAndroid()) {
         QString location;
         QString saveError;
-        if (!platformSaveBytes(data, m_batchArchiveName, QStringLiteral("application/zip"),
+        if (!platformSaveBytes(data, archiveName, QStringLiteral("application/zip"),
                                &location, &saveError, true)) {
-            setError(saveError.isEmpty() ? tr("書き出し用のZIPを作成できませんでした") : saveError);
+            const QString error = saveError.isEmpty()
+                    ? tr("書き出し用のZIPを作成できませんでした") : saveError;
+            setError(error);
+            QMetaObject::invokeMethod(this, [this, archiveName, error] {
+                emit batchArchiveFinished(false, archiveName, error);
+            }, Qt::QueuedConnection);
             return false;
         }
         setError({});
+        QMetaObject::invokeMethod(this, [this, archiveName] {
+            emit batchArchiveFinished(true, archiveName, QString());
+        }, Qt::QueuedConnection);
         return true;
     }
-    platformDownloadBytes(m_batchArchiveName, data);
+    platformDownloadBytes(archiveName, data);
     setError({});
+    QMetaObject::invokeMethod(this, [this, archiveName] {
+        emit batchArchiveFinished(true, archiveName, QString());
+    }, Qt::QueuedConnection);
     return true;
 }
 
@@ -339,6 +400,8 @@ void Backend::cancelBatchArchive() {
     ++m_batchArchiveGeneration;
     m_batchArchivePending = 0;
     m_batchArchiveFinishRequested = false;
+    m_batchArchiveFailed = false;
+    m_batchArchiveError.clear();
     m_batchArchiveWriter.reset();
     m_batchArchiveBuffer.reset();
     m_batchArchiveName.clear();
@@ -491,6 +554,19 @@ void Backend::exportUstx(const QUrl &destination, const QVariantMap &project, co
                 const QByteArray data = platformReadFile(outputPath);
                 if (!data.isEmpty())
                     platformDownloadBytes(QFileInfo(outputPath).fileName(), data);
+            } else if (platformIsAndroid()
+                       && !qEnvironmentVariableIsSet("UTAUTTS_SELF_TEST_DIRECTORY")) {
+                QString location;
+                QString saveError;
+                if (!platformSaveFile(outputPath, QFileInfo(outputPath).fileName(),
+                                      QStringLiteral("application/xml"), &location, &saveError, true)) {
+                    const QString error = saveError.isEmpty()
+                            ? tr("USTXを保存できませんでした") : saveError;
+                    setError(error);
+                    emit ustxExportFinished(false, error);
+                    return;
+                }
+                platformRemoveFile(outputPath);
             }
             emit ustxExportFinished(true, outputPath);
         }
@@ -664,10 +740,10 @@ bool Backend::exportDiagnosticReport(const QUrl &destination, const QVariantMap 
         }},
     };
 
+    QString diagnosticName = destination.fileName();
+    if (diagnosticName.isEmpty())
+        diagnosticName = QStringLiteral("utautts-diagnostics.json");
     if (platformIsWeb()) {
-        QString diagnosticName = destination.fileName();
-        if (diagnosticName.isEmpty())
-            diagnosticName = QStringLiteral("utautts-diagnostics.json");
         platformDownloadBytes(diagnosticName,
                               QJsonDocument::fromVariant(report).toJson(QJsonDocument::Indented));
     } else {
@@ -675,6 +751,17 @@ bool Backend::exportDiagnosticReport(const QUrl &destination, const QVariantMap 
         if (!writeJSONFile(destination.toLocalFile(), report, &writeError)) {
             setError(tr("診断情報を書き出せませんでした: %1").arg(writeError));
             return false;
+        }
+        if (platformIsAndroid()
+                && !qEnvironmentVariableIsSet("UTAUTTS_SELF_TEST_DIRECTORY")) {
+            QString location;
+            QString saveError;
+            if (!platformSaveFile(destination.toLocalFile(), diagnosticName,
+                                  QStringLiteral("application/json"), &location, &saveError, true)) {
+                setError(saveError.isEmpty()
+                         ? tr("診断情報を書き出せませんでした") : saveError);
+                return false;
+            }
         }
     }
     setError({});

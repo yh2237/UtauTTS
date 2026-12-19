@@ -97,6 +97,11 @@ QStringList updateLockPaths(const QString &target) {
     return {absolute + QStringLiteral(".update-lock.json"), fallback};
 }
 bool Backend::startUpdateDownload(const QString &downloadUrl, const QString &version) {
+    if (platformIsWeb() || platformIsAndroid()) {
+        const QString message = tr("この版ではアプリ内の更新は使えません。");
+        setError(message);
+        return false;
+    }
     if (downloadUrl.isEmpty()) {
         const QString message = tr("ダウンロードURLを取得できませんでした。");
         setError(message);
@@ -190,6 +195,10 @@ bool Backend::startUpdateDownload(const QString &downloadUrl, const QString &ver
 }
 
 bool Backend::installUpdate(const QString &localZip, const QString &version) {
+    if (platformIsWeb() || platformIsAndroid()) {
+        setError(tr("この版ではアプリ内の更新は使えません。"));
+        return false;
+    }
     const QDir root = platformResourceRoot();
     const QString updaterName = QStringLiteral("utautts-updater") + platformExecutableSuffix();
     const QString updaterPath = root.filePath(QStringLiteral("tools/") + updaterName);
@@ -238,7 +247,8 @@ bool Backend::installUpdate(const QString &localZip, const QString &version) {
         showUpdateError(tr("更新に失敗しました"), message);
         return false;
     }
-    QSettings migrationSettings(portableSettingsPath(), QSettings::IniFormat);
+    auto migrationSettingsPtr = createPortableSettings();
+    QSettings &migrationSettings = *migrationSettingsPtr;
     migrationSettings.setValue(QStringLiteral("migration/pending_from"),
                                QCoreApplication::applicationVersion());
     migrationSettings.setValue(QStringLiteral("migration/pending_to"), version.trimmed());
@@ -259,7 +269,8 @@ bool Backend::installUpdate(const QString &localZip, const QString &version) {
     if (!startDetachedProcess(tempUpdater, arguments, QDir::tempPath(), &updaterPid)) {
         removePendingUpdateLock(root, lockToken);
         QFile::remove(tempUpdater);
-        QSettings failedMigrationSettings(portableSettingsPath(), QSettings::IniFormat);
+        auto failedMigrationSettingsPtr = createPortableSettings();
+        QSettings &failedMigrationSettings = *failedMigrationSettingsPtr;
         failedMigrationSettings.remove(QStringLiteral("migration/pending_from"));
         failedMigrationSettings.remove(QStringLiteral("migration/pending_to"));
         failedMigrationSettings.remove(QStringLiteral("migration/pending_started_at"));
@@ -312,7 +323,7 @@ bool updateLockActive(const QFileInfo &info) {
 } // namespace
 
 bool updateInProgress() {
-    if (platformIsAndroid())
+    if (platformIsWeb() || platformIsAndroid())
         return false;
     if (qEnvironmentVariable("UTAUTTS_UPDATE_RELAUNCH") == QLatin1String("1"))
         return false;

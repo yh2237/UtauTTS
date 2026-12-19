@@ -228,6 +228,14 @@ void captureSynthesized(QObject *rootObject, const QString &directory) {
         settle();
         settle();
         window->grabWindow().save(output.filePath(QStringLiteral("mobile-menu.png")));
+        if (QObject *dialog = chrome->findChild<QObject *>(QStringLiteral("mobileSettingsDialog"))) {
+            QMetaObject::invokeMethod(chrome, "openSettings");
+            settle();
+            settle();
+            window->grabWindow().save(output.filePath(QStringLiteral("mobile-settings.png")));
+            QMetaObject::invokeMethod(dialog, "close");
+            settle();
+        }
     }
     Platform::instance()->setMobilePreview(false);
     window->resize(size);

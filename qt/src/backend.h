@@ -228,6 +228,7 @@ public:
     Q_INVOKABLE QString loadLanguageFile(const QString &code) const;
     Q_INVOKABLE QStringList languageCodes() const;
     Q_INVOKABLE QString languageDisplayName(const QString &code) const;
+    Q_INVOKABLE QVariant defaultSettingValue(const QString &field) const;
     Q_INVOKABLE QString suppressedUpdateVersion() const;
     Q_INVOKABLE void setSuppressedUpdateVersion(const QString &version);
     Q_INVOKABLE bool showNativeAboutDialog();
@@ -315,6 +316,8 @@ signals:
     void settingsErrorChanged();
     void updateDownloadProgress(qint64 bytesReceived, qint64 bytesTotal);
     void updateDownloadFinished(bool success, const QString &localZip);
+    void savePreviewFinished(bool success, const QString &fileName, const QString &error);
+    void batchArchiveFinished(bool success, const QString &fileName, const QString &error);
 
 private:
     bool validateProject(const QByteArray &data, QVariantMap *project);
@@ -382,6 +385,8 @@ private:
     QString m_batchArchiveName;
     int m_batchArchivePending = 0;
     bool m_batchArchiveFinishRequested = false;
+    bool m_batchArchiveFailed = false;
+    QString m_batchArchiveError;
     quint64 m_batchArchiveGeneration = 0;
 #ifndef UTAUTTS_WASM
     QFutureSynchronizer<QVariantMap> m_activeCalls;

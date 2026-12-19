@@ -398,7 +398,6 @@ void Backend::predictProsody(const QVariantMap &request) {
     if (m_busy) {
         return;
     }
-    static bool wasmIndexFallbackLogged = false;
     QString requestId = request.value("request_id").toString();
     if (requestId.isEmpty()) {
         requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -406,28 +405,11 @@ void Backend::predictProsody(const QVariantMap &request) {
     const quint64 generation = ++m_nextProsodyGeneration;
     QVariantMap callRequest = request;
     callRequest.insert("request_id", requestId);
-    callAsync("predictProsody", callRequest, [this, generation, requestId, callRequest](const QVariantMap &value) {
+    callAsync("predictProsody", callRequest, [this, generation, requestId](const QVariantMap &value) {
                 if (generation == m_nextProsodyGeneration) {
                     if (value.contains("_error")) {
                         setEngineError(value);
                     } else {
-                        // Web版は索引を作れない。進捗のモーダルを開かず、索引を使わない方式で予測し直す。
-                        if (platformIsWeb() && value.value("reference_index_building").toBool()) {
-                            if (callRequest.value("method").toString() != QStringLiteral("waveform-synthesis")) {
-                                if (!wasmIndexFallbackLogged) {
-                                    wasmIndexFallbackLogged = true;
-                                    appendLog(tr("Web版では参照索引を作成できないため、波形合成で抑揚を予測します。"));
-                                }
-                                QVariantMap fallback = callRequest;
-                                fallback.insert("method", QStringLiteral("waveform-synthesis"));
-                                predictProsody(fallback);
-                            }
-                            return;
-                        }
-                        if (value.value("reference_index_building").toBool()) {
-                            m_referenceIndexBuildPending = true;
-                            startReferenceIndexTracking();
-                        }
                         m_prosodyRequestId = requestId;
                         m_prosodyJson = QString::fromUtf8(
                             QJsonDocument::fromVariant(value).toJson(QJsonDocument::Compact));
@@ -453,8 +435,11 @@ void Backend::synthesize(const QVariantMap &input) {
         setLogOperation(QStringLiteral("synthesis"), QStringLiteral("completed"));
         return;
     }
-    const QString previewText = request.value("text").toString().isEmpty()
-            ? request.value("kana").toString() : request.value("text").toString();
+    QString previewText = request.value("text").toString();
+    if (previewText.isEmpty())
+        previewText = request.value("reading").toString();
+    if (previewText.isEmpty())
+        previewText = request.value("kana").toString();
     const QString outputPath = m_previewDirectory.filePath(
         "utautts-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".wav");
     request.insert("output_path", outputPath);

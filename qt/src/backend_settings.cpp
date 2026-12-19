@@ -22,6 +22,7 @@
 #include <private/qzipwriter_p.h>
 
 #include <algorithm>
+#include <memory>
 
 namespace {
 constexpr int maxRecentProjects = 10;
@@ -109,13 +110,11 @@ void ensurePortableSettings() {
     if (initialized)
         return;
     initialized = true;
-    const QString path = portableSettingsPath();
-    if (QFileInfo::exists(path))
-        return;
-
-    QSettings portable(path, QSettings::IniFormat);
-    portable.setValue(QStringLiteral("format/version"), 1);
-    portable.sync();
+    auto settings = createPortableSettings();
+    if (!settings->contains(QStringLiteral("format/version"))) {
+        settings->setValue(QStringLiteral("format/version"), 1);
+        settings->sync();
+    }
 }
 
 QString normalizeFlagEntriesJson(const QString &value) {
@@ -133,10 +132,21 @@ QString portableSettingsPath() {
     return platformResourceRoot().filePath(QStringLiteral("config.ini"));
 }
 
+std::unique_ptr<QSettings> createPortableSettings() {
+#ifdef Q_OS_WASM
+    if (qEnvironmentVariableIsEmpty("UTAUTTS_SELF_TEST_DIRECTORY")) {
+        return std::make_unique<QSettings>(
+                QSettings::WebLocalStorageFormat, QSettings::UserScope,
+                QCoreApplication::organizationName(), QCoreApplication::applicationName());
+    }
+#endif
+    return std::make_unique<QSettings>(portableSettingsPath(), QSettings::IniFormat);
+}
+
 QVariant portableSettingValue(const QString &key, const QVariant &defaultValue) {
     ensurePortableSettings();
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
-    return settings.value(key, defaultValue);
+    auto settings = createPortableSettings();
+    return settings->value(key, defaultValue);
 }
 
 Backend::Backend(QObject *parent)
@@ -186,8 +196,9 @@ Backend::Backend(QObject *parent)
       m_exportAllShortcut(portableSettingValue("shortcuts/exportAll", QStringLiteral("Ctrl+Shift+E")).toString()),
       m_recentProjects(portableSettingValue("projects/recent", QStringList()).toStringList()),
       m_updateNetwork(new QNetworkAccessManager(this)) {
-    if (platformIsAndroid()) {
+    if (platformIsWeb() || platformIsAndroid()) {
         m_updateCheckEnabled = false;
+        m_preReleaseUpdateCheckEnabled = false;
     }
     m_filePickTimer = new QTimer(this);
     m_filePickTimer->setInterval(150);
@@ -219,7 +230,8 @@ Backend::Backend(QObject *parent)
     }
     if (m_recentProjects != existingProjects) {
         m_recentProjects = existingProjects;
-        QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+        auto settingsPtr = createPortableSettings();
+        QSettings &settings = *settingsPtr;
         settings.setValue(QStringLiteral("projects/recent"), m_recentProjects);
         settings.sync();
     }
@@ -255,7 +267,8 @@ Backend::Backend(QObject *parent)
                     m_synthesisSettings.insert(settingId, it.value());
             }
         }
-        QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+        auto settingsPtr = createPortableSettings();
+        QSettings &settings = *settingsPtr;
         settings.setValue("synthesis/settings",
                           QJsonDocument(QJsonObject::fromVariantMap(m_synthesisSettings)).toJson(QJsonDocument::Compact));
         settings.remove("synthesis/rendererSettings");
@@ -267,7 +280,8 @@ Backend::Backend(QObject *parent)
         if (m_ffmpegPath.isEmpty()) {
             m_ffmpegPath = detectFfmpegPath();
             if (!m_ffmpegPath.isEmpty()) {
-                QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+                auto settingsPtr = createPortableSettings();
+                QSettings &settings = *settingsPtr;
                 settings.setValue(QStringLiteral("media/ffmpegPath"), m_ffmpegPath);
                 settings.sync();
             }
@@ -277,7 +291,8 @@ Backend::Backend(QObject *parent)
 }
 void Backend::runStartupMigrations() {
     const int currentMigrationSchema = QStringLiteral(UTAUTTS_MIGRATION_SCHEMA).toInt();
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     const int previousSchema = settings.value(QStringLiteral("migration/schema"), 0).toInt();
     const QString pendingFrom = settings.value(QStringLiteral("migration/pending_from")).toString().trimmed();
     const QString pendingTo = settings.value(QStringLiteral("migration/pending_to")).toString().trimmed();
@@ -394,7 +409,8 @@ void Backend::setDarkMode(bool value) {
         return;
     }
     m_darkMode = value;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue("appearance/darkMode", value);
     settings.sync();
     reportSettingsStatus(settings);
@@ -407,7 +423,8 @@ void Backend::setLanguage(const QString &value) {
         return;
     }
     m_language = normalized;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue("appearance/language", normalized);
     settings.sync();
     reportSettingsStatus(settings);
@@ -420,7 +437,8 @@ void Backend::setOnboardingCompleted(bool value) {
         return;
     }
     m_onboardingCompleted = value;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue("appearance/onboardingCompleted", value);
     settings.sync();
     reportSettingsStatus(settings);
@@ -504,7 +522,8 @@ QString Backend::suppressedUpdateVersion() const {
 }
 
 void Backend::setSuppressedUpdateVersion(const QString &version) {
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue(QStringLiteral("appearance/suppressedUpdateVersion"), version);
     settings.sync();
     reportSettingsStatus(settings);
@@ -515,7 +534,8 @@ void Backend::setCloseLogOnSuccess(bool value) {
         return;
     }
     m_closeLogOnSuccess = value;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue("logging/closeOnSuccess", value);
     settings.sync();
     reportSettingsStatus(settings);
@@ -523,11 +543,14 @@ void Backend::setCloseLogOnSuccess(bool value) {
 }
 
 void Backend::setUpdateCheckEnabled(bool value) {
+    if (platformIsWeb() || platformIsAndroid())
+        value = false;
     if (m_updateCheckEnabled == value) {
         return;
     }
     m_updateCheckEnabled = value;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue("appearance/updateCheckEnabled", value);
     settings.sync();
     reportSettingsStatus(settings);
@@ -535,10 +558,13 @@ void Backend::setUpdateCheckEnabled(bool value) {
 }
 
 void Backend::setPreReleaseUpdateCheckEnabled(bool value) {
+    if (platformIsWeb() || platformIsAndroid())
+        value = false;
     if (m_preReleaseUpdateCheckEnabled == value)
         return;
     m_preReleaseUpdateCheckEnabled = value;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue(QStringLiteral("appearance/preReleaseUpdateCheckEnabled"), value);
     settings.sync();
     reportSettingsStatus(settings);
@@ -549,7 +575,8 @@ void Backend::setAutoPreviewEnabled(bool value) {
     if (m_autoPreviewEnabled == value)
         return;
     m_autoPreviewEnabled = value;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue(QStringLiteral("editor/autoPreview"), value);
     settings.sync();
     reportSettingsStatus(settings);
@@ -560,7 +587,8 @@ void Backend::setExtendedDetailsVisible(bool value) {
     if (m_extendedDetailsVisible == value)
         return;
     m_extendedDetailsVisible = value;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue(QStringLiteral("editor/extendedDetails"), value);
     settings.sync();
     reportSettingsStatus(settings);
@@ -571,7 +599,8 @@ void Backend::setTachieVisible(bool value) {
     if (m_tachieVisible == value)
         return;
     m_tachieVisible = value;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue(QStringLiteral("editor/tachieVisible"), value);
     settings.sync();
     reportSettingsStatus(settings);
@@ -583,7 +612,8 @@ void Backend::setTachieWidth(int value) {
     if (m_tachieWidth == normalized)
         return;
     m_tachieWidth = normalized;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue(QStringLiteral("editor/tachieWidth"), normalized);
     settings.sync();
     reportSettingsStatus(settings);
@@ -595,7 +625,8 @@ void Backend::setParameterWidth(int value) {
     if (m_parameterWidth == normalized)
         return;
     m_parameterWidth = normalized;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue(QStringLiteral("editor/parameterWidth"), normalized);
     settings.sync();
     reportSettingsStatus(settings);
@@ -607,7 +638,8 @@ void Backend::setFfmpegPath(const QString &value) {
     if (m_ffmpegPath == normalized)
         return;
     m_ffmpegPath = normalized;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     if (m_ffmpegPath.isEmpty())
         settings.remove(QStringLiteral("media/ffmpegPath"));
     else
@@ -623,7 +655,8 @@ void Backend::setAudioOutputDeviceId(const QString &value) {
     if (m_audioOutputDeviceId == normalized)
         return;
     m_audioOutputDeviceId = normalized;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     if (m_audioOutputDeviceId.isEmpty())
         settings.remove(QStringLiteral("media/audioOutputDeviceId"));
     else
@@ -647,7 +680,8 @@ void Backend::setDefaultVoicebank(const QString &value) {
         return;
     }
     m_defaultVoicebankId = normalized;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue("voicebank/defaultId", m_defaultVoicebankId);
     settings.sync();
     reportSettingsStatus(settings);
@@ -659,7 +693,8 @@ void Backend::setPreviewCacheFileCount(int value) {
     if (m_previewCacheFileCount == bounded)
         return;
     m_previewCacheFileCount = bounded;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue(QStringLiteral("performance/previewCacheFileCount"), bounded);
     settings.sync();
     reportSettingsStatus(settings);
@@ -682,13 +717,84 @@ void Backend::setExportSettings(bool writeText, bool writeLab, const QString &te
     m_exportTextWithWav = writeText;
     m_exportLabWithWav = writeLab;
     m_exportTextEncoding = normalizedEncoding;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue("export/writeTextWithWav", m_exportTextWithWav);
     settings.setValue("export/writeLabWithWav", m_exportLabWithWav);
     settings.setValue("export/textEncoding", m_exportTextEncoding);
     settings.sync();
     reportSettingsStatus(settings);
     emit exportSettingsChanged();
+}
+
+QVariant Backend::defaultSettingValue(const QString &field) const {
+    if (field == QLatin1String("darkMode"))
+        return false;
+    if (field == QLatin1String("language"))
+        return QStringLiteral("auto");
+    if (field == QLatin1String("closeLogOnSuccess"))
+        return true;
+    if (field == QLatin1String("updateCheckEnabled"))
+        return true;
+    if (field == QLatin1String("preReleaseUpdateCheckEnabled"))
+        return false;
+    if (field == QLatin1String("previewCacheFileCount"))
+        return 32;
+    if (field == QLatin1String("autoPreviewEnabled"))
+        return true;
+    if (field == QLatin1String("extendedDetailsVisible"))
+        return false;
+    if (field == QLatin1String("tachieVisible"))
+        return true;
+    if (field == QLatin1String("ffmpegPath"))
+        return QString();
+    if (field == QLatin1String("audioOutputDeviceId"))
+        return QString();
+    if (field == QLatin1String("defaultVoicebankId"))
+        return QString();
+    if (field == QLatin1String("defaultModelId"))
+        return QStringLiteral("frame-intonation-tcn-v12");
+    if (field == QLatin1String("defaultTone"))
+        return QString();
+    if (field == QLatin1String("defaultAliasPolicy"))
+        return QStringLiteral("auto");
+    if (field == QLatin1String("defaultRenderer"))
+        return QString();
+    if (field == QLatin1String("defaultResampler"))
+        return QString();
+    if (field == QLatin1String("defaultWavtool"))
+        return QString();
+    if (field == QLatin1String("defaultFlagEntries"))
+        return QStringLiteral("[]");
+    if (field == QLatin1String("exportTextEncoding"))
+        return QStringLiteral("utf-8");
+    if (field == QLatin1String("exportDirectory"))
+        return defaultExportDirectory();
+    if (field == QLatin1String("exportOverwrite"))
+        return false;
+    if (field == QLatin1String("exportTextWithWav"))
+        return false;
+    if (field == QLatin1String("exportLabWithWav"))
+        return false;
+    if (field == QLatin1String("synthesizeShortcut"))
+        return QStringLiteral("Ctrl+Enter");
+    if (field == QLatin1String("saveProjectShortcut"))
+        return QStringLiteral("Ctrl+S");
+    if (field == QLatin1String("reloadVoicebanksShortcut"))
+        return QStringLiteral("Ctrl+O");
+    if (field == QLatin1String("addUtteranceShortcut"))
+        return QStringLiteral("Ctrl+D");
+    if (field == QLatin1String("removeUtteranceShortcut"))
+        return QStringLiteral("Delete");
+    if (field == QLatin1String("undoShortcut"))
+        return QStringLiteral("Ctrl+Z");
+    if (field == QLatin1String("redoShortcut"))
+        return QStringLiteral("Ctrl+Y");
+    if (field == QLatin1String("exportShortcut"))
+        return QStringLiteral("Ctrl+E");
+    if (field == QLatin1String("exportAllShortcut"))
+        return QStringLiteral("Ctrl+Shift+E");
+    return {};
 }
 
 QString Backend::defaultExportDirectory() const {
@@ -704,7 +810,8 @@ void Backend::setExportDirectory(const QString &path) {
     if (m_exportDirectory == normalized)
         return;
     m_exportDirectory = normalized;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     if (m_exportDirectory.isEmpty())
         settings.remove(QStringLiteral("export/directory"));
     else
@@ -718,7 +825,8 @@ void Backend::setExportOverwrite(bool overwrite) {
     if (m_exportOverwrite == overwrite)
         return;
     m_exportOverwrite = overwrite;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue(QStringLiteral("export/overwrite"), m_exportOverwrite);
     settings.sync();
     reportSettingsStatus(settings);
@@ -738,7 +846,8 @@ void Backend::setSynthesisDefaults(const QString &modelId, const QString &tone,
     m_defaultModelId = normalizedModelId;
     m_defaultTone = normalizedTone;
     m_defaultAliasPolicy = normalizedAliasPolicy;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.remove("synthesis/defaultMoraDuration");
     settings.remove("synthesis/defaultPauseDuration");
     settings.remove("synthesis/defaultLeadingPreutterance");
@@ -770,7 +879,8 @@ void Backend::setRendererDefaults(const QString &renderer, const QString &resamp
     m_defaultResampler = normalizedResampler;
     m_defaultWavtool = normalizedWavtool;
     m_defaultFlagEntries = normalizedFlagEntries;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue("synthesis/defaultRenderer", m_defaultRenderer);
     settings.setValue("synthesis/defaultResampler", m_defaultResampler);
     settings.setValue("synthesis/defaultWavtool", m_defaultWavtool);
@@ -816,7 +926,8 @@ void Backend::setSynthesisSetting(const QString &settingId, const QVariant &valu
     if (cleanedSettingId.isEmpty() || m_synthesisSettings.value(cleanedSettingId) == value)
         return;
     m_synthesisSettings.insert(cleanedSettingId, value);
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue("synthesis/settings",
                       QJsonDocument(QJsonObject::fromVariantMap(m_synthesisSettings))
                           .toJson(QJsonDocument::Compact));
@@ -855,7 +966,8 @@ void Backend::setShortcutSequences(const QString &synthesize,
     m_redoShortcut = redo.trimmed();
     m_exportShortcut = exportAudio.trimmed();
     m_exportAllShortcut = exportAllAudio.trimmed();
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue("shortcuts/synthesize", m_synthesizeShortcut);
     settings.setValue("shortcuts/saveProject", m_saveProjectShortcut);
     settings.setValue("shortcuts/reloadVoicebanks", m_reloadVoicebanksShortcut);
@@ -889,7 +1001,8 @@ void Backend::rememberRecentProject(const QUrl &source) {
     if (m_recentProjects == updated)
         return;
     m_recentProjects = updated;
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.setValue(QStringLiteral("projects/recent"), m_recentProjects);
     settings.sync();
     reportSettingsStatus(settings);
@@ -900,7 +1013,8 @@ void Backend::clearRecentProjects() {
     if (m_recentProjects.isEmpty())
         return;
     m_recentProjects.clear();
-    QSettings settings(portableSettingsPath(), QSettings::IniFormat);
+    auto settingsPtr = createPortableSettings();
+    QSettings &settings = *settingsPtr;
     settings.remove(QStringLiteral("projects/recent"));
     settings.sync();
     reportSettingsStatus(settings);

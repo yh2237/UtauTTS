@@ -23,13 +23,16 @@ bool platformUpdaterProcessAlive(qint64 pid);
 
 class Platform : public QObject {
     Q_OBJECT
-    Q_PROPERTY(bool isDesktop READ isDesktop CONSTANT)
-    Q_PROPERTY(bool isWeb READ isWeb CONSTANT)
-    Q_PROPERTY(bool isAndroid READ isAndroid CONSTANT)
+    Q_PROPERTY(bool isDesktop READ isDesktop NOTIFY layoutChanged)
+    Q_PROPERTY(bool isWeb READ isWeb NOTIFY layoutChanged)
+    Q_PROPERTY(bool isAndroid READ isAndroid NOTIFY layoutChanged)
     Q_PROPERTY(bool isMobile READ isMobile NOTIFY layoutChanged)
-    Q_PROPERTY(bool hasNativeFileDialog READ hasNativeFileDialog CONSTANT)
-    Q_PROPERTY(bool hasExternalTools READ hasExternalTools CONSTANT)
-    Q_PROPERTY(bool hasFfmpegBackend READ hasFfmpegBackend CONSTANT)
+    Q_PROPERTY(bool isTouch READ isTouch NOTIFY layoutChanged)
+    Q_PROPERTY(bool hasNativeFileDialog READ hasNativeFileDialog NOTIFY layoutChanged)
+    Q_PROPERTY(bool hasExternalTools READ hasExternalTools NOTIFY layoutChanged)
+    Q_PROPERTY(bool hasFfmpegBackend READ hasFfmpegBackend NOTIFY layoutChanged)
+    Q_PROPERTY(bool supportsUpdateCheck READ supportsUpdateCheck NOTIFY layoutChanged)
+    Q_PROPERTY(bool supportsReferenceIndexBuild READ supportsReferenceIndexBuild NOTIFY layoutChanged)
     Q_PROPERTY(QString name READ name NOTIFY layoutChanged)
 public:
     explicit Platform(QObject *parent = nullptr);
@@ -42,10 +45,13 @@ public:
     bool hasNativeFileDialog() const;
     bool hasExternalTools() const;
     bool hasFfmpegBackend() const;
+    bool supportsUpdateCheck() const;
+    bool supportsReferenceIndexBuild() const;
     QString name() const;
     Q_INVOKABLE void updateViewportWidth(qreal width);
     // セルフテストが、デスクトップ版でモバイルの画面を撮るのに使う。
-    void setMobilePreview(bool mobile);
+    Q_INVOKABLE void setMobilePreview(bool mobile);
+    Q_INVOKABLE void setTestPlatform(const QString &edition);
     static Platform *instance();
 
 signals:
@@ -55,6 +61,7 @@ private:
     int m_mobileOverride = -1;
     bool m_mobilePreview = false;
     bool m_mobile = false;
+    QString m_testPlatform;
 };
 
 void registerPlatformSingleton();

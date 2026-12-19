@@ -144,6 +144,8 @@ QByteArray platformNativeConfig() {
     if (QFileInfo(openJTalkPath).isFile()) {
         config.insert("openjtalk_path", openJTalkPath);
     }
+    config.insert("openjtalk_dictionary",
+                  QDir(runtime).filePath("open_jtalk_dic_utf_8-1.11"));
     const QString worldEnginePath =
             QDir(androidNativeLibraryDir()).filePath("libutautts-world-engine.so");
     if (QFileInfo(worldEnginePath).isFile()) {
@@ -164,6 +166,17 @@ QByteArray platformNativeConfig() {
     const QString openJTalkPath = QDir(runtime).filePath(openJTalkName);
     if (QFileInfo(openJTalkPath).isFile()) {
         config.insert("openjtalk_path", openJTalkPath);
+    }
+#if defined(Q_OS_WIN)
+    const QString worldEngineName = QStringLiteral("utautts-world-engine.dll");
+#elif defined(Q_OS_MACOS)
+    const QString worldEngineName = QStringLiteral("utautts-world-engine.dylib");
+#else
+    const QString worldEngineName = QStringLiteral("utautts-world-engine.so");
+#endif
+    const QString worldEnginePath = QDir(runtime).filePath(worldEngineName);
+    if (QFileInfo(worldEnginePath).isFile()) {
+        config.insert("world_engine_path", worldEnginePath);
     }
 #endif
     const QString openJTalkDictionary = QDir(runtime).filePath("open_jtalk_dic_utf_8-1.11");
@@ -278,18 +291,26 @@ Platform::Platform(QObject *parent)
 }
 
 bool Platform::isWeb() const {
+    if (!m_testPlatform.isEmpty())
+        return m_testPlatform == QLatin1String("web") || m_testPlatform == QLatin1String("web-mobile");
     return platformIsWeb();
 }
 
 bool Platform::isAndroid() const {
+    if (!m_testPlatform.isEmpty())
+        return m_testPlatform == QLatin1String("android");
     return platformIsAndroid();
 }
 
 bool Platform::isDesktop() const {
+    if (!m_testPlatform.isEmpty())
+        return m_testPlatform == QLatin1String("desktop");
     return !isWeb() && !isAndroid();
 }
 
 bool Platform::isMobile() const {
+    if (!m_testPlatform.isEmpty())
+        return m_testPlatform == QLatin1String("android") || m_testPlatform == QLatin1String("web-mobile");
     return m_mobile;
 }
 
@@ -315,6 +336,8 @@ bool hasCoarsePointer() {
 } // namespace
 
 bool Platform::isTouch() const {
+    if (!m_testPlatform.isEmpty())
+        return m_testPlatform == QLatin1String("android") || m_testPlatform == QLatin1String("web-mobile");
     return isAndroid() || (isWeb() && (m_mobileOverride >= 0 ? m_mobileOverride == 1 : hasCoarsePointer()));
 }
 
@@ -350,10 +373,22 @@ bool Platform::hasExternalTools() const {
 }
 
 bool Platform::hasFfmpegBackend() const {
+    if (!m_testPlatform.isEmpty())
+        return m_testPlatform == QLatin1String("desktop");
     return platformHasFfmpegBackend();
 }
 
+bool Platform::supportsUpdateCheck() const {
+    return isDesktop();
+}
+
+bool Platform::supportsReferenceIndexBuild() const {
+    return isDesktop();
+}
+
 QString Platform::name() const {
+    if (!m_testPlatform.isEmpty())
+        return m_testPlatform;
     if (isAndroid())
         return QStringLiteral("android");
     if (!isWeb())
@@ -364,6 +399,17 @@ QString Platform::name() const {
 void Platform::setMobilePreview(bool mobile) {
     m_mobilePreview = mobile;
     updateViewportWidth(0);
+}
+
+void Platform::setTestPlatform(const QString &edition) {
+    const QString normalized = edition.trimmed().toLower();
+    const bool valid = normalized.isEmpty()
+            || normalized == QLatin1String("desktop")
+            || normalized == QLatin1String("web")
+            || normalized == QLatin1String("web-mobile")
+            || normalized == QLatin1String("android");
+    m_testPlatform = valid ? normalized : QString();
+    emit layoutChanged();
 }
 
 Platform *Platform::instance() {

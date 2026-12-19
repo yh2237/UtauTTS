@@ -108,14 +108,13 @@ QVariantList legalDocuments() {
                                      {"text", linuxGuiAddendum}});
     }
 #endif
-#if defined(UTAUTTS_WASM) || defined(Q_OS_ANDROID)
-    const QString wasmAddendum =
-        readTextResource(":/legal/THIRD_PARTY_NOTICES-ANDROID.txt");
-    if (!wasmAddendum.isEmpty()) {
-        documents.append(QVariantMap{{"name", "Android addendum"},
-                                     {"text", wasmAddendum}});
-    }
 #ifdef Q_OS_ANDROID
+    const QString androidAddendum =
+        readTextResource(":/legal/THIRD_PARTY_NOTICES-ANDROID.txt");
+    if (!androidAddendum.isEmpty()) {
+        documents.append(QVariantMap{{"name", "Android addendum"},
+                                     {"text", androidAddendum}});
+    }
     const QString modelReadme = readTextResource(":/legal/models/README.md");
     if (!modelReadme.isEmpty()) {
         documents.append(QVariantMap{{"name", "Models"}, {"text", modelReadme}});
@@ -128,6 +127,7 @@ QVariantList legalDocuments() {
     if (!voicebankTerms.isEmpty()) {
         documents.append(QVariantMap{{"name", "Voicebank terms"}, {"text", voicebankTerms}});
     }
+#endif
     QStringList noticeFiles;
     QDirIterator iterator(QStringLiteral(":/legal/licenses"), QDir::Files, QDirIterator::Subdirectories);
     while (iterator.hasNext()) {
@@ -142,18 +142,6 @@ QVariantList legalDocuments() {
                                          {"text", text}});
         }
     }
-#else
-    const QDir licenseDir(QStringLiteral(":/legal/licenses"));
-    const QStringList noticeFiles = licenseDir.entryList(QDir::Files, QDir::Name);
-    for (const QString &noticeName : noticeFiles) {
-        const QString text = readTextResource(QStringLiteral(":/legal/licenses/") + noticeName);
-        if (!text.isEmpty()) {
-            documents.append(QVariantMap{{"name", QStringLiteral("licenses/") + noticeName},
-                                         {"text", text}});
-        }
-    }
-#endif
-#endif
     return documents;
 }
 

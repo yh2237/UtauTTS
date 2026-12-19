@@ -36,9 +36,8 @@ void Backend::buildReferenceIndex(const QString &voicebankId, const QString &col
     if (m_busy) {
         return;
     }
-    if (platformIsWeb()) {
-        // Web版は索引を作れない。押しても何も起きないより、理由を出す。
-        setError(tr("Web版では参照索引を作成できません"));
+    if (platformIsWeb() || platformIsAndroid()) {
+        setError(tr("この版では参照索引を作成できません"));
         return;
     }
     setError({});
