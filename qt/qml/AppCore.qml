@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import UtauTTS.Platform 1.0
 import "MoraPositions.js" as MoraPositions
 
 QtObject {
@@ -133,7 +134,8 @@ QtObject {
     }
 
     function availableRendererOptions() {
-        return core.rendererOptions().filter(r => r && r.available !== false);
+        return core.rendererOptions().filter(r => r && r.available !== false
+                && (Platform.hasExternalTools || !r.uses_tools));
     }
 
     function missingLabel(id) {
@@ -157,7 +159,8 @@ QtObject {
 
     function rendererAvailable(value) {
         const info = core.rendererInfoById(value);
-        return info ? info.available !== false : false;
+        return info ? info.available !== false
+                      && (Platform.hasExternalTools || !info.uses_tools) : false;
     }
 
     function rendererUsesTools(value) {
@@ -250,6 +253,10 @@ QtObject {
     // 波形合成は日本語だけ。ほかの言語は参照照合で読む。
     readonly property var waveformLanguages: ["ja"]
 
+    function referenceMatchingAvailable() {
+        return (core.backend.referenceProviders || []).length > 0;
+    }
+
     function defaultMethod(language) {
         return core.waveformLanguages.indexOf(String(language || "ja").toLowerCase()) >= 0
                 ? "waveform-synthesis" : "reference-matching";
@@ -268,10 +275,16 @@ QtObject {
     }
 
     function methodOptions() {
-        return [
-            { id: "waveform-synthesis", display_name: core.translator.tr("main.method.native") },
-            { id: "reference-matching", display_name: core.translator.tr("main.method.reference") }
+        const options = [
+            { id: "waveform-synthesis", display_name: core.translator.tr("main.method.native") }
         ];
+        if (core.referenceMatchingAvailable()) {
+            options.push({
+                id: "reference-matching",
+                display_name: core.translator.tr("main.method.reference")
+            });
+        }
+        return options;
     }
 
     function languageOptions(method) {
@@ -288,11 +301,9 @@ QtObject {
             const ids = [];
             for (let index = 0; index < providers.length; ++index) {
                 const language = String((providers[index] || {}).language || "");
-                if (language.length && ids.indexOf(language) < 0)
+                if (language.length && language !== "ja" && ids.indexOf(language) < 0)
                     ids.push(language);
             }
-            if (!ids.length)
-                ids.push("en");
             return ids.map(id => ({ id: id, display_name: labels[id] || id }));
         }
         return core.waveformLanguages.map(id => ({ id: id, display_name: labels[id] }));

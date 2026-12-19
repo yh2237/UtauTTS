@@ -149,9 +149,8 @@ MenuBar {
                 onTriggered: root.host.reloadVoicebanks()
             }
             MenuSeparator {}
-            // 音源フォルダを開く操作はWeb以外（「音源を追加」の次）。
             Instantiator {
-                model: Platform.isWeb ? 0 : 1
+                model: Platform.hasExternalTools ? 1 : 0
                 delegate: MenuItem {
                     text: root.host.translator.tr("menu.file.openVoiceDirectory")
                     enabled: !root.host.appBackend.busy && !root.host.batchExportActive
@@ -161,9 +160,8 @@ MenuBar {
                 onObjectRemoved: (index, object) => voicebankMenu.removeItem(object)
             }
         }
-        // resamplers/・wavtools/はWebにないので、レンダラーのメニューもWeb以外。
         Instantiator {
-            model: Platform.isWeb ? 0 : 1
+            model: Platform.hasExternalTools ? 1 : 0
             delegate: Menu {
                 objectName: "rendererMenu"
                 title: root.host.translator.tr("menu.file.renderers")
@@ -259,10 +257,7 @@ MenuBar {
         title: root.host.translator.tr("menu.help")
         MenuItem {
             text: root.host.translator.tr("menu.help.about")
-            onTriggered: {
-                if (!root.host.appBackend.showNativeAboutDialog())
-                    root.host.menuDialogs.about.open();
-            }
+            onTriggered: root.host.showAbout()
         }
         MenuItem {
             text: root.host.translator.tr("menu.help.repository")

@@ -113,19 +113,6 @@ ApplicationWindow {
     property int flagRevision: 0
     // 索引の作成中ダイアログは、作成が始まったときだけ開く。閉じたあとは開き直さない。
     property bool referenceIndexDialogShown: false
-    property string referenceIndexPreviewUtteranceId: ""
-    property int referenceIndexPreviewRevision: -1
-    property string referenceIndexRetriedUtteranceId: ""
-    property int referenceIndexRetriedRevision: -1
-
-    Timer {
-        id: referenceIndexPreviewTimer
-        interval: 500
-        repeat: true
-        onTriggered: {
-            window.retryReferenceIndexPreview();
-        }
-    }
     property var synthesisUnits: []
     property var synthesisWaveformMin: []
     property var synthesisWaveformMax: []
@@ -235,7 +222,10 @@ ApplicationWindow {
     property bool saveWithSidecars: false
     property bool saveToExportDirectory: false
     property bool saveAllWithSidecars: false
+    property bool webSavePending: false
+    property string webSaveName: ""
     property bool batchExportWithSidecars: false
+    property bool batchArchiveWaiting: false
     property bool playbackRequested: false
     property string playbackError: ""
     // 窓の中央に文字だけで出す短い通知。書き出しの結果とエラーに使う。
@@ -638,9 +628,6 @@ ApplicationWindow {
                 return;
             }
             if (state === "canceled" || state === "failed") {
-                referenceIndexPreviewTimer.stop();
-                window.referenceIndexPreviewUtteranceId = "";
-                window.referenceIndexPreviewRevision = -1;
                 window.showStatusNotice(window.translator.tr(
                     state === "canceled" ? "log.referenceIndex.canceled" : "log.referenceIndex.failed"));
             }
@@ -654,8 +641,6 @@ ApplicationWindow {
             window.referenceIndexDialogShown = false;
             if (!window.metadataReloadActive && window.metadataReloadStage === "referenceIndex")
                 dialogs.metadataReloadDialog.close();
-            if (window.referenceIndexPreviewUtteranceId.length)
-                window.retryReferenceIndexPreview();
         }
 
         function onAnalysisChanged() {
@@ -699,9 +684,6 @@ ApplicationWindow {
                 window.showStatusNotice(window.appBackend.error);
                 window.pendingProsodyInFlight = false;
                 window.pendingProsodyUtteranceId = "";
-                referenceIndexPreviewTimer.stop();
-                window.referenceIndexPreviewUtteranceId = "";
-                window.referenceIndexPreviewRevision = -1;
                 if (!window.metadataReloadActive && window.metadataReloadStage === "referenceIndex") {
                     window.referenceIndexDialogShown = false;
                     dialogs.metadataReloadDialog.close();
@@ -726,6 +708,14 @@ ApplicationWindow {
 
         function onAudioOutputSettingsChanged() {
             window.applyAudioOutputDevice();
+        }
+
+        function onSavePreviewFinished(success, fileName, error) {
+            SynthesisFlow.handleSavePreviewFinished(window.synthesisContext, success, fileName, error);
+        }
+
+        function onBatchArchiveFinished(success, fileName, error) {
+            SynthesisFlow.handleBatchArchiveFinished(window.synthesisContext, success, fileName, error);
         }
     }
 
@@ -754,7 +744,8 @@ ApplicationWindow {
         else
             addUtterance(false);
         window.resetHistory(false);
-        if (!window.injectedSelfTest && !Platform.isAndroid && window.appBackend.updateCheckEnabled)
+        if (!window.injectedSelfTest && Platform.supportsUpdateCheck
+                && window.appBackend.updateCheckEnabled)
             updateCheckTimer.start();
     }
 
@@ -807,7 +798,6 @@ ApplicationWindow {
                 Layout.leftMargin: Theme.spacingSmall
                 text: (window.projectDirty ? "*" : "") + window.projectDisplayName
                 font.pixelSize: Theme.fontMobileBody
-                font.bold: true
                 elide: Text.ElideRight
             }
             Repeater {
@@ -883,6 +873,7 @@ ApplicationWindow {
         sourceComponent: MobileChrome {
             objectName: "mobileChrome"
             window: window
+            audioOutputDevices: mediaDevices.audioOutputs
         }
     }
 
@@ -972,6 +963,11 @@ ApplicationWindow {
             licenseWindowLoader.active = true;
     }
 
+    function showAbout() {
+        if (!window.appBackend.showNativeAboutDialog())
+            dialogs.aboutDialog.open();
+    }
+
     function addVoicebanks() {
         if (window.appBackend.busy || window.batchExportActive)
             return;
@@ -981,22 +977,36 @@ ApplicationWindow {
             window.appBackend.beginAddVoicebanks();
     }
 
-    function saveSettings(closeAfter) {
+    function applySettingsDraft(draft) {
+        if (!draft)
+            return false;
         if (SettingsIO.shortcutConflict([
-                settingsWindowRef.view.pendingSynthesizeShortcut,
-                settingsWindowRef.view.pendingSaveProjectShortcut,
-                settingsWindowRef.view.pendingReloadVoicebanksShortcut,
-                settingsWindowRef.view.pendingAddUtteranceShortcut,
-                settingsWindowRef.view.pendingRemoveUtteranceShortcut,
-                settingsWindowRef.view.pendingUndoShortcut,
-                settingsWindowRef.view.pendingRedoShortcut,
-                settingsWindowRef.view.pendingExportShortcut,
-                settingsWindowRef.view.pendingExportAllShortcut
+                draft.synthesizeShortcut,
+                draft.saveProjectShortcut,
+                draft.reloadVoicebanksShortcut,
+                draft.addUtteranceShortcut,
+                draft.removeUtteranceShortcut,
+                draft.undoShortcut,
+                draft.redoShortcut,
+                draft.exportShortcut,
+                draft.exportAllShortcut
             ], shortcut => window.qtShortcutSequence(shortcut).toLowerCase())) {
             dialogs.shortcutConflictDialog.open();
-            return;
+            return false;
         }
-        SettingsIO.applySettings(settingsWindowRef.view.draft, window.appBackend);
+        SettingsIO.applySettings(draft, window.appBackend);
+        return true;
+    }
+
+    function applySettingsFrom(view) {
+        if (!view || !view.draft)
+            return false;
+        return window.applySettingsDraft(view.draft);
+    }
+
+    function saveSettings(closeAfter) {
+        if (!window.applySettingsFrom(settingsWindowRef.view))
+            return;
         if (closeAfter) {
             Qt.callLater(() => {
                 const settingsWindow = window.settingsWindowRef;
@@ -1433,8 +1443,7 @@ ApplicationWindow {
         timers: ({
             autoPreview: autoPreviewTimer,
             timingProsody: timingProsodyTimer,
-            prosodyPreview: prosodyPreviewTimer,
-            referenceIndexPreview: referenceIndexPreviewTimer
+            prosodyPreview: prosodyPreviewTimer
         })
     })
 
@@ -1711,11 +1720,10 @@ ApplicationWindow {
     }
 
     function buildProsodyRequest(item, requestId) {
-        return SynthesisRequest.prosody(item, requestId, { host: window });
-    }
-
-    function onReferenceIndexBuilding(index) {
-        SynthesisFlow.onReferenceIndexBuilding(window.synthesisContext, index);
+        return SynthesisRequest.prosody(item, requestId, {
+            host: window,
+            voicebankFallback: editorContent.voiceCombo.currentValue
+        });
     }
 
     function showReferenceIndexDialog() {
@@ -1724,10 +1732,6 @@ ApplicationWindow {
 
     function cancelActiveReferenceIndexes() {
         SynthesisFlow.cancelActiveReferenceIndexes(window.synthesisContext);
-    }
-
-    function retryReferenceIndexPreview() {
-        SynthesisFlow.retryReferenceIndexPreview(window.synthesisContext);
     }
 
     function requestProsodyPreview(index) {

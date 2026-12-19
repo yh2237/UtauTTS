@@ -32,7 +32,6 @@ ToolBar {
             Layout.leftMargin: root.contentMargin
             text: root.heading
             font.pixelSize: Theme.fontLarge
-            font.bold: true
             elide: Text.ElideRight
         }
         IconButton {

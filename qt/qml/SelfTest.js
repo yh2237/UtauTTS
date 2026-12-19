@@ -36,9 +36,13 @@ function run(ctx) {
     error = checkNoteEditScroll(ctx.editorContent);
     if (error.length)
         return error;
-    error = check(host.languageOptions("reference-matching").every(option => option.id !== "ja")
-                  && host.languageOptions("reference-matching").length > 0,
-                  "reference matching offers no languages or offers Japanese");
+    const referenceLanguages = host.languageOptions("reference-matching");
+    const referenceOffered = host.methodOptions().some(option => option.id === "reference-matching");
+    error = check(referenceOffered
+                  ? referenceLanguages.length > 0
+                    && referenceLanguages.every(option => option.id !== "ja")
+                  : referenceLanguages.length === 0,
+                  "reference matching language or method options are inconsistent");
     if (error.length)
         return error;
     error = check(host.current().phonemizer === "auto"

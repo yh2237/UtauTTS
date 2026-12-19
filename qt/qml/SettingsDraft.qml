@@ -12,6 +12,8 @@ QtObject {
     property string defaultFlagEntries: "[]"
     property var synthesisSettings: ({})
     property string exportTextEncoding: "utf-8"
+    property bool exportTextWithWav: false
+    property bool exportLabWithWav: false
     property string exportDirectory: ""
     property bool exportOverwrite: false
     property bool darkMode: false
@@ -34,4 +36,5 @@ QtObject {
     property string redoShortcut: "Ctrl+Y"
     property string exportShortcut: "Ctrl+E"
     property string exportAllShortcut: "Ctrl+Shift+E"
+    property var baseline: ({})
 }

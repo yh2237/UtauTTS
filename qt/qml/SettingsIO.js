@@ -1,7 +1,5 @@
 ﻿.pragma library
 
-// shortcutConflictは、同じショートカットが2つ以上あるかを返す。
-// normalizeは、比較用の文字列へ直す関数。
 function audioOutputDeviceKey(backend, device) {
     if (!device)
         return "";
@@ -52,50 +50,145 @@ function shortcutConflict(shortcuts, normalize) {
     return false;
 }
 
+function copyMap(map) {
+    const result = {};
+    const source = map || {};
+    const keys = Object.keys(source);
+    for (let index = 0; index < keys.length; ++index)
+        result[keys[index]] = source[keys[index]];
+    return result;
+}
+
+function snapshot(draft) {
+    return {
+        defaultVoicebankId: draft.defaultVoicebankId,
+        defaultModelId: draft.defaultModelId,
+        defaultAliasPolicy: draft.defaultAliasPolicy,
+        defaultTone: draft.defaultTone,
+        defaultRenderer: draft.defaultRenderer,
+        defaultResampler: draft.defaultResampler,
+        defaultWavtool: draft.defaultWavtool,
+        defaultFlagEntries: draft.defaultFlagEntries,
+        synthesisSettings: copyMap(draft.synthesisSettings),
+        exportTextEncoding: draft.exportTextEncoding,
+        exportTextWithWav: draft.exportTextWithWav,
+        exportLabWithWav: draft.exportLabWithWav,
+        exportDirectory: draft.exportDirectory,
+        exportOverwrite: draft.exportOverwrite,
+        darkMode: draft.darkMode,
+        language: draft.language,
+        ffmpegPath: draft.ffmpegPath,
+        audioOutputDeviceId: draft.audioOutputDeviceId,
+        closeLogOnSuccess: draft.closeLogOnSuccess,
+        updateCheckEnabled: draft.updateCheckEnabled,
+        preReleaseUpdateCheckEnabled: draft.preReleaseUpdateCheckEnabled,
+        previewCacheFileCount: draft.previewCacheFileCount,
+        autoPreviewEnabled: draft.autoPreviewEnabled,
+        extendedDetailsVisible: draft.extendedDetailsVisible,
+        tachieVisible: draft.tachieVisible,
+        synthesizeShortcut: draft.synthesizeShortcut,
+        saveProjectShortcut: draft.saveProjectShortcut,
+        reloadVoicebanksShortcut: draft.reloadVoicebanksShortcut,
+        addUtteranceShortcut: draft.addUtteranceShortcut,
+        removeUtteranceShortcut: draft.removeUtteranceShortcut,
+        undoShortcut: draft.undoShortcut,
+        redoShortcut: draft.redoShortcut,
+        exportShortcut: draft.exportShortcut,
+        exportAllShortcut: draft.exportAllShortcut
+    };
+}
+
+function changed(draft, baseline, field) {
+    return !Object.prototype.hasOwnProperty.call(baseline, field)
+            || draft[field] !== baseline[field];
+}
+
 function applySettings(draft, backend) {
-    backend.setSynthesisDefaults(draft.defaultModelId,
-                                 draft.defaultTone,
-                                 draft.defaultAliasPolicy);
-    if (backend.setRendererDefaults) {
-        backend.setRendererDefaults(draft.defaultRenderer,
-                                    draft.defaultResampler,
-                                    draft.defaultWavtool,
-                                    draft.defaultFlagEntries);
-    }
-    backend.setDarkMode(draft.darkMode);
-    backend.setLanguage(draft.language);
-    backend.setFfmpegPath(draft.ffmpegPath);
-    backend.setAudioOutputDeviceId(draft.audioOutputDeviceId);
-    backend.setCloseLogOnSuccess(draft.closeLogOnSuccess);
-    backend.setUpdateCheckEnabled(draft.updateCheckEnabled);
-    backend.setPreReleaseUpdateCheckEnabled(draft.preReleaseUpdateCheckEnabled);
-    backend.setPreviewCacheFileCount(draft.previewCacheFileCount);
-    backend.setAutoPreviewEnabled(draft.autoPreviewEnabled);
-    backend.setExtendedDetailsVisible(draft.extendedDetailsVisible);
-    backend.setTachieVisible(draft.tachieVisible);
-    backend.setDefaultVoicebank(draft.defaultVoicebankId);
-    backend.setExportTextEncoding(draft.exportTextEncoding);
-    backend.setExportDirectory(draft.exportDirectory);
-    backend.setExportOverwrite(draft.exportOverwrite);
-    backend.setShortcutSequences(draft.synthesizeShortcut,
-                                 draft.saveProjectShortcut,
-                                 draft.reloadVoicebanksShortcut,
-                                 draft.addUtteranceShortcut,
-                                 draft.removeUtteranceShortcut,
-                                 draft.undoShortcut,
-                                 draft.redoShortcut,
-                                 draft.exportShortcut,
-                                 draft.exportAllShortcut);
+    const baseline = draft.baseline || {};
     const synthesisSettings = draft.synthesisSettings || {};
+    const baselineSettings = baseline.synthesisSettings || {};
+    if (changed(draft, baseline, "defaultModelId")
+            || changed(draft, baseline, "defaultTone")
+            || changed(draft, baseline, "defaultAliasPolicy")) {
+        backend.setSynthesisDefaults(draft.defaultModelId,
+                                     draft.defaultTone,
+                                     draft.defaultAliasPolicy);
+    }
+    if (changed(draft, baseline, "defaultRenderer")
+            || changed(draft, baseline, "defaultResampler")
+            || changed(draft, baseline, "defaultWavtool")
+            || changed(draft, baseline, "defaultFlagEntries")) {
+        if (backend.setRendererDefaults) {
+            backend.setRendererDefaults(draft.defaultRenderer,
+                                        draft.defaultResampler,
+                                        draft.defaultWavtool,
+                                        draft.defaultFlagEntries);
+        }
+    }
+    if (changed(draft, baseline, "darkMode"))
+        backend.setDarkMode(draft.darkMode);
+    if (changed(draft, baseline, "language"))
+        backend.setLanguage(draft.language);
+    if (changed(draft, baseline, "ffmpegPath"))
+        backend.setFfmpegPath(draft.ffmpegPath);
+    if (changed(draft, baseline, "audioOutputDeviceId"))
+        backend.setAudioOutputDeviceId(draft.audioOutputDeviceId);
+    if (changed(draft, baseline, "closeLogOnSuccess"))
+        backend.setCloseLogOnSuccess(draft.closeLogOnSuccess);
+    if (changed(draft, baseline, "updateCheckEnabled"))
+        backend.setUpdateCheckEnabled(draft.updateCheckEnabled);
+    if (changed(draft, baseline, "preReleaseUpdateCheckEnabled"))
+        backend.setPreReleaseUpdateCheckEnabled(draft.preReleaseUpdateCheckEnabled);
+    if (changed(draft, baseline, "previewCacheFileCount"))
+        backend.setPreviewCacheFileCount(draft.previewCacheFileCount);
+    if (changed(draft, baseline, "autoPreviewEnabled"))
+        backend.setAutoPreviewEnabled(draft.autoPreviewEnabled);
+    if (changed(draft, baseline, "extendedDetailsVisible"))
+        backend.setExtendedDetailsVisible(draft.extendedDetailsVisible);
+    if (changed(draft, baseline, "tachieVisible"))
+        backend.setTachieVisible(draft.tachieVisible);
+    if (changed(draft, baseline, "defaultVoicebankId"))
+        backend.setDefaultVoicebank(draft.defaultVoicebankId);
+    if (changed(draft, baseline, "exportTextEncoding")
+            || changed(draft, baseline, "exportTextWithWav")
+            || changed(draft, baseline, "exportLabWithWav")) {
+        backend.setExportSettings(draft.exportTextWithWav,
+                                  draft.exportLabWithWav,
+                                  draft.exportTextEncoding);
+    }
+    if (changed(draft, baseline, "exportDirectory"))
+        backend.setExportDirectory(draft.exportDirectory);
+    if (changed(draft, baseline, "exportOverwrite"))
+        backend.setExportOverwrite(draft.exportOverwrite);
+    if (changed(draft, baseline, "synthesizeShortcut")
+            || changed(draft, baseline, "saveProjectShortcut")
+            || changed(draft, baseline, "reloadVoicebanksShortcut")
+            || changed(draft, baseline, "addUtteranceShortcut")
+            || changed(draft, baseline, "removeUtteranceShortcut")
+            || changed(draft, baseline, "undoShortcut")
+            || changed(draft, baseline, "redoShortcut")
+            || changed(draft, baseline, "exportShortcut")
+            || changed(draft, baseline, "exportAllShortcut")) {
+        backend.setShortcutSequences(draft.synthesizeShortcut,
+                                     draft.saveProjectShortcut,
+                                     draft.reloadVoicebanksShortcut,
+                                     draft.addUtteranceShortcut,
+                                     draft.removeUtteranceShortcut,
+                                     draft.undoShortcut,
+                                     draft.redoShortcut,
+                                     draft.exportShortcut,
+                                     draft.exportAllShortcut);
+    }
     const settingIds = Object.keys(synthesisSettings);
     for (let index = 0; index < settingIds.length; ++index) {
         const id = settingIds[index];
-        backend.setSynthesisSetting(id, synthesisSettings[id]);
+        if (!Object.prototype.hasOwnProperty.call(baselineSettings, id)
+                || synthesisSettings[id] !== baselineSettings[id])
+            backend.setSynthesisSetting(id, synthesisSettings[id]);
     }
+    draft.baseline = snapshot(draft);
 }
 
-// loadCurrentは、バックエンドの設定を編集中の値へ読み込む。
-// validは既定の音源とモデルが今も使えるかを確かめる関数を持つ。
 function loadCurrent(draft, backend, valid) {
     draft.defaultVoicebankId = valid.voicebank(backend.defaultVoicebankId);
     draft.defaultModelId = valid.model(backend.defaultModelId);
@@ -106,6 +199,8 @@ function loadCurrent(draft, backend, valid) {
     draft.defaultWavtool = backend.defaultWavtool || "";
     draft.defaultFlagEntries = backend.defaultFlagEntries || "[]";
     draft.exportTextEncoding = backend.exportTextEncoding;
+    draft.exportTextWithWav = !!backend.exportTextWithWav;
+    draft.exportLabWithWav = !!backend.exportLabWithWav;
     draft.exportDirectory = backend.exportDirectory;
     draft.exportOverwrite = backend.exportOverwrite;
     draft.darkMode = backend.darkMode;
@@ -139,11 +234,12 @@ function loadCurrent(draft, backend, valid) {
         synthesisSettings[id] = backend.synthesisSetting(id, setting.default);
     }
     draft.synthesisSettings = synthesisSettings;
+    draft.baseline = snapshot(draft);
 }
 
-// defaultsは、各項目の初期値。defaultModelIdだけはカタログの先頭を使う。
 const defaults = {
     defaultVoicebankId: "",
+    defaultModelId: "frame-intonation-tcn-v12",
     defaultAliasPolicy: "auto",
     defaultTone: "",
     defaultRenderer: "",
@@ -151,6 +247,8 @@ const defaults = {
     defaultWavtool: "",
     defaultFlagEntries: "[]",
     exportTextEncoding: "utf-8",
+    exportTextWithWav: false,
+    exportLabWithWav: false,
     exportOverwrite: false,
     darkMode: false,
     language: "auto",
@@ -175,13 +273,30 @@ const defaults = {
 };
 
 function reset(draft, field, backend) {
-    if (field === "defaultModelId") {
-        draft.defaultModelId = backend.models.length ? String(backend.models[0].id) : "none";
+    if (field === "exportDirectory") {
+        draft.exportDirectory = backend && backend.defaultExportDirectory !== undefined
+                ? backend.defaultExportDirectory : "";
         return;
     }
-    if (field === "exportDirectory") {
-        draft.exportDirectory = backend.defaultExportDirectory;
-        return;
+    if (backend && typeof backend.defaultSettingValue === "function") {
+        const value = backend.defaultSettingValue(field);
+        if (value !== undefined && value !== null) {
+            if (field === "defaultModelId" && String(value) !== "none") {
+                const models = backend.models || [];
+                let found = !models.length;
+                for (let index = 0; index < models.length; ++index) {
+                    if (String(models[index].id) === String(value)) {
+                        found = true;
+                        break;
+                    }
+                }
+                draft.defaultModelId = found ? String(value)
+                                             : (models.length ? String(models[0].id) : "none");
+            } else {
+                draft[field] = value;
+            }
+            return;
+        }
     }
     if (Object.prototype.hasOwnProperty.call(defaults, field))
         draft[field] = defaults[field];

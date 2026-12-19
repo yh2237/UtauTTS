@@ -31,6 +31,8 @@ Item {
     property alias pendingDefaultWavtool: draftObject.defaultWavtool
     property alias pendingDefaultFlagEntries: draftObject.defaultFlagEntries
     property alias pendingExportTextEncoding: draftObject.exportTextEncoding
+    property alias pendingExportTextWithWav: draftObject.exportTextWithWav
+    property alias pendingExportLabWithWav: draftObject.exportLabWithWav
     property alias pendingExportDirectory: draftObject.exportDirectory
     property alias pendingExportOverwrite: draftObject.exportOverwrite
     property alias pendingDarkMode: draftObject.darkMode
@@ -58,11 +60,20 @@ Item {
         return SettingsIO.languageLabels(root.backend, root.translator);
     }
 
+    readonly property bool indexesAvailable: Platform.supportsReferenceIndexBuild
+                                             && (root.backend.referenceProviders || []).length > 0
+    onIndexesAvailableChanged: {
+        if (!indexesAvailable && currentPage > 2)
+            currentPage = 0;
+    }
+
     function settingsPageLabels() {
-        return [root.translator.tr("settings.page.appearance"),
+        const labels = [root.translator.tr("settings.page.appearance"),
             root.translator.tr("settings.page.synthesis"),
-            root.translator.tr("settings.page.shortcuts"),
-            root.translator.tr("settings.page.indexes")];
+            root.translator.tr("settings.page.shortcuts")];
+        if (root.indexesAvailable)
+            labels.push(root.translator.tr("settings.page.indexes"));
+        return labels;
     }
 
     function pendingSynthesisSetting(id, fallback) {
@@ -279,7 +290,8 @@ Item {
     }
 
     function loadCurrent() {
-        root.backend.refreshReferenceIndexes();
+        if (root.indexesAvailable)
+            root.backend.refreshReferenceIndexes();
         SettingsIO.loadCurrent(draftObject, root.backend, {
             voicebank: value => root.validDefaultVoicebankId(value),
             model: value => root.validDefaultModelId(value)
@@ -467,6 +479,7 @@ Item {
                         compact: root.compact
                         RowLayout {
                             Layout.fillWidth: true
+                            visible: root.audioOutputDeviceModel().length > 1
                             Label {
                                 Layout.fillWidth: true
                                 text: root.translator.tr("settings.audioOutput")
@@ -521,7 +534,7 @@ Item {
                         compact: root.compact
                         RowLayout {
                             Layout.fillWidth: true
-                            visible: Platform.isDesktop
+                            visible: Platform.supportsUpdateCheck
                             Label {
                                 Layout.fillWidth: true
                                 text: root.translator.tr("settings.updateCheckEnabled")
@@ -540,7 +553,7 @@ Item {
 
                         RowLayout {
                             Layout.fillWidth: true
-                            visible: Platform.isDesktop
+                            visible: Platform.supportsUpdateCheck
                             Label {
                                 Layout.fillWidth: true
                                 text: root.translator.tr("settings.preReleaseUpdateCheckEnabled")
@@ -641,6 +654,42 @@ Item {
                     }
                     SettingsSection {
                         compact: root.compact
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.translator.tr("settings.exportTextWithWav")
+                            }
+                            Switch {
+                                id: exportTextWithWavSwitch
+                                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                checked: root.pendingExportTextWithWav
+                                onToggled: root.pendingExportTextWithWav = checked
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetField("exportTextWithWav")
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                Layout.fillWidth: true
+                                text: root.translator.tr("settings.exportLabWithWav")
+                            }
+                            Switch {
+                                id: exportLabWithWavSwitch
+                                Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
+                                checked: root.pendingExportLabWithWav
+                                onToggled: root.pendingExportLabWithWav = checked
+                            }
+                            SettingsResetButton {
+                                translator: root.translator
+                                onResetRequested: root.resetField("exportLabWithWav")
+                            }
+                        }
+
                         RowLayout {
                             Layout.fillWidth: true
                             Label {
@@ -813,7 +862,7 @@ Item {
                             Layout.fillWidth: true
                             readonly property var availableRenderers: root.hostWindow && typeof root.hostWindow.rendererOptionsFor === "function"
                                                                       ? root.hostWindow.rendererOptionsFor(root.pendingDefaultRenderer) : []
-                            visible: !Platform.isWeb || availableRenderers.length > 1
+                            visible: Platform.hasExternalTools || availableRenderers.length > 1
                             Label {
                                 text: root.translator.tr("settings.defaultRenderer")
                                 Layout.fillWidth: true
@@ -1009,6 +1058,7 @@ Item {
                 }
 
                 SettingsTabs {
+                    visible: root.indexesAvailable
                     titles: [root.translator.tr("settings.referenceIndexes.title")]
 
                     Item {

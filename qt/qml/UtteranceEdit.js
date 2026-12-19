@@ -616,8 +616,10 @@ function clearAutomaticProsody(ctx, index) {
 }
 
 function resetMoraDuration(ctx) {
-    ctx.editorContent.moraSlider.value = 120;
-    updateUtteranceField(ctx, "moraDuration", 120);
+    const parsed = Number(ctx.window.appBackend.defaultMoraDuration);
+    const value = Number.isFinite(parsed) ? parsed : 120;
+    ctx.editorContent.moraSlider.value = value;
+    updateUtteranceField(ctx, "moraDuration", value);
 }
 
 function resetIntonation(ctx) {
@@ -626,8 +628,10 @@ function resetIntonation(ctx) {
 }
 
 function resetPauseDuration(ctx) {
-    ctx.editorContent.pauseSlider.value = 180;
-    updateUtteranceField(ctx, "pauseDuration", 180);
+    const parsed = Number(ctx.window.appBackend.defaultPauseDuration);
+    const value = Number.isFinite(parsed) ? parsed : 180;
+    ctx.editorContent.pauseSlider.value = value;
+    updateUtteranceField(ctx, "pauseDuration", value);
 }
 
 function resetTone(ctx) {
@@ -636,8 +640,10 @@ function resetTone(ctx) {
 }
 
 function resetLeadingPreutterance(ctx) {
-    ctx.editorContent.leadingPreutteranceSlider.value = 0;
-    updateUtteranceField(ctx, "leadingPreutterance", 0);
+    const parsed = Number(ctx.window.appBackend.defaultLeadingPreutterance);
+    const value = Number.isFinite(parsed) ? parsed : 0;
+    ctx.editorContent.leadingPreutteranceSlider.value = value;
+    updateUtteranceField(ctx, "leadingPreutterance", value);
 }
 
 function addUtterance(ctx, markDirty) {

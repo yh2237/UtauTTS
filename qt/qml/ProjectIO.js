@@ -199,7 +199,7 @@ function utteranceFromSaved(saved, ctx) {
         color: String(saved.color || ""),
         moraDuration: host.projectNumber(saved.mora_duration_ms, host.appBackend.defaultMoraDuration, 20, 1000, true),
         pauseDuration: host.projectNumber(saved.pause_duration_ms, host.appBackend.defaultPauseDuration, 0, 3000, true),
-        leadingPreutterance: host.projectNumber(saved.leading_preutterance_ms, 0, 0, 300, true),
+        leadingPreutterance: host.projectNumber(saved.leading_preutterance_ms, host.appBackend.defaultLeadingPreutterance, 0, 300, true),
         intonation: host.projectNumber(saved.intonation, host.defaultIntonationStrength, 0, host.maxIntonationStrength, false),
         applyPitch: saved.apply_pitch === undefined ? true : !!saved.apply_pitch,
         revision: 0

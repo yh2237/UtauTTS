@@ -514,7 +514,9 @@ ScrollView {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
-            visible: !editor.referenceMatching && (!Platform.isWeb || rendererCombo.count > 1)
+            visible: !editor.referenceMatching
+                     && (Platform.hasExternalTools
+                         || window.rendererOptionsFor(editor.currentRendererId).length > 1)
             Label {
                 text: window.translator.tr("main.param.renderer")
                 font.pixelSize: editor.labelFontSize

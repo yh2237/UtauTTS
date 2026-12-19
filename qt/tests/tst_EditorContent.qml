@@ -33,6 +33,7 @@ Item {
                 testBackend.asyncParse = false;
                 testBackend.parseRequests = [];
                 testBackend.removeUtteranceShortcut = "Delete";
+                testBackend.nativeAboutResult = false;
                 appWindow.batchExportActive = false;
                 appWindow.playbackQueueActive = false;
                 appWindow.clearPlayback();
@@ -374,6 +375,21 @@ Item {
                 verify(options[1].display_name !== "Classic");
                 compare(testBackend.renderers[1].display_name, "Classic");
                 testBackend.renderers = original;
+            }
+
+            function test_aboutFallsBackToDialogWhenNativeFails() {
+                const dialogs = findChild(appWindow, "mainDialogs");
+                verify(dialogs !== null);
+                const about = dialogs.aboutDialog;
+                testBackend.nativeAboutResult = false;
+                appWindow.showAbout();
+                tryCompare(about, "opened", true);
+                about.close();
+                tryCompare(about, "opened", false);
+                testBackend.nativeAboutResult = true;
+                appWindow.showAbout();
+                compare(about.opened, false);
+                testBackend.nativeAboutResult = false;
             }
 
             function test_fileMenuRunsRendererActions() {

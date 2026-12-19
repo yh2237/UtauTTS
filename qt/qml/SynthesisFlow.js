@@ -232,17 +232,6 @@ function flushProsodyPreviewRequest(ctx) {
     });
 }
 
-function onReferenceIndexBuilding(ctx, index) {
-    const host = ctx.window;
-    if (index < 0 || index >= ctx.utterances.count)
-        return;
-    const item = ctx.utterances.get(index);
-    host.referenceIndexPreviewUtteranceId = item.utteranceId;
-    host.referenceIndexPreviewRevision = item.revision;
-    showReferenceIndexDialog(ctx);
-    ctx.timers.referenceIndexPreview.restart();
-}
-
 function showReferenceIndexDialog(ctx) {
     const host = ctx.window;
     if (host.metadataReloadActive)
@@ -261,27 +250,6 @@ function cancelActiveReferenceIndexes(ctx) {
         if (job.state === "queued" || job.state === "building")
             host.appBackend.cancelReferenceIndex(String(job.id));
     }
-}
-
-function retryReferenceIndexPreview(ctx) {
-    const host = ctx.window;
-    if (host.appBackend.referenceIndexBuilding || !host.referenceIndexPreviewUtteranceId.length)
-        return;
-    ctx.timers.referenceIndexPreview.stop();
-    const utteranceId = host.referenceIndexPreviewUtteranceId;
-    const revision = host.referenceIndexPreviewRevision;
-    host.referenceIndexPreviewUtteranceId = "";
-    host.referenceIndexPreviewRevision = -1;
-    if (host.appBackend.error.length)
-        return;
-    const index = host.utteranceIndex(utteranceId);
-    if (index < 0 || ctx.utterances.get(index).revision !== revision
-            || (host.referenceIndexRetriedUtteranceId === utteranceId
-                && host.referenceIndexRetriedRevision === revision))
-        return;
-    host.referenceIndexRetriedUtteranceId = utteranceId;
-    host.referenceIndexRetriedRevision = revision;
-    host.requestProsodyPreview(index);
 }
 
 function saveCurrentAudio(ctx, withSidecars, toExportDirectory) {
@@ -318,12 +286,32 @@ function saveAudioTo(ctx, destination, withSidecars) {
     const host = ctx.window;
     if (!destination || !destination.toString().length)
         return false;
-    if (host.appBackend.savePreview(destination, withSidecars === true)) {
-        host.showStatusNotice(host.translator.tr("main.saveWavDone",
-                                                 host.projectFileName(host.displayPath(destination))));
+    if (!host.appBackend.savePreview(destination, withSidecars === true))
+        return false;
+    const name = host.projectFileName(host.displayPath(destination));
+    if (ctx.platform.isWeb) {
+        host.webSavePending = true;
+        host.webSaveName = name;
         return true;
     }
-    return false;
+    host.showStatusNotice(host.translator.tr("main.saveWavDone", name));
+    return true;
+}
+
+function handleSavePreviewFinished(ctx, success, fileName, error) {
+    const host = ctx.window;
+    if (!host.webSavePending)
+        return;
+    host.webSavePending = false;
+    const name = String(fileName || "").length ? host.projectFileName(fileName)
+                                                : host.webSaveName;
+    host.webSaveName = "";
+    if (success) {
+        host.showStatusNotice(host.translator.tr("main.saveWavDone", name));
+        return;
+    }
+    const detail = String(error || "").length ? String(error) : host.appBackend.error;
+    host.showStatusNotice(detail.length ? detail : host.translator.tr("main.batchExport.failed"));
 }
 
 function openSaveAllDialog(ctx, withSidecars) {
@@ -380,6 +368,7 @@ function beginBatchExport(ctx, directory, mode, queue, withSidecars) {
     host.batchExportIndex = 0;
     host.batchExportCompleted = 0;
     host.batchExportCancelRequested = false;
+    host.batchArchiveWaiting = false;
     host.dragExportFiles = [];
     host.batchExportActive = true;
     host.batchAnalysisUtteranceId = "";
@@ -461,7 +450,7 @@ function cancelBatchExport(ctx) {
         finishBatchExport(ctx, false);
 }
 
-function finishBatchExport(ctx, success) {
+function finishBatchExport(ctx, success, archiveError) {
     const host = ctx.window;
     if (!host.batchExportActive)
         return;
@@ -470,11 +459,21 @@ function finishBatchExport(ctx, success) {
     // Web版の一括書き出しは、ここでZIPを1回だけ保存する。
     if (host.batchArchiveActive) {
         host.batchArchiveActive = false;
-        if (success && !host.appBackend.finishBatchArchive())
-            success = false;
-        else if (!success)
+        if (!success) {
             host.appBackend.cancelBatchArchive();
+        } else if (ctx.platform.isWeb) {
+            host.batchArchiveWaiting = true;
+            if (!host.appBackend.finishBatchArchive()) {
+                host.batchArchiveWaiting = false;
+                success = false;
+            } else {
+                return;
+            }
+        } else if (!host.appBackend.finishBatchArchive()) {
+            success = false;
+        }
     }
+    host.batchArchiveWaiting = false;
     const dragExportSucceeded = success && wasDragExport;
     const files = host.dragExportFiles.slice();
     host.batchExportActive = false;
@@ -485,7 +484,9 @@ function finishBatchExport(ctx, success) {
     host.batchExportQueue = [];
     host.pendingUtteranceId = "";
     host.pendingRevision = -1;
+    const extraError = String(archiveError || "");
     const failureDetail = success || cancelled ? ""
+            : extraError.length ? extraError
             : host.appBackend.error.length ? host.appBackend.error : host.playbackError;
     host.showStatusNotice(host.translator.tr(success ? "main.batchExport.done"
                                                  : cancelled ? "main.batchExport.cancelled"
@@ -503,6 +504,14 @@ function finishBatchExport(ctx, success) {
     } else if (!success && wasDragExport) {
         host.dragExportReady = false;
     }
+}
+
+function handleBatchArchiveFinished(ctx, success, fileName, error) {
+    const host = ctx.window;
+    if (!host.batchArchiveWaiting || !host.batchExportActive)
+        return;
+    host.batchArchiveWaiting = false;
+    finishBatchExport(ctx, success, error || "");
 }
 
 function dragFilesWithExo(ctx, files) {
@@ -584,8 +593,10 @@ function extendedEditorUnits(ctx, morae, durations, positions,
     for (let index = 0; index < source.length; ++index) {
         const mora = source[index] || {};
         const pause = !!mora.pause;
-        const defaultDuration = Math.max(20, Number(pause
-                ? defaultPauseDuration : defaultMoraDuration) || 120);
+        const fallbackDuration = Number(pause ? defaultPauseDuration : defaultMoraDuration);
+        const defaultDuration = Number.isFinite(fallbackDuration)
+                ? Math.max(pause ? 0 : 20, fallbackDuration)
+                : (pause ? 180 : 120);
         const start = hasPositions
                 ? Math.max(0, Number(positionValues[index]))
                 : fallbackStart;

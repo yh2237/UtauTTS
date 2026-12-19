@@ -76,6 +76,7 @@ function prosody(item, requestId, ctx) {
         phonemizer: host.resolvedPhonemizer(item.language, item.phonemizer, item.voicebankId),
         method: host.normalizeMethod(item.method, item.language || "ja"),
         dictionary: host.appBackend.dictionaryEntries,
+        voicebank_id: item.voicebankId || ctx.voicebankFallback || "",
         model_id: item.modelId,
         model_path: host.intonationLab ? host.intonationLabBaseModelPath() : "",
         mora_duration_ms: item.moraDuration,

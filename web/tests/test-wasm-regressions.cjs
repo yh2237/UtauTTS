@@ -1103,3 +1103,171 @@ test("sync engine loader warns and continues when voice manifest is unavailable"
 });
 
 
+test("settings draft writes only changed fields and resets from backend defaults", () => {
+  const settings = vm.runInNewContext(source("qt/qml/SettingsIO.js")
+    .replace(/^\uFEFF?\.pragma library\s*/, "")
+    + "\n({ loadCurrent, applySettings, reset, shortcutConflict })");
+  const defaults = {
+    darkMode: false, language: "auto", closeLogOnSuccess: true,
+    updateCheckEnabled: true, preReleaseUpdateCheckEnabled: false,
+    previewCacheFileCount: 32, autoPreviewEnabled: true,
+    extendedDetailsVisible: false, tachieVisible: true,
+    ffmpegPath: "", audioOutputDeviceId: "",
+    defaultVoicebankId: "", defaultModelId: "frame-intonation-tcn-v12",
+    defaultTone: "", defaultAliasPolicy: "auto", defaultRenderer: "",
+    defaultResampler: "", defaultWavtool: "", defaultFlagEntries: "[]",
+    exportTextEncoding: "utf-8", exportDirectory: "/documents/UtauTTS",
+    exportOverwrite: false, exportTextWithWav: false, exportLabWithWav: false,
+    synthesizeShortcut: "Ctrl+Enter", saveProjectShortcut: "Ctrl+S",
+    reloadVoicebanksShortcut: "Ctrl+O", addUtteranceShortcut: "Ctrl+D",
+    removeUtteranceShortcut: "Delete", undoShortcut: "Ctrl+Z",
+    redoShortcut: "Ctrl+Y", exportShortcut: "Ctrl+E",
+    exportAllShortcut: "Ctrl+Shift+E"
+  };
+  const state = {
+    ...defaults,
+    defaultVoicebankId: "rei",
+    defaultRenderer: "world",
+    exportDirectory: "/documents/UtauTTS",
+    models: [{ id: "frame-intonation-tcn-v12" }],
+    voicebanks: [],
+    settingDefinitions: [
+      { id: "intonation_strength", default: 4 },
+      { id: "boundary_tone", default: true }
+    ],
+    synthesisSettings: { intonation_strength: 4, boundary_tone: false },
+    defaultExportDirectory: "/documents/UtauTTS",
+    synthesisSetting(id, fallback) {
+      return Object.prototype.hasOwnProperty.call(state.synthesisSettings, id)
+        ? state.synthesisSettings[id] : fallback;
+    }
+  };
+  for (const name of ["setSynthesisDefaults", "setRendererDefaults", "setDarkMode",
+    "setLanguage", "setFfmpegPath", "setAudioOutputDeviceId", "setCloseLogOnSuccess",
+    "setUpdateCheckEnabled", "setPreReleaseUpdateCheckEnabled",
+    "setPreviewCacheFileCount", "setAutoPreviewEnabled", "setExtendedDetailsVisible",
+    "setTachieVisible", "setDefaultVoicebank", "setExportSettings",
+    "setExportDirectory", "setExportOverwrite", "setShortcutSequences",
+    "setSynthesisSetting"]) {
+    state[name] = (...args) => { writes.push([name, ...args]); };
+  }
+  const writes = [];
+  const backend = new Proxy(state, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      return (...args) => { writes.push([String(prop), ...args]); };
+    }
+  });
+  backend.defaultSettingValue = field => defaults[field];
+  const draft = {};
+  const valid = { voicebank: value => value, model: value => value };
+
+  settings.loadCurrent(draft, backend, valid);
+  settings.applySettings(draft, backend);
+  assert.deepEqual(writes, [], "unchanged settings must not be written");
+  draft.previewCacheFileCount = 40;
+  draft.synthesisSettings = { ...draft.synthesisSettings, boundary_tone: true };
+  settings.applySettings(draft, backend);
+  assert.deepEqual(writes, [
+    ["setPreviewCacheFileCount", 40],
+    ["setSynthesisSetting", "boundary_tone", true]
+  ]);
+  writes.length = 0;
+  settings.applySettings(draft, backend);
+  assert.deepEqual(writes, [], "applying twice must not rewrite fields");
+  settings.reset(draft, "previewCacheFileCount", backend);
+  settings.reset(draft, "defaultModelId", backend);
+  settings.reset(draft, "exportDirectory", backend);
+  assert.equal(draft.previewCacheFileCount, 32);
+  assert.equal(draft.defaultModelId, "frame-intonation-tcn-v12");
+  assert.equal(draft.exportDirectory, "/documents/UtauTTS");
+});
+
+test("Web single save waits for sidecar completion before reporting success", () => {
+  const flow = vm.runInNewContext(source("qt/qml/SynthesisFlow.js")
+    .replace(/^\uFEFF?\.pragma library\s*/, "")
+    + "\n({ saveAudioTo, handleSavePreviewFinished })");
+  const notices = [];
+  const host = {
+    appBackend: { savePreview: () => true, error: "" },
+    translator: { tr: key => key },
+    projectFileName: value => value,
+    displayPath: value => value,
+    webSavePending: false,
+    webSaveName: "",
+    showStatusNotice: message => notices.push(message)
+  };
+  const ctx = { window: host, platform: { isWeb: true } };
+  assert.equal(flow.saveAudioTo(ctx, "/tmp/utautts.wav", true), true);
+  assert.equal(host.webSavePending, true);
+  assert.deepEqual(notices, []);
+  flow.handleSavePreviewFinished(ctx, false, "utautts.wav", "sidecar failed");
+  assert.equal(host.webSavePending, false);
+  assert.deepEqual(notices, ["sidecar failed"]);
+  assert.equal(flow.saveAudioTo(ctx, "/tmp/utautts.wav", false), true);
+  flow.handleSavePreviewFinished(ctx, true, "utautts.wav", "");
+  assert.deepEqual(notices.slice(1), ["main.saveWavDone"]);
+});
+
+test("Web batch archive keeps the export active until the archive result arrives", () => {
+  const flow = vm.runInNewContext(source("qt/qml/SynthesisFlow.js")
+    .replace(/^\uFEFF?\.pragma library\s*/, "")
+    + "\n({ finishBatchExport, handleBatchArchiveFinished })");
+  const calls = [];
+  const notices = [];
+  const host = {
+    appBackend: {
+      error: "",
+      closeLogOnSuccess: false,
+      finishBatchArchive: () => { calls.push("finish"); return true; },
+      cancelBatchArchive: () => calls.push("cancel")
+    },
+    translator: { tr: key => key },
+    showStatusNotice: message => notices.push(message),
+    batchExportActive: true,
+    batchExportCancelRequested: false,
+    batchExportMode: "save",
+    batchArchiveActive: true,
+    batchArchiveWaiting: false,
+    batchArchiveFinishedName: "",
+    batchExportOriginalIndex: 0,
+    batchExportQueue: [0],
+    batchExportCompleted: 1,
+    batchExportWithSidecars: true,
+    batchExportDirectory: "",
+    dragExportFiles: [],
+    pendingUtteranceId: "u",
+    pendingRevision: 1,
+    selectUtterance() {},
+    closeLogWindow() {}
+  };
+  const ctx = {
+    window: host,
+    platform: { isWeb: true },
+    dialogs: { batchExportProgressDialog: { close() {} } },
+    utterances: { count: 0, get() { return {}; } },
+    qt: { callLater() {} }
+  };
+  flow.finishBatchExport(ctx, true);
+  assert.deepEqual(calls, ["finish"]);
+  assert.equal(host.batchArchiveWaiting, true);
+  assert.equal(host.batchExportActive, true);
+  assert.deepEqual(notices, []);
+  flow.handleBatchArchiveFinished(ctx, true, "utautts-wav.zip", "");
+  assert.equal(host.batchArchiveWaiting, false);
+  assert.equal(host.batchExportActive, false);
+  assert.deepEqual(notices, ["main.batchExport.done"]);
+
+  host.batchExportActive = true;
+  host.batchArchiveActive = true;
+  host.batchArchiveWaiting = false;
+  host.batchExportMode = "save";
+  host.pendingUtteranceId = "u";
+  host.pendingRevision = 1;
+  notices.length = 0;
+  calls.length = 0;
+  flow.finishBatchExport(ctx, true);
+  flow.handleBatchArchiveFinished(ctx, false, "utautts-wav.zip", "sidecar failed");
+  assert.equal(host.batchExportActive, false);
+  assert.deepEqual(notices, ["main.batchExport.failed\nsidecar failed"]);
+});
