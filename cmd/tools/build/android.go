@@ -125,7 +125,18 @@ func cmdAndroid(root string, args []string) error {
 			return fmt.Errorf("cleaning stale Android build directory %s: %w", stale, err)
 		}
 	}
-	if err := runCmd(root, env, tc.CMake, "--build", buildDir, "--target", "apk"); err != nil {
+	apkEnv := env
+	if !opts.Release {
+		userHome := filepath.Join(buildDir, "android-user-home")
+		if err := os.MkdirAll(userHome, 0o755); err != nil {
+			return err
+		}
+		if err := copyFile(filepath.Join(root, "android", "debug.keystore"), filepath.Join(userHome, "debug.keystore")); err != nil {
+			return fmt.Errorf("staging debug keystore: %w", err)
+		}
+		apkEnv = append(apkEnv, "ANDROID_USER_HOME="+userHome)
+	}
+	if err := runCmd(root, apkEnv, tc.CMake, "--build", buildDir, "--target", "apk"); err != nil {
 		return fmt.Errorf("Android APK build failed: %w", err)
 	}
 	apk, err := findAndroidAPK(buildDir)
@@ -597,8 +608,16 @@ func stageAndroidPackage(root, outDir, runtimeZip string) error {
 	if !fileExists(filepath.Join(templateDir, "AndroidManifest.xml")) {
 		return fmt.Errorf("Android package template was not found under %s", templateDir)
 	}
-	if err := copyDir(templateDir, outDir); err != nil {
-		return fmt.Errorf("copying Android package template: %w", err)
+	for _, name := range []string{"AndroidManifest.xml", "build.gradle", "gradle.properties", "res", "src"} {
+		src := filepath.Join(templateDir, name)
+		if dirExists(src) {
+			err = copyDir(src, filepath.Join(outDir, name))
+		} else if fileExists(src) {
+			err = copyFile(src, filepath.Join(outDir, name))
+		}
+		if err != nil {
+			return fmt.Errorf("copying Android package template %s: %w", name, err)
+		}
 	}
 	assetsDir := filepath.Join(outDir, "assets")
 	if err := os.MkdirAll(assetsDir, 0o755); err != nil {
