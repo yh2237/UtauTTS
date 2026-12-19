@@ -20,6 +20,7 @@
 #include <QSaveFile>
 #include <QSettings>
 #include <QSysInfo>
+#include <QTemporaryDir>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
@@ -84,14 +85,13 @@ bool Backend::savePreviewAndroid(const QUrl &destination, bool withSidecars) {
         return false;
     }
     if (writeText || writeLab) {
-        const bool temporarySidecars = !(destination.isLocalFile() && !destination.toLocalFile().isEmpty());
-        QString sidecarPath = temporarySidecars
-                ? QDir(platformDocumentsDirectory()).filePath(name)
-                : destination.toLocalFile();
-        QDir().mkpath(QFileInfo(sidecarPath).absolutePath());
+        QTemporaryDir sidecarDirectory;
+        const QString sidecarBase = sidecarDirectory.filePath(QStringLiteral("sidecar"));
         try {
+            if (!sidecarDirectory.isValid())
+                throw std::runtime_error(sidecarDirectory.errorString().toStdString());
             call("writeSidecars", QVariantMap{
-                {"wav_path", sidecarPath},
+                {"wav_path", sidecarBase + QStringLiteral(".wav")},
                 {"text", m_previewText},
                 {"lab", m_previewLab},
                 {"encoding", m_exportTextEncoding},
@@ -103,36 +103,20 @@ bool Backend::savePreviewAndroid(const QUrl &destination, bool withSidecars) {
                          .arg(QString::fromUtf8(exception.what())));
             return false;
         }
-        const QFileInfo sidecarInfo(sidecarPath);
-        const QString sidecarBase = sidecarInfo.dir().filePath(sidecarInfo.completeBaseName());
-        const int nameDot = name.lastIndexOf('.');
-        const QString nameBase = nameDot > 0 ? name.left(nameDot) : name;
-        if (writeText && QFileInfo::exists(sidecarBase + QStringLiteral(".txt"))) {
-            QString ignoredLocation, ignoredError;
-            const QString path = sidecarBase + QStringLiteral(".txt");
-            const bool saved = platformSaveFile(path, nameBase + QStringLiteral(".txt"),
-                                                QStringLiteral("text/plain"), &ignoredLocation,
-                                                &ignoredError, false);
-            if (temporarySidecars)
-                QFile::remove(path);
-            if (!saved) {
-                setError(ignoredError);
-                return false;
-            }
-        }
-        if (writeLab && QFileInfo::exists(sidecarBase + QStringLiteral(".lab"))) {
-            QString ignoredLocation, ignoredError;
-            const QString path = sidecarBase + QStringLiteral(".lab");
-            const bool saved = platformSaveFile(path, nameBase + QStringLiteral(".lab"),
-                                                QStringLiteral("text/plain"), &ignoredLocation,
-                                                &ignoredError, false);
-            if (temporarySidecars)
-                QFile::remove(path);
-            if (!saved) {
-                setError(ignoredError);
-                return false;
-            }
-        }
+        const QString savedBase = QFileInfo(location.isEmpty() ? name : location).completeBaseName();
+        const auto publishSidecar = [&](const QString &suffix) {
+            const QString path = sidecarBase + suffix;
+            if (!QFileInfo::exists(path))
+                return true;
+            QString ignoredLocation, error;
+            if (platformSaveFile(path, savedBase + suffix, QStringLiteral("text/plain"), &ignoredLocation, &error, false))
+                return true;
+            setError(error);
+            return false;
+        };
+        if ((writeText && !publishSidecar(QStringLiteral(".txt")))
+                || (writeLab && !publishSidecar(QStringLiteral(".lab"))))
+            return false;
     }
     setError({});
     return true;

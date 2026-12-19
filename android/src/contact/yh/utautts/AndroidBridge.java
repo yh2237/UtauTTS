@@ -262,22 +262,30 @@ public final class AndroidBridge {
     }
 
     private static String uniqueMediaStoreName(ContentResolver resolver, String relativeDir, String wanted) {
-        Uri collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
-        String[] projection = new String[]{MediaStore.MediaColumns._ID};
-        String selection = MediaStore.MediaColumns.RELATIVE_PATH + "=? AND "
-                + MediaStore.MediaColumns.DISPLAY_NAME + "=?";
         for (int index = 0; index < 1000; ++index) {
             String candidate = numbered(wanted, index);
-            boolean exists = false;
-            try (Cursor cursor = resolver.query(collection, projection, selection,
-                    new String[]{relativeDir, candidate}, null)) {
-                exists = cursor != null && cursor.moveToFirst();
+            boolean exists = mediaStoreNameExists(resolver, relativeDir, candidate);
+            if (!exists && candidate.endsWith(".wav")) {
+                String base = candidate.substring(0, candidate.length() - 4);
+                exists = mediaStoreNameExists(resolver, relativeDir, base + ".txt")
+                        || mediaStoreNameExists(resolver, relativeDir, base + ".lab");
             }
             if (!exists) {
                 return candidate;
             }
         }
         return numbered(wanted, (int) (System.currentTimeMillis() % 100000));
+    }
+
+    private static boolean mediaStoreNameExists(ContentResolver resolver, String relativeDir, String name) {
+        Uri collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String[] projection = new String[]{MediaStore.MediaColumns._ID};
+        String selection = MediaStore.MediaColumns.RELATIVE_PATH + "=? AND "
+                + MediaStore.MediaColumns.DISPLAY_NAME + "=?";
+        try (Cursor cursor = resolver.query(collection, projection, selection,
+                new String[]{relativeDir, name}, null)) {
+            return cursor != null && cursor.moveToFirst();
+        }
     }
 
     private static SavedFile publishToAppStorage(Context context, File source, String name,
