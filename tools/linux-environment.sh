@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 
-# 通常はPATHと.venvから解決し、.envはQT_ROOTなどの上書きに使う。
-
 utautts_load_linux_env() {
   local root_dir="$1"
   if [ -f "${root_dir}/.env" ]; then
@@ -45,20 +43,6 @@ utautts_resolve_go() {
   if [ -z "${candidate}" ]; then
     candidate="$(utautts_resolve_executable /usr/local/go/bin/go || true)"
   fi
-  [ -n "${candidate}" ] || return 1
-  printf '%s\n' "${candidate}"
-}
-
-utautts_resolve_python() {
-  local root_dir="$1"
-  local candidate="${PYTHON:-}"
-  if [ -z "${candidate}" ] && [ -x "${root_dir}/.venv/bin/python" ]; then
-    candidate="${root_dir}/.venv/bin/python"
-  elif [ -z "${candidate}" ]; then
-    candidate="python3"
-  fi
-
-  candidate="$(utautts_resolve_executable "${candidate}" || true)"
   [ -n "${candidate}" ] || return 1
   printf '%s\n' "${candidate}"
 }

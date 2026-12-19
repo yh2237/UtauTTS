@@ -156,7 +156,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           UPGRADE_FROM: ${{ inputs.upgrade_from || 'v1.3.0' }}
-        run: .\tools\test-update-compatibility.ps1 -PreviousVersion $env:UPGRADE_FROM
+        run: go run ./cmd/tools/build test-update -from $env:UPGRADE_FROM
 
       - name: Upload Windows packages
         uses: actions/upload-artifact@v7

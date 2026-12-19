@@ -21,7 +21,6 @@ on:
       - 'LICENSE-SCOPE.md'
       - 'THIRD_PARTY_NOTICES.txt'
       - 'THIRD_PARTY_NOTICES-MACOS-GUI.txt'
-      - 'tools/test-macos-package.sh'
       - 'go.mod'
       - 'go.sum'
   push:
@@ -44,7 +43,6 @@ on:
       - 'LICENSE-SCOPE.md'
       - 'THIRD_PARTY_NOTICES.txt'
       - 'THIRD_PARTY_NOTICES-MACOS-GUI.txt'
-      - 'tools/test-macos-package.sh'
       - 'go.mod'
       - 'go.sum'
 

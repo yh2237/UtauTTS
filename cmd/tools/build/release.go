@@ -335,6 +335,25 @@ func cmdCheckRelocations(args []string) error {
 	return checkLinuxRelocations(fs.Arg(0))
 }
 
+func runLinuxBuildInWSL(root string, args []string) error {
+	wsl, err := exec.LookPath("wsl.exe")
+	if err != nil {
+		return fmt.Errorf("WSL is required for the Linux build; install WSL2 with a Linux distribution and run tools/setup-linux.sh inside it")
+	}
+	var distro []string
+	if name := os.Getenv("UTAUTTS_WSL_DISTRO"); name != "" {
+		distro = []string{"-d", name}
+	}
+	out, err := exec.Command(wsl, append(distro, "--exec", "wslpath", "-a", root)...).Output()
+	wslRoot := strings.TrimSpace(string(out))
+	if err != nil || wslRoot == "" {
+		return fmt.Errorf("WSL could not translate the project path; ensure a default Linux distribution is installed")
+	}
+	fmt.Println("=== Building Linux package through WSL ===")
+	wslArgs := append(distro, "--cd", wslRoot, "--exec", "bash", "-lc", `exec ./build.sh linux "$@"`, "bash")
+	return runCmd(root, nil, wsl, append(wslArgs, args...)...)
+}
+
 func loadDotEnv(root string) {
 	f, err := os.Open(filepath.Join(root, ".env"))
 	if err != nil {
@@ -535,16 +554,7 @@ func cmdWin(root string, args []string) error {
 		timer.step("Test release packages (skipped)")
 	} else {
 		timer.step("Test release packages")
-		pwsh, err := resolveTool("", "", "pwsh")
-		if err != nil {
-			pwsh, err = resolveTool("", "", "powershell")
-			if err != nil {
-				return err
-			}
-		}
-		testScript := filepath.Join(root, "tools", "test-release-package.ps1")
-		if err := runCmd(root, goEnv, pwsh, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", testScript,
-			"-ReleaseRoot", releaseRoot, "-Profile", opts.Profile); err != nil {
+		if err := testReleasePackages(root, releaseRoot, opts.Profile); err != nil {
 			return fmt.Errorf("release package smoke test failed: %w", err)
 		}
 	}
@@ -555,10 +565,12 @@ func cmdWin(root string, args []string) error {
 }
 
 func cmdLinux(root string, args []string) error {
-	if runtime.GOOS != "linux" {
-		return fmt.Errorf("Linux release build must run on Linux (on Windows use `build.bat linux` for WSL)")
+	if runtime.GOOS == "windows" {
+		return runLinuxBuildInWSL(root, args)
 	}
-	loadDotEnv(root)
+	if runtime.GOOS != "linux" {
+		return fmt.Errorf("Linux release build must run on Linux or on Windows through WSL")
+	}
 	opts, err := parseAndCheckRelease(root, "linux", args)
 	if err != nil {
 		return err
@@ -731,8 +743,8 @@ func cmdLinux(root string, args []string) error {
 		timer.step("Release smoke test (skipped)")
 	} else {
 		timer.step("Release smoke test")
-		if err := runCmd(root, env, "bash", filepath.Join(root, "tools", "test-linux-package.sh"), releaseRoot); err != nil {
-			return err
+		if err := testReleasePackages(root, releaseRoot, opts.Profile); err != nil {
+			return fmt.Errorf("release package smoke test failed: %w", err)
 		}
 	}
 
@@ -978,8 +990,8 @@ func cmdMacOS(root string, args []string) error {
 		timer.step("Release smoke test (skipped)")
 	} else {
 		timer.step("Release smoke test")
-		if err := runCmd(root, env, "bash", filepath.Join(root, "tools", "test-macos-package.sh"), releaseRoot); err != nil {
-			return err
+		if err := testReleasePackages(root, releaseRoot, opts.Profile); err != nil {
+			return fmt.Errorf("release package smoke test failed: %w", err)
 		}
 	}
 

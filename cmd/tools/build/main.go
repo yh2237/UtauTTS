@@ -3,7 +3,10 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -44,14 +47,17 @@ func (t *stepTimer) printSummary() {
 }
 
 func printUsage() {
-	fmt.Print(`Usage: go run ./cmd/tools/build <command> [flags]
+	fmt.Print(`Usage: go run ./cmd/tools/build [command] [flags]
+Without a command, builds the release for this OS (win, linux, or macos).
 
 Release & Desktop:
   win            Build and package Windows x64 GUI and Server releases
-  linux          Build and package Linux x64 GUI and Server releases
+  linux          Build and package Linux x64 GUI and Server releases (through WSL on Windows)
+  both           Build win, then linux through WSL (Windows only)
   macos          Build and package macOS arm64 GUI and Server releases
   qt             Build the Windows Qt GUI package (development or release)
   native         Build native WORLD and Open JTalk engines and stage dictionary
+  dev            Run the server from source with sample/ (or UTAUTTS_VOICE_DIR)
 
 Web (WebAssembly):
   web            Build all WebAssembly components (Go, WORLD, Open JTalk, Qt)
@@ -76,31 +82,60 @@ Assets & Checks:
   subset-icons        Regenerate qt/fonts/MaterialSymbolsOutlined-subset.ttf via fontTools
   check               Validate release metadata in internal/appinfo/appinfo.json
   check-relocations   Verify a Linux ELF binary has no COPY or TEXTREL relocations
-  test                Run Go tests and vet (excluding experimental out/ packages)
+  test-package        Smoke-test this platform's release zips in release/
+  test-update         Update a previous Windows release to release/UtauTTS-win-x64.zip with its own updater
+  test             Run Go tests and vet (excluding experimental out/ packages)
 `)
 }
 
-func main() {
-	if len(os.Args) < 2 {
-		printUsage()
-		os.Exit(2)
+func cmdDev(root string, args []string) error {
+	voiceDir := os.Getenv("UTAUTTS_VOICE_DIR")
+	if voiceDir == "" {
+		voiceDir = filepath.Join(root, "sample")
 	}
-	cmd := os.Args[1]
-	args := os.Args[2:]
-	if cmd == "-h" || cmd == "--help" || cmd == "help" {
-		printUsage()
-		return
+	return runCmd(root, nil, "go", append([]string{"run", "./cmd/utautts-server", "--voice-dir", voiceDir}, args...)...)
+}
+
+func hostReleaseTarget() string {
+	switch runtime.GOOS {
+	case "windows":
+		return "win"
+	case "darwin":
+		return "macos"
+	}
+	return "linux"
+}
+
+func main() {
+	cmd, args := hostReleaseTarget(), os.Args[1:]
+	if len(args) > 0 {
+		switch {
+		case args[0] == "-h" || args[0] == "--help" || args[0] == "help":
+			printUsage()
+			return
+		case !strings.HasPrefix(args[0], "-"):
+			cmd, args = args[0], args[1:]
+		}
 	}
 	root, err := findRepoRoot()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "build: %v\n", err)
 		os.Exit(1)
 	}
+	if runtime.GOOS != "windows" {
+		loadDotEnv(root)
+	}
 	switch cmd {
 	case "check":
 		err = cmdCheck(root, args)
 	case "check-relocations":
 		err = cmdCheckRelocations(args)
+	case "test-package":
+		err = cmdTestPackage(root, args)
+	case "test-update":
+		err = cmdTestUpdate(root, args)
+	case "dev":
+		err = cmdDev(root, args)
 	case "licenses":
 		err = cmdLicenses(root, args)
 	case "collect-go-licenses":
@@ -127,6 +162,10 @@ func main() {
 		err = cmdWin(root, args)
 	case "linux":
 		err = cmdLinux(root, args)
+	case "both":
+		if err = cmdWin(root, args); err == nil {
+			err = cmdLinux(root, args)
+		}
 	case "macos", "mac", "darwin":
 		err = cmdMacOS(root, args)
 	case "web":
