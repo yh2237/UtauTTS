@@ -124,8 +124,8 @@ func stageNativeRuntime(root, guiDir, serverDir string, opts nativeOptions) erro
 	return copyDir(filepath.Join(guiDir, "runtime"), filepath.Join(serverDir, "runtime"))
 }
 
-func stageReleaseCommon(root string, opts releaseOptions, env []string, guiDir, serverDir, guiNotice string) error {
-	if err := stageModels(root, opts.Profile, "go", env, guiDir, serverDir); err != nil {
+func stageReleaseCommon(root string, opts releaseOptions, guiDir, serverDir, guiNotice string) error {
+	if err := stageModels(root, opts.Profile, guiDir, serverDir); err != nil {
 		return err
 	}
 	if err := stageToolFolders(root, guiDir, serverDir); err != nil {
@@ -179,7 +179,7 @@ func cmdTest(root string, args []string) error {
 	return runGoChecks(root, "go", env)
 }
 
-func stageModels(root, profile, goCmd string, env []string, packageDirs ...string) error {
+func stageModels(root, profile string, packageDirs ...string) error {
 	sourceModels := filepath.Join(root, "models")
 	jsonModels, err := filepath.Glob(filepath.Join(sourceModels, "*.json"))
 	if err != nil {
@@ -501,7 +501,7 @@ func cmdWin(root string, args []string) error {
 		return err
 	}
 
-	if err := stageReleaseCommon(root, opts, goEnv, guiDir, serverDir, "THIRD_PARTY_NOTICES-WINDOWS-GUI.txt"); err != nil {
+	if err := stageReleaseCommon(root, opts, guiDir, serverDir, "THIRD_PARTY_NOTICES-WINDOWS-GUI.txt"); err != nil {
 		return err
 	}
 
@@ -703,7 +703,7 @@ func cmdLinux(root string, args []string) error {
 	}
 
 	timer.step("Models, voicebank, docs, and licenses")
-	if err := stageReleaseCommon(root, opts, env, guiDir, serverDir, "THIRD_PARTY_NOTICES-LINUX-GUI.txt"); err != nil {
+	if err := stageReleaseCommon(root, opts, guiDir, serverDir, "THIRD_PARTY_NOTICES-LINUX-GUI.txt"); err != nil {
 		return err
 	}
 	for _, pkgDir := range []string{guiDir, serverDir} {
@@ -954,7 +954,7 @@ func cmdMacOS(root string, args []string) error {
 	}
 
 	timer.step("Models, voicebank, docs, and licenses")
-	if err := stageReleaseCommon(root, opts, env, guiDir, serverDir, "THIRD_PARTY_NOTICES-MACOS-GUI.txt"); err != nil {
+	if err := stageReleaseCommon(root, opts, guiDir, serverDir, "THIRD_PARTY_NOTICES-MACOS-GUI.txt"); err != nil {
 		return err
 	}
 	for _, pkgDir := range []string{guiDir, serverDir} {
