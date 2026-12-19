@@ -17,6 +17,7 @@ import (
 type androidOptions struct {
 	SkipNative bool
 	StageOnly  bool
+	Release    bool
 	QtAndroid  string
 	QtHost     string
 	SDK        string
@@ -42,12 +43,16 @@ type androidToolchain struct {
 const androidABI = "arm64-v8a"
 const androidPlatformLevel = "android-26"
 const androidRuntimeZipName = "utautts-runtime.zip"
+const androidReleaseAPKName = "UtauTTS-android-arm64.apk"
+
+var androidKeystoreEnv = []string{"QT_ANDROID_KEYSTORE_PATH", "QT_ANDROID_KEYSTORE_ALIAS", "QT_ANDROID_KEYSTORE_STORE_PASS", "QT_ANDROID_KEYSTORE_KEY_PASS"}
 
 func cmdAndroid(root string, args []string) error {
 	fs := flag.NewFlagSet("android", flag.ContinueOnError)
 	var opts androidOptions
 	fs.BoolVar(&opts.SkipNative, "skip-native", false, "reuse already built native libraries and runtime assets")
 	fs.BoolVar(&opts.StageOnly, "stage-only", false, "stage native libraries and Android assets without running CMake/Gradle")
+	fs.BoolVar(&opts.Release, "release", false, "build a release APK signed with the keystore given by "+strings.Join(androidKeystoreEnv, ", "))
 	fs.StringVar(&opts.QtAndroid, "qt-android", "", "Qt for Android kit directory (default: QT_ANDROID_ROOT or .qt/<version>/android_arm64_v8a)")
 	fs.StringVar(&opts.QtHost, "qt-host", "", "desktop Qt host kit directory (default: QT_HOST_PATH or .qt/<version>/mingw_64)")
 	fs.StringVar(&opts.SDK, "sdk", "", "Android SDK root (default: ANDROID_SDK_ROOT / ANDROID_HOME)")
@@ -57,6 +62,17 @@ func cmdAndroid(root string, args []string) error {
 	fs.StringVar(&opts.Ninja, "ninja", "", "ninja executable")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+
+	if opts.Release {
+		for _, key := range androidKeystoreEnv {
+			if strings.TrimSpace(os.Getenv(key)) == "" {
+				return fmt.Errorf("-release needs %s", key)
+			}
+		}
+		if !fileExists(os.Getenv("QT_ANDROID_KEYSTORE_PATH")) {
+			return fmt.Errorf("keystore was not found: %s", os.Getenv("QT_ANDROID_KEYSTORE_PATH"))
+		}
 	}
 
 	timer := newStepTimer()
@@ -100,12 +116,12 @@ func cmdAndroid(root string, args []string) error {
 
 	timer.step("Configure Qt for Android")
 	buildDir := filepath.Join(root, "build", "qt-android")
-	if err := configureAndroidQt(root, tc, env, buildDir, packageDir, runtimeID); err != nil {
+	if err := configureAndroidQt(root, tc, env, buildDir, packageDir, runtimeID, opts.Release); err != nil {
 		return err
 	}
 	timer.step("Build Android APK")
-	for _, stale := range []string{"libs", "assets"} {
-		if err := os.RemoveAll(filepath.Join(buildDir, "android-build", stale)); err != nil {
+	for _, stale := range []string{"libs", "assets", "utautts.apk", "build/outputs/apk"} {
+		if err := os.RemoveAll(filepath.Join(buildDir, "android-build", filepath.FromSlash(stale))); err != nil {
 			return fmt.Errorf("cleaning stale Android build directory %s: %w", stale, err)
 		}
 	}
@@ -116,11 +132,18 @@ func cmdAndroid(root string, args []string) error {
 	if err != nil {
 		return err
 	}
-	info, err := os.Stat(apk)
+	releaseAPK := filepath.Join(root, "release", androidReleaseAPKName)
+	if err := os.MkdirAll(filepath.Dir(releaseAPK), 0o755); err != nil {
+		return err
+	}
+	if err := copyFile(apk, releaseAPK); err != nil {
+		return fmt.Errorf("copying APK to %s: %w", releaseAPK, err)
+	}
+	info, err := os.Stat(releaseAPK)
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Built %s (%.1f MiB)\n", apk, float64(info.Size())/(1024*1024))
+	fmt.Printf("Built %s (%.1f MiB)\n", releaseAPK, float64(info.Size())/(1024*1024))
 	timer.printSummary()
 	return nil
 }
@@ -619,8 +642,12 @@ func stageAndroidPackage(root, outDir, runtimeZip string) error {
 	return nil
 }
 
-func configureAndroidQt(root string, tc androidToolchain, env []string, buildDir, packageDir, runtimeID string) error {
+func configureAndroidQt(root string, tc androidToolchain, env []string, buildDir, packageDir, runtimeID string, release bool) error {
 	runtimeLibDir := filepath.Join(root, "build", "android-runtime", "lib", androidABI)
+	deploymentType, sign := "Debug", "OFF"
+	if release {
+		deploymentType, sign = "Release", "ON"
+	}
 	args := []string{
 		"-G", "Ninja",
 		"-S", filepath.Join(root, "qt"),
@@ -628,7 +655,8 @@ func configureAndroidQt(root string, tc androidToolchain, env []string, buildDir
 		"-DCMAKE_BUILD_TYPE=Release",
 		"-DCMAKE_MAKE_PROGRAM=" + tc.Ninja,
 		"-DQT_HOST_PATH=" + tc.QtHost,
-		"-DQT_ANDROID_DEPLOYMENT_TYPE=Debug",
+		"-DQT_ANDROID_DEPLOYMENT_TYPE=" + deploymentType,
+		"-DQT_ANDROID_SIGN_APK=" + sign,
 		"-DANDROID_SDK_ROOT=" + tc.SDK,
 		"-DANDROID_NDK_ROOT=" + tc.NDK,
 		"-DUTAUTTS_NATIVE_DIR=" + runtimeLibDir,

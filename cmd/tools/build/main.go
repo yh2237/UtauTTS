@@ -62,7 +62,7 @@ Web (WebAssembly):
   web-serve      Serve build/web-release locally with COOP/COEP headers for testing
 
 Android:
-  android        Build native WORLD/Open JTalk, the Go engine, and the Qt Quick Android APK
+  android        Build native WORLD/Open JTalk, the Go engine, and release/UtauTTS-android-arm64.apk
 
 Assets & Checks:
   models              Download and verify reference-matching models into models/reference

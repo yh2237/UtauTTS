@@ -30,12 +30,22 @@ jobs:
     permissions:
       contents: read
 
+  android:
+    name: Build Android release package
+    uses: ./.github/workflows/android.yml
+    with:
+      release: true
+    secrets: inherit
+    permissions:
+      contents: read
+
   draft-release:
     name: Create Draft Release
     needs:
       - windows
       - linux
       - macos
+      - android
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -58,6 +68,12 @@ jobs:
           name: utautts-mac-arm64
           path: release-assets
 
+      - name: Download Android package
+        uses: actions/download-artifact@v7
+        with:
+          name: utautts-android-arm64
+          path: release-assets
+
       - name: Create Draft Release
         shell: bash
         env:
@@ -65,9 +81,9 @@ jobs:
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME}"
-          mapfile -t assets < <(find release-assets -type f -name '*.zip' -print | sort)
-          if [ "${#assets[@]}" -ne 6 ]; then
-            printf 'Expected six package archives, found %s:\n' "${#assets[@]}" >&2
+          mapfile -t assets < <(find release-assets -type f \( -name '*.zip' -o -name '*.apk' \) -print | sort)
+          if [ "${#assets[@]}" -ne 7 ]; then
+            printf 'Expected six package archives and one APK, found %s:\n' "${#assets[@]}" >&2
             printf '%s\n' "${assets[@]}" >&2
             exit 1
           fi
