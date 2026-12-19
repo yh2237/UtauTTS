@@ -41,12 +41,7 @@ jobs:
         run: |
           source tools/linux-environment.sh
           sudo apt-get update
-          sudo apt-get install -y \
-            build-essential cmake ninja-build pkg-config unzip zip curl ca-certificates \
-            python3-dev python3-pip python3-venv \
-            libgl-dev libegl-dev libxkbcommon-dev \
-            "${utautts_linux_gui_runtime_packages[@]}" \
-            fontconfig fonts-noto-cjk
+          sudo apt-get install -y "${utautts_linux_apt_packages[@]}"
 
       - name: Cache Qt
         id: qt-cache

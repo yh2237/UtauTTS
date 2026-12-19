@@ -42,24 +42,17 @@ if [ "${UTAUTTS_SKIP_APT:-0}" != "1" ]; then
     exit 1
   fi
 
-  packages=(
-    build-essential cmake ninja-build pkg-config unzip zip curl ca-certificates
-    python3-dev python3-pip python3-venv
-    libgl-dev libegl-dev libxkbcommon-dev
-    "${utautts_linux_gui_runtime_packages[@]}"
-    fontconfig fonts-noto-cjk
-  )
   if [ "$(id -u)" -eq 0 ]; then
     apt_command=(apt-get)
   elif command -v sudo >/dev/null 2>&1; then
     apt_command=(sudo apt-get)
   else
     echo 'Root privileges are required for the Debian packages.' >&2
-    printf 'Run: sudo apt-get update && sudo apt-get install -y %s\n' "${packages[*]}" >&2
+    printf 'Run: sudo apt-get update && sudo apt-get install -y %s\n' "${utautts_linux_apt_packages[*]}" >&2
     exit 1
   fi
   "${apt_command[@]}" update
-  "${apt_command[@]}" install -y "${packages[@]}"
+  "${apt_command[@]}" install -y "${utautts_linux_apt_packages[@]}"
 fi
 
 go_is_usable() {

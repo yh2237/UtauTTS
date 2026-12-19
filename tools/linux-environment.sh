@@ -52,10 +52,14 @@ utautts_qt_install_root() {
   printf '%s\n' "${user_data_dir}/utautts/qt"
 }
 
-utautts_linux_gui_runtime_packages=(
+utautts_linux_apt_packages=(
+  build-essential cmake ninja-build pkg-config unzip zip curl ca-certificates
+  python3-dev python3-pip python3-venv
+  libgl-dev libegl-dev libxkbcommon-dev
   libdbus-1-3 libegl1 libfontconfig1 libgl1 libglx0 libgssapi-krb5-2 libopengl0 libpulse0
   libwayland-client0 libwayland-cursor0 libwayland-egl1 libx11-xcb1
   libxcb1 libxcb-cursor0 libxcb-glx0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0
   libxcb-render0 libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 libxcb-xfixes0 libxcb-xkb1
   libxkbcommon0 libxkbcommon-x11-0
+  fontconfig fonts-noto-cjk
 )
