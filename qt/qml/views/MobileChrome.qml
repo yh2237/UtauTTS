@@ -15,6 +15,26 @@ Item {
 
     SettingsDraft { id: settingsDraft }
 
+    component SettingLabelRow: RowLayout {
+        id: settingLabelRow
+        property string labelText: ""
+        property var translator: null
+        signal resetRequested()
+        Layout.fillWidth: true
+
+        Label {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            elide: Text.ElideRight
+            text: settingLabelRow.labelText
+            font.pixelSize: Theme.fontMedium
+        }
+        SettingsResetButton {
+            translator: settingLabelRow.translator
+            onResetRequested: settingLabelRow.resetRequested()
+        }
+    }
+
     function resetDraftField(field) {
         SettingsIO.reset(settingsDraft, field, root.backend);
     }
@@ -95,23 +115,6 @@ Item {
 
             RowLayout {
                 Layout.fillWidth: true
-                visible: mobileSettingRow.settingType !== "boolean"
-                Label {
-                    Layout.fillWidth: true
-                    Layout.minimumWidth: 0
-                    elide: Text.ElideRight
-                    text: mobileSettingRow.settingLabel
-                    font.pixelSize: Theme.fontMedium
-                }
-                SettingsResetButton {
-                    translator: root.window.translator
-                    onResetRequested: settingsDialog.setPendingSynthesisSetting(
-                        String(mobileSettingRow.modelData.id),
-                        mobileSettingRow.modelData.default)
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true
                 visible: mobileSettingRow.settingType === "boolean"
                 CheckBox {
                     Layout.fillWidth: true
@@ -129,34 +132,61 @@ Item {
                         mobileSettingRow.modelData.default)
                 }
             }
-            ValueSpinBox {
-                id: settingSpinBox
+            RowLayout {
+                Layout.fillWidth: true
                 visible: mobileSettingRow.settingType === "integer"
                          || mobileSettingRow.settingType === "number"
-                Layout.fillWidth: true
-                Layout.preferredHeight: Theme.mobileControlHeight
-                font.pixelSize: Theme.fontMobileBody
-                from: Math.round(mobileSettingRow.minimum()
-                                 * mobileSettingRow.factor)
-                to: Math.round(mobileSettingRow.maximum()
-                               * mobileSettingRow.factor)
-                stepSize: mobileSettingRow.stepSize()
-                value: mobileSettingRow.scaledValue()
-                textFromValue: value => mobileSettingRow.textValue(value)
-                valueFromText: text => mobileSettingRow.parsedValue(text)
-                onValueModified: mobileSettingRow.applyValue(value)
+                Label {
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
+                    text: mobileSettingRow.settingLabel
+                    font.pixelSize: Theme.fontMedium
+                }
+                ValueSpinBox {
+                    id: settingSpinBox
+                    Layout.preferredWidth: Theme.fieldWidthSmall + Theme.touchTarget
+                    Layout.preferredHeight: Theme.mobileControlHeight
+                    font.pixelSize: Theme.fontMedium
+                    from: Math.round(mobileSettingRow.minimum()
+                                     * mobileSettingRow.factor)
+                    to: Math.round(mobileSettingRow.maximum()
+                                   * mobileSettingRow.factor)
+                    stepSize: mobileSettingRow.stepSize()
+                    value: mobileSettingRow.scaledValue()
+                    textFromValue: value => mobileSettingRow.textValue(value)
+                    valueFromText: text => mobileSettingRow.parsedValue(text)
+                    onValueModified: mobileSettingRow.applyValue(value)
+                }
+                SettingsResetButton {
+                    translator: root.window.translator
+                    onResetRequested: settingsDialog.setPendingSynthesisSetting(
+                        String(mobileSettingRow.modelData.id),
+                        mobileSettingRow.modelData.default)
+                }
             }
-            ComboBox {
-                visible: mobileSettingRow.settingType === "enum"
+            ColumnLayout {
                 Layout.fillWidth: true
-                Layout.preferredHeight: Theme.mobileControlHeight
-                font.pixelSize: Theme.fontMobileBody
-                model: mobileSettingRow.enumModel()
-                textRole: "label"
-                valueRole: "value"
-                currentIndex: count > 0 ? indexOfValue(String(mobileSettingRow.storedValue())) : -1
-                onActivated: settingsDialog.setPendingSynthesisSetting(
-                        String(mobileSettingRow.modelData.id), currentValue)
+                visible: mobileSettingRow.settingType === "enum"
+                spacing: Theme.spacingSmall
+                SettingLabelRow {
+                    labelText: mobileSettingRow.settingLabel
+                    translator: root.window.translator
+                    onResetRequested: settingsDialog.setPendingSynthesisSetting(
+                        String(mobileSettingRow.modelData.id),
+                        mobileSettingRow.modelData.default)
+                }
+                ComboBox {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Theme.mobileControlHeight
+                    font.pixelSize: Theme.fontMobileBody
+                    model: mobileSettingRow.enumModel()
+                    textRole: "label"
+                    valueRole: "value"
+                    currentIndex: count > 0 ? indexOfValue(String(mobileSettingRow.storedValue())) : -1
+                    onActivated: settingsDialog.setPendingSynthesisSetting(
+                            String(mobileSettingRow.modelData.id), currentValue)
+                }
             }
         }
     }
@@ -581,7 +611,7 @@ Item {
                             id: appearanceCard
                             anchors.fill: parent
                             anchors.margins: Theme.spacingLarge
-                            spacing: Theme.spacingMedium
+                            spacing: Theme.spacingLarge
 
                             Label {
                                 Layout.fillWidth: true
@@ -590,18 +620,16 @@ Item {
                                 text: root.window.translator.tr("settings.section.display")
                                 font.pixelSize: Theme.fontMedium
                             }
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    elide: Text.ElideRight
-                                    text: root.window.translator.tr("settings.theme")
-                                    font.pixelSize: Theme.fontMobileBody
+                                spacing: Theme.spacingSmall
+                                SettingLabelRow {
+                                    labelText: root.window.translator.tr("settings.theme")
+                                    translator: root.window.translator
+                                    onResetRequested: root.resetDraftField("darkMode")
                                 }
                                 ComboBox {
-                                    Layout.preferredWidth: 180
-                                    Layout.minimumWidth: 0
+                                    Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.mobileControlHeight
                                     font.pixelSize: Theme.fontMobileBody
                                     model: [root.window.translator.tr("settings.theme.light"),
@@ -609,23 +637,17 @@ Item {
                                     currentIndex: settingsDraft.darkMode ? 1 : 0
                                     onActivated: settingsDraft.darkMode = (currentIndex === 1)
                                 }
-                                SettingsResetButton {
-                                    translator: root.window.translator
-                                    onResetRequested: root.resetDraftField("darkMode")
-                                }
                             }
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    elide: Text.ElideRight
-                                    text: root.window.translator.tr("settings.language")
-                                    font.pixelSize: Theme.fontMobileBody
+                                spacing: Theme.spacingSmall
+                                SettingLabelRow {
+                                    labelText: root.window.translator.tr("settings.language")
+                                    translator: root.window.translator
+                                    onResetRequested: root.resetDraftField("language")
                                 }
                                 ComboBox {
-                                    Layout.preferredWidth: 180
-                                    Layout.minimumWidth: 0
+                                    Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.mobileControlHeight
                                     font.pixelSize: Theme.fontMobileBody
                                     model: SettingsIO.languageOptions(root.backend, root.window.translator)
@@ -633,10 +655,6 @@ Item {
                                     valueRole: "id"
                                     currentIndex: root.backend.languageCodes().indexOf(settingsDraft.language)
                                     onActivated: settingsDraft.language = String(currentValue)
-                                }
-                                SettingsResetButton {
-                                    translator: root.window.translator
-                                    onResetRequested: root.resetDraftField("language")
                                 }
                             }
                         }
@@ -655,7 +673,7 @@ Item {
                             id: audioCard
                             anchors.fill: parent
                             anchors.margins: Theme.spacingLarge
-                            spacing: Theme.spacingMedium
+                            spacing: Theme.spacingLarge
 
                             Label {
                                 Layout.fillWidth: true
@@ -664,18 +682,16 @@ Item {
                                 text: root.window.translator.tr("settings.section.audio")
                                 font.pixelSize: Theme.fontMedium
                             }
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    elide: Text.ElideRight
-                                    text: root.window.translator.tr("settings.audioOutput")
-                                    font.pixelSize: Theme.fontMobileBody
+                                spacing: Theme.spacingSmall
+                                SettingLabelRow {
+                                    labelText: root.window.translator.tr("settings.audioOutput")
+                                    translator: root.window.translator
+                                    onResetRequested: root.resetDraftField("audioOutputDeviceId")
                                 }
                                 ComboBox {
-                                    Layout.preferredWidth: 180
-                                    Layout.minimumWidth: 0
+                                    Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.mobileControlHeight
                                     font.pixelSize: Theme.fontMobileBody
                                     model: settingsDialog.audioOutputDeviceModel()
@@ -683,10 +699,6 @@ Item {
                                     valueRole: "id"
                                     currentIndex: settingsDialog.audioOutputDeviceIndex()
                                     onActivated: settingsDraft.audioOutputDeviceId = String(currentValue)
-                                }
-                                SettingsResetButton {
-                                    translator: root.window.translator
-                                    onResetRequested: root.resetDraftField("audioOutputDeviceId")
                                 }
                             }
                         }
@@ -704,7 +716,7 @@ Item {
                             id: behaviorCard
                             anchors.fill: parent
                             anchors.margins: Theme.spacingLarge
-                            spacing: Theme.spacingMedium
+                            spacing: Theme.spacingLarge
 
                             Label {
                                 Layout.fillWidth: true
@@ -797,14 +809,13 @@ Item {
                                     Layout.minimumWidth: 0
                                     elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.previewCacheFileCount")
-                                    font.pixelSize: Theme.fontMobileBody
+                                    font.pixelSize: Theme.fontMedium
                                 }
                                 ValueSpinBox {
                                     id: previewCacheSpin
-                                    Layout.preferredWidth: 150
-                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: Theme.fieldWidthSmall + Theme.touchTarget
                                     Layout.preferredHeight: Theme.mobileControlHeight
-                                    font.pixelSize: Theme.fontMobileBody
+                                    font.pixelSize: Theme.fontMedium
                                     from: 1
                                     to: 256
                                     value: settingsDraft.previewCacheFileCount
@@ -834,7 +845,7 @@ Item {
                             id: exportCard
                             anchors.fill: parent
                             anchors.margins: Theme.spacingLarge
-                            spacing: Theme.spacingMedium
+                            spacing: Theme.spacingLarge
 
                             Label {
                                 Layout.fillWidth: true
@@ -873,27 +884,21 @@ Item {
                                     onResetRequested: root.resetDraftField("exportLabWithWav")
                                 }
                             }
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    elide: Text.ElideRight
-                                    text: root.window.translator.tr("settings.exportTextEncoding")
-                                    font.pixelSize: Theme.fontMobileBody
+                                spacing: Theme.spacingSmall
+                                SettingLabelRow {
+                                    labelText: root.window.translator.tr("settings.exportTextEncoding")
+                                    translator: root.window.translator
+                                    onResetRequested: root.resetDraftField("exportTextEncoding")
                                 }
                                 ComboBox {
-                                    Layout.preferredWidth: 180
-                                    Layout.minimumWidth: 0
+                                    Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.mobileControlHeight
                                     font.pixelSize: Theme.fontMobileBody
                                     model: ["UTF-8", "Shift_JIS (CP932)"]
                                     currentIndex: settingsDraft.exportTextEncoding === "shift_jis" ? 1 : 0
                                     onActivated: settingsDraft.exportTextEncoding = currentIndex === 1 ? "shift_jis" : "utf-8"
-                                }
-                                SettingsResetButton {
-                                    translator: root.window.translator
-                                    onResetRequested: root.resetDraftField("exportTextEncoding")
                                 }
                             }
                         }
@@ -911,7 +916,7 @@ Item {
                             id: synthesisCard
                             anchors.fill: parent
                             anchors.margins: Theme.spacingLarge
-                            spacing: Theme.spacingMedium
+                            spacing: Theme.spacingLarge
 
                             Label {
                                 Layout.fillWidth: true
@@ -920,18 +925,16 @@ Item {
                                 text: root.window.translator.tr("settings.page.synthesis")
                                 font.pixelSize: Theme.fontMedium
                             }
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    elide: Text.ElideRight
-                                    text: root.window.translator.tr("settings.defaultVoicebank")
-                                    font.pixelSize: Theme.fontMobileBody
+                                spacing: Theme.spacingSmall
+                                SettingLabelRow {
+                                    labelText: root.window.translator.tr("settings.defaultVoicebank")
+                                    translator: root.window.translator
+                                    onResetRequested: root.resetDraftField("defaultVoicebankId")
                                 }
                                 ComboBox {
-                                    Layout.preferredWidth: 170
-                                    Layout.minimumWidth: 0
+                                    Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.mobileControlHeight
                                     font.pixelSize: Theme.fontMobileBody
                                     model: root.backend.voicebanks
@@ -939,10 +942,6 @@ Item {
                                     valueRole: "id"
                                     currentIndex: settingsDialog.defaultVoicebankIndex()
                                     onActivated: settingsDraft.defaultVoicebankId = String(currentValue)
-                                }
-                                SettingsResetButton {
-                                    translator: root.window.translator
-                                    onResetRequested: root.resetDraftField("defaultVoicebankId")
                                 }
                             }
                             RowLayout {
@@ -952,14 +951,13 @@ Item {
                                     Layout.minimumWidth: 0
                                     elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.defaultTone")
-                                    font.pixelSize: Theme.fontMobileBody
+                                    font.pixelSize: Theme.fontMedium
                                 }
                                 ToneSpinBox {
                                     id: defaultToneInput
-                                    Layout.preferredWidth: 170
-                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: Theme.fieldWidthSmall + Theme.touchTarget
                                     Layout.preferredHeight: Theme.mobileControlHeight
-                                    font.pixelSize: Theme.fontMobileBody
+                                    font.pixelSize: Theme.fontMedium
                                     automaticText: root.window.translator.tr("main.aliasPolicy.auto")
                                     onToneModified: tone => settingsDraft.defaultTone = tone
                                     Binding on value {
@@ -975,18 +973,16 @@ Item {
                                 model: settingsDialog.commonSettings()
                                 delegate: mobileSettingRowComponent
                             }
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    elide: Text.ElideRight
-                                    text: root.window.translator.tr("settings.defaultAliasPolicy")
-                                    font.pixelSize: Theme.fontMobileBody
+                                spacing: Theme.spacingSmall
+                                SettingLabelRow {
+                                    labelText: root.window.translator.tr("settings.defaultAliasPolicy")
+                                    translator: root.window.translator
+                                    onResetRequested: root.resetDraftField("defaultAliasPolicy")
                                 }
                                 ComboBox {
-                                    Layout.preferredWidth: 170
-                                    Layout.minimumWidth: 0
+                                    Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.mobileControlHeight
                                     font.pixelSize: Theme.fontMobileBody
                                     model: root.window.aliasPolicyOptions()
@@ -995,23 +991,17 @@ Item {
                                     currentIndex: count > 0 ? indexOfValue(settingsDraft.defaultAliasPolicy) : -1
                                     onActivated: settingsDraft.defaultAliasPolicy = String(currentValue)
                                 }
-                                SettingsResetButton {
-                                    translator: root.window.translator
-                                    onResetRequested: root.resetDraftField("defaultAliasPolicy")
-                                }
                             }
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    elide: Text.ElideRight
-                                    text: root.window.translator.tr("settings.defaultModel")
-                                    font.pixelSize: Theme.fontMobileBody
+                                spacing: Theme.spacingSmall
+                                SettingLabelRow {
+                                    labelText: root.window.translator.tr("settings.defaultModel")
+                                    translator: root.window.translator
+                                    onResetRequested: root.resetDraftField("defaultModelId")
                                 }
                                 ComboBox {
-                                    Layout.preferredWidth: 170
-                                    Layout.minimumWidth: 0
+                                    Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.mobileControlHeight
                                     font.pixelSize: Theme.fontMobileBody
                                     model: [{
@@ -1023,25 +1013,19 @@ Item {
                                     currentIndex: settingsDialog.defaultModelIndex()
                                     onActivated: settingsDraft.defaultModelId = String(currentValue)
                                 }
-                                SettingsResetButton {
-                                    translator: root.window.translator
-                                    onResetRequested: root.resetDraftField("defaultModelId")
-                                }
                             }
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
                                 visible: Platform.hasExternalTools || rendererCombo.count > 1
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    elide: Text.ElideRight
-                                    text: root.window.translator.tr("settings.defaultRenderer")
-                                    font.pixelSize: Theme.fontMobileBody
+                                spacing: Theme.spacingSmall
+                                SettingLabelRow {
+                                    labelText: root.window.translator.tr("settings.defaultRenderer")
+                                    translator: root.window.translator
+                                    onResetRequested: root.resetDraftField("defaultRenderer")
                                 }
                                 ComboBox {
                                     id: rendererCombo
-                                    Layout.preferredWidth: 170
-                                    Layout.minimumWidth: 0
+                                    Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.mobileControlHeight
                                     font.pixelSize: Theme.fontMobileBody
                                     model: root.window.rendererOptionsFor(settingsDraft.defaultRenderer)
@@ -1052,25 +1036,19 @@ Item {
                                                     settingsDraft.defaultRenderer))) : -1
                                     onActivated: settingsDraft.defaultRenderer = String(currentValue)
                                 }
-                                SettingsResetButton {
-                                    translator: root.window.translator
-                                    onResetRequested: root.resetDraftField("defaultRenderer")
-                                }
                             }
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
                                 visible: root.window.rendererUsesTools(settingsDraft.defaultRenderer)
                                          && root.window.rendererAvailable(settingsDraft.defaultRenderer)
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    elide: Text.ElideRight
-                                    text: root.window.translator.tr("settings.defaultResampler")
-                                    font.pixelSize: Theme.fontMobileBody
+                                spacing: Theme.spacingSmall
+                                SettingLabelRow {
+                                    labelText: root.window.translator.tr("settings.defaultResampler")
+                                    translator: root.window.translator
+                                    onResetRequested: root.resetDraftField("defaultResampler")
                                 }
                                 ToolComboBox {
-                                    Layout.preferredWidth: 170
-                                    Layout.minimumWidth: 0
+                                    Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.mobileControlHeight
                                     font.pixelSize: Theme.fontMobileBody
                                     hostWindow: root.window
@@ -1078,25 +1056,19 @@ Item {
                                     selectedId: settingsDraft.defaultResampler
                                     onSelected: toolId => settingsDraft.defaultResampler = toolId
                                 }
-                                SettingsResetButton {
-                                    translator: root.window.translator
-                                    onResetRequested: root.resetDraftField("defaultResampler")
-                                }
                             }
-                            RowLayout {
+                            ColumnLayout {
                                 Layout.fillWidth: true
                                 visible: root.window.rendererUsesTools(settingsDraft.defaultRenderer)
                                          && root.window.rendererAvailable(settingsDraft.defaultRenderer)
-                                Label {
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    elide: Text.ElideRight
-                                    text: root.window.translator.tr("settings.defaultWavtool")
-                                    font.pixelSize: Theme.fontMobileBody
+                                spacing: Theme.spacingSmall
+                                SettingLabelRow {
+                                    labelText: root.window.translator.tr("settings.defaultWavtool")
+                                    translator: root.window.translator
+                                    onResetRequested: root.resetDraftField("defaultWavtool")
                                 }
                                 ToolComboBox {
-                                    Layout.preferredWidth: 170
-                                    Layout.minimumWidth: 0
+                                    Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.mobileControlHeight
                                     font.pixelSize: Theme.fontMobileBody
                                     hostWindow: root.window
@@ -1104,27 +1076,14 @@ Item {
                                     selectedId: settingsDraft.defaultWavtool
                                     onSelected: toolId => settingsDraft.defaultWavtool = toolId
                                 }
-                                SettingsResetButton {
-                                    translator: root.window.translator
-                                    onResetRequested: root.resetDraftField("defaultWavtool")
-                                }
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: Theme.spacingSmall
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Label {
-                                        Layout.fillWidth: true
-                                        Layout.minimumWidth: 0
-                                        elide: Text.ElideRight
-                                        text: root.window.translator.tr("settings.defaultFlags")
-                                        font.pixelSize: Theme.fontMedium
-                                    }
-                                    SettingsResetButton {
-                                        translator: root.window.translator
-                                        onResetRequested: root.resetDraftField("defaultFlagEntries")
-                                    }
+                                SettingLabelRow {
+                                    labelText: root.window.translator.tr("settings.defaultFlags")
+                                    translator: root.window.translator
+                                    onResetRequested: root.resetDraftField("defaultFlagEntries")
                                 }
                                 FlagLayerEditor {
                                     Layout.fillWidth: true
@@ -1137,7 +1096,7 @@ Item {
                                     target: "settings"
                                     entries: FlagUtils.decodeEntries(settingsDraft.defaultFlagEntries)
                                     fallbackEntries: []
-                                    showSliders: false
+                                    showSliders: true
                                     mobileLayout: true
                                     onEntriesEdited: entries => {
                                         settingsDraft.defaultFlagEntries = FlagUtils.encodeEntries(entries);
@@ -1164,7 +1123,7 @@ Item {
                                 id: settingGroupColumn
                                 anchors.fill: parent
                                 anchors.margins: Theme.spacingLarge
-                                spacing: Theme.spacingMedium
+                                spacing: Theme.spacingLarge
 
                                 Label {
                                     Layout.fillWidth: true
