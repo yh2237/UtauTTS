@@ -339,7 +339,8 @@ import UtauTTS.Platform 1.0
                     implicitWidth: editorSplitView.mobileLayout ? Theme.mobileControlHeight : Theme.largeButton
                     implicitHeight: editorSplitView.mobileLayout ? Theme.mobileControlHeight : Theme.largeButton
                     enabled: !window.batchExportActive
-                    visible: !window.intonationLab
+                    visible: !window.intonationLab && !(editorSplitView.mobileLayout && Qt.inputMethod.visible)
+                    hoverEnabled: !editorSplitView.mobileLayout
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
                     anchors.rightMargin: (editorSplitView.mobileLayout ? Theme.spacing : Theme.spacingLarge) + utteranceList.scrollBarWidth

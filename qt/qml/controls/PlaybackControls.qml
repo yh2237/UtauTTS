@@ -29,12 +29,13 @@ RowLayout {
     }
 
     readonly property bool waiting: root.busy && !root.playing && !root.hasAudio
-    readonly property bool showCancel: root.waiting && root.cancellable && playbackButton.hovered
+    readonly property bool showCancel: root.waiting && root.cancellable && (playbackButton.hovered || root.compact)
 
     AccentRoundButton {
         id: playbackButton
         implicitWidth: root.compact ? Theme.mobileControlHeight : Theme.largeButton
         implicitHeight: root.compact ? Theme.mobileControlHeight : Theme.largeButton
+        hoverEnabled: !root.compact
         enabled: root.playing || root.hasAudio || root.canGenerate || root.cancellable
         onClicked: {
             if (root.waiting && root.cancellable)
