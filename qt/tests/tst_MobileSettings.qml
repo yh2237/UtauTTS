@@ -110,6 +110,11 @@ Item {
             dialog.loadCurrent();
             compare(dialog.draft.exportTextWithWav, false);
             compare(dialog.draft.exportLabWithWav, false);
+            verify(findTextItem(dialog.contentItem, "settings.page.shortcuts",
+                                item => item.visible !== false) === null);
+            const encodingLabel = findTextItem(dialog.contentItem, "settings.exportTextEncoding",
+                                               item => item.elide === Text.ElideRight);
+            verify(encodingLabel !== null);
             dialog.close();
             tryCompare(dialog, "opened", false);
         }
@@ -143,7 +148,7 @@ Item {
             compare(testBackend.synthesisSetting("pause_duration_ms", 0), 210);
         }
 
-        function test_mobileSettingsShortcutsAndReset() {
+        function test_mobileSettingsReset() {
             const previousCache = testBackend.previewCacheFileCount;
             testBackend.previewCacheFileCount = 32;
             const chrome = findChild(appWindow, "mobileChrome");
@@ -153,8 +158,6 @@ Item {
             verify(dialog !== null);
             tryCompare(dialog, "opened", true);
             wait(50);
-            verify(findTextItem(dialog.contentItem, "settings.page.shortcuts",
-                                item => item.text === "settings.page.shortcuts") !== null);
             dialog.draft.previewCacheFileCount = 99;
             chrome.resetDraftField("previewCacheFileCount");
             compare(dialog.draft.previewCacheFileCount, 32);

@@ -9,7 +9,6 @@ RowLayout {
     property string labelText: ""
     property string value: ""
     property bool clearOnDelete: true
-    property int fieldWidth: Theme.fieldWidth
     property var translator: null
     signal valueEdited(string sequence)
     signal resetRequested()
@@ -72,7 +71,7 @@ RowLayout {
 
     TextField {
         id: shortcutField
-        Layout.preferredWidth: root.fieldWidth
+        Layout.preferredWidth: Theme.fieldWidth
         text: root.value
         readOnly: true
         selectByMouse: false

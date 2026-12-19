@@ -98,6 +98,8 @@ Item {
                 visible: mobileSettingRow.settingType !== "boolean"
                 Label {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
                     text: mobileSettingRow.settingLabel
                     font.pixelSize: Theme.fontMedium
                 }
@@ -583,6 +585,8 @@ Item {
 
                             Label {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                elide: Text.ElideRight
                                 text: root.window.translator.tr("settings.section.display")
                                 font.pixelSize: Theme.fontMedium
                             }
@@ -590,6 +594,8 @@ Item {
                                 Layout.fillWidth: true
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.theme")
                                     font.pixelSize: Theme.fontMobileBody
                                 }
@@ -612,6 +618,8 @@ Item {
                                 Layout.fillWidth: true
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.language")
                                     font.pixelSize: Theme.fontMobileBody
                                 }
@@ -651,6 +659,8 @@ Item {
 
                             Label {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                elide: Text.ElideRight
                                 text: root.window.translator.tr("settings.section.audio")
                                 font.pixelSize: Theme.fontMedium
                             }
@@ -658,6 +668,8 @@ Item {
                                 Layout.fillWidth: true
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.audioOutput")
                                     font.pixelSize: Theme.fontMobileBody
                                 }
@@ -696,6 +708,8 @@ Item {
 
                             Label {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                elide: Text.ElideRight
                                 text: root.window.translator.tr("settings.section.behavior")
                                 font.pixelSize: Theme.fontMedium
                             }
@@ -780,6 +794,8 @@ Item {
                                 Layout.fillWidth: true
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.previewCacheFileCount")
                                     font.pixelSize: Theme.fontMobileBody
                                 }
@@ -822,6 +838,8 @@ Item {
 
                             Label {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                elide: Text.ElideRight
                                 text: root.window.translator.tr("settings.section.export")
                                 font.pixelSize: Theme.fontMedium
                             }
@@ -859,6 +877,8 @@ Item {
                                 Layout.fillWidth: true
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.exportTextEncoding")
                                     font.pixelSize: Theme.fontMobileBody
                                 }
@@ -895,6 +915,8 @@ Item {
 
                             Label {
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                elide: Text.ElideRight
                                 text: root.window.translator.tr("settings.page.synthesis")
                                 font.pixelSize: Theme.fontMedium
                             }
@@ -902,6 +924,8 @@ Item {
                                 Layout.fillWidth: true
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.defaultVoicebank")
                                     font.pixelSize: Theme.fontMobileBody
                                 }
@@ -925,6 +949,8 @@ Item {
                                 Layout.fillWidth: true
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.defaultTone")
                                     font.pixelSize: Theme.fontMobileBody
                                 }
@@ -953,6 +979,8 @@ Item {
                                 Layout.fillWidth: true
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.defaultAliasPolicy")
                                     font.pixelSize: Theme.fontMobileBody
                                 }
@@ -976,6 +1004,8 @@ Item {
                                 Layout.fillWidth: true
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.defaultModel")
                                     font.pixelSize: Theme.fontMobileBody
                                 }
@@ -1003,6 +1033,8 @@ Item {
                                 visible: Platform.hasExternalTools || rendererCombo.count > 1
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.defaultRenderer")
                                     font.pixelSize: Theme.fontMobileBody
                                 }
@@ -1031,6 +1063,8 @@ Item {
                                          && root.window.rendererAvailable(settingsDraft.defaultRenderer)
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.defaultResampler")
                                     font.pixelSize: Theme.fontMobileBody
                                 }
@@ -1055,6 +1089,8 @@ Item {
                                          && root.window.rendererAvailable(settingsDraft.defaultRenderer)
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: root.window.translator.tr("settings.defaultWavtool")
                                     font.pixelSize: Theme.fontMobileBody
                                 }
@@ -1080,6 +1116,8 @@ Item {
                                     Layout.fillWidth: true
                                     Label {
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        elide: Text.ElideRight
                                         text: root.window.translator.tr("settings.defaultFlags")
                                         font.pixelSize: Theme.fontMedium
                                     }
@@ -1109,109 +1147,6 @@ Item {
                         }
                     }
 
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: shortcutsCard.implicitHeight + Theme.spacingLarge * 2
-                        radius: Theme.radiusLarge
-                        color: Theme.view
-                        border.width: 1
-                        border.color: Theme.frameLine
-
-                        ColumnLayout {
-                            id: shortcutsCard
-                            anchors.fill: parent
-                            anchors.margins: Theme.spacingLarge
-                            spacing: Theme.spacingMedium
-
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.window.translator.tr("settings.page.shortcuts")
-                                font.pixelSize: Theme.fontMedium
-                            }
-                            Label {
-                                Layout.fillWidth: true
-                                text: root.window.translator.tr("settings.shortcutHint")
-                                font.pixelSize: Theme.fontMobileBody
-                                wrapMode: Text.WordWrap
-                            }
-                            ShortcutRow {
-                                labelText: root.window.translator.tr("settings.shortcut.undo")
-                                fieldWidth: 132
-                                value: settingsDraft.undoShortcut
-                                translator: root.window.translator
-                                onValueEdited: settingsDraft.undoShortcut = value
-                                onResetRequested: root.resetDraftField("undoShortcut")
-                            }
-                            ShortcutRow {
-                                labelText: root.window.translator.tr("settings.shortcut.redo")
-                                fieldWidth: 132
-                                value: settingsDraft.redoShortcut
-                                translator: root.window.translator
-                                onValueEdited: settingsDraft.redoShortcut = value
-                                onResetRequested: root.resetDraftField("redoShortcut")
-                            }
-                            ShortcutRow {
-                                labelText: root.window.translator.tr("settings.shortcut.synthesize")
-                                fieldWidth: 132
-                                value: settingsDraft.synthesizeShortcut
-                                translator: root.window.translator
-                                onValueEdited: settingsDraft.synthesizeShortcut = value
-                                onResetRequested: root.resetDraftField("synthesizeShortcut")
-                            }
-                            ShortcutRow {
-                                labelText: root.window.translator.tr("settings.shortcut.saveProject")
-                                fieldWidth: 132
-                                value: settingsDraft.saveProjectShortcut
-                                translator: root.window.translator
-                                onValueEdited: settingsDraft.saveProjectShortcut = value
-                                onResetRequested: root.resetDraftField("saveProjectShortcut")
-                            }
-                            ShortcutRow {
-                                labelText: root.window.translator.tr("settings.shortcut.reloadVoicebanks")
-                                fieldWidth: 132
-                                value: settingsDraft.reloadVoicebanksShortcut
-                                translator: root.window.translator
-                                onValueEdited: settingsDraft.reloadVoicebanksShortcut = value
-                                onResetRequested: root.resetDraftField("reloadVoicebanksShortcut")
-                            }
-                            ShortcutRow {
-                                labelText: root.window.translator.tr("settings.shortcut.addUtterance")
-                                fieldWidth: 132
-                                value: settingsDraft.addUtteranceShortcut
-                                translator: root.window.translator
-                                onValueEdited: settingsDraft.addUtteranceShortcut = value
-                                onResetRequested: root.resetDraftField("addUtteranceShortcut")
-                            }
-                            ShortcutRow {
-                                labelText: root.window.translator.tr("settings.shortcut.removeUtterance")
-                                fieldWidth: 132
-                                value: settingsDraft.removeUtteranceShortcut
-                                clearOnDelete: false
-                                translator: root.window.translator
-                                onValueEdited: settingsDraft.removeUtteranceShortcut = value
-                                onResetRequested: root.resetDraftField("removeUtteranceShortcut")
-                            }
-                            ShortcutRow {
-                                labelText: root.window.translator.tr("settings.shortcut.export")
-                                fieldWidth: 132
-                                value: settingsDraft.exportShortcut
-                                visible: Platform.hasNativeFileDialog
-                                translator: root.window.translator
-                                onValueEdited: settingsDraft.exportShortcut = value
-                                onResetRequested: root.resetDraftField("exportShortcut")
-                            }
-                            ShortcutRow {
-                                labelText: root.window.translator.tr("settings.shortcut.exportAll")
-                                fieldWidth: 132
-                                value: settingsDraft.exportAllShortcut
-                                visible: Platform.hasNativeFileDialog
-                                translator: root.window.translator
-                                onValueEdited: settingsDraft.exportAllShortcut = value
-                                onResetRequested: root.resetDraftField("exportAllShortcut")
-                            }
-                        }
-                    }
-
                     Repeater {
                         model: settingsDialog.settingGroups()
 
@@ -1233,6 +1168,8 @@ Item {
 
                                 Label {
                                     Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
                                     text: settingsDialog.groupLabel(String(settingGroupCard.modelData.id))
                                     font.pixelSize: Theme.fontMedium
                                 }
