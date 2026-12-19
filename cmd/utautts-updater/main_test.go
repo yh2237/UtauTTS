@@ -20,6 +20,11 @@ func writeTestFile(t *testing.T, path, content string) {
 
 func makeZip(t *testing.T, files map[string]string) string {
 	t.Helper()
+	return makeSymlinkZip(t, files, nil)
+}
+
+func makeSymlinkZip(t *testing.T, files, symlinks map[string]string) string {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "test.zip")
 	archive, err := os.Create(path)
 	if err != nil {
@@ -35,6 +40,17 @@ func makeZip(t *testing.T, files map[string]string) string {
 			t.Fatal(err)
 		}
 	}
+	for name, target := range symlinks {
+		header := &zip.FileHeader{Name: name, Method: zip.Store}
+		header.SetMode(os.ModeSymlink | 0o777)
+		entry, err := writer.CreateHeader(header)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := entry.Write([]byte(target)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -42,6 +58,11 @@ func makeZip(t *testing.T, files map[string]string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func symlinksSupported(t *testing.T) bool {
+	t.Helper()
+	return os.Symlink("target", filepath.Join(t.TempDir(), "probe")) == nil
 }
 
 func TestRunUpdatesLinuxPackageAndKeepsExecutableMode(t *testing.T) {
@@ -110,6 +131,95 @@ func TestExtractZipRejectsPathTraversal(t *testing.T) {
 	})
 	if err := extractZip(zipPath, filepath.Join(t.TempDir(), "stage")); err == nil {
 		t.Fatal("expected path traversal rejection")
+	}
+}
+
+func TestExtractZipRejectsEscapingSymlinkTargets(t *testing.T) {
+	for _, test := range []struct{ name, entry, target string }{
+		{"parent", "link", "../escape.txt"},
+		{"nested parent", "dir/link", "../../escape.txt"},
+		{"absolute unix", "link", "/etc/passwd"},
+		{"absolute windows", "link", `C:\Windows\win.ini`},
+		{"empty", "link", ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			zipPath := makeSymlinkZip(t, nil, map[string]string{test.entry: test.target})
+			dest := filepath.Join(t.TempDir(), "stage")
+			if err := extractZip(zipPath, dest); err == nil {
+				t.Fatal("expected escaping symlink target to be rejected")
+			}
+			if _, err := os.Lstat(filepath.Join(dest, filepath.FromSlash(test.entry))); !os.IsNotExist(err) {
+				t.Fatalf("rejected symlink was created: %v", err)
+			}
+		})
+	}
+}
+
+func TestExtractZipCreatesSymlinks(t *testing.T) {
+	if runtime.GOOS == "windows" && !symlinksSupported(t) {
+		t.Skip("symlink creation is not permitted on this Windows configuration")
+	}
+	zipPath := makeSymlinkZip(t,
+		map[string]string{"dir/target.txt": "payload", "target.txt": "root-payload"},
+		map[string]string{"dir/link.txt": "target.txt", "dir/sub/up.txt": "../../target.txt"},
+	)
+	dest := filepath.Join(t.TempDir(), "stage")
+	if err := os.MkdirAll(filepath.Join(dest, "dir"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside.txt")
+	if err := os.WriteFile(outside, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dest, "dir", "link.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := extractZip(zipPath, dest); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ name, target, content string }{
+		{"dir/link.txt", "target.txt", "payload"},
+		{"dir/sub/up.txt", "../../target.txt", "root-payload"},
+	} {
+		linkPath := filepath.Join(dest, filepath.FromSlash(test.name))
+		info, err := os.Lstat(linkPath)
+		if err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("%s was not created as a symlink: info=%v err=%v", test.name, info, err)
+		}
+		target, err := os.Readlink(linkPath)
+		if err != nil || filepath.ToSlash(target) != test.target {
+			t.Fatalf("%s target = %q, err=%v, want %q", test.name, target, err, test.target)
+		}
+		content, err := os.ReadFile(linkPath)
+		if err != nil || string(content) != test.content {
+			t.Fatalf("%s content = %q, err=%v, want %q", test.name, content, err, test.content)
+		}
+	}
+	if content, err := os.ReadFile(outside); err != nil || string(content) != "keep" {
+		t.Fatalf("outside file changed: %q, %v", content, err)
+	}
+}
+
+func TestLinkTreePreservesSymlinks(t *testing.T) {
+	if runtime.GOOS == "windows" && !symlinksSupported(t) {
+		t.Skip("symlink creation is not permitted on this Windows configuration")
+	}
+	source := filepath.Join(t.TempDir(), "voice")
+	destination := filepath.Join(t.TempDir(), "stage", "voice")
+	writeTestFile(t, filepath.Join(source, "oto.ini"), "voice-data")
+	if err := os.Symlink("oto.ini", filepath.Join(source, "alias.ini")); err != nil {
+		t.Fatal(err)
+	}
+	if err := linkTree(source, destination); err != nil {
+		t.Fatal(err)
+	}
+	linkPath := filepath.Join(destination, "alias.ini")
+	info, err := os.Lstat(linkPath)
+	if err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("symlink was not preserved: info=%v err=%v", info, err)
+	}
+	if target, err := os.Readlink(linkPath); err != nil || target != "oto.ini" {
+		t.Fatalf("symlink target = %q, err=%v", target, err)
 	}
 }
 

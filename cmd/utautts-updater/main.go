@@ -346,6 +346,8 @@ func download(url, dest string) error {
 	return nil
 }
 
+const maxSymlinkTargetBytes = 4096
+
 func extractZip(zipPath, dest string) error {
 	reader, err := zip.OpenReader(zipPath)
 	if err != nil {
@@ -359,6 +361,12 @@ func extractZip(zipPath, dest string) error {
 		if path != dest && !strings.HasPrefix(path, dest+string(os.PathSeparator)) {
 			return fmt.Errorf("zip entry escapes destination: %s", name)
 		}
+		if file.Mode()&os.ModeSymlink != 0 {
+			if err := extractSymlinkEntry(file, dest, path); err != nil {
+				return err
+			}
+			continue
+		}
 		if file.FileInfo().IsDir() || strings.HasSuffix(name, "/") {
 			if err := ensureDir(path); err != nil {
 				return err
@@ -368,10 +376,8 @@ func extractZip(zipPath, dest string) error {
 		if err := ensureDir(filepath.Dir(path)); err != nil {
 			return err
 		}
-		if info, err := os.Lstat(path); err == nil && info.IsDir() {
-			if err := os.RemoveAll(path); err != nil {
-				return err
-			}
+		if err := removeExistingEntry(path); err != nil {
+			return err
 		}
 		in, err := file.Open()
 		if err != nil {
@@ -400,6 +406,71 @@ func extractZip(zipPath, dest string) error {
 		}
 	}
 	return nil
+}
+
+func extractSymlinkEntry(file *zip.File, dest, path string) error {
+	in, err := file.Open()
+	if err != nil {
+		return err
+	}
+	targetBytes, readErr := io.ReadAll(io.LimitReader(in, maxSymlinkTargetBytes+1))
+	closeErr := in.Close()
+	if readErr != nil {
+		return readErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	if len(targetBytes) > maxSymlinkTargetBytes {
+		return fmt.Errorf("zip symlink target is too long: %s", file.Name)
+	}
+	target := string(targetBytes)
+	if err := validateSymlinkTarget(dest, path, target); err != nil {
+		return fmt.Errorf("zip symlink %s: %w", file.Name, err)
+	}
+	if err := ensureDir(filepath.Dir(path)); err != nil {
+		return err
+	}
+	if err := removeExistingEntry(path); err != nil {
+		return err
+	}
+	if err := os.Symlink(target, path); err != nil {
+		return fmt.Errorf("create symlink %s -> %s: %w", file.Name, target, err)
+	}
+	return nil
+}
+
+func validateSymlinkTarget(dest, entryPath, target string) error {
+	if target == "" || strings.ContainsRune(target, 0) {
+		return fmt.Errorf("invalid link target %q", target)
+	}
+	portable := strings.ReplaceAll(target, `\`, "/")
+	hasWindowsVolume := len(portable) >= 2 &&
+		((portable[0] >= 'a' && portable[0] <= 'z') || (portable[0] >= 'A' && portable[0] <= 'Z')) &&
+		portable[1] == ':'
+	if strings.HasPrefix(portable, "/") || path.IsAbs(portable) ||
+		filepath.IsAbs(target) || filepath.VolumeName(target) != "" || hasWindowsVolume {
+		return fmt.Errorf("link target must be relative: %q", target)
+	}
+	resolved := filepath.Clean(filepath.Join(filepath.Dir(entryPath), filepath.FromSlash(portable)))
+	if resolved != dest && !strings.HasPrefix(resolved, dest+string(os.PathSeparator)) {
+		return fmt.Errorf("link target escapes destination: %q", target)
+	}
+	return nil
+}
+
+func removeExistingEntry(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if info.IsDir() {
+		return os.RemoveAll(path)
+	}
+	return os.Remove(path)
 }
 
 func ensureDir(path string) error {
@@ -461,7 +532,7 @@ func preservePath(target, stage, rel string) error {
 	}
 	source := filepath.Join(target, clean)
 	destination := filepath.Join(stage, clean)
-	if _, err := os.Stat(source); err != nil {
+	if _, err := os.Lstat(source); err != nil {
 		if os.IsNotExist(err) {
 			logf("preserve path is absent; skipping: %s", source)
 			return nil
@@ -481,6 +552,26 @@ func linkTree(source, destination string) error {
 			return err
 		}
 		destinationPath := filepath.Join(destination, relative)
+		if entry.Type()&os.ModeSymlink != 0 {
+			target, err := os.Readlink(sourcePath)
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(filepath.Dir(destinationPath), 0o755); err != nil {
+				return err
+			}
+			if err := removeExistingEntry(destinationPath); err != nil {
+				return err
+			}
+			if err := os.Symlink(target, destinationPath); err == nil {
+				return nil
+			}
+			info, err := entry.Info()
+			if err != nil {
+				return err
+			}
+			return copyFile(sourcePath, destinationPath, info.Mode().Perm())
+		}
 		if entry.IsDir() {
 			if info, err := os.Lstat(destinationPath); err == nil && !info.IsDir() {
 				if err := os.Remove(destinationPath); err != nil {
@@ -492,7 +583,7 @@ func linkTree(source, destination string) error {
 		if err := os.MkdirAll(filepath.Dir(destinationPath), 0o755); err != nil {
 			return err
 		}
-		if err := os.RemoveAll(destinationPath); err != nil {
+		if err := removeExistingEntry(destinationPath); err != nil {
 			return err
 		}
 		if err := os.Link(sourcePath, destinationPath); err == nil {
