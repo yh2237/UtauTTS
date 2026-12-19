@@ -17,6 +17,7 @@ import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Log;
+import android.webkit.MimeTypeMap;
 import android.widget.Toast;
 
 import androidx.core.content.FileProvider;
@@ -29,6 +30,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -196,7 +198,7 @@ public final class AndroidBridge {
     private static SavedFile publish(Context context, File source, String name, String mime) throws IOException {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
-                return publishToDownloads(context, source, name, mime);
+                return publishToDownloads(context, source, name);
             } catch (Exception error) {
                 Log.w(TAG, "MediaStore save failed; using app storage", error);
             }
@@ -204,14 +206,13 @@ public final class AndroidBridge {
         return publishToAppStorage(context, source, name, mime);
     }
 
-    private static SavedFile publishToDownloads(Context context, File source, String name,
-                                                String mime) throws IOException {
+    private static SavedFile publishToDownloads(Context context, File source, String name) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         String relativeDir = Environment.DIRECTORY_DOWNLOADS + "/" + EXPORT_FOLDER + "/";
         String displayName = uniqueMediaStoreName(resolver, relativeDir, name);
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, displayName);
-        values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+        values.put(MediaStore.MediaColumns.MIME_TYPE, mediaStoreMimeType(name));
         values.put(MediaStore.MediaColumns.RELATIVE_PATH, relativeDir);
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
@@ -241,9 +242,23 @@ public final class AndroidBridge {
             }
             throw new IOException(error.getMessage() != null ? error.getMessage() : "MediaStore write failed", error);
         }
+        try (Cursor cursor = resolver.query(uri, new String[]{MediaStore.MediaColumns.DISPLAY_NAME},
+                null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && cursor.getString(0) != null) {
+                displayName = cursor.getString(0);
+            }
+        }
         String location = Environment.DIRECTORY_DOWNLOADS + "/" + EXPORT_FOLDER + "/" + displayName;
         Log.i(TAG, "saved via MediaStore: " + uri + " (" + location + ")");
         return new SavedFile(displayName, uri, location);
+    }
+
+    private static String mediaStoreMimeType(String name) {
+        int dot = name.lastIndexOf('.');
+        String mime = dot > 0
+                ? MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substring(dot + 1).toLowerCase(Locale.ROOT))
+                : null;
+        return mime != null ? mime : "application/octet-stream";
     }
 
     private static String uniqueMediaStoreName(ContentResolver resolver, String relativeDir, String wanted) {
