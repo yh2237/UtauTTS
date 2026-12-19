@@ -58,8 +58,12 @@ func r2Request(client *http.Client, method, address string, body []byte, item as
 		return nil, err
 	}
 	if method == "PUT" {
+		cache := item.CacheControl
+		if cache == "" {
+			cache = immutableCache
+		}
 		req.Header.Set("Content-Type", item.ContentType)
-		req.Header.Set("Cache-Control", immutableCache)
+		req.Header.Set("Cache-Control", cache)
 		req.Header.Set("X-Amz-Meta-Sha256", item.SHA256)
 	}
 	signR2(req, hash, keyID, secret, time.Now())
@@ -107,8 +111,8 @@ func sigV4EscapePath(path string) string {
 	return b.String()
 }
 
-func uploadOne(client *http.Client, output, bucket, account, keyID, secret string, item asset) error {
-	file, err := checkedFile(filepath.Join(output, "r2"), item.Path)
+func uploadOne(client *http.Client, dir, bucket, account, keyID, secret string, item asset) error {
+	file, err := checkedFile(dir, item.Path)
 	if err != nil {
 		return err
 	}
@@ -138,13 +142,40 @@ func uploadOne(client *http.Client, output, bucket, account, keyID, secret strin
 	}
 	return nil
 }
-func upload(output, bucket, account string) error {
+func r2Credentials(bucket, account string) (string, string, error) {
 	if bucket == "" || account == "" {
-		return fmt.Errorf("R2 bucket and Cloudflare account id are required")
+		return "", "", fmt.Errorf("R2 bucket and Cloudflare account id are required")
 	}
 	keyID, secret := os.Getenv("AWS_ACCESS_KEY_ID"), os.Getenv("AWS_SECRET_ACCESS_KEY")
 	if keyID == "" || secret == "" {
-		return fmt.Errorf("R2 access key and secret are required")
+		return "", "", fmt.Errorf("R2 access key and secret are required")
+	}
+	return keyID, secret, nil
+}
+
+func publish(output, bucket, account string) error {
+	keyID, secret, err := r2Credentials(bucket, account)
+	if err != nil {
+		return err
+	}
+	m, err := loadManifest(output)
+	if err != nil {
+		return err
+	}
+	if m.Pointer == nil {
+		return fmt.Errorf("manifest has no editor pointer")
+	}
+	if err := uploadOne(&http.Client{Timeout: time.Minute}, output, bucket, account, keyID, secret, *m.Pointer); err != nil {
+		return err
+	}
+	fmt.Printf("Published %s: %s\n", m.Pointer.Key, m.DeploymentID)
+	return nil
+}
+
+func upload(output, bucket, account string) error {
+	keyID, secret, err := r2Credentials(bucket, account)
+	if err != nil {
+		return err
 	}
 	m, err := loadManifest(output)
 	if err != nil {
@@ -160,7 +191,7 @@ func upload(output, bucket, account string) error {
 		go func() {
 			defer workers.Done()
 			for item := range jobs {
-				failures <- uploadOne(client, output, bucket, account, keyID, secret, item)
+				failures <- uploadOne(client, filepath.Join(output, "r2"), bucket, account, keyID, secret, item)
 			}
 		}()
 	}

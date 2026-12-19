@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -31,23 +30,19 @@ var (
 	deploymentIDPattern   = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}$`)
 )
 
-const pageLimit = 25 << 20
 const immutableCache = "public, max-age=31536000, immutable"
 
 // referencePrefixは、参照照合のモデル（tools/web-reference/export.pyの出力）を置くR2の場所。
 // モデルは大きいので配信ごとには置かず、書き出し直したときだけ版を上げる。
 const referencePrefix = "utautts/reference/2026-11-03"
 
-// isolationHeadersは、参照照合の推論を複数スレッドで動かすためのcross-origin isolation。
-// R2から読む素材にCORPが要らないよう、COEPはcredentiallessにする（対応しないブラウザは1スレッドで動く）。
-const isolationHeaders = "  Cross-Origin-Opener-Policy: same-origin\n  Cross-Origin-Embedder-Policy: credentialless\n"
-
 type asset struct {
-	Path        string `json:"path"`
-	Key         string `json:"key"`
-	Size        int64  `json:"size"`
-	SHA256      string `json:"sha256"`
-	ContentType string `json:"content_type"`
+	Path         string `json:"path"`
+	Key          string `json:"key"`
+	Size         int64  `json:"size"`
+	SHA256       string `json:"sha256"`
+	ContentType  string `json:"content_type"`
+	CacheControl string `json:"cache_control,omitempty"`
 }
 
 type manifest struct {
@@ -57,7 +52,9 @@ type manifest struct {
 	DeploymentID string  `json:"deployment_id"`
 	AssetBaseURL string  `json:"asset_base_url"`
 	R2Prefix     string  `json:"r2_prefix"`
+	Editor       string  `json:"editor"`
 	Assets       []asset `json:"assets,omitempty"`
+	Pointer      *asset  `json:"pointer,omitempty"`
 }
 
 // releaseVersionは正式版（vX.X.X）とベータ版（vX.X.X-beta.N）の版の形式。
@@ -97,11 +94,11 @@ func deploymentPlan(event, ref, preview, revision, runID, attempt, version strin
 	} else {
 		return nil, errors.New("deployments require a release tag or a manual preview")
 	}
-	channel, branch := "previews", "preview-"+label
+	channel, alias := "previews", label
 	if production {
-		channel, branch = "releases", "main"
+		channel, alias = "releases", "current"
 	}
-	return map[string]string{"channel": channel, "branch": branch, "deployment_id": fmt.Sprintf("%s-%s-%s-%s", label, revision[:12], runID, attempt), "version": version, "revision": revision}, nil
+	return map[string]string{"channel": channel, "alias": alias, "deployment_id": fmt.Sprintf("%s-%s-%s-%s", label, revision[:12], runID, attempt), "version": version, "revision": revision}, nil
 }
 
 func readJSON(file string, value any) error {
@@ -111,12 +108,16 @@ func readJSON(file string, value any) error {
 	}
 	return json.Unmarshal([]byte(strings.TrimPrefix(string(data), "\ufeff")), value)
 }
-func writeJSON(file string, value any) error {
+func jsonBytes(value any) ([]byte, error) {
 	data, err := json.MarshalIndent(value, "", "  ")
+	return append(data, '\n'), err
+}
+func writeJSON(file string, value any) error {
+	data, err := jsonBytes(value)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(file, append(data, '\n'), 0644)
+	return os.WriteFile(file, data, 0644)
 }
 func checkedFile(root, relative string) (string, error) {
 	base, err := filepath.Abs(root)
@@ -198,6 +199,8 @@ func contentType(file string) string {
 		return "application/json"
 	case ".wav":
 		return "audio/wav"
+	case ".html":
+		return "text/html; charset=utf-8"
 	}
 	if kind := mime.TypeByExtension(filepath.Ext(file)); kind != "" {
 		return kind
@@ -205,8 +208,7 @@ func contentType(file string) string {
 	return "application/octet-stream"
 }
 
-// assembleはPages（/editor/にエディタ）とR2の配置を作る。サイト（/）はprofileリポジトリのPagesプロジェクトが出し、/editor/と/app/をここへ転送する。
-func assemble(source, output, publicURL, id, version, revision, channel string) (manifest, error) {
+func assemble(source, output, publicURL, id, alias, version, revision, channel string) (manifest, error) {
 	var result manifest
 	if err := toolutil.RequireUnderOut(output, "output", false); err != nil {
 		return result, err
@@ -233,6 +235,9 @@ func assemble(source, output, publicURL, id, version, revision, channel string) 
 	if channel != "releases" && channel != "previews" {
 		return result, errors.New("invalid channel")
 	}
+	if !previewPattern.MatchString(alias) || (channel == "releases" && alias != "current") {
+		return result, errors.New("alias must be current for releases, or 1-40 lowercase letters, digits or hyphens for previews")
+	}
 	u, err := url.Parse(publicURL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return result, errors.New("R2 public URL must be an absolute HTTP(S) directory URL without credentials")
@@ -246,21 +251,34 @@ func assemble(source, output, publicURL, id, version, revision, channel string) 
 			return result, err
 		}
 	}
-	result = manifest{Version: version, Revision: revision, Channel: channel, DeploymentID: id, R2Prefix: "utautts/" + channel + "/" + id}
-	result.AssetBaseURL = strings.TrimRight(publicURL, "/") + "/" + result.R2Prefix + "/"
-	app := filepath.Join(output, "pages", "app", id)
-	if err := os.MkdirAll(app, 0755); err != nil {
-		return result, err
+	result = manifest{Version: version, Revision: revision, Channel: channel, DeploymentID: id, R2Prefix: "utautts/" + channel + "/" + id, Editor: "editor/"}
+	if channel == "previews" {
+		result.Editor += "previews/" + alias + "/"
 	}
-	for _, name := range hostFiles {
-		if err := toolutil.CopyFileExclusive(filepath.Join(source, name), filepath.Join(app, name)); err != nil {
-			return result, err
+	result.AssetBaseURL = strings.TrimRight(publicURL, "/") + "/" + result.R2Prefix + "/"
+	add := func(name string, data []byte) error {
+		dst := filepath.Join(output, "r2", filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+			return err
 		}
+		if err := os.WriteFile(dst, data, 0644); err != nil {
+			return err
+		}
+		result.Assets = append(result.Assets, asset{Path: name, Key: result.R2Prefix + "/" + name, Size: int64(len(data)), SHA256: toolutil.SHA256Hex(data), ContentType: contentType(name)})
+		return nil
 	}
 	config, _ := json.Marshal(map[string]string{"assetBaseURL": result.AssetBaseURL,
 		"referenceBaseURL": strings.TrimRight(publicURL, "/") + "/" + referencePrefix + "/"})
-	if err := os.WriteFile(filepath.Join(app, "config.js"), []byte("globalThis.UtauTTSConfig = "+strings.ReplaceAll(string(config), `":"`, `": "`)+";\n"), 0644); err != nil {
-		return result, err
+	for _, name := range hostFiles {
+		data := []byte("globalThis.UtauTTSConfig = " + strings.ReplaceAll(string(config), `":"`, `": "`) + ";\n")
+		if name != "config.js" {
+			if data, err = os.ReadFile(filepath.Join(source, name)); err != nil {
+				return result, err
+			}
+		}
+		if err := add("app/"+name, data); err != nil {
+			return result, err
+		}
 	}
 	html, err := os.ReadFile(filepath.Join(source, "index.html"))
 	if err != nil {
@@ -272,18 +290,10 @@ func assemble(source, output, publicURL, id, version, revision, channel string) 
 		if !strings.Contains(page, old) {
 			return result, fmt.Errorf("index.html is missing %s", old)
 		}
-		page = strings.ReplaceAll(page, old, `src="../app/`+id+`/`+name+`"`)
+		page = strings.ReplaceAll(page, old, `src="/app/`+channel+`/`+id+`/`+name+`"`)
 	}
-	pages := filepath.Join(output, "pages")
-	if err := os.MkdirAll(filepath.Join(pages, "editor"), 0755); err != nil {
+	if err := add("editor.html", []byte(page)); err != nil {
 		return result, err
-	}
-	headers := "/*\n  X-Content-Type-Options: nosniff\n/\n  Cache-Control: no-cache\n/index.html\n  Cache-Control: no-cache\n/editor/\n  Cache-Control: no-cache\n/editor/index.html\n  Cache-Control: no-cache\n/deployment.json\n  Cache-Control: no-cache\n/app/*\n  Cache-Control: " + immutableCache + "\n/assets/*\n  Cache-Control: " + immutableCache + "\n" +
-		"/editor/*\n" + isolationHeaders + "/app/*\n" + isolationHeaders
-	for file, value := range map[string]string{"editor/index.html": page, "404.html": "<!doctype html><meta charset=utf-8><title>404</title>Not found\n", "_headers": headers} {
-		if err := os.WriteFile(filepath.Join(pages, filepath.FromSlash(file)), []byte(value), 0644); err != nil {
-			return result, err
-		}
 	}
 	for _, name := range deps {
 		file, _ := checkedFile(source, name)
@@ -291,36 +301,25 @@ func assemble(source, output, publicURL, id, version, revision, channel string) 
 		if err != nil {
 			return result, err
 		}
-		dst := filepath.Join(output, "r2", filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
+		if err := add(name, data); err != nil {
 			return result, err
 		}
-		if err := os.WriteFile(dst, data, 0644); err != nil {
-			return result, err
-		}
-		result.Assets = append(result.Assets, asset{name, result.R2Prefix + "/" + name, int64(len(data)), toolutil.SHA256Hex(data), contentType(file)})
-	}
-	if err := writeJSON(filepath.Join(output, "upload-manifest.json"), result); err != nil {
-		return result, err
 	}
 	public := result
 	public.Assets = nil
-	if err := writeJSON(filepath.Join(pages, "deployment.json"), public); err != nil {
-		return result, err
-	}
-	err = filepath.Walk(pages, func(file string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		if info.Mode().IsRegular() && info.Size() > pageLimit {
-			return fmt.Errorf("Pages asset exceeds 25 MiB: %s", file)
-		}
-		return nil
-	})
+	pointer, err := jsonBytes(public)
 	if err != nil {
 		return result, err
 	}
-	fmt.Printf("R2: %d files\nAsset URL: %s\n", len(result.Assets), result.AssetBaseURL)
+	if err := os.WriteFile(filepath.Join(output, "deployment.json"), pointer, 0644); err != nil {
+		return result, err
+	}
+	result.Pointer = &asset{Path: "deployment.json", Key: "utautts/" + channel + "/" + alias + ".json", Size: int64(len(pointer)),
+		SHA256: toolutil.SHA256Hex(pointer), ContentType: "application/json", CacheControl: "no-cache"}
+	if err := writeJSON(filepath.Join(output, "upload-manifest.json"), result); err != nil {
+		return result, err
+	}
+	fmt.Printf("R2: %d files\nAsset URL: %s\nEditor: /%s\n", len(result.Assets), result.AssetBaseURL, result.Editor)
 	return result, nil
 }
 func loadManifest(output string) (manifest, error) {
@@ -397,50 +396,42 @@ func checkAssets(output, origin string, client *http.Client) error {
 	fmt.Printf("R2 public assets verified for %s\n", origin)
 	return nil
 }
-func checkPublic(output, pagesURL string, client *http.Client) error {
+func checkPublic(output, siteURL string, client *http.Client) error {
 	m, err := loadManifest(output)
 	if err != nil {
 		return err
 	}
-	u, err := url.Parse(pagesURL)
+	u, err := url.Parse(siteURL)
 	if err != nil {
 		return err
 	}
 	origin := u.Scheme + "://" + u.Host
-	base := strings.TrimRight(pagesURL, "/") + "/"
-	_, data, err := requestPublic(client, base+"deployment.json", "GET", "")
+	app := "/app/" + m.Channel + "/" + m.DeploymentID + "/"
+	h, html, err := requestPublic(client, origin+"/"+m.Editor, "GET", "")
 	if err != nil {
 		return err
 	}
-	var served manifest
-	if err := json.Unmarshal(data, &served); err != nil {
-		return err
+	if !strings.Contains(string(html), `src="`+app+`bootstrap.js"`) {
+		return errors.New("site editor does not reference the packaged runtime")
 	}
-	if served.DeploymentID != m.DeploymentID {
-		return errors.New("Pages is serving a different deployment")
-	}
-	_, html, err := requestPublic(client, base+"editor/", "GET", "")
-	if err != nil {
-		return err
-	}
-	if !strings.Contains(string(html), "app/"+m.DeploymentID+"/bootstrap.js") {
-		return errors.New("Pages editor does not reference the packaged runtime")
+	if h.Get("Cross-Origin-Opener-Policy") != "same-origin" || h.Get("Cross-Origin-Embedder-Policy") == "" {
+		return errors.New("site editor is not cross-origin isolated")
 	}
 	for _, name := range hostFiles {
-		if _, _, err := requestPublic(client, base+path.Join("app", m.DeploymentID, name), "HEAD", ""); err != nil {
+		if _, _, err := requestPublic(client, origin+app+name, "HEAD", ""); err != nil {
 			return err
 		}
 	}
 	if err := checkAssets(output, origin, client); err != nil {
 		return err
 	}
-	fmt.Printf("Pages entry point and R2 public assets verified: %s\n", base)
+	fmt.Printf("Editor and R2 public assets verified: %s/%s\n", origin, m.Editor)
 	return nil
 }
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("expected plan, package, package-reference, upload, verify, or verify-assets")
+		return errors.New("expected plan, package, package-reference, upload, publish, verify, or verify-assets")
 	}
 	f := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	switch args[0] {
@@ -463,7 +454,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		for _, key := range []string{"channel", "branch", "deployment_id", "version", "revision"} {
+		for _, key := range []string{"channel", "alias", "deployment_id", "version", "revision"} {
 			fmt.Printf("%s=%s\n", key, values[key])
 		}
 		return nil
@@ -472,13 +463,14 @@ func run(args []string) error {
 		output := f.String("output", "out/cloudflare", "")
 		publicURL := f.String("public-url", "", "")
 		id := f.String("deployment-id", "", "")
+		alias := f.String("alias", "", "")
 		version := f.String("version", "", "")
 		revision := f.String("revision", "", "")
 		channel := f.String("channel", "", "")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
-		_, err := assemble(*source, *output, *publicURL, *id, *version, *revision, *channel)
+		_, err := assemble(*source, *output, *publicURL, *id, *alias, *version, *revision, *channel)
 		return err
 	case "package-reference":
 		source := f.String("source", "web/dist/reference", "")
@@ -487,21 +479,24 @@ func run(args []string) error {
 			return err
 		}
 		return packageReference(*source, *output)
-	case "upload", "verify", "verify-assets":
+	case "upload", "publish", "verify", "verify-assets":
 		output := f.String("output", "out/cloudflare", "")
 		bucket := f.String("bucket", os.Getenv("CF_R2_BUCKET"), "")
 		account := f.String("account-id", os.Getenv("CLOUDFLARE_ACCOUNT_ID"), "")
-		pagesURL := f.String("pages-url", "", "")
+		siteURL := f.String("site-url", "", "")
 		origin := f.String("origin", "", "")
 		if err := f.Parse(args[1:]); err != nil {
 			return err
 		}
-		if args[0] == "upload" {
+		switch args[0] {
+		case "upload":
 			return upload(*output, *bucket, *account)
+		case "publish":
+			return publish(*output, *bucket, *account)
 		}
 		client := &http.Client{Timeout: 60 * time.Second}
 		if args[0] == "verify" {
-			return checkPublic(*output, *pagesURL, client)
+			return checkPublic(*output, *siteURL, client)
 		}
 		return checkAssets(*output, *origin, client)
 	default:
@@ -544,7 +539,7 @@ func packageReference(source, output string) error {
 		if err := os.WriteFile(dst, data, 0644); err != nil {
 			return err
 		}
-		result.Assets = append(result.Assets, asset{name, referencePrefix + "/" + name, int64(len(data)), toolutil.SHA256Hex(data), contentType(file)})
+		result.Assets = append(result.Assets, asset{Path: name, Key: referencePrefix + "/" + name, Size: int64(len(data)), SHA256: toolutil.SHA256Hex(data), ContentType: contentType(file)})
 		return nil
 	})
 	if err != nil {

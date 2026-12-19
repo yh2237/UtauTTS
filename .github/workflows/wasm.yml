@@ -64,9 +64,6 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    outputs:
-      branch: ${{ steps.plan.outputs.branch }}
-      channel: ${{ steps.plan.outputs.channel }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-go@v7
@@ -78,18 +75,16 @@ jobs:
           python-version: '3.12'
       - name: Check deployment settings
         env:
-          CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT }}
           CF_R2_BUCKET: ${{ vars.CF_R2_BUCKET }}
           R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: |
           python - <<'PY'
           import os
-          names = ('CF_PAGES_PROJECT', 'CF_R2_BUCKET', 'R2_PUBLIC_BASE_URL',
-                   'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY')
+          names = ('CF_R2_BUCKET', 'R2_PUBLIC_BASE_URL',
+                   'CLOUDFLARE_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY')
           missing = [name for name in names if not os.environ.get(name)]
           if missing:
               raise SystemExit('Missing GitHub Variables/Secrets: ' + ', '.join(missing))
@@ -184,15 +179,16 @@ jobs:
           path: out/cloudflare-smoke-*/*.png
           retention-days: 7
           if-no-files-found: ignore
-      - name: Split Pages and R2 assets
+      - name: Package editor for R2
         env:
           R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
           DEPLOYMENT_ID: ${{ steps.plan.outputs.deployment_id }}
+          ALIAS: ${{ steps.plan.outputs.alias }}
           VERSION: ${{ steps.plan.outputs.version }}
           CHANNEL: ${{ steps.plan.outputs.channel }}
         run: |
           go run ./cmd/tools/cloudflare package --output out/cloudflare --public-url "$R2_PUBLIC_BASE_URL" \
-            --deployment-id "$DEPLOYMENT_ID" --version "$VERSION" --revision "$GITHUB_SHA" --channel "$CHANNEL"
+            --deployment-id "$DEPLOYMENT_ID" --alias "$ALIAS" --version "$VERSION" --revision "$GITHUB_SHA" --channel "$CHANNEL"
       - uses: actions/upload-artifact@v4
         with:
           name: utautts-cloudflare
@@ -204,11 +200,14 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      SITE_URL: https://utautts.yh.contact
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CF_R2_BUCKET: ${{ vars.CF_R2_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -218,29 +217,13 @@ jobs:
           name: utautts-cloudflare
           path: out/cloudflare
       - name: Upload and verify R2 assets
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CF_R2_BUCKET: ${{ vars.CF_R2_BUCKET }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: go run ./cmd/tools/cloudflare upload
+      - name: Check R2 public access before switching the editor
+        run: go run ./cmd/tools/cloudflare verify-assets --origin "$SITE_URL"
+      - name: Switch the editor to this deployment
+        run: go run ./cmd/tools/cloudflare publish
+      - name: Verify the editor on the site
         run: |
-          go run ./cmd/tools/cloudflare upload
-      - name: Check R2 public access before publishing Pages
-        env:
-          CF_PAGES_PROJECT: ${{ vars.CF_PAGES_PROJECT }}
-        run: go run ./cmd/tools/cloudflare verify-assets --origin "https://${CF_PAGES_PROJECT}.pages.dev"
-      - name: Publish to Cloudflare Pages
-        id: pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: '4'
-          command: pages deploy out/cloudflare/pages --project-name=${{ vars.CF_PAGES_PROJECT }} --branch=${{ needs.build.outputs.branch }}
-      - name: Verify deployed entry point and R2 assets
-        env:
-          DEPLOYMENT_URL: ${{ steps.pages.outputs.deployment-url }}
-        run: |
-          go run ./cmd/tools/cloudflare verify --pages-url "$DEPLOYMENT_URL"
+          go run ./cmd/tools/cloudflare verify --site-url "$SITE_URL"
           echo "### wasm deployment" >> "$GITHUB_STEP_SUMMARY"
-          echo "Editor: ${DEPLOYMENT_URL%/}/editor/" >> "$GITHUB_STEP_SUMMARY"
+          echo "Editor: $SITE_URL/$(jq -r .editor out/cloudflare/upload-manifest.json)" >> "$GITHUB_STEP_SUMMARY"

@@ -64,28 +64,44 @@ func TestPackage(t *testing.T) {
 	}
 	write("web/dist/out/private.wav", "private")
 	write("web/dist/world/utautts-world-mt.worker.js", "// legacy emscripten worker")
-	m, err := assemble(source, output, "https://assets.example.test", "v1.2.3-abc-123-1", "v1.2.3", strings.Repeat("a", 40), "releases")
+	m, err := assemble(source, output, "https://assets.example.test", "v1.2.3-abc-123-1", "current", "v1.2.3", strings.Repeat("a", 40), "releases")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(m.Assets) == 0 || m.Assets[0].Key == "" {
 		t.Fatal("empty assets")
 	}
-	editor, err := os.ReadFile(filepath.Join(output, "pages", "editor", "index.html"))
-	if err != nil {
-		t.Fatal(err)
+	read := func(name string) string {
+		data, err := os.ReadFile(filepath.Join(output, filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
 	}
-	if !strings.Contains(string(editor), `src="../app/v1.2.3-abc-123-1/bootstrap.js"`) {
+	if !strings.Contains(read("r2/editor.html"), `src="/app/releases/v1.2.3-abc-123-1/bootstrap.js"`) {
 		t.Fatal("editor page does not load the packaged runtime")
 	}
-	if _, err := os.Stat(filepath.Join(output, "pages", "index.html")); !os.IsNotExist(err) {
-		t.Fatalf("Pages root has a website: %v", err)
+	if !strings.Contains(read("r2/app/config.js"), `"assetBaseURL": "https://assets.example.test/utautts/releases/v1.2.3-abc-123-1/"`) {
+		t.Fatal("config does not point at the R2 assets")
+	}
+	keys := map[string]asset{}
+	for _, a := range m.Assets {
+		keys[a.Key] = a
+	}
+	if keys["utautts/releases/v1.2.3-abc-123-1/editor.html"].ContentType != "text/html; charset=utf-8" || keys["utautts/releases/v1.2.3-abc-123-1/app/bootstrap.js"].ContentType != "application/javascript" {
+		t.Fatalf("editor files are not uploaded with the release: %v", m.Assets)
+	}
+	if m.Editor != "editor/" || m.Pointer == nil || m.Pointer.Key != "utautts/releases/current.json" || m.Pointer.CacheControl != "no-cache" {
+		t.Fatalf("release must replace the current editor pointer: %q %+v", m.Editor, m.Pointer)
+	}
+	if pointer := read("deployment.json"); !strings.Contains(pointer, `"deployment_id": "v1.2.3-abc-123-1"`) || strings.Contains(pointer, `"assets"`) {
+		t.Fatalf("pointer: %s", pointer)
+	}
+	if _, err := os.Stat(filepath.Join(output, "pages")); !os.IsNotExist(err) {
+		t.Fatalf("package still has a Pages directory: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(output, "r2", "web", "dist", "out")); !os.IsNotExist(err) {
 		t.Fatalf("debug output included: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(output, "pages", "utautts.wasm")); !os.IsNotExist(err) {
-		t.Fatal("wasm was copied to Pages")
 	}
 	if _, err := os.Stat(filepath.Join(output, "r2", "utautts.wasm")); err != nil {
 		t.Fatal(err)
@@ -93,29 +109,35 @@ func TestPackage(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(output, "r2", "web", "dist", "world", "utautts-world-mt.worker.js")); err != nil {
 		t.Fatalf("optional worker file missing when present in source: %v", err)
 	}
-	if _, err := assemble(source, output, "https://assets.example.test", "v1.2.3-abc-123-1", "v1.2.3", strings.Repeat("a", 40), "releases"); err == nil || !strings.Contains(err.Error(), "overwrite") {
+	if _, err := assemble(source, output, "https://assets.example.test", "v1.2.3-abc-123-1", "current", "v1.2.3", strings.Repeat("a", 40), "releases"); err == nil || !strings.Contains(err.Error(), "overwrite") {
 		t.Fatalf("expected overwrite refusal: %v", err)
 	}
 }
 
 func TestPackageInvalid(t *testing.T) {
 	source, output := fixture(t)
-	for _, tc := range []struct{ url, id string }{{"relative/assets", "valid"}, {"https://name@example.test/", "valid"}, {"https://assets.example.test", "../unsafe"}} {
-		_, err := assemble(source, output, tc.url, tc.id, "v1.2.3", strings.Repeat("a", 40), "releases")
+	for _, tc := range []struct{ url, id, alias, channel string }{
+		{"relative/assets", "valid", "current", "releases"},
+		{"https://name@example.test/", "valid", "current", "releases"},
+		{"https://assets.example.test", "../unsafe", "current", "releases"},
+		{"https://assets.example.test", "valid", "dev", "releases"},
+		{"https://assets.example.test", "valid", "../unsafe", "previews"},
+	} {
+		_, err := assemble(source, output, tc.url, tc.id, tc.alias, "v1.2.3", strings.Repeat("a", 40), tc.channel)
 		if err == nil {
 			t.Fatalf("accepted %v", tc)
 		}
 	}
-	if _, err := assemble(source, source, "https://assets.example.test", "valid", "v1.2.3", strings.Repeat("a", 40), "releases"); err == nil {
+	if _, err := assemble(source, source, "https://assets.example.test", "valid", "current", "v1.2.3", strings.Repeat("a", 40), "releases"); err == nil {
 		t.Fatal("accepted output outside out")
 	}
-	if _, err := assemble(source, filepath.Join(source, "nested"), "https://assets.example.test", "valid", "v1.2.3", strings.Repeat("a", 40), "releases"); err == nil || !strings.Contains(err.Error(), "separate") {
+	if _, err := assemble(source, filepath.Join(source, "nested"), "https://assets.example.test", "valid", "current", "v1.2.3", strings.Repeat("a", 40), "releases"); err == nil || !strings.Contains(err.Error(), "separate") {
 		t.Fatalf("accepted nested output: %v", err)
 	}
 	if err := os.Remove(filepath.Join(source, "web/dist/world/utautts-world.wasm")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := assemble(source, output, "https://assets.example.test", "valid", "v1.2.3", strings.Repeat("a", 40), "releases"); err == nil || !strings.Contains(err.Error(), "missing or invalid") {
+	if _, err := assemble(source, output, "https://assets.example.test", "valid", "current", "v1.2.3", strings.Repeat("a", 40), "releases"); err == nil || !strings.Contains(err.Error(), "missing or invalid") {
 		t.Fatalf("expected missing file: %v", err)
 	}
 	manifestFile := filepath.Join(source, "web", "dist", "models", "manifest.json")
@@ -125,21 +147,21 @@ func TestPackageInvalid(t *testing.T) {
 	if err := os.WriteFile(manifestFile, []byte(`{"models":["../../../../outside.json"]}`), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := assemble(source, output, "https://assets.example.test", "valid", "v1.2.3", strings.Repeat("a", 40), "releases"); err == nil || !strings.Contains(err.Error(), "missing or invalid") {
+	if _, err := assemble(source, output, "https://assets.example.test", "valid", "current", "v1.2.3", strings.Repeat("a", 40), "releases"); err == nil || !strings.Contains(err.Error(), "missing or invalid") {
 		t.Fatalf("expected traversal refusal: %v", err)
 	}
 }
 
 func TestDeploymentPlan(t *testing.T) {
 	sha := strings.Repeat("a", 40)
-	for _, tc := range []struct{ event, ref, preview, branch string }{{"push", "refs/tags/v1.2.3", "dev", "main"}, {"workflow_dispatch", "refs/heads/main", "touch", "preview-touch"}} {
+	for _, tc := range []struct{ event, ref, preview, channel, alias string }{{"push", "refs/tags/v1.2.3", "dev", "releases", "current"}, {"workflow_dispatch", "refs/heads/main", "touch", "previews", "touch"}} {
 		plan, err := deploymentPlan(tc.event, tc.ref, tc.preview, sha, "123", "1", "v1.2.3")
-		if err != nil || plan["branch"] != tc.branch {
+		if err != nil || plan["channel"] != tc.channel || plan["alias"] != tc.alias {
 			t.Fatalf("%v: %v", plan, err)
 		}
 	}
 	beta, err := deploymentPlan("push", "refs/tags/v1.2.3-beta.1", "dev", sha, "123", "1", "v1.2.3-beta.1")
-	if err != nil || beta["channel"] != "previews" || beta["branch"] != "preview-v1-2-3-beta-1" {
+	if err != nil || beta["channel"] != "previews" || beta["alias"] != "v1-2-3-beta-1" {
 		t.Fatalf("beta tag must go to a preview: %v %v", beta, err)
 	}
 	for _, version := range []string{"v1.2.3-rc.1", "v1.2.3-beta", "v1.2.3+build.1", "v1.2", "v1.2.3.4", "1.2.3", "v１.2.3"} {

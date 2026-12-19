@@ -24,7 +24,13 @@ function staticServer(directory, assetServer) {
       requests.push(relative);
       response.setHeader("Access-Control-Allow-Origin", "*");
       response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-    } else if (!relative || relative.endsWith("/")) relative += "index.html";
+    } else {
+      // サイト（utautts.yh.contact）のFunctionと同じく、エディタのHTMLとホスト側のJSをR2の荷物から返す。
+      const app = "app/" + manifest.channel + "/" + manifest.deployment_id + "/";
+      if (relative === manifest.editor) relative = "editor.html";
+      else if (relative.startsWith(app)) relative = "app/" + relative.slice(app.length);
+      else { response.writeHead(404); response.end(); return; }
+    }
     const file = path.resolve(directory, relative);
     if (!file.startsWith(directory + path.sep)) { response.writeHead(400); response.end(); return; }
     fs.stat(file, (error, stat) => {
@@ -42,12 +48,12 @@ async function listen(server) {
   return "http://127.0.0.1:" + server.address().port;
 }
 
-async function capturePhone(browser, pagesURL) {
+async function capturePhone(browser, editorURL) {
   const context = await browser.newContext({ locale: "ja-JP", viewport: { width: 390, height: 844 },
     deviceScaleFactor: 3, isMobile: true, hasTouch: true });
   const page = await context.newPage();
   try {
-    await page.goto(pagesURL + "/editor/");
+    await page.goto(editorURL);
     await page.waitForSelector("#loading.hidden", { state: "attached", timeout: 180000 });
     await page.waitForFunction(() => window.utauttsQtModule && window.utauttsQtModule._utauttsCallCompleted);
     await page.waitForTimeout(1500);
@@ -326,17 +332,18 @@ async function checkResponsiveState(page) {
 
 (async () => {
   const assets = staticServer(path.join(output, "r2"), true);
-  const pages = staticServer(path.join(output, "pages"), false);
+  const site = staticServer(path.join(output, "r2"), false);
   let browser;
   try {
     const assetURL = await listen(assets);
-    const pagesURL = await listen(pages);
+    const siteURL = await listen(site);
     const revision = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
     execFileSync("go", ["run", "./cmd/tools/cloudflare", "package",
       "--output", path.relative(root, output), "--public-url", assetURL, "--deployment-id", "browser-smoke",
-      "--version", "smoke", "--revision", revision, "--channel", "previews"],
+      "--alias", "smoke", "--version", "smoke", "--revision", revision, "--channel", "previews"],
     { cwd: root, stdio: "inherit" });
     manifest = JSON.parse(fs.readFileSync(path.join(output, "upload-manifest.json"), "utf8"));
+    const editorURL = siteURL + "/" + manifest.editor;
     browser = await chromium.launch({ headless: true, args: [
       "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
     ] });
@@ -389,7 +396,7 @@ async function checkResponsiveState(page) {
           }
         };
       });
-      await page.goto(pagesURL + (mode === "responsive" || mode === "automatic-mobile" ? "/editor/" : mobile ? "/editor/?mobile=1" : "/editor/?mobile=0"));
+      await page.goto(editorURL + (mode === "responsive" || mode === "automatic-mobile" ? "" : mobile ? "?mobile=1" : "?mobile=0"));
       try {
         await page.waitForSelector("#loading.hidden", { state: "attached", timeout: 180000 });
       } catch (error) {
@@ -425,13 +432,13 @@ async function checkResponsiveState(page) {
       assert.deepEqual(errors, [], "layout JavaScript/QML errors");
       await page.close();
     }
-    await capturePhone(browser, pagesURL);
+    await capturePhone(browser, editorURL);
     assert.ok(requests.includes("utautts.wasm"), "Qt wasm must load from the asset origin");
     assert.ok(requests.includes("web/dist/openjtalk/dict/sys.dic"));
     assert.ok(requests.some(file => file.startsWith("web/dist/voice/") && file.endsWith(".wav")));
-    console.log("Pages/R2 browser smoke test passed");
+    console.log("Site/R2 browser smoke test passed");
   } finally {
     if (browser) await browser.close();
-    await Promise.all([assets, pages].map(server => new Promise(resolve => server.close(resolve))));
+    await Promise.all([assets, site].map(server => new Promise(resolve => server.close(resolve))));
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });
