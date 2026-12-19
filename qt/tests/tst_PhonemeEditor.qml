@@ -100,6 +100,16 @@ TestCase {
         compare(editor.lanesViewHeight, editor.lanesMinimumHeight);
     }
 
+    function test_rollScrollBarStopsAboveSplitHandle() {
+        const scrollBar = findChild(editor, "rollScrollBar");
+        const handle = findChild(editor, "lanesSplitHandle");
+        verify(scrollBar !== null && handle !== null);
+        compare(scrollBar.height, editor.rollHeight);
+        const scrollBarBottom = scrollBar.mapToItem(editor, 0, scrollBar.height).y;
+        const handleTop = handle.mapToItem(editor, 0, 0).y;
+        fuzzyCompare(scrollBarBottom, handleTop, 0.5);
+    }
+
     function test_combinedCurveDoesNotCountAutomaticPitchTwice() {
         compare(editor.frameTotalAt(5), 175);
         compare(editor.frameTotalAt(15), 75);

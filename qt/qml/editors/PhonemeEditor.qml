@@ -82,7 +82,7 @@ Item {
     property real lanesPreferredHeight: -1
     readonly property int lanesMinimumHeight: Math.round(root.exprLaneOffset(1) + 4)
     readonly property int lanesMaximumHeight: Math.max(root.lanesMinimumHeight,
-            Math.round(timelineViewport.height - lanesSplitHandle.height - root.minimumRowHeight * 2))
+            Math.round(timelineViewport.height - lanesSplitHandle.height - root.rowHeight * 2))
     readonly property int lanesViewHeight: Math.round(Math.max(root.lanesMinimumHeight,
             Math.min(root.lanesMaximumHeight, root.lanesPreferredHeight >= 0 ? root.lanesPreferredHeight
             : Math.min(root.lanesContentHeight, Math.max(root.exprLaneOffset(Math.min(root.fixedExprLaneCount + 1,
@@ -1175,7 +1175,7 @@ Item {
         x: root.width - width
         y: waveformFrame.y + root.frameInset + root.rulerHeight
         z: 1
-        height: root.lanesTop
+        height: root.rollHeight
         size: root.rollHeight / Math.max(1, root.rollContentHeight)
         stepSize: root.rowHeight / Math.max(1, root.rollContentHeight)
         policy: ScrollBar.AlwaysOn
