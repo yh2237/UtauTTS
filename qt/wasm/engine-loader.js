@@ -32,9 +32,25 @@
 
 
   async function initSync() {
-    const virtualFs = installVirtualFs({ cwd: "/" });
+    let voiceManifest = null;
+    try {
+      const response = await fetch(ENGINE_BASE + "voice/manifest.json");
+      if (!response.ok) throw new Error("voice manifest HTTP " + response.status);
+      voiceManifest = await response.json();
+    } catch (error) {
+      console.warn("bundled voice manifest unavailable", error);
+    }
+    const virtualFs = installVirtualFs({
+      cwd: "/",
+      remote: voiceManifest && voiceManifest.files ? {
+        prefix: "/voice",
+        baseURL: ENGINE_BASE + "voice/",
+        files: voiceManifest.files,
+      } : null,
+    });
     window.utauttsFs = virtualFs;
     const go = new Go();
+    go.env = { ...go.env, TMPDIR: "/tmp", XDG_CACHE_HOME: "/cache" };
     const bytes = await (await fetch(ENGINE_BASE + "utautts.wasm")).arrayBuffer();
     const { instance } = await WebAssembly.instantiate(bytes, go.importObject);
     go.run(instance);

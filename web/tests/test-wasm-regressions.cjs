@@ -116,6 +116,42 @@ test("remote FS directory discovery and exclusive checks do not download WAVs", 
   } finally { global.XMLHttpRequest = previous; }
 });
 
+test("remote FS reads synchronously when Window XHR rejects responseType arraybuffer", () => {
+  const previous = global.XMLHttpRequest;
+  const requested = [];
+  let overrideMime = "";
+  const payload = [0, 1, 127, 128, 255, 10, 13];
+  global.XMLHttpRequest = class {
+    open(method, url, async) {
+      requested.push({ method, url, async });
+    }
+    set responseType(value) {
+      throw new Error("InvalidAccessError");
+    }
+    overrideMimeType(value) {
+      overrideMime = value;
+    }
+    send() {
+      this.status = 200;
+      this.responseText = String.fromCharCode(...payload);
+    }
+  };
+  try {
+    const vfs = createVirtualFs({ remote: {
+      prefix: "/voice", baseURL: "https://example.test/voice/",
+      files: { "音源/a.wav": payload.length },
+    } });
+    assert.equal(vfs._stat("/voice/音源/a.wav").size, payload.length);
+    assert.deepEqual(Array.from(vfs.readFile("/voice/音源/a.wav")), payload);
+    assert.deepEqual(requested, [{
+      method: "GET",
+      url: "https://example.test/voice/" + encodeURIComponent("音源") + "/a.wav",
+      async: false,
+    }]);
+    assert.equal(overrideMime, "text/plain; charset=x-user-defined");
+  } finally { global.XMLHttpRequest = previous; }
+});
+
 test("remote FS prefetch is bounded, deduplicated and leaves failures retryable", async () => {
   const originalFetch = global.fetch;
   const originalXHR = global.XMLHttpRequest;
@@ -870,3 +906,200 @@ test("Worker loads MT WORLD with and without legacy .worker.js", async () => {
     }
   }
 });
+
+async function runSyncEngine(options = {}) {
+  const paths = createUtauTTSAssetPaths("https://example.test/app/index.html");
+  const engineBase = paths.engineBaseURL;
+  const voiceManifest = options.voiceManifest
+    || { files: { "音源/oto.ini": 3, "音源/a.wav": 2, "音源/Rei.bmp": 2 } };
+  const remotePayloads = new Map(Object.entries(options.remotePayloads || {}).map(([relative, bytes]) => [
+    engineBase + "voice/" + relative.split("/").map(encodeURIComponent).join("/"),
+    bytes,
+  ]));
+  const fetched = [], warnings = [], errors = [], remoteRequests = [], remoteMimeTypes = [];
+  const goInstances = [], goRuns = [], dictDirs = [], dictFiles = new Map();
+  let openJTalkOptions = null;
+  let worldOptions = null;
+  const jsonResponse = value => ({
+    ok: true,
+    status: 200,
+    async json() { return value; },
+    async arrayBuffer() { return new Uint8Array(0).buffer; },
+  });
+  const bytesResponse = bytes => ({
+    ok: true,
+    status: 200,
+    async json() { throw new Error("not JSON"); },
+    async arrayBuffer() { return new Uint8Array(bytes).buffer; },
+  });
+  async function fetchStub(url) {
+    const value = String(url);
+    fetched.push(value);
+    if (value === engineBase + "voice/manifest.json") {
+      if (options.voiceManifestFailure === "network") throw new Error("offline");
+      if (options.voiceManifestFailure === "http") {
+        return { ok: false, status: 404, async json() { throw new Error("not found"); } };
+      }
+      return jsonResponse(voiceManifest);
+    }
+    if (value === engineBase + "utautts.wasm") return bytesResponse([]);
+    if (value === engineBase + "models/manifest.json") {
+      return jsonResponse({ models: ["frame-intonation-tcn-v12.json"] });
+    }
+    if (value === engineBase + "models/frame-intonation-tcn-v12.json") return bytesResponse([1, 2, 3]);
+    if (value === paths.dictManifestURL) return jsonResponse({ files: ["sys.dic"] });
+    if (value === paths.dictBaseURL + "sys.dic") return bytesResponse([4, 5]);
+    return {
+      ok: false,
+      status: 404,
+      async json() { throw new Error("404 " + value); },
+      async arrayBuffer() { throw new Error("404 " + value); },
+    };
+  }
+  class WindowXHR {
+    open(method, url, async) {
+      if (method !== "GET" || async !== false) throw new Error("unexpected XHR " + method + " " + async);
+      this.url = url;
+      remoteRequests.push(url);
+    }
+    set responseType(value) {
+      throw new Error("InvalidAccessError");
+    }
+    overrideMimeType(value) {
+      remoteMimeTypes.push(value);
+    }
+    send() {
+      const bytes = remotePayloads.get(this.url);
+      if (!bytes) {
+        this.status = 404;
+        this.responseText = "";
+        return;
+      }
+      this.status = 200;
+      this.responseText = String.fromCharCode(...bytes);
+    }
+  }
+  let context;
+  context = vm.createContext({
+    console: {
+      log() {},
+      error(...args) { errors.push(args); },
+      warn(...args) { warnings.push(args); },
+    },
+    URL, URLSearchParams, TextEncoder, TextDecoder,
+    btoa: value => Buffer.from(value, "binary").toString("base64"),
+    setTimeout, clearTimeout,
+    location: { href: "https://example.test/app/index.html", search: "?async=0" },
+    fetch: fetchStub,
+    XMLHttpRequest: WindowXHR,
+    WebAssembly: { async instantiate() { return { instance: {} }; } },
+    Go: class {
+      constructor() {
+        this.env = {};
+        this.importObject = {};
+        goInstances.push(this);
+      }
+      run(instance) {
+        goRuns.push(instance);
+        context.utauttsWasm = { call() { return '{"ok":true,"result":{}}'; } };
+        return Promise.resolve();
+      }
+    },
+    async createUtauTTSOpenJTalk(value) {
+      openJTalkOptions = value;
+      return {
+        FS: {
+          mkdir(path) { dictDirs.push(path); },
+          writeFile(path, data) { dictFiles.set(path, Array.from(data)); },
+        },
+      };
+    },
+    createOpenJTalkBridge(module) {
+      return {
+        module, ready: false, path: "",
+        init(path) { this.path = path; this.ready = true; },
+      };
+    },
+    async createUtauTTSWorld(value) {
+      worldOptions = value;
+      return { world: true };
+    },
+    createWorldBridge(module) { return { module }; },
+  });
+  context.window = context;
+  context.utauttsAssetPaths = paths;
+  vm.runInContext(source("web/fs-shim.js"), context);
+  vm.runInContext(source("qt/wasm/engine-loader.js"), context);
+  await context.utauttsEngineReady;
+  return {
+    context, paths, engineBase, fetched, warnings, errors,
+    remoteRequests, remoteMimeTypes, dictDirs, dictFiles,
+    openJTalkOptions, worldOptions, goInstances, goRuns,
+  };
+}
+
+test("sync engine loader mounts bundled voicebank from its remote manifest", async () => {
+  const engine = await runSyncEngine({ remotePayloads: {
+    "音源/a.wav": [7, 8],
+    "音源/Rei.bmp": [66, 77],
+  } });
+  const { context, engineBase, fetched, warnings, errors } = engine;
+  assert.equal(context.utauttsAsyncMode, false);
+  assert.equal(warnings.length, 0);
+  assert.equal(errors.length, 0);
+  assert.ok(fetched.indexOf(engineBase + "voice/manifest.json")
+    < fetched.indexOf(engineBase + "utautts.wasm"));
+  assert.equal(context.utauttsFs.exists("/voice"), true);
+  assert.deepEqual(Array.from(context.utauttsFs._readdir("/voice")), ["音源"]);
+  assert.deepEqual(Array.from(context.utauttsFs._readdir("/voice/音源")),
+    ["oto.ini", "a.wav", "Rei.bmp"]);
+  assert.equal(context.utauttsFs._stat("/voice/音源/a.wav").size, 2);
+  assert.deepEqual(Array.from(engine.remoteRequests), []);
+  assert.deepEqual(Array.from(context.utauttsFs.readFile("/voice/音源/a.wav")), [7, 8]);
+  assert.deepEqual(Array.from(engine.remoteRequests), [
+    engineBase + "voice/" + encodeURIComponent("音源") + "/a.wav",
+  ]);
+  assert.deepEqual(Array.from(engine.remoteMimeTypes), ["text/plain; charset=x-user-defined"]);
+  assert.equal(context.utauttsFileUrl("/voice/音源/Rei.bmp"),
+    "data:image/bmp;base64," + Buffer.from([66, 77]).toString("base64"));
+  assert.deepEqual(Array.from(context.utauttsFs.readFile("/models/frame-intonation-tcn-v12.json")),
+    [1, 2, 3]);
+  context.utauttsMountFile("/tmp/mirror.txt", new Uint8Array([9, 10]));
+  assert.deepEqual(Array.from(context.utauttsFs.readFile("/tmp/mirror.txt")), [9, 10]);
+  assert.equal(context.utauttsOpenJTalk.ready, true);
+  assert.equal(context.utauttsOpenJTalk.path, "/dict");
+  assert.deepEqual(Array.from(engine.dictDirs), ["/dict"]);
+  assert.deepEqual(Array.from(engine.dictFiles.get("/dict/sys.dic")), [4, 5]);
+  assert.equal(engine.openJTalkOptions.locateFile("utautts-openjtalk.wasm"),
+    engineBase + "openjtalk/utautts-openjtalk.wasm");
+  assert.equal(engine.worldOptions.locateFile("utautts-world.wasm"),
+    engineBase + "world/utautts-world.wasm");
+  assert.equal(context.utauttsWorld.module.world, true);
+  assert.equal(engine.goInstances.length, 1);
+  assert.equal(engine.goInstances[0].env.TMPDIR, "/tmp");
+  assert.equal(engine.goInstances[0].env.XDG_CACHE_HOME, "/cache");
+  assert.equal(engine.goRuns.length, 1);
+  assert.ok(!fetched.some(url => url.includes("/reference/")));
+  assert.equal(context.utauttsFs.readFile("/models/reference/inference.json"), null);
+  assert.equal(context.createReferenceInference, undefined);
+});
+
+test("sync engine loader warns and continues when voice manifest is unavailable", async () => {
+  for (const voiceManifestFailure of ["network", "http"]) {
+    const engine = await runSyncEngine({ voiceManifestFailure });
+    const { context, engineBase, warnings, errors, fetched } = engine;
+    assert.equal(context.utauttsAsyncMode, false);
+    assert.equal(warnings.length, 1);
+    assert.match(String(warnings[0][0]), /bundled voice manifest unavailable/);
+    assert.equal(warnings[0].length, 2);
+    assert.equal(errors.length, 0);
+    assert.equal(context.utauttsFs.exists("/voice"), false);
+    assert.equal(context.utauttsFs.exists("/voice/音源/a.wav"), false);
+    assert.equal(context.utauttsFs.readFile("/models/frame-intonation-tcn-v12.json").length, 3);
+    assert.equal(context.utauttsOpenJTalk.ready, true);
+    assert.equal(context.utauttsWorld.module.world, true);
+    assert.ok(fetched.includes(engineBase + "models/frame-intonation-tcn-v12.json"));
+  }
+});
+
+

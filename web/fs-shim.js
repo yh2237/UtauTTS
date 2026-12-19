@@ -132,13 +132,30 @@ function createVirtualFs(options) {
       const url = remoteBase + rel.split("/").map(encodeURIComponent).join("/");
       const xhr = new XMLHttpRequest();
       xhr.open("GET", url, false);
-      xhr.responseType = "arraybuffer";
+      if (typeof xhr.overrideMimeType === "function") {
+        xhr.overrideMimeType("text/plain; charset=x-user-defined");
+      }
+      let binary = false;
+      try {
+        xhr.responseType = "arraybuffer";
+        binary = true;
+      } catch (error) {}
       xhr.send(null);
       if (xhr.status < 200 || xhr.status >= 300) {
         console.warn("fs-shim remoteFetch HTTP " + xhr.status + " for " + url);
         return false;
       }
-      fs.mountFile(remotePrefix + "/" + rel, new Uint8Array(xhr.response));
+      let bytes;
+      if (binary && xhr.response && typeof xhr.response !== "string") {
+        bytes = new Uint8Array(xhr.response);
+      } else {
+        const text = xhr.responseText;
+        bytes = new Uint8Array(text.length);
+        for (let index = 0; index < text.length; index++) {
+          bytes[index] = text.charCodeAt(index) & 0xff;
+        }
+      }
+      fs.mountFile(remotePrefix + "/" + rel, bytes);
       return true;
     } catch (error) {
       console.warn("fs-shim remoteFetch failed for " + rel + ": " + error);
