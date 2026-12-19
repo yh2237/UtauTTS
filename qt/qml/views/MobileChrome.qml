@@ -196,6 +196,11 @@ Item {
     function openSynthesisLog() { synthesisLogDialog.open(); }
     function closeSynthesisLog() { synthesisLogDialog.close(); }
 
+    Component.onCompleted: {
+        if (root.window.showOnboarding)
+            onboardingDialog.open();
+    }
+
     Connections {
         target: root.window
         function onMobileLayoutChanged() {
@@ -1213,6 +1218,7 @@ Item {
 
     MobilePageDialog {
         id: onboardingDialog
+        objectName: "mobileOnboardingDialog"
         title: root.window.translator.tr("onboarding.title")
         contentItem: OnboardingContent {
             compact: true
