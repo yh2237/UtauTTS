@@ -82,9 +82,7 @@ func cmdModels(root string, args []string) error {
 	fs := flag.NewFlagSet("models", flag.ContinueOnError)
 	defaultDst := filepath.Join(root, "models", "reference")
 	dst := defaultDst
-	pythonCmd := ""
 	fs.StringVar(&dst, "out", dst, "destination directory for reference models")
-	fs.StringVar(&pythonCmd, "python", "", "python executable for WavLM safetensors conversion")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -125,16 +123,9 @@ func cmdModels(root string, args []string) error {
 		if err := downloadVerified(wavlmWeightsAsset.URL, binPath, wavlmWeightsAsset.SHA256); err != nil {
 			return err
 		}
-		py, err := resolvePython(root, pythonCmd)
-		if err != nil {
-			return fmt.Errorf("WavLM conversion requires Python with torch, numpy, and safetensors: %w", err)
-		}
 		fmt.Printf("Converting %s to safetensors\n", binPath)
-		script := "import sys, torch; from safetensors.torch import save_file; " +
-			"state = torch.load(sys.argv[1], map_location='cpu', weights_only=True); " +
-			"save_file({k: v.contiguous() for k, v in state.items()}, sys.argv[2])"
-		if err := runCmd(root, nil, py, "-c", script, binPath, safetensorsPath); err != nil {
-			return fmt.Errorf("WavLM conversion failed (Python with torch, numpy, and safetensors is required): %w", err)
+		if err := convertTorchCheckpoint(binPath, safetensorsPath, unusedWavLMTensor); err != nil {
+			return fmt.Errorf("WavLM conversion failed: %w", err)
 		}
 	}
 	if removed, err := pruneSafetensors(safetensorsPath, unusedWavLMTensor); err != nil {

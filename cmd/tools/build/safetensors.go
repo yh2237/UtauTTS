@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"cmp"
 	"encoding/binary"
 	"encoding/json"
@@ -11,6 +12,8 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+
+	"github.com/yh2237/gograd/torchpth"
 )
 
 const wavlmUsedLayers = 6
@@ -30,6 +33,65 @@ type safetensorEntry struct {
 	DType   string   `json:"dtype"`
 	Shape   []int64  `json:"shape"`
 	Offsets [2]int64 `json:"data_offsets"`
+}
+
+func convertTorchCheckpoint(src, dst string, drop func(name string) bool) error {
+	tensors, err := torchpth.Read(src)
+	if err != nil {
+		return fmt.Errorf("%s: %w", src, err)
+	}
+	var names []string
+	for name := range tensors {
+		if !drop(name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	header := map[string]safetensorEntry{}
+	var offset int64
+	for _, name := range names {
+		t := tensors[name]
+		shape := make([]int64, len(t.Shape))
+		for i, dim := range t.Shape {
+			shape[i] = int64(dim)
+		}
+		size := int64(len(t.Data)) * 4
+		header[name] = safetensorEntry{DType: "F32", Shape: shape, Offsets: [2]int64{offset, offset + size}}
+		offset += size
+	}
+	headerJSON, err := json.Marshal(header)
+	if err != nil {
+		return err
+	}
+	for (8+len(headerJSON))%8 != 0 {
+		headerJSON = append(headerJSON, ' ')
+	}
+
+	tmp, err := os.CreateTemp(filepath.Dir(dst), filepath.Base(dst)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	w := bufio.NewWriter(tmp)
+	err = binary.Write(w, binary.LittleEndian, uint64(len(headerJSON)))
+	if err == nil {
+		_, err = w.Write(headerJSON)
+	}
+	for _, name := range names {
+		if err == nil {
+			err = binary.Write(w, binary.LittleEndian, tensors[name].Data)
+		}
+	}
+	if err == nil {
+		err = w.Flush()
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), dst)
 }
 
 func pruneSafetensors(path string, drop func(name string) bool) (int, error) {

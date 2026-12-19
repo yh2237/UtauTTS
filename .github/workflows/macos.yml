@@ -121,11 +121,6 @@ jobs:
             models/reference/kokoro-zh/zf_001.pt
           key: reference-models-${{ hashFiles('cmd/tools/build/manifest.go') }}
 
-      - name: Install model conversion tools
-        if: steps.models-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: python -m pip install --disable-pip-version-check numpy safetensors torch
-
       - name: Fetch English reference models
         shell: bash
         run: go run ./cmd/tools/build models
