@@ -22,6 +22,8 @@ third_party/open_jtalk/src/mecab/src/config.h
 .vscode/
 .codex/
 .env
+/android/release.keystore
+/android/release-keystore-password.txt
 .qt/
 aqtinstall.log
 /cmd/utautts-launcher/utautts.ico
