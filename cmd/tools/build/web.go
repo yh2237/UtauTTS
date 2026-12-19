@@ -111,6 +111,11 @@ func cmdWebGo(root string, args []string) error {
 
 	voiceZips, _ := filepath.Glob(filepath.Join(root, "voice", "*.zip"))
 	sort.Strings(voiceZips)
+	voiceDst := filepath.Join(distDir, "voice")
+	_ = os.RemoveAll(voiceDst)
+	if len(voiceZips) > 1 {
+		return fmt.Errorf("expected at most one bundled voicebank archive in voice/, found %d", len(voiceZips))
+	}
 	if len(voiceZips) > 0 {
 		stageRel := filepath.Join("out", fmt.Sprintf("web-voice-%d", os.Getpid()))
 		stageAbs := filepath.Join(root, stageRel)
@@ -119,7 +124,6 @@ func cmdWebGo(root string, args []string) error {
 		if err := runCmd(root, nil, "go", "run", "./cmd/tools/build-voice", voiceZips[0], stageRel); err != nil {
 			return fmt.Errorf("voicebank packaging failed: %w", err)
 		}
-		voiceDst := filepath.Join(distDir, "voice")
 		if err := os.MkdirAll(voiceDst, 0o755); err != nil {
 			return err
 		}
