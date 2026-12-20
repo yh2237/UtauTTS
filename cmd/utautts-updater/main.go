@@ -40,17 +40,30 @@ func main() {
 	lockToken := flag.String("lock-token", "", "internal: token of the pending update lock")
 	preserveFlag := flag.String("preserve", "voice,resamplers,wavtools,Dependencies,config.ini", "comma-separated relative paths kept from the old install")
 	elevated := flag.Bool("elevated", false, "internal: updater was relaunched with administrator privileges")
+	prepare := flag.Bool("prepare", false, "download only the files that differ from the target into <target>.stage, then exit")
+	staged := flag.Bool("staged", false, "install the package prepared in <target>.stage by -prepare")
 	flag.Parse()
 
-	if *target == "" || (*downloadURL == "" && *zipFlag == "") {
-		logf("usage: utautts-updater -target <dir> (-url <zip-url> | -zip <file>) [-pid <pid>] [-version <tag>]")
-		os.Exit(2)
-	}
 	var preserve []string
 	for _, part := range strings.Split(*preserveFlag, ",") {
 		if part = strings.TrimSpace(part); part != "" {
 			preserve = append(preserve, part)
 		}
+	}
+	if *prepare {
+		if *target == "" || *downloadURL == "" {
+			logf("usage: utautts-updater -prepare -target <dir> -url <zip-url>")
+			os.Exit(2)
+		}
+		if err := runPrepare(*target, *downloadURL, preserve); err != nil {
+			logf("delta update preparation failed: %v", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if *target == "" || (*downloadURL == "" && *zipFlag == "" && !*staged) {
+		logf("usage: utautts-updater -target <dir> (-url <zip-url> | -zip <file> | -staged) [-pid <pid>] [-version <tag>]")
+		os.Exit(2)
 	}
 
 	ok := true
@@ -86,7 +99,7 @@ func main() {
 		}
 	}
 	if ok {
-		if err := run(*target, *downloadURL, *zipFlag, *pid, *version, preserve, *deleteZip); err != nil {
+		if err := run(*target, *downloadURL, *zipFlag, *staged, *pid, *version, preserve, *deleteZip); err != nil {
 			ok = false
 			updateErr = err
 			logf("update failed: %v", err)
@@ -130,7 +143,7 @@ func detachFromTarget(target string) error {
 	return nil
 }
 
-func run(target, url, zipPath string, pid int, version string, preserve []string, deleteLocalZip bool) error {
+func run(target, url, zipPath string, staged bool, pid int, version string, preserve []string, deleteLocalZip bool) error {
 	logf("utautts-updater start: target=%s version=%s", target, version)
 	absolute, err := filepath.Abs(target)
 	if err != nil {
@@ -151,37 +164,43 @@ func run(target, url, zipPath string, pid int, version string, preserve []string
 	stage := target + ".stage"
 	old := target + ".old"
 
-	downloaded := zipPath == ""
-	if downloaded {
+	downloaded := !staged && zipPath == ""
+	if staged {
+		if !packageLooksValid(stage) {
+			return fmt.Errorf("prepared stage is missing or incomplete: %s", stage)
+		}
+		logf("using prepared stage: %s", stage)
+	} else {
+		if downloaded {
+			started := time.Now()
+			zipPath = filepath.Join(os.TempDir(), "utautts-update-"+sanitizeToken(version)+".zip")
+			if err := download(url, zipPath); err != nil {
+				return err
+			}
+			logf("download completed in %s", time.Since(started).Round(time.Millisecond))
+		} else {
+			logf("using local archive: %s", zipPath)
+			if info, err := os.Stat(zipPath); err != nil || info.IsDir() {
+				return fmt.Errorf("local archive is not a file: %s", zipPath)
+			}
+		}
 		started := time.Now()
-		zipPath = filepath.Join(os.TempDir(), "utautts-update-"+sanitizeToken(version)+".zip")
-		if err := download(url, zipPath); err != nil {
+		if err := os.RemoveAll(stage); err != nil {
 			return err
 		}
-		logf("download completed in %s", time.Since(started).Round(time.Millisecond))
-	} else {
-		logf("using local archive: %s", zipPath)
-		if info, err := os.Stat(zipPath); err != nil || info.IsDir() {
-			return fmt.Errorf("local archive is not a file: %s", zipPath)
+		if err := extractZip(zipPath, stage); err != nil {
+			return err
 		}
+		if err := normalizeStage(stage); err != nil {
+			return err
+		}
+		logf("archive staged in %s", time.Since(started).Round(time.Millisecond))
 	}
-
-	started := time.Now()
-	if err := os.RemoveAll(stage); err != nil {
-		return err
-	}
-	if err := extractZip(zipPath, stage); err != nil {
-		return err
-	}
-	if err := normalizeStage(stage); err != nil {
-		return err
-	}
-	logf("archive staged in %s", time.Since(started).Round(time.Millisecond))
 	if !waitForExit(pid, 5*time.Minute) {
 		_ = os.RemoveAll(stage)
 		return fmt.Errorf("parent process %d did not exit within timeout", pid)
 	}
-	started = time.Now()
+	started := time.Now()
 	for _, rel := range preserve {
 		if err := preservePath(target, stage, rel); err != nil {
 			_ = os.RemoveAll(stage)

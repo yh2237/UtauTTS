@@ -41,7 +41,7 @@ func TestRunReplacesContentsWhenInstallDirectoryIsInUse(t *testing.T) {
 		t.Fatal("test directory was not held against renaming")
 	}
 
-	if err := run(target, "", zipPath, 0, "test", []string{"voice"}, false); err != nil {
+	if err := run(target, "", zipPath, false, 0, "test", []string{"voice"}, false); err != nil {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{
@@ -67,7 +67,7 @@ func TestRunKeepsOldInstallWhenAChildDirectoryIsInUse(t *testing.T) {
 
 	holdDirectory(t, filepath.Join(target, "app"))
 
-	if err := run(target, "", zipPath, 0, "test", nil, true); err == nil {
+	if err := run(target, "", zipPath, false, 0, "test", nil, true); err == nil {
 		t.Fatal("expected update to fail while app directory is in use")
 	}
 	if _, err := os.Stat(zipPath); err != nil {

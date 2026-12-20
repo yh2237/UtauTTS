@@ -105,7 +105,7 @@ func TestRunUpdatesLinuxPackageAndKeepsExecutableMode(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := run(target, "", zipPath, 0, "test", []string{"voice"}, false); err != nil {
+	if err := run(target, "", zipPath, false, 0, "test", []string{"voice"}, false); err != nil {
 		t.Fatal(err)
 	}
 	content, err := os.ReadFile(filepath.Join(target, "utautts"))
@@ -269,7 +269,7 @@ func TestRunSwapsPackagePreservingVoice(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := run(target, "", zipPath, 0, "v0.0.6", []string{"voice", "Dependencies"}, false); err != nil {
+	if err := run(target, "", zipPath, false, 0, "v0.0.6", []string{"voice", "Dependencies"}, false); err != nil {
 		t.Fatalf("run failed: %v", err)
 	}
 	for _, path := range []string{"utautts.exe", "app/utautts-gui.exe", "app/qml/Main.qml", "models/prosody.json"} {
@@ -317,7 +317,7 @@ func TestRunWorksWhenCWDInsideTarget(t *testing.T) {
 		"app/qml/Main.qml":    "new-main",
 	})
 	t.Chdir(target)
-	if err := run(target, "", zipPath, 0, "v0.0.6", []string{"voice"}, false); err != nil {
+	if err := run(target, "", zipPath, false, 0, "v0.0.6", []string{"voice"}, false); err != nil {
 		t.Fatalf("run failed while the working directory is inside the target: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(target, "app", "qml", "Main.qml")); err != nil {
@@ -338,7 +338,7 @@ func TestRunPreservesPortableConfig(t *testing.T) {
 		"UtauTTS/app/utautts-gui.exe": "new-gui",
 		"UtauTTS/config.ini":          "package-default",
 	})
-	if err := run(target, "", zipPath, 0, "test", []string{"config.ini"}, false); err != nil {
+	if err := run(target, "", zipPath, false, 0, "test", []string{"config.ini"}, false); err != nil {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]string{
@@ -357,7 +357,7 @@ func TestRunDeletesApplicationOwnedLocalArchive(t *testing.T) {
 	target := filepath.Join(root, "UtauTTS")
 	writeTestFile(t, filepath.Join(target, "app", "utautts-gui.exe"), "old-gui")
 	zipPath := makeZip(t, map[string]string{"app/utautts-gui.exe": "new-gui"})
-	if err := run(target, "", zipPath, 0, "test", nil, true); err != nil {
+	if err := run(target, "", zipPath, false, 0, "test", nil, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(zipPath); !os.IsNotExist(err) {
@@ -370,7 +370,7 @@ func TestRunPreserveFailureDoesNotReplaceInstall(t *testing.T) {
 	target := filepath.Join(root, "UtauTTS")
 	writeTestFile(t, filepath.Join(target, "app", "utautts-gui.exe"), "old-gui")
 	zipPath := makeZip(t, map[string]string{"app/utautts-gui.exe": "new-gui"})
-	if err := run(target, "", zipPath, 0, "test", []string{`..\outside`}, false); err == nil {
+	if err := run(target, "", zipPath, false, 0, "test", []string{`..\outside`}, false); err == nil {
 		t.Fatal("expected preservation failure")
 	}
 	content, err := os.ReadFile(filepath.Join(target, "app", "utautts-gui.exe"))
