@@ -272,17 +272,5 @@ MenuBar {
             enabled: root.host.appBackend.voicebanks.length > 0
             onTriggered: root.host.showVoicebankDetails()
         }
-        MenuItem {
-            text: root.host.translator.tr("menu.help.exportDiagnostics")
-            onTriggered: {
-                const destination = root.host.appBackend.defaultSaveFile("utautts-diagnostics.json");
-                if (Platform.hasNativeFileDialog) {
-                    diagnosticSaveDialog.currentFile = destination;
-                    diagnosticSaveDialog.open();
-                } else {
-                    root.host.exportDiagnosticsTo(destination);
-                }
-            }
-        }
     }
 }

@@ -911,10 +911,6 @@ ApplicationWindow {
         return SynthesisRequest.addSettings(request, window);
     }
 
-    function diagnosticContext() {
-        return ProjectFlow.diagnosticContext(window.projectFlowContext);
-    }
-
     function qtShortcutSequence(sequence) {
         const parts = String(sequence || "").split("+");
         if (parts.length && parts[parts.length - 1] === "Enter")
@@ -1281,10 +1277,6 @@ ApplicationWindow {
 
     function exportUstxTo(destination) {
         ProjectFlow.exportUstxTo(window.projectFlowContext, destination);
-    }
-
-    function exportDiagnosticsTo(destination) {
-        ProjectFlow.exportDiagnosticsTo(window.projectFlowContext, destination);
     }
 
     function saveProjectTo(destination) {

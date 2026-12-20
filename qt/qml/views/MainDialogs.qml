@@ -37,8 +37,6 @@ Item {
     property alias projectNameDialog : projectNameDialog
     property alias ustxExportFileDialog : ustxExportFileDialog
     property alias projectOpenDialog : projectOpenDialog
-    property alias diagnosticSaveDialog : diagnosticSaveDialog
-    property alias diagnosticResultDialog : diagnosticResultDialog
     property alias closeWarningDialog : closeWarningDialog
     property alias shortcutConflictDialog : shortcutConflictDialog
     property alias projectLoadErrorDialog : projectLoadErrorDialog
@@ -190,19 +188,6 @@ Item {
         fileMode: FileDialog.OpenFile
         nameFilters: [host.translator.tr("main.projectFilter")]
         onAccepted: host.requestProjectLoad(selectedFile)
-    }
-
-    FileDialog {
-        id: diagnosticSaveDialog
-        fileMode: FileDialog.SaveFile
-        nameFilters: [host.translator.tr("diagnostics.filter")]
-        defaultSuffix: "json"
-        onAccepted: host.exportDiagnosticsTo(selectedFile)
-    }
-
-    MessageDialog {
-        id: diagnosticResultDialog
-        buttons: MessageDialog.Ok
     }
 
     Dialog {

@@ -410,13 +410,6 @@ Item {
                     onClicked: { menuDrawer.close(); licenseDialog.open(); }
                 }
                 MenuRow {
-                    text: root.window.translator.tr("menu.help.exportDiagnostics")
-                    onClicked: {
-                        menuDrawer.close();
-                        root.window.exportDiagnosticsTo(root.backend.defaultSaveFile("utautts-diagnostics.json"));
-                    }
-                }
-                MenuRow {
                     text: root.window.translator.tr("menu.help.about")
                     onClicked: { menuDrawer.close(); root.window.showAbout(); }
                 }

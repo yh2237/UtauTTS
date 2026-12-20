@@ -72,47 +72,6 @@ function exportUstxTo(ctx, destination) {
     host.appBackend.exportUstx(destination, host.projectData(), requests);
 }
 
-function diagnosticContext(ctx) {
-    const host = ctx.window;
-    const utterances = ctx.utterances;
-    if (!utterances.count)
-        return {};
-    const item = host.current();
-    const context = {
-        voicebank_id: item.voicebankId || "",
-        model_id: host.normalizeModelId(item.modelId, item.language || "ja"),
-        alias_policy: host.normalizeAliasPolicy(item.aliasPolicy),
-        renderer: String(item.renderer || ""),
-        resampler: String(item.resampler || ""),
-        wavtool: String(item.wavtool || ""),
-        flag_entries: FlagUtils.decodeEntries(item.flagEntriesJson),
-        tone: item.tone || "",
-        color: item.color || "",
-        mora_duration_ms: item.moraDuration,
-        pause_duration_ms: item.pauseDuration,
-        leading_preutterance_ms: item.leadingPreutterance,
-        intonation_strength: item.intonation,
-        apply_pitch: item.applyPitch,
-        unit_overrides: host.decodeSequence(item.phonemeOverridesJson)
-    };
-    host.addSynthesisSettings(context);
-    return context;
-}
-
-function exportDiagnosticsTo(ctx, destination) {
-    const host = ctx.window;
-    if (!destination || !destination.toString().length)
-        return;
-    const success = host.appBackend.exportDiagnosticReport(
-            destination, diagnosticContext(ctx));
-    ctx.dialogs.diagnosticResultDialog.title = host.translator.tr(
-            success ? "diagnostics.successTitle" : "diagnostics.errorTitle");
-    ctx.dialogs.diagnosticResultDialog.text = success
-            ? host.translator.tr("diagnostics.success")
-            : host.appBackend.error;
-    ctx.dialogs.diagnosticResultDialog.open();
-}
-
 function saveProjectTo(ctx, destination) {
     const host = ctx.window;
     if (!destination || !destination.toString().length)
