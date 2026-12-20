@@ -31,7 +31,7 @@ func mixProtectedStopBursts(input phraseInput, prepared []preparedWorldUnit, wav
 				transient: highPass(samples, actualRate, 280)}
 			sources[item.Source] = source
 		}
-		// ささやき化（VO < 50）が掛かる区間には、有声破裂音の生波形を混ぜ戻さない。
+		// ささやき化（Mv < 50）が掛かる区間には、有声破裂音の生波形を混ぜ戻さない。
 		mix := func(sourceStartMS, targetStartMS, preMS, postMS, volume float64) float64 {
 			if isWhisperDuring(input.Flags, targetStartMS, preMS+postMS) {
 				return 0

@@ -34,13 +34,6 @@ func makeSyntheticFeatures(sampleRate, fftSize, frames int, f0Hz float64) worldF
 	return worldFeatures{Frames: frames, FFTSize: fftSize, F0: f0, Spectrum: sp, Aperiodicity: ap, FramePeriodMS: FramePeriodMS}
 }
 
-func TestComputePhraseEndRampSkipsNonFiniteF0(t *testing.T) {
-	ramp := computePhraseEndRamp([]float64{math.NaN(), 200, math.NaN()})
-	if len(ramp) != 3 {
-		t.Fatalf("ramp length = %d, want 3", len(ramp))
-	}
-}
-
 func TestApplyWorldFlagsNeutralIsBitExact(t *testing.T) {
 	orig := makeSyntheticFeatures(44100, 2048, 4, 220)
 	got := makeSyntheticFeatures(44100, 2048, 4, 220)
@@ -55,7 +48,7 @@ func TestApplyWorldFlagsNeutralIsBitExact(t *testing.T) {
 	}
 	wave := []float64{0.1, -0.2, 0.3}
 	waveCopy := append([]float64(nil), wave...)
-	applyWorldPostWaveFlags([]FrameFlags{{}}, orig.F0, 44100, wave)
+	applyWorldPostWaveFlags([]FrameFlags{{}}, 44100, wave)
 	if !reflect.DeepEqual(wave, waveCopy) {
 		t.Fatal("neutral post-wave flags mutated wave")
 	}
@@ -117,28 +110,12 @@ func TestApplyWorldFlagsBreathinessPreservesLowBandAP(t *testing.T) {
 	}
 }
 
-func TestApplyWorldFlagsMouthPreservesHighFormant(t *testing.T) {
-	sampleRate, fftSize := 44100, 2048
-	width := fftSize/2 + 1
-	binHz := float64(sampleRate) * 0.5 / float64(width-1)
-
-	orig := makeSyntheticFeatures(sampleRate, fftSize, 1, 220)
-	open := makeSyntheticFeatures(sampleRate, fftSize, 1, 220)
-	var fl FrameFlags
-	fl[FlagMouth] = 80
-	applyWorldFlags([]FrameFlags{fl}, sampleRate, &open)
-
-	hiBin := int(math.Round(3200.0 / binHz))
-	if math.Abs(open.Spectrum[hiBin]-orig.Spectrum[hiBin]) > 1e-9 {
-		t.Fatalf("high-band spectrum changed under Mo: %v -> %v", orig.Spectrum[hiBin], open.Spectrum[hiBin])
-	}
-}
-
-func TestApplyWorldFlagsExtendedSuite(t *testing.T) {
+func TestApplyWorldFlagsPitchShiftAndCombination(t *testing.T) {
 	const (
 		sr      = 44100
 		fftSize = 2048
 	)
+
 	width := fftSize/2 + 1
 	binHz := float64(sr) * 0.5 / float64(width-1)
 
@@ -153,7 +130,7 @@ func TestApplyWorldFlagsExtendedSuite(t *testing.T) {
 	applyWorldFlags([]FrameFlags{makeFlags(FlagRobot, 100)}, sr, &robot)
 	for i, f := range robot.F0 {
 		if math.Abs(f-220.0) > 1e-6 {
-			t.Fatalf("W100 F0[%d] = %.2f, want 220", i, f)
+			t.Fatalf("W F0[%d] = %.2f, want 220", i, f)
 		}
 	}
 
@@ -161,39 +138,28 @@ func TestApplyWorldFlagsExtendedSuite(t *testing.T) {
 	applyWorldFlags([]FrameFlags{makeFlags(FlagVoicingReduction, 100)}, sr, &whisper)
 	for bin := 0; bin < width; bin++ {
 		if whisper.Aperiodicity[bin] < 0.999 {
-			t.Fatalf("VO0 AP[%d] = %v, want ~1.0", bin, whisper.Aperiodicity[bin])
+			t.Fatalf("Mv0 AP[%d] = %v, want ~1.0", bin, whisper.Aperiodicity[bin])
 		}
 	}
 
 	orig := makeSyntheticFeatures(sr, fftSize, 1, 220)
-	res := makeSyntheticFeatures(sr, fftSize, 1, 220)
-	applyWorldFlags([]FrameFlags{makeFlags(FlagResonance, 100)}, sr, &res)
-	bin3k := int(math.Round(3000.0 / binHz))
-	if !(res.Spectrum[bin3k] > orig.Spectrum[bin3k]*3.0) {
-		t.Fatalf("Mr+100 did not boost 3kHz: %v -> %v", orig.Spectrum[bin3k], res.Spectrum[bin3k])
+	highpass := makeSyntheticFeatures(sr, fftSize, 1, 220)
+	applyWorldFlags([]FrameFlags{makeFlags(FlagHighpass, 99)}, sr, &highpass)
+	lowBin := int(math.Round(200.0 / binHz))
+	highBin := int(math.Round(5000.0 / binHz))
+	if !(highpass.Spectrum[lowBin] < orig.Spectrum[lowBin]*0.1) || highpass.Spectrum[highBin] < orig.Spectrum[highBin]*0.99 {
+		t.Fatalf("h99 200Hz %v -> %v, 5kHz %v -> %v", orig.Spectrum[lowBin], highpass.Spectrum[lowBin],
+			orig.Spectrum[highBin], highpass.Spectrum[highBin])
 	}
 
-	cons := makeSyntheticFeatures(sr, fftSize, 2, 220)
-	cons.F0[0] = 0
-	beforeUnvoiced := cons.Spectrum[10]
-	beforeVoiced := cons.Spectrum[width+10]
-	applyWorldFlags([]FrameFlags{makeFlags(FlagConsonantGain, 20)}, sr, &cons)
-	if !(cons.Spectrum[10] > beforeUnvoiced*1.5) {
-		t.Fatalf("b+20 did not boost unvoiced frame: %v -> %v", beforeUnvoiced, cons.Spectrum[10])
+	vowel := makeSyntheticFeatures(sr, fftSize, 2, 220)
+	vowel.F0[1] = 0
+	applyWorldFlags([]FrameFlags{makeFlags(FlagVowelBreathReduction, 100)}, sr, &vowel)
+	if !(vowel.Aperiodicity[highBin] < orig.Aperiodicity[highBin]*0.2) {
+		t.Fatalf("Y0 voiced AP %v -> %v", orig.Aperiodicity[highBin], vowel.Aperiodicity[highBin])
 	}
-	if cons.Spectrum[width+10] != beforeVoiced {
-		t.Fatalf("b+20 mutated voiced frame: %v -> %v", beforeVoiced, cons.Spectrum[width+10])
-	}
-
-	eb := makeSyntheticFeatures(sr, fftSize, 20, 220)
-	hiBin := int(math.Round(3500.0 / binHz))
-	origAP := eb.Aperiodicity[hiBin]
-	applyWorldFlags([]FrameFlags{makeFlags(FlagEndBreathiness, 100)}, sr, &eb)
-	if eb.Aperiodicity[hiBin] != origAP {
-		t.Fatalf("eb modified start of phrase: %v -> %v", origAP, eb.Aperiodicity[hiBin])
-	}
-	if !(eb.Aperiodicity[19*width+hiBin] > origAP+0.2) {
-		t.Fatalf("eb did not increase tail AP: %v -> %v", origAP, eb.Aperiodicity[19*width+hiBin])
+	if vowel.Aperiodicity[width+highBin] != orig.Aperiodicity[highBin] {
+		t.Fatalf("Y0 changed unvoiced AP %v -> %v", orig.Aperiodicity[highBin], vowel.Aperiodicity[width+highBin])
 	}
 
 	all := makeSyntheticFeatures(sr, fftSize, 12, 220)
@@ -201,17 +167,13 @@ func TestApplyWorldFlagsExtendedSuite(t *testing.T) {
 	all.F0[7] = 170
 	var combo FrameFlags
 	combo[FlagGender] = -8
-	combo[FlagMouth] = 25
 	combo[FlagTension] = 30
-	combo[FlagFormantEmphasis] = 40
-	combo[FlagResonance] = 35
 	combo[FlagLowpass] = 20
-	combo[FlagSoftness] = 40
+	combo[FlagHighpass] = 30
 	combo[FlagBreathiness] = 30
-	combo[FlagPitchJitter] = 50
-	combo[FlagGrowl] = 60
-	combo[FlagCoarseness] = 40
-	combo[FlagPitchAmplitude] = -50
+	combo[FlagVowelBreathReduction] = 40
+	combo[FlagVoicingReduction] = 20
+	combo[FlagRobot] = 50
 	combo[FlagPeakCompressor] = 86
 	applyWorldFlags([]FrameFlags{combo}, sr, &all)
 	for i, v := range all.Spectrum {
@@ -232,7 +194,7 @@ func TestApplyWorldFlagsExtendedSuite(t *testing.T) {
 		}
 		wave[i] = amp * math.Sin(2*math.Pi*220*float64(i)/sr)
 	}
-	applyWorldPostWaveFlags([]FrameFlags{combo}, all.F0, sr, wave)
+	applyWorldPostWaveFlags([]FrameFlags{combo}, sr, wave)
 	for i, v := range wave {
 		if math.IsNaN(v) || math.IsInf(v, 0) || math.Abs(v) > 1.0 {
 			t.Fatalf("invalid post-wave sample[%d] = %v", i, v)

@@ -32,17 +32,23 @@ func directWorldSpec(desc flags.Descriptor, id worldrender.FlagID) worldFlagSpec
 	}
 }
 
-var worldFlagSpecs = []worldFlagSpec{
-	// 声道・フォルマント系
-	directWorldSpec(flags.Numerical("g", "Gender", "gen", "timbre", -100, 100, 0, "builtin").Primary(), worldrender.FlagGender),
-	directWorldSpec(flags.Numerical("Mo", "Mouth Opening", "mo", "timbre", -100, 100, 0, "builtin").WithAliases("Ho"), worldrender.FlagMouth),
-	directWorldSpec(flags.Numerical("Mt", "Tension", "mt", "timbre", -100, 100, 0, "builtin").Primary().WithAliases("Ht"), worldrender.FlagTension),
-	directWorldSpec(flags.Numerical("ME", "Formant Emphasis", "me", "timbre", -100, 100, 0, "builtin"), worldrender.FlagFormantEmphasis),
-	directWorldSpec(flags.Numerical("Mr", "Resonance (3kHz)", "mr", "timbre", -100, 100, 0, "builtin"), worldrender.FlagResonance),
-	directWorldSpec(flags.Numerical("H", "Lowpass", "h", "timbre", 0, 99, 0, "builtin").Primary(), worldrender.FlagLowpass),
-	directWorldSpec(flags.Numerical("C", "Softness", "c", "timbre", 0, 100, 0, "builtin"), worldrender.FlagSoftness),
+func reductionWorldSpec(desc flags.Descriptor, id worldrender.FlagID) worldFlagSpec {
+	return worldFlagSpec{
+		desc: desc,
+		apply: func(entry flags.Entry, out *worldrender.FrameFlags, _ *worldParseState) {
+			if !entry.HasValue {
+				return
+			}
+			out[id] = 100 - clamp(float64(entry.Value), 0, 100)
+		},
+	}
+}
 
-	// 息・子音・ささやき系
+var worldFlagSpecs = []worldFlagSpec{
+	directWorldSpec(flags.Numerical("g", "Gender", "gen", "timbre", -100, 100, 0, "builtin").Primary(), worldrender.FlagGender),
+	directWorldSpec(flags.Numerical("Mt", "Tension", "mt", "timbre", -100, 100, 0, "builtin").Primary(), worldrender.FlagTension),
+	directWorldSpec(flags.Numerical("H", "Lowpass", "lpf", "timbre", 0, 99, 0, "builtin").Primary(), worldrender.FlagLowpass),
+	directWorldSpec(flags.Numerical("h", "Highpass", "hpf", "timbre", 0, 99, 0, "builtin"), worldrender.FlagHighpass),
 	{
 		desc: flags.Numerical("B", "Breathiness", "bre", "breath", 0, 100, 50, "builtin").Primary(),
 		apply: func(entry flags.Entry, _ *worldrender.FrameFlags, state *worldParseState) {
@@ -63,38 +69,11 @@ var worldFlagSpecs = []worldFlagSpec{
 			state.hasMb = true
 		},
 	},
-	directWorldSpec(flags.Numerical("b", "Consonant Gain", "con", "breath", -20, 100, 0, "builtin"), worldrender.FlagConsonantGain),
-	{
-		desc: flags.Numerical("VO", "Voicing (Whisper)", "voic", "breath", 0, 100, 100, "builtin").Primary().WithAliases("Hv", "v"),
-		apply: func(entry flags.Entry, out *worldrender.FrameFlags, _ *worldParseState) {
-			if !entry.HasValue {
-				return
-			}
-			out[worldrender.FlagVoicingReduction] = 100 - clamp(float64(entry.Value), 0, 100)
-		},
-	},
-	directWorldSpec(flags.Numerical("eb", "End Breathiness", "eb", "breath", 0, 100, 0, "builtin").Phrase(), worldrender.FlagEndBreathiness),
-
-	// ピッチ・表現系
+	reductionWorldSpec(flags.Numerical("Y", "Vowel Breathiness", "y", "breath", 0, 100, 100, "builtin"), worldrender.FlagVowelBreathReduction),
+	reductionWorldSpec(flags.Numerical("Mv", "Voicing", "voi", "breath", 0, 100, 100, "builtin").Primary(), worldrender.FlagVoicingReduction),
 	directWorldSpec(flags.Numerical("t", "Pitch Shift (cents)", "t", "pitch", -1200, 1200, 0, "builtin"), worldrender.FlagPitchShiftCents),
-	directWorldSpec(flags.Numerical("Mp", "Pitch Jitter", "mp", "pitch", 0, 100, 0, "builtin"), worldrender.FlagPitchJitter),
 	{
-		desc: flags.Numerical("MG", "Growl", "mg", "pitch", 0, 100, 0, "builtin").WithAliases("Hg", "HG", "gw"),
-		apply: func(entry flags.Entry, out *worldrender.FrameFlags, _ *worldParseState) {
-			if !entry.HasValue {
-				return
-			}
-			v := float64(entry.Value)
-			if entry.Key == "gw" {
-				// kuresamplerのgwは0..500なので0..100スケールへ変換する。
-				v /= 5.0
-			}
-			out[worldrender.FlagGrowl] = clamp(v, 0, 100)
-		},
-	},
-	directWorldSpec(flags.Numerical("MC", "Coarseness", "mc", "pitch", 0, 100, 0, "builtin"), worldrender.FlagCoarseness),
-	{
-		desc: flags.Numerical("W", "Robot", "w", "pitch", 0, 100, 0, "builtin"),
+		desc: flags.Toggle("W", "Robot", "w", "pitch", "builtin"),
 		apply: func(entry flags.Entry, out *worldrender.FrameFlags, _ *worldParseState) {
 			if !entry.HasValue {
 				out[worldrender.FlagRobot] = 100
@@ -103,9 +82,6 @@ var worldFlagSpecs = []worldFlagSpec{
 			out[worldrender.FlagRobot] = clamp(float64(entry.Value), 0, 100)
 		},
 	},
-
-	// ダイナミクス系
-	directWorldSpec(flags.Numerical("A", "Pitch Amplitude", "a", "dynamics", -100, 100, 0, "builtin"), worldrender.FlagPitchAmplitude),
 	directWorldSpec(flags.Numerical("P", "Peak Compressor", "p", "dynamics", 0, 100, 0, "builtin").Phrase(), worldrender.FlagPeakCompressor),
 }
 
@@ -116,29 +92,16 @@ var (
 
 func init() {
 	worldDescriptorsCache = make([]flags.Descriptor, len(worldFlagSpecs))
-	worldSpecByKey = make(map[string]worldFlagSpec, len(worldFlagSpecs)*2)
+	worldSpecByKey = make(map[string]worldFlagSpec, len(worldFlagSpecs))
 	for i, spec := range worldFlagSpecs {
 		worldDescriptorsCache[i] = spec.desc
 		worldSpecByKey[spec.desc.Flag] = spec
-		for _, alias := range spec.desc.Aliases {
-			worldSpecByKey[alias] = spec
-		}
 	}
 }
 
 // Descriptorsは内蔵WORLDが解釈するフラグの定義。
 func Descriptors() []flags.Descriptor {
-	out := make([]flags.Descriptor, len(worldDescriptorsCache))
-	for i, d := range worldDescriptorsCache {
-		if len(d.Aliases) > 0 {
-			d.Aliases = append([]string(nil), d.Aliases...)
-		}
-		if len(d.Options) > 0 {
-			d.Options = append([]string(nil), d.Options...)
-		}
-		out[i] = d
-	}
-	return out
+	return append([]flags.Descriptor(nil), worldDescriptorsCache...)
 }
 
 func parseFrames(set flags.FlagSet) worldrender.FrameFlags {
@@ -148,11 +111,9 @@ func parseFrames(set flags.FlagSet) worldrender.FrameFlags {
 	var out worldrender.FrameFlags
 	var state worldParseState
 	for _, entry := range set.Entries {
-		spec, ok := worldSpecByKey[entry.Key]
-		if !ok {
-			continue
+		if spec, ok := worldSpecByKey[entry.Key]; ok {
+			spec.apply(entry, &out, &state)
 		}
-		spec.apply(entry, &out, &state)
 	}
 	if state.hasB || state.hasMb {
 		out[worldrender.FlagBreathiness] = clamp(state.bVal+state.mbVal, -100, 100)

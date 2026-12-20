@@ -163,7 +163,7 @@ func (p *worldPhrasePipeline) synthesize() error {
 
 func (p *worldPhrasePipeline) bursts() error {
 	p.stopBursts = mixProtectedStopBursts(p.input, p.prepared, p.wave, p.input.SampleRate)
-	applyWorldPostWaveFlags(p.input.Flags, p.features.F0, p.input.SampleRate, p.wave)
+	applyWorldPostWaveFlags(p.input.Flags, p.input.SampleRate, p.wave)
 	return nil
 }
 

@@ -40,22 +40,14 @@ type FlagID int
 
 const (
 	FlagGender FlagID = iota
-	FlagMouth
 	FlagTension
-	FlagFormantEmphasis
-	FlagResonance
 	FlagLowpass
-	FlagSoftness
+	FlagHighpass
 	FlagBreathiness
-	FlagConsonantGain
+	FlagVowelBreathReduction
 	FlagVoicingReduction
-	FlagEndBreathiness
 	FlagPitchShiftCents
-	FlagPitchJitter
-	FlagGrowl
-	FlagCoarseness
 	FlagRobot
-	FlagPitchAmplitude
 	FlagPeakCompressor
 	NumFlags
 )
