@@ -22,6 +22,10 @@
 
 namespace {
 
+QString updateStagePath(const QDir &root) {
+    return root.absolutePath() + QStringLiteral(".stage");
+}
+
 bool writePendingUpdateLock(const QDir &root, const QString &version, QString *token, QString *error) {
     const QString lockToken = QUuid::createUuid().toString(QUuid::WithoutBraces);
     const QJsonObject state{
@@ -108,6 +112,53 @@ bool Backend::startUpdateDownload(const QString &downloadUrl, const QString &ver
         showUpdateError(tr("更新に失敗しました"), message);
         return false;
     }
+    if (m_updatePrepare) {
+        QObject *process = m_updatePrepare;
+        m_updatePrepare = nullptr;
+        process->disconnect();
+        stopChildProcess(process);
+        process->deleteLater();
+    }
+    return startDeltaUpdate(downloadUrl, version) || startFullUpdateDownload(downloadUrl, version);
+}
+
+bool Backend::startDeltaUpdate(const QString &downloadUrl, const QString &version) {
+    const QDir root = platformResourceRoot();
+    const QString updater = root.filePath(QStringLiteral("tools/utautts-updater") + platformExecutableSuffix());
+    if (!QFileInfo::exists(updater))
+        return false;
+    const QString stage = updateStagePath(root);
+    m_updateCancelled = false;
+    m_updatePrepare = startChildProcess(this, updater, {
+            QStringLiteral("-prepare"),
+            QStringLiteral("-target"), QDir::toNativeSeparators(root.absolutePath()),
+            QStringLiteral("-url"), downloadUrl,
+            QStringLiteral("-version"), version,
+        }, QDir::tempPath(),
+        [this](const QByteArray &line) {
+            const QList<QByteArray> parts = line.split(' ');
+            if (parts.size() == 3 && parts.at(0) == "progress")
+                emit updateDownloadProgress(parts.at(1).toLongLong(), parts.at(2).toLongLong());
+        },
+        [this, downloadUrl, version, stage](bool success) {
+            const bool cancelled = m_updateCancelled;
+            m_updatePrepare = nullptr;
+            m_updateCancelled = false;
+            if (success && !cancelled) {
+                emit updateDownloadFinished(true, stage);
+                return;
+            }
+            QDir(stage).removeRecursively();
+            if (cancelled)
+                return;
+            appendLog(tr("差分の更新を準備できなかったため、全体をダウンロードします。"));
+            if (!startFullUpdateDownload(downloadUrl, version))
+                emit updateDownloadFinished(false, QString());
+        });
+    return m_updatePrepare != nullptr;
+}
+
+bool Backend::startFullUpdateDownload(const QString &downloadUrl, const QString &version) {
     QString safeVersion = version.trimmed();
     safeVersion.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9._-]")), QStringLiteral("_"));
     const QString fileName = safeVersion.isEmpty()
@@ -194,7 +245,7 @@ bool Backend::startUpdateDownload(const QString &downloadUrl, const QString &ver
     return true;
 }
 
-bool Backend::installUpdate(const QString &localZip, const QString &version) {
+bool Backend::installUpdate(const QString &downloadedPath, const QString &version) {
     if (platformIsWeb() || platformIsAndroid()) {
         setError(tr("この版ではアプリ内の更新は使えません。"));
         return false;
@@ -208,7 +259,9 @@ bool Backend::installUpdate(const QString &localZip, const QString &version) {
         showUpdateError(tr("更新に失敗しました"), message);
         return false;
     }
-    if (localZip.isEmpty() || !QFileInfo::exists(localZip)) {
+    const bool staged = QFileInfo(downloadedPath).isDir();
+    if (staged ? QDir::cleanPath(downloadedPath) != QDir::cleanPath(updateStagePath(root))
+               : downloadedPath.isEmpty() || !QFileInfo::exists(downloadedPath)) {
         const QString message = tr("ダウンロードした更新ファイルが見つかりません。");
         setError(message);
         showUpdateError(tr("更新に失敗しました"), message);
@@ -231,13 +284,13 @@ bool Backend::installUpdate(const QString &localZip, const QString &version) {
         showUpdateError(tr("更新に失敗しました"), message);
         return false;
     }
-    QStringList arguments{
-        QStringLiteral("-target"), QDir::toNativeSeparators(root.absolutePath()),
-        QStringLiteral("-zip"), QDir::toNativeSeparators(localZip),
-        QStringLiteral("-delete-zip"),
-        QStringLiteral("-pid"), QString::number(QCoreApplication::applicationPid()),
-        QStringLiteral("-version"), version,
-    };
+    QStringList arguments{QStringLiteral("-target"), QDir::toNativeSeparators(root.absolutePath())};
+    if (staged)
+        arguments << QStringLiteral("-staged");
+    else
+        arguments << QStringLiteral("-zip") << QDir::toNativeSeparators(downloadedPath) << QStringLiteral("-delete-zip");
+    arguments << QStringLiteral("-pid") << QString::number(QCoreApplication::applicationPid())
+              << QStringLiteral("-version") << version;
     QString lockToken;
     QString lockError;
     if (!writePendingUpdateLock(root, version, &lockToken, &lockError)) {
@@ -288,6 +341,9 @@ void Backend::cancelUpdateDownload() {
     m_updateCancelled = true;
     if (m_updateReply) {
         m_updateReply->abort();
+    }
+    if (m_updatePrepare) {
+        stopChildProcess(m_updatePrepare);
     }
 }
 

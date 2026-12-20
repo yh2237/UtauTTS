@@ -110,3 +110,36 @@ bool startDetachedProcess(const QString &program, const QStringList &arguments,
                           const QString &workingDirectory, qint64 *pid) {
     return QProcess::startDetached(program, arguments, workingDirectory, pid);
 }
+
+QObject *startChildProcess(QObject *parent, const QString &program, const QStringList &arguments,
+                           const QString &workingDirectory,
+                           std::function<void(const QByteArray &)> onLine,
+                           std::function<void(bool)> onFinished) {
+    auto *process = new QProcess(parent);
+    process->setProgram(program);
+    process->setArguments(arguments);
+    process->setWorkingDirectory(workingDirectory);
+    process->setStandardErrorFile(QProcess::nullDevice());
+    const auto readLines = [process, onLine] {
+        while (process->canReadLine())
+            onLine(process->readLine().trimmed());
+    };
+    QObject::connect(process, &QProcess::readyReadStandardOutput, process, readLines);
+    QObject::connect(process, &QProcess::finished, process,
+                     [process, readLines, onFinished](int exitCode, QProcess::ExitStatus status) {
+        readLines();
+        process->deleteLater();
+        onFinished(status == QProcess::NormalExit && exitCode == 0);
+    });
+    process->start();
+    if (!process->waitForStarted(5000)) {
+        delete process;
+        return nullptr;
+    }
+    return process;
+}
+
+void stopChildProcess(QObject *process) {
+    if (auto *child = qobject_cast<QProcess *>(process))
+        child->kill();
+}

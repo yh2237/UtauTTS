@@ -77,3 +77,10 @@ QString lastNativeError() { return QString(); }
 bool startDetachedProcess(const QString &, const QStringList &, const QString &, qint64 *) {
     return false;
 }
+
+QObject *startChildProcess(QObject *, const QString &, const QStringList &, const QString &,
+                           std::function<void(const QByteArray &)>, std::function<void(bool)>) {
+    return nullptr;
+}
+
+void stopChildProcess(QObject *) {}

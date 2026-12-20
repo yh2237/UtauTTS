@@ -590,10 +590,10 @@ ApplicationWindow {
             window.updateDownloadTotal = bytesTotal;
         }
 
-        function onUpdateDownloadFinished(success, localZip) {
+        function onUpdateDownloadFinished(success, downloadedPath) {
             dialogs.updateProgressDialog.close();
-            if (success && localZip.length
-                    && window.appBackend.installUpdate(localZip, window.updateAvailableVersion))
+            if (success && downloadedPath.length
+                    && window.appBackend.installUpdate(downloadedPath, window.updateAvailableVersion))
                 Qt.quit();
         }
 

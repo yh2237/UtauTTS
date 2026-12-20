@@ -26,6 +26,10 @@ Backend::~Backend() {
         disconnect(m_updateReply, nullptr, this, nullptr);
         m_updateReply->abort();
     }
+    if (m_updatePrepare) {
+        m_updatePrepare->disconnect();
+        stopChildProcess(m_updatePrepare);
+    }
     if (m_handle && m_busy) {
         try { call("cancelSynthesis"); } catch (...) { }
     }

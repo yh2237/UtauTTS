@@ -65,7 +65,7 @@ QtObject {
     signal projectPicked(var project)
     signal ustxExportFinished(bool success, string detail)
     signal updateDownloadProgress(real bytesReceived, real bytesTotal)
-    signal updateDownloadFinished(bool success, string localZip)
+    signal updateDownloadFinished(bool success, string downloadedPath)
     signal metadataReloadStarted()
     signal metadataReloadStageChanged(string stage)
     signal referenceIndexChanged()

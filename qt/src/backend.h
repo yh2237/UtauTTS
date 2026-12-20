@@ -233,7 +233,7 @@ public:
     Q_INVOKABLE void setSuppressedUpdateVersion(const QString &version);
     Q_INVOKABLE bool showNativeAboutDialog();
     Q_INVOKABLE bool startUpdateDownload(const QString &downloadUrl, const QString &version);
-    Q_INVOKABLE bool installUpdate(const QString &localZip, const QString &version);
+    Q_INVOKABLE bool installUpdate(const QString &downloadedPath, const QString &version);
     Q_INVOKABLE void cancelUpdateDownload();
     void showUpdateError(const QString &title, const QString &text);
     Q_INVOKABLE void clearLogs();
@@ -315,7 +315,7 @@ signals:
     void logsChanged();
     void settingsErrorChanged();
     void updateDownloadProgress(qint64 bytesReceived, qint64 bytesTotal);
-    void updateDownloadFinished(bool success, const QString &localZip);
+    void updateDownloadFinished(bool success, const QString &downloadedPath);
     void savePreviewFinished(bool success, const QString &fileName, const QString &error);
     void batchArchiveFinished(bool success, const QString &fileName, const QString &error);
 
@@ -454,6 +454,7 @@ private:
     QNetworkAccessManager *m_updateNetwork = nullptr;
     QNetworkReply *m_updateReply = nullptr;
     QFile *m_updateFile = nullptr;
+    QObject *m_updatePrepare = nullptr;
     bool m_updateCancelled = false;
     QString m_updateWriteError;
     QHash<QString, quint64> m_analysisGenerations;
@@ -461,6 +462,8 @@ private:
     quint64 m_nextProsodyGeneration = 0;
 
     void appendLog(const QString &message);
+    bool startDeltaUpdate(const QString &downloadUrl, const QString &version);
+    bool startFullUpdateDownload(const QString &downloadUrl, const QString &version);
     QHash<QString, QString> languageDisplayNames() const;
     void applyLanguage();
     void configureFfmpegPath(const QString &path);
