@@ -125,10 +125,10 @@ func builtinProfile(executablePath string) ([]flags.Descriptor, bool) {
 		return []flags.Descriptor{
 			primary("g", "Gender", "gen", "timbre", -100, 100, 0, src),
 			primary("B", "Breathiness", "bre", "breath", 0, 100, 50, src),
-			primary("Y", "Brightness", "y", "timbre", 0, 100, 100, src),
+			primary("Y", "Vowel Breathiness", "y", "breath", 0, 100, 100, src),
 			primary("H", "Lowpass", "h", "timbre", 0, 99, 0, src),
-			primary("C", "Clearness", "c", "timbre", 0, 100, 0, src),
-			flags.Numerical("b", "Consonant Breathiness", "b", "breath", 0, 100, 0, src),
+			primary("C", "Highpass", "c", "timbre", 0, 100, 0, src),
+			flags.Numerical("b", "Breathiness (After Synthesis)", "b", "breath", 0, 100, 0, src),
 			flags.Numerical("F", "Formant Filter", "f", "timbre", 0, 10, 3, src),
 			flags.Numerical("L", "Fixed Formant", "l", "timbre", 0, 20, 0, src),
 			phrase("P", "Peak Compressor", "p", "dynamics", 0, 100, 86, src),
