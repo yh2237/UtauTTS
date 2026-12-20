@@ -1103,29 +1103,38 @@ Item {
         }
     }
 
+    function requestCanvasPaint() {
+        if (root.visible)
+            canvas.requestPaint();
+    }
+
+    onVisibleChanged: {
+        if (visible)
+            canvas.requestPaint();
+    }
     onPointsChanged: {
         // 点が減ったら選択から外す。
         if (root.selectedPoints.length)
             root.setSelectedPoints(root.selectedPoints);
-        canvas.requestPaint();
+        root.requestCanvasPaint();
     }
-    onAutoPointsChanged: canvas.requestPaint()
-    onAccentColorChanged: canvas.requestPaint()
-    onAxisColorChanged: canvas.requestPaint()
+    onAutoPointsChanged: root.requestCanvasPaint()
+    onAccentColorChanged: root.requestCanvasPaint()
+    onAxisColorChanged: root.requestCanvasPaint()
     onMoraeChanged: {
         if (root.selectedPoints.length)
             root.setSelectedPoints(root.selectedPoints);
-        canvas.requestPaint();
+        root.requestCanvasPaint();
     }
-    onMoraDurationsChanged: canvas.requestPaint()
-    onMoraPositionsChanged: canvas.requestPaint()
-    onMoraWidthChanged: canvas.requestPaint()
-    onDefaultMoraDurationChanged: canvas.requestPaint()
-    onDefaultPauseDurationChanged: canvas.requestPaint()
-    onSelectedPointsChanged: canvas.requestPaint()
-    onVerticalZoomChanged: canvas.requestPaint()
+    onMoraDurationsChanged: root.requestCanvasPaint()
+    onMoraPositionsChanged: root.requestCanvasPaint()
+    onMoraWidthChanged: root.requestCanvasPaint()
+    onDefaultMoraDurationChanged: root.requestCanvasPaint()
+    onDefaultPauseDurationChanged: root.requestCanvasPaint()
+    onSelectedPointsChanged: root.requestCanvasPaint()
+    onVerticalZoomChanged: root.requestCanvasPaint()
     Connections {
         target: Theme
-        function onDarkChanged() { canvas.requestPaint(); }
+        function onDarkChanged() { root.requestCanvasPaint(); }
     }
 }

@@ -1,7 +1,36 @@
 .pragma library
 .import "EditorCommon.js" as EditorCommon
 
+function buildPitchBaseMidi(base) {
+    const values = base && base.hz ? base.hz : [];
+    const step = base ? Number(base.frame_ms) : 0;
+    if (!values.length || !(step > 0))
+        return null;
+    const midi = new Array(values.length);
+    for (let i = 0; i < values.length; ++i) {
+        const hz = Number(values[i]);
+        midi[i] = hz > 0 ? 69 + 12 * Math.log(hz / 440) / Math.LN2 : NaN;
+    }
+    return {startMs: Number(base.start_ms || 0), step: step, midi: midi};
+}
+
+function baseMidiFromCache(cache, fallback, timeMs) {
+    if (!cache)
+        return fallback;
+    const values = cache.midi;
+    const position = Math.max(0, Math.min(values.length - 1, (timeMs - cache.startMs) / cache.step));
+    const left = Math.floor(position);
+    const right = Math.min(values.length - 1, left + 1);
+    const a = values[left];
+    const b = values[right];
+    if (a === a && b === b)
+        return a + (b - a) * (position - left);
+    return a === a ? a : (b === b ? b : fallback);
+}
+
 function baseMidiAt(root, timeMs) {
+    if (root.pitchBaseMidi !== undefined)
+        return baseMidiFromCache(root.pitchBaseMidi, root.fallbackBaseMidi, timeMs);
     const base = root.pitchBase;
     const values = base && base.hz ? base.hz : [];
     const step = base ? Number(base.frame_ms) : 0;
@@ -209,11 +238,18 @@ function currentPitchLayout(root) {
 }
 
 // 描いた線（0でないフレーム）は、ノートを動かしても描いた高さに残す。音程を変えたノートの区間の線だけ、その差を足す。
-function framesFollowingNotes(root, frames, before, after) {
+function framesFollowingNotes(root, frames, before, after, cachedAnchorsBefore) {
     const values = (frames || []).map(value => Number(value) || 0);
-    if (!values.some(value => value !== 0))
+    let hasNonZero = false;
+    for (let i = 0; i < values.length; ++i) {
+        if (values[i] !== 0) {
+            hasNonZero = true;
+            break;
+        }
+    }
+    if (!hasNonZero)
         return values;
-    const anchorsBefore = pitchAnchorsFor(root, before);
+    const anchorsBefore = cachedAnchorsBefore || pitchAnchorsFor(root, before);
     const anchorsAfter = pitchAnchorsFor(root, after);
     const moved = [];
     for (const unit of root.units || []) {
@@ -226,15 +262,45 @@ function framesFollowingNotes(root, frames, before, after) {
             moved.push({start: span.start, end: span.end, cents: cents});
         }
     }
+    moved.sort((a, b) => a.start - b.start);
     const step = frameStepMs(root);
+    const movedLen = moved.length;
+    const beforeLen = anchorsBefore.length;
+    const afterLen = anchorsAfter.length;
+    let movedIdx = 0;
+    let beforeIdx = 0;
+    let afterIdx = 0;
+
+    function anchorCents(anchors, len, idxRef, time) {
+        if (len === 0)
+            return {cents: 0, idx: 0};
+        let idx = idxRef;
+        while (idx < len && anchors[idx].center <= time)
+            ++idx;
+        if (idx === 0)
+            return {cents: anchors[0].cents, idx: idx};
+        if (idx >= len)
+            return {cents: anchors[len - 1].cents, idx: idx};
+        const from = anchors[idx - 1];
+        const to = anchors[idx];
+        return {
+            cents: from.cents + (to.cents - from.cents) * (time - from.center) / Math.max(1e-6, to.center - from.center),
+            idx: idx
+        };
+    }
+
     for (let index = 0; index < values.length; ++index) {
         if (values[index] === 0)
             continue;
         const time = index * step;
-        const span = moved.find(item => time >= item.start && time < item.end);
-        values[index] = Math.round((values[index] + (span ? span.cents : 0)
-                - centsBetweenAnchors(anchorsAfter, time)
-                + centsBetweenAnchors(anchorsBefore, time)) * 10) / 10;
+        while (movedIdx < movedLen && moved[movedIdx].end <= time)
+            ++movedIdx;
+        const deltaCents = (movedIdx < movedLen && moved[movedIdx].start <= time) ? moved[movedIdx].cents : 0;
+        const bRes = anchorCents(anchorsBefore, beforeLen, beforeIdx, time);
+        beforeIdx = bRes.idx;
+        const aRes = anchorCents(anchorsAfter, afterLen, afterIdx, time);
+        afterIdx = aRes.idx;
+        values[index] = Math.round((values[index] + deltaCents - aRes.cents + bRes.cents) * 10) / 10;
     }
     return values;
 }
@@ -338,7 +404,6 @@ function setFrameRange(root, from, to, cents) {
             values[index] = cents;
     }
     root.manualFrames = values;
-    root.repaintTimeline();
 }
 
 function paintFrameTo(root, x, y, fromFrame, shift) {
@@ -352,30 +417,44 @@ function paintFrameTo(root, x, y, fromFrame, shift) {
     const desiredAt = index => Math.max(-root.maximumPitchCents, Math.min(root.maximumPitchCents,
             Number.isNaN(semitone) ? yToCents(root, frameTimeMs(root, index), y)
                                    : (semitone - baseMidiAt(root, frameTimeMs(root, index))) * 100));
-    const values = paddedFrameManual(root);
+    const buf = root.frameWorkBuffer;
+    const values = buf ? buf : paddedFrameManual(root);
+    const count = root.frameDisplayCount;
+    while (values.length < count)
+        values.push(0);
     const lo = Math.max(0, fromFrame < 0 ? target : Math.min(fromFrame, target));
-    const hi = Math.min(root.frameDisplayCount - 1,
-            fromFrame < 0 ? target : Math.max(fromFrame, target));
+    const hi = Math.min(count - 1, fromFrame < 0 ? target : Math.max(fromFrame, target));
     for (let index = lo; index <= hi; ++index) {
         if (frameHasPronunciation(root, index))
             values[index] = Math.round((desiredAt(index) - frameAutoAt(root, index)
                     - moraPitchCentsAtFrame(root, index) - unitPitchCentsAtFrame(root, index)) * 10) / 10;
     }
-    root.manualFrames = values;
+    if (buf)
+        root.repaintCurve();
+    else
+        root.manualFrames = values;
+    const targetManual = target < values.length ? (Number(values[target]) || 0) : 0;
+    const targetTotal = frameAutoAt(root, target) + targetManual
+            + moraPitchCentsAtFrame(root, target) + unitPitchCentsAtFrame(root, target);
     EditorCommon.showHud(root, x, y,
-            toneName(root, baseMidiAt(root, frameTimeMs(root, target)) + frameTotalAt(root, target) / 100));
-    root.repaintTimeline();
+            toneName(root, baseMidiAt(root, frameTimeMs(root, target)) + targetTotal / 100));
     return target;
 }
 
 function eraseFrameTo(root, x, fromFrame) {
     const target = frameAtTime(root, root.xToTime(x) - root.leadingMargin);
-    const values = paddedFrameManual(root);
-    const lo = fromFrame < 0 ? target : Math.min(fromFrame, target);
-    const hi = fromFrame < 0 ? target : Math.max(fromFrame, target);
+    const buf = root.frameWorkBuffer;
+    const values = buf ? buf : paddedFrameManual(root);
+    const count = root.frameDisplayCount;
+    while (values.length < count)
+        values.push(0);
+    const lo = Math.max(0, fromFrame < 0 ? target : Math.min(fromFrame, target));
+    const hi = Math.min(count - 1, fromFrame < 0 ? target : Math.max(fromFrame, target));
     for (let index = lo; index <= hi; ++index)
         values[index] = 0;
-    root.manualFrames = values;
-    root.repaintTimeline();
+    if (buf)
+        root.repaintCurve();
+    else
+        root.manualFrames = values;
     return target;
 }

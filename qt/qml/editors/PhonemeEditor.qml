@@ -39,6 +39,7 @@ Item {
     property var moraPositions: []
     property var autoFrames: []
     property var manualFrames: []
+    property var frameWorkBuffer: null
     property real frameMs: 10
     property bool framePaintMode: false
     property bool frameEraseMode: false
@@ -58,6 +59,7 @@ Item {
     property int timelineCursor: Qt.PointingHandCursor
     // 合成で使った音程の基準（{start_ms, frame_ms, hz}）。0 cent がこの音程になる。
     property var pitchBase: null
+    readonly property var pitchBaseMidi: PhonemeData.buildPitchBaseMidi(root.pitchBase)
     property real fallbackBaseMidi: 57
     readonly property int lowestMidi: 0
     readonly property int highestMidi: 131
@@ -193,9 +195,6 @@ Item {
         return PhonemeData.noteY(root, position);
     }
 
-    // ノートの矩形。ノートごとの式で求めると、ドラッグで1回動かすたびに全部のノートが同じ計算を何度も繰り返すので、ここで一度に求める。
-    readonly property var noteGeometry: PhonemeData.noteGeometry(root)
-
     readonly property var selectedUnitSet: {
         const set = {};
         for (const index of root.selectedUnitIndices || [])
@@ -236,11 +235,62 @@ Item {
     }
 
     function repaintTimeline() {
+        if (!root.visible)
+            return;
         waveformCanvas.requestPaint();
         curveCanvas.requestPaint();
         lanesCanvas.requestPaint();
         keyboardCanvas.requestPaint();
         rulerCanvas.requestPaint();
+    }
+
+    function repaintCurve() {
+        if (!root.visible)
+            return;
+        curveCanvas.requestPaint();
+    }
+
+    function repaintRoll() {
+        if (!root.visible)
+            return;
+        waveformCanvas.requestPaint();
+        curveCanvas.requestPaint();
+        keyboardCanvas.requestPaint();
+    }
+
+    function repaintLanes() {
+        if (!root.visible)
+            return;
+        lanesCanvas.requestPaint();
+        keyboardCanvas.requestPaint();
+    }
+
+    function repaintLanesOnly() {
+        if (!root.visible)
+            return;
+        lanesCanvas.requestPaint();
+    }
+
+    function repaintHorizontal() {
+        if (!root.visible)
+            return;
+        waveformCanvas.requestPaint();
+        curveCanvas.requestPaint();
+        lanesCanvas.requestPaint();
+        rulerCanvas.requestPaint();
+    }
+
+    function repaintBoundary() {
+        if (!root.visible)
+            return;
+        waveformCanvas.requestPaint();
+        lanesCanvas.requestPaint();
+    }
+
+    function repaintWaveformOnly() {
+        if (!root.visible)
+            return;
+        waveformCanvas.requestPaint();
     }
 
     readonly property int frameDisplayCount: Math.max(root.autoFrames.length,
@@ -300,8 +350,8 @@ Item {
     }
 
     // 描いた線（0でないフレーム）は、ノートを動かしても描いた高さに残す。音程を変えたノートの区間の線だけ、その差を足す。
-    function framesFollowingNotes(frames, before, after) {
-        return PhonemeData.framesFollowingNotes(root, frames, before, after);
+    function framesFollowingNotes(frames, before, after, cachedAnchorsBefore) {
+        return PhonemeData.framesFollowingNotes(root, frames, before, after, cachedAnchorsBefore);
     }
 
     // フレームごとに全モーラを走査しないよう、モーラの中心と音高、区間とピッチ係数を入力が変わったときに一度だけ並べる。
@@ -402,9 +452,17 @@ Item {
         return String(key || "").slice(5);
     }
 
+    readonly property var unitFlagEntriesList: {
+        const list = root.unitOverrideList;
+        const result = new Array(list.length);
+        for (let i = 0; i < list.length; ++i)
+            result[i] = list[i] ? FlagUtils.decodeEntries(list[i].flag_entries) : [];
+        return result;
+    }
+
     function unitFlagEntries(unitIndex) {
-        const ov = root.overrideAt(unitIndex);
-        return ov ? FlagUtils.decodeEntries(ov.flag_entries) : [];
+        const list = root.unitFlagEntriesList;
+        return unitIndex >= 0 && unitIndex < list.length ? list[unitIndex] : [];
     }
 
     function editUnitFlags(unitIndex, after) {
@@ -478,7 +536,8 @@ Item {
             root.selectedUnitIndices = [unitIndex];
         }
         root.selectedUnitIndex = unitIndex;
-        root.repaintTimeline();
+        root.repaintCurve();
+        root.repaintLanesOnly();
     }
 
     function unitValue(index, key) {
@@ -602,7 +661,9 @@ Item {
         EditorCommon.showHud(root, x, y, root.paramLabel(vg.key) + "  "
                 + root.formatParamValue(vg.key, value)
                 + (root.isOtoKey(vg.key) ? " ms" : ""));
-        root.repaintTimeline();
+        root.repaintLanesOnly();
+        if (String(vg.key) === "pitch_factor")
+            root.repaintCurve();
         return value;
     }
 
@@ -626,28 +687,51 @@ Item {
             }
         }
         EditorCommon.hideHud(root);
-        root.repaintTimeline();
+        root.repaintLanesOnly();
+        if (vg && String(vg.key) === "pitch_factor")
+            root.repaintCurve();
     }
 
     // 指では、ノートの上下と右端の外も少し広く拾う。右端の外は、そこに別のノートがないときだけ。
     function noteHit(canvasX, canvasY, touch) {
+        if (canvasY < 0 || canvasY > root.rollHeight)
+            return null;
         const reach = touch === true ? root.touchSlop : 0;
+        const pxPerMs = root.pixelsPerMs * root.zoomFactor;
+        const sidePadding = root.sidePadding;
+        const leadingMargin = root.leadingMargin;
+        const positions = root.gesture && root.gestureLayout.positions.length
+                ? root.gestureLayout.positions : root.moraPositions;
+        const durations = root.gesture && root.gestureLayout.durations.length
+                ? root.gestureLayout.durations : root.moraDurations;
+        const posLen = positions ? positions.length : 0;
+        const durLen = durations ? durations.length : 0;
+        const units = root.units || [];
         let outside = null;
-        for (let i = 0; i < root.units.length; ++i) {
-            const unit = root.units[i];
+        for (let i = 0; i < units.length; ++i) {
+            const unit = units[i];
             if (!unit || unit.silent || String(unit.role || "") !== "mora")
                 continue;
-            const startX = root.timeToX(root.unitNoteStart(unit) + root.leadingMargin);
-            const endX = root.timeToX(root.unitNoteStart(unit) + root.leadingMargin
-                    + Math.max(1, root.unitDuration(unit)));
-            if (canvasX < startX || canvasX > endX + reach / 2 || canvasY < 0 || canvasY > root.rollHeight)
+            const pos = Number(unit.position);
+            let noteStart = 0;
+            if (pos > 0) {
+                const pVal = pos < posLen ? Number(positions[pos]) : NaN;
+                noteStart = Number.isFinite(pVal) ? Math.max(0, pVal) : Math.max(0, Number(unit.note_start_ms) || 0);
+            }
+            const startX = sidePadding + (noteStart + leadingMargin) * pxPerMs;
+            if (startX > canvasX)
+                break;
+            const dVal = pos >= 0 && pos < durLen ? Number(durations[pos]) : NaN;
+            const noteDur = (Number.isFinite(dVal) && dVal > 0) ? dVal : Math.max(1, Number(unit.duration_ms) || 1);
+            const endX = sidePadding + (noteStart + leadingMargin + noteDur) * pxPerMs;
+            if (canvasX > endX + reach / 2)
                 continue;
-            if (Math.abs(canvasY - root.noteY(Number(unit.position))) > Math.max(root.rowHeight / 2, reach))
+            if (Math.abs(canvasY - root.noteY(pos)) > Math.max(root.rowHeight / 2, reach))
                 continue;
             const w = Math.max(1, endX - startX);
             const edgeWidth = reach > 0 ? Math.min(reach / 2, Math.max(6, w * 0.4))
                                         : Math.min(8, Math.max(4, w * 0.3));
-            const hit = {pos: Number(unit.position), unit: i, edge: canvasX >= endX - edgeWidth};
+            const hit = {pos: pos, unit: i, edge: canvasX >= endX - edgeWidth};
             if (canvasX <= endX)
                 return hit;
             outside = hit;
@@ -658,11 +742,18 @@ Item {
     function boundaryHit(canvasX, touch) {
         let best = -1;
         let bestDistance = touch === true ? root.touchSlop * 2 / 3 : 7;
-        for (let i = 1; i <= root.morae.length; ++i) {
-            const distance = Math.abs(root.timeToX(root.boundaryTime(i)) - canvasX);
+        const pxPerMs = root.pixelsPerMs * root.zoomFactor;
+        const sidePadding = root.sidePadding;
+        const leadingMargin = root.leadingMargin;
+        const count = root.morae.length;
+        for (let i = 1; i <= count; ++i) {
+            const bx = sidePadding + root.boundaryTime(i) * pxPerMs;
+            const distance = Math.abs(bx - canvasX);
             if (distance <= bestDistance) {
                 bestDistance = distance;
                 best = i;
+            } else if (bx > canvasX + bestDistance) {
+                break;
             }
         }
         return best;
@@ -680,21 +771,45 @@ Item {
     function exprHit(canvasX, canvasY) {
         if (canvasY < root.lanesTop || canvasY > root.lanesTop + root.lanesViewHeight)
             return null;
+        let laneIndex = -1;
         for (let l = 0; l < root.exprLanes.length; ++l) {
             const laneTop = root.exprLaneY(l);
-            if (canvasY < laneTop || canvasY > laneTop + root.exprLaneH - 2)
-                continue;
-            const key = String(root.exprLanes[l].key);
-            for (let u = 0; u < root.units.length; ++u) {
-                const unit = root.units[u];
-                if (!root.exprLaneShowsUnit(key, unit))
-                    continue;
-                const start = root.unitNoteStart(unit) + root.leadingMargin;
-                const x0 = root.timeToX(start);
-                const x1 = root.timeToX(start + Math.max(1, root.unitDuration(unit)));
-                if (canvasX >= x0 && canvasX <= x1)
-                    return {u: u, l: l, key: key};
+            if (canvasY >= laneTop && canvasY <= laneTop + root.exprLaneH - 2) {
+                laneIndex = l;
+                break;
             }
+        }
+        if (laneIndex < 0)
+            return null;
+        const key = String(root.exprLanes[laneIndex].key);
+        const pxPerMs = root.pixelsPerMs * root.zoomFactor;
+        const sidePadding = root.sidePadding;
+        const leadingMargin = root.leadingMargin;
+        const positions = root.gesture && root.gestureLayout.positions.length
+                ? root.gestureLayout.positions : root.moraPositions;
+        const durations = root.gesture && root.gestureLayout.durations.length
+                ? root.gestureLayout.durations : root.moraDurations;
+        const posLen = positions ? positions.length : 0;
+        const durLen = durations ? durations.length : 0;
+        const units = root.units || [];
+        for (let u = 0; u < units.length; ++u) {
+            const unit = units[u];
+            if (!root.exprLaneShowsUnit(key, unit))
+                continue;
+            const pos = Number(unit.position);
+            let noteStart = 0;
+            if (pos > 0) {
+                const pVal = pos < posLen ? Number(positions[pos]) : NaN;
+                noteStart = Number.isFinite(pVal) ? Math.max(0, pVal) : Math.max(0, Number(unit.note_start_ms) || 0);
+            }
+            const x0 = sidePadding + (noteStart + leadingMargin) * pxPerMs;
+            if (x0 > canvasX)
+                break;
+            const dVal = pos >= 0 && pos < durLen ? Number(durations[pos]) : NaN;
+            const noteDur = (Number.isFinite(dVal) && dVal > 0) ? dVal : Math.max(1, Number(unit.duration_ms) || 1);
+            const x1 = sidePadding + (noteStart + leadingMargin + noteDur) * pxPerMs;
+            if (canvasX <= x1)
+                return {u: u, l: laneIndex, key: key};
         }
         return null;
     }
@@ -728,10 +843,15 @@ Item {
             root.timelineCursor = Qt.SizeHorCursor;
         else
             root.timelineCursor = Qt.PointingHandCursor;
-        if (root.hoveredBoundary !== prevBoundary
-                || root.hoveredExpr.u !== prevExprU
-                || root.hoveredExpr.l !== prevExprL)
-            root.repaintTimeline();
+        const boundaryChanged = root.hoveredBoundary !== prevBoundary;
+        const exprLaneChanged = root.hoveredExpr.l !== prevExprL;
+        const exprUnitChanged = root.hoveredExpr.u !== prevExprU;
+        if (boundaryChanged)
+            root.repaintBoundary();
+        if (exprLaneChanged)
+            root.repaintLanes();
+        else if (exprUnitChanged && !boundaryChanged)
+            root.repaintLanesOnly();
     }
 
     function unitIndexForPosition(position) {
@@ -1366,7 +1486,7 @@ Item {
                 onContentXChanged: {
                     root.currentScrollX = contentX;
                     timelineMouse.followPointer();
-                    root.repaintTimeline();
+                    root.repaintHorizontal();
                 }
                 onContentWidthChanged: {
                     if (contentX > root.horizontalMaximum)
@@ -1382,15 +1502,15 @@ Item {
                 x: timelineViewport.contentX
                 y: timelineViewport.contentY
                 width: timelineViewport.width
-                height: timelineViewport.height
+                height: root.rollHeight
 
                 onPaint: {
                     const ctx = getContext("2d");
                     PhonemePainter.paintWaveform(ctx, root, timelineViewport, x, y, Theme, width, height);
                 }
 
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
+                onWidthChanged: root.repaintWaveformOnly()
+                onHeightChanged: root.repaintWaveformOnly()
             }
 
             Canvas {
@@ -1399,32 +1519,32 @@ Item {
                 y: 0
                 z: 3
                 width: timelineViewport.width
-                height: timelineViewport.height
+                height: root.rollHeight
 
                 onPaint: {
                     const ctx = getContext("2d");
-                    PhonemePainter.paintCurve(ctx, root, timelineViewport, x, width, height);
+                    PhonemePainter.paintCurve(ctx, root, timelineViewport, x, Theme, width, height);
                 }
 
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
+                onWidthChanged: root.repaintCurve()
+                onHeightChanged: root.repaintCurve()
             }
 
             Canvas {
                 id: lanesCanvas
                 x: timelineViewport.contentX
-                y: 0
+                y: root.lanesTop
                 z: 4
                 width: timelineViewport.width
-                height: timelineViewport.height
+                height: root.lanesViewHeight
 
                 onPaint: {
                     const ctx = getContext("2d");
                     PhonemePainter.paintLanes(ctx, root, timelineViewport, x, Theme, width, height);
                 }
 
-                onWidthChanged: requestPaint()
-                onHeightChanged: requestPaint()
+                onWidthChanged: root.repaintLanesOnly()
+                onHeightChanged: root.repaintLanesOnly()
             }
 
             MouseArea {
@@ -1531,6 +1651,7 @@ Item {
                         frameErasing = frameTool === "erase";
                         pressMoved = true;
                         frameBackup = root.manualFrames.slice();
+                        root.frameWorkBuffer = PhonemeData.paddedFrameManual(root);
                         dragCursor = frameErasing ? Qt.CrossCursor : Qt.SizeVerCursor;
                         if (frameErasing)
                             frameLast = root.eraseFrameTo(p.x, -1);
@@ -1684,7 +1805,10 @@ Item {
                 }
                 onReleased: {
                     if (activeKind === "frame" || pendingKind === "frame") {
-                        const trimmed = root.trimmedFrames(root.manualFrames);
+                        const sourceFrames = root.frameWorkBuffer || root.manualFrames;
+                        const trimmed = root.trimmedFrames(sourceFrames);
+                        root.frameWorkBuffer = null;
+                        root.manualFrames = trimmed;
                         if (JSON.stringify(trimmed) !== JSON.stringify(root.trimmedFrames(frameBackup)))
                             root.framesEdited(trimmed);
                         activeKind = "";
@@ -1694,7 +1818,7 @@ Item {
                         frameLast = -1;
                         root.hudText = "";
                         root.updateTimelineHover(lastPX, lastPY, 0);
-                        root.repaintTimeline();
+                        root.repaintCurve();
                         return;
                     }
                     if (activeKind === "expr")
@@ -1723,6 +1847,7 @@ Item {
                     held = false;
                     panSamples = [];
                     if (activeKind === "frame" || pendingKind === "frame") {
+                        root.frameWorkBuffer = null;
                         root.manualFrames = frameBackup.slice();
                         activeKind = "";
                         pendingKind = "";
@@ -1730,7 +1855,7 @@ Item {
                         pressMoved = false;
                         frameLast = -1;
                         root.hudText = "";
-                        root.repaintTimeline();
+                        root.repaintCurve();
                         return;
                     }
                     if (activeKind === "expr")
@@ -1843,54 +1968,6 @@ Item {
                 }
             }
 
-            Item {
-                x: 0
-                y: 0
-                width: timelineViewport.contentWidth
-                height: timelineViewport.height
-                clip: true
-
-                // 縦のスクロールは入れ物ごと動かし、ノートの位置を求め直さない。
-                Item {
-                    y: -Math.round(root.rollScrollY)
-                    width: parent.width
-                    height: root.rollContentHeight
-
-                    Repeater {
-                        model: root.visible ? root.units.length : 0
-                        delegate: Rectangle {
-                            id: unitBand
-                            required property int index
-                            readonly property var unitData: root.units[index] || ({})
-                            readonly property var geometry: root.noteGeometry[index] || ({x: 0, y: 0, width: 0, height: 0})
-
-                            readonly property bool editable: String(unitData.role) === "mora"
-                            readonly property bool selected: index === root.selectedUnitIndex
-                                    || root.selectedUnitSet[index] === true
-                            x: geometry.x
-                            y: geometry.y
-                            width: geometry.width
-                            height: geometry.height
-                            radius: Theme.radius
-                            clip: true
-                            color: unitBand.selected ? Theme.accentSelected : root.accentColor
-                            z: unitBand.selected ? 2 : 1
-
-                            Text {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                anchors.margins: Theme.spacingSmall
-                                text: root.displayName(unitBand.unitData)
-                                color: Theme.accentText
-                                font.pixelSize: root.labelFontSize
-                                elide: Text.ElideRight
-                                visible: parent.width >= 28 && unitBand.editable
-                            }
-                        }
-                    }
-                }
-            }
             DragHud {
                 parent: timelineViewport.contentItem
                 x: Math.max(4, Math.min(parent.width - width - 4, root.hudX + 14))
@@ -2194,41 +2271,52 @@ Item {
         }
     }
 
+    onVisibleChanged: {
+        if (visible)
+            root.repaintTimeline();
+    }
     onZoomFactorChanged: {
         timelineMouse.followPointer();
-        root.repaintTimeline();
+        root.repaintHorizontal();
     }
-    onPixelsPerMsChanged: root.repaintTimeline()
-    onWaveformMinChanged: root.repaintTimeline()
-    onWaveformMaxChanged: root.repaintTimeline()
-    onLeadingMarginChanged: root.repaintTimeline()
-    onWaveformDurationChanged: root.repaintTimeline()
+    onPixelsPerMsChanged: root.repaintHorizontal()
+    onWaveformMinChanged: root.repaintWaveformOnly()
+    onWaveformMaxChanged: root.repaintWaveformOnly()
+    onLeadingMarginChanged: root.repaintHorizontal()
+    onWaveformDurationChanged: root.repaintWaveformOnly()
     onMoraPositionsChanged: {
-        root.repaintTimeline();
+        root.repaintHorizontal();
         scheduleSelectedFieldRefresh();
     }
     onMoraDurationsChanged: scheduleSelectedFieldRefresh()
     onSelectedUnitIndexChanged: {
         if ((root.selectedUnitIndices || []).indexOf(root.selectedUnitIndex) < 0)
             root.selectedUnitIndices = root.selectedUnitIndex >= 0 ? [root.selectedUnitIndex] : [];
+        root.repaintCurve();
+        root.repaintLanesOnly();
         scheduleSelectedFieldRefresh();
     }
-    onSelectedBoundaryChanged: root.repaintTimeline()
+    onSelectedUnitIndicesChanged: {
+        root.repaintCurve();
+        root.repaintLanesOnly();
+    }
+    onSelectedBoundaryChanged: root.repaintBoundary()
     onOverridesChanged: {
         scheduleSelectedFieldRefresh();
-        root.repaintTimeline();
+        root.repaintLanesOnly();
+        root.repaintCurve();
     }
-    onManualFramesChanged: root.repaintTimeline()
-    onFrameMsChanged: root.repaintTimeline()
-    onBaseFlagEntriesChanged: root.repaintTimeline()
-    onFlagDescriptorsChanged: root.repaintTimeline()
+    onManualFramesChanged: root.repaintCurve()
+    onFrameMsChanged: root.repaintCurve()
+    onBaseFlagEntriesChanged: root.repaintLanesOnly()
+    onFlagDescriptorsChanged: root.repaintLanes()
     Connections {
         target: Theme
         function onDarkChanged() { root.repaintTimeline(); }
     }
     Connections {
         target: root.timingEditor
-        function onPointsChanged() { root.repaintTimeline(); }
+        function onPointsChanged() { root.repaintCurve(); }
     }
     onUnitsChanged: {
         if (!!root.gesture && !root.gestureModelMatches()) {
@@ -2248,8 +2336,8 @@ Item {
         if (!root.gesture)
             Qt.callLater(root.centerRollOnNotes, false);
     }
-    onWidthChanged: root.repaintTimeline()
-    onAutoFramesChanged: root.repaintTimeline()
+    onWidthChanged: root.repaintHorizontal()
+    onAutoFramesChanged: root.repaintCurve()
     // 基準の音程の平均（MIDIノート番号）。基準が変わったら、その分だけ表示を動かしてノートを同じ位置に保つ。
     function baseCenterMidi() {
         const values = root.pitchBase && root.pitchBase.hz ? root.pitchBase.hz : [];
@@ -2296,12 +2384,12 @@ Item {
     onRollScrollYChanged: {
         rollScrollBar.syncFromRoll();
         timelineMouse.followPointer();
-        root.repaintTimeline();
+        root.repaintRoll();
     }
     onRowHeightChanged: {
         rollScrollBar.syncFromRoll();
         timelineMouse.followPointer();
-        root.repaintTimeline();
+        root.repaintRoll();
     }
     onLanesScrollMaximumChanged: {
         root.setLanesScroll(root.lanesScrollY);
@@ -2309,7 +2397,7 @@ Item {
     }
     onLanesScrollYChanged: {
         timelineVerticalScrollBar.syncFromLanes();
-        root.repaintTimeline();
+        root.repaintLanes();
     }
     Component.onCompleted: {
         root.lastRollHeight = root.rollHeight;

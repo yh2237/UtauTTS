@@ -34,6 +34,7 @@ function beginDrag(editor, position, mode, x, y, following) {
         midis: midis,
         frames: editor.manualFrames.slice(),
         drawn: editor.manualFrames.some(value => Number(value) !== 0),
+        anchorsBefore: editor.pitchAnchorsFor(layout),
         points: editor.timingEditor.points.slice(),
         start: editor.timingEditor.positionAt(position),
         duration: editor.timingEditor.durationAt(position),
@@ -121,7 +122,8 @@ function previewDrag(editor, x, y, snap, shift) {
         editor.manualFrames = editor.framesFollowingNotes(g.frames,
                 {points: g.points, positions: g.positions, durations: g.durations},
                 {points: editor.timingEditor.points, positions: editor.gesturePositions,
-                 durations: editor.gestureDurations});
+                 durations: editor.gestureDurations},
+                g.anchorsBefore);
     }
     if (g.mode === "note") {
         const centsText = editor.toneName(editor.noteMidi(g.position));
@@ -141,7 +143,10 @@ function previewDrag(editor, x, y, snap, shift) {
         EditorCommon.showHud(editor, x, y, editor.translator.tr("main.pitch.duration") + "  "
                 + Math.round(editor.gestureDurations[g.position]) + " ms");
     }
-    editor.repaintTimeline();
+    if (g.mode === "note" && g.lock === "pitch")
+        editor.repaintCurve();
+    else
+        editor.repaintHorizontal();
 }
 
 // ドラッグ中のポインターが表示の端に近いほど速く送る（px / 回）。端の外では最大の速さ。
@@ -203,7 +208,10 @@ function finishNoteDrag(editor, cancel) {
     editor.gesture = null;
     editor.gestureLayout = {positions: [], durations: []};
     editor.hudText = "";
-    editor.repaintTimeline();
+    if (g.mode === "note" && g.lock === "pitch")
+        editor.repaintCurve();
+    else
+        editor.repaintHorizontal();
 }
 
 function finishDrag(editor, cancel) {
@@ -224,5 +232,8 @@ function finishDrag(editor, cancel) {
     editor.gesture = null;
     editor.gestureLayout = {positions: [], durations: []};
     editor.hudText = "";
-    editor.repaintTimeline();
+    if (g.mode === "note" && g.lock === "pitch")
+        editor.repaintCurve();
+    else
+        editor.repaintHorizontal();
 }
