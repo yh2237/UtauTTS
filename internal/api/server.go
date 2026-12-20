@@ -2,11 +2,9 @@ package api
 
 import (
 	"context"
-	"embed"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log"
 	"net/http"
 	"runtime"
@@ -28,17 +26,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 	"github.com/yh2237/UtauTTS/internal/wavfile"
 )
-
-//go:embed ui/index.html
-var uiFiles embed.FS
-
-var uiFS = func() fs.FS {
-	sub, err := fs.Sub(uiFiles, "ui")
-	if err != nil {
-		panic(err)
-	}
-	return sub
-}()
 
 const (
 	maxJSONRequestBytes    = 1 << 20
@@ -173,10 +160,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/renderers", s.handleRenderers)
 	mux.HandleFunc("GET /api/settings", s.handleSettings)
 	mux.HandleFunc("POST /api/analyze", s.handleAnalyze)
-	mux.HandleFunc("GET /ui", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/", http.StatusTemporaryRedirect)
-	})
-	mux.Handle("GET /", http.FileServer(http.FS(uiFS)))
 	return localOnly(jsonRouterErrors(mux))
 }
 

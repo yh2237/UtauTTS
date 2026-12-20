@@ -572,13 +572,6 @@ func (t *packageCheck) runServer() error {
 }
 
 func (t *packageCheck) exerciseServer(base string) error {
-	console, err := serverRequest(http.MethodGet, base+"/", nil, 5*time.Second)
-	if err != nil {
-		return err
-	}
-	if !bytes.Contains(console, []byte("UtauTTS Server Console")) {
-		return fmt.Errorf("packaged server console is unavailable")
-	}
 	for _, name := range []string{"models", "settings"} {
 		data, err := serverRequest(http.MethodGet, base+"/api/"+name, nil, 5*time.Second)
 		if err != nil {
