@@ -38,6 +38,9 @@ func resolveSynthesisPitch(cfg Config, profile languageProfile, loadedProsody *p
 				pitchCurve = scaleAutomaticPitchCurve(pitchCurve, cfg.IntonationStrength)
 			}
 		}
+		if pitchCurve == nil {
+			pitchCurve = profile.DefaultPitchCurve(cfg, morae, curveTimings, curveDurationMS, finalPhraseIsQuestion(cfg.Text))
+		}
 	}
 	unified.applyEnergy(f0Head, synthesisPlan)
 	// 境界音調は自動輪郭だけに加える。

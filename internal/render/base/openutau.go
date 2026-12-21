@@ -23,10 +23,11 @@ func OpenUtauPhoneTimingsWithCoda(units []plan.Unit, cvvcTiming string, protectC
 		codaLimited := false
 		if previous >= 0 {
 			previousUnit := units[previous]
+			const adjacentGapEpsilonMS = 1e-3
 			gapMS := unit.NoteStartMS - (previousUnit.NoteStartMS + previousUnit.DurationMS)
 			previousDuration := previousUnit.DurationMS
 			maxPreutter := autoPreutter
-			if gapMS <= 0 {
+			if gapMS <= adjacentGapEpsilonMS {
 				adjacent = true
 				if autoOverlap > 0 && autoPreutter-autoOverlap > previousDuration*0.5 {
 					maxPreutter = previousDuration * 0.5 / (autoPreutter - autoOverlap) * autoPreutter
@@ -48,8 +49,8 @@ func OpenUtauPhoneTimingsWithCoda(units []plan.Unit, cvvcTiming string, protectC
 			if autoOverlap < 0 {
 				autoOverlap = math.Max(autoOverlap, math.Min(0, 35-previousDuration+autoPreutter))
 			}
-			// 語末子音を持つ境界では次onsetの食い込みを制限し、coda末尾を残す。
-			if protectCoda && adjacent && len(previousUnit.CodaPhones) > 0 {
+			ownReleaseEnding := unit.Role == "ending" && len(unit.CodaPhones) == 0 && unit.ParentPosition == previousUnit.Position
+			if protectCoda && adjacent && len(previousUnit.CodaPhones) > 0 && !ownReleaseEnding {
 				autoPreutter, autoOverlap, codaLimited = CodaBoundaryOverlapMS(previousDuration, autoPreutter, autoOverlap)
 			}
 		}

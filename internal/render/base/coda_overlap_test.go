@@ -59,3 +59,17 @@ func TestCodaBoundaryOverlapClampsAndSkipsShortCoda(t *testing.T) {
 		t.Fatalf("small intrusion changed: p=%v limited=%v", p, limited)
 	}
 }
+
+func TestOpenUtauAdjacentFloatingPointGapTolerance(t *testing.T) {
+	units := []plan.Unit{
+		{Role: "mora", NoteStartMS: 550.0, DurationMS: 128.1, PreutteranceMS: 66.0, OverlapMS: 36.7},
+		{Role: "ending", NoteStartMS: 550.0 + 128.1 + 1e-12, DurationMS: 54.9, PreutteranceMS: 250.0, OverlapMS: 83.3, CodaPhones: []string{"k"}},
+	}
+	timings, _ := OpenUtauPhoneTimingsWithCoda(units, "", true)
+	if timings[1].Preutter < 50 {
+		t.Fatalf("floating-point gap clamped preutterance to %.6f, want >= 50", timings[1].Preutter)
+	}
+	if !timings[1].Overlapped {
+		t.Fatal("expected adjacent unit to be overlapped")
+	}
+}

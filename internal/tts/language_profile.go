@@ -15,15 +15,20 @@ type languageProfile interface {
 	// 無効時はnilを返す。
 	PhoneTiming(cfg Config, morae []linguistics.Mora, singleCV bool) ([][]float64, string)
 	AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) []prosody.Prediction
+	DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, question bool) *render.PitchCurve
 	ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, durationMS float64, question bool) *render.PitchCurve
 }
 
 func languageProfileFor(language string) languageProfile {
 	normalized := linguistics.NormalizeLanguage(language)
-	if normalized == linguistics.LanguageJapanese {
+	switch normalized {
+	case linguistics.LanguageJapanese:
 		return japaneseProfile{}
+	case linguistics.LanguageEnglish:
+		return englishProfile{}
+	default:
+		return defaultWaveformProfile{language: normalized}
 	}
-	return defaultWaveformProfile{language: normalized}
 }
 
 type defaultWaveformProfile struct {
@@ -40,6 +45,10 @@ func (defaultWaveformProfile) PhoneTiming(Config, []linguistics.Mora, bool) ([][
 
 func (defaultWaveformProfile) AdjustPredictions(_ Config, _ *prosody.Model, _ []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame) []prosody.Prediction {
 	return predictions
+}
+
+func (defaultWaveformProfile) DefaultPitchCurve(_ Config, _ []linguistics.Mora, _ []prosody.MoraTiming, _ float64, _ bool) *render.PitchCurve {
+	return nil
 }
 
 func (defaultWaveformProfile) ApplyBoundaryTone(_ Config, curve *render.PitchCurve, _ float64, _ bool) *render.PitchCurve {

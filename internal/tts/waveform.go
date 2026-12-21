@@ -163,6 +163,9 @@ func (waveformMethod) PredictProsody(cfg Config, utterance linguistics.Utterance
 				result.FramePitchCurve = scaleAutomaticPitchCurve(&render.PitchCurve{FrameMS: contour.FrameMS, Cents: contour.Cents}, cfg.IntonationStrength)
 			}
 		}
+		if result.FramePitchCurve == nil {
+			result.FramePitchCurve = profile.DefaultPitchCurve(cfg, morae, timings, totalDurationMS, finalPhraseIsQuestion(cfg.Text))
+		}
 		if result.FramePitchCurve != nil && cfg.PitchCurve == nil {
 			// 合成と同じく、自動輪郭へ境界音調を加える。
 			result.FramePitchCurve = profile.ApplyBoundaryTone(cfg, result.FramePitchCurve, finalPhraseEndMS(morae, timings), finalPhraseIsQuestion(cfg.Text))

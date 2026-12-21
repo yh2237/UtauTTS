@@ -265,27 +265,58 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 			result.Units = append(result.Units, unitFromSelection(transition, position, cursor, transitionDuration, prediction, "transition"))
 		}
 		mainUnit := unitFromSelection(&selection, position, cursor, duration, prediction, "mora")
+		if mora.Vowel == "" {
+			for _, phone := range mora.Phones {
+				if phone.Role == "coda" && phone.Symbol != "" {
+					mainUnit.CodaPhones = append(mainUnit.CodaPhones, phone.Symbol)
+				}
+			}
+		}
 		cfg.attachProfile(bank, &selection, &mainUnit, mora, result.SingleCV)
 		if position < len(cfg.PhoneWeights) && cfg.PhoneWeights[position] != nil {
 			applyPhoneTimingAnchor(&mainUnit, mora, phoneSpans)
 		}
 		mainUnit.TransitionJoinScore = selection.TransitionJoinScore
-		result.Units = append(result.Units, mainUnit)
+
+		advance := duration
 		if len(selection.Endings) > 0 {
-			endingDuration := endingDurationFor(duration, len(selection.Endings))
-			endingStart := cursor + duration - endingDuration*float64(len(selection.Endings))
+			phraseFinal := position+1 >= len(morae) || morae[position+1].Pause
+			endingDurations, splitMain, appendTotal := endingLayoutForSelection(mora, duration, selection.Endings, phraseFinal)
+			totalEnding := 0.0
+			for _, d := range endingDurations {
+				totalEnding += d
+			}
+			var endingStart float64
+			if appendTotal > 0 {
+				internalEnding := totalEnding - appendTotal
+				if splitMain && internalEnding > 0 && duration-internalEnding >= 60 {
+					mainUnit.DurationMS = duration - internalEnding
+				}
+				endingStart = cursor + duration - internalEnding
+				advance = duration + appendTotal
+			} else {
+				if splitMain && duration-totalEnding >= 60 {
+					mainUnit.DurationMS = duration - totalEnding
+				}
+				endingStart = cursor + duration - totalEnding
+			}
+			result.Units = append(result.Units, mainUnit)
+			endCursor := endingStart
 			for index := range selection.Endings {
-				start, span := endingStart+float64(index)*endingDuration, endingDuration
+				span := endingDurations[index]
 				selectedEnding := selection.Endings[index]
-				endingUnit := unitFromSelection(&selection.Endings[index], position, start, span, prediction, "ending")
+				endingUnit := unitFromSelection(&selection.Endings[index], position, endCursor, span, prediction, "ending")
 				if len(selectedEnding.CodaPhones) > 0 {
 					endingUnit.CodaPhones = append([]string(nil), selectedEnding.CodaPhones...)
 				}
 				cfg.attachProfile(bank, &selectedEnding, &endingUnit, mora, result.SingleCV)
 				result.Units = append(result.Units, endingUnit)
+				endCursor += span
 			}
+		} else {
+			result.Units = append(result.Units, mainUnit)
 		}
-		cursor += duration
+		cursor += advance
 	}
 	result.DurationMS = cursor
 	if err := ValidatePlanDuration(result); err != nil {
@@ -426,6 +457,49 @@ func unitFromSelection(selection *voicebank.Selection, position int, noteStart, 
 		unit.ParentPosition = position
 	}
 	return unit
+}
+
+func endingLayoutForSelection(mora linguistics.Mora, moraDuration float64, endings []voicebank.Selection, phraseFinal bool) (durations []float64, splitMain bool, appendTotal float64) {
+	if len(endings) == 0 {
+		return nil, false, 0
+	}
+	hasCoda := false
+	for _, e := range endings {
+		if len(e.CodaPhones) > 0 {
+			hasCoda = true
+			break
+		}
+	}
+	durations = make([]float64, len(endings))
+	if hasCoda {
+		base := math.Max(45, math.Min(75, moraDuration*0.30))
+		base = math.Min(base, moraDuration*0.58/float64(len(endings)))
+		for i := range durations {
+			durations[i] = base
+		}
+		if phraseFinal {
+			last := len(endings) - 1
+			releaseTail := 165.0
+			if conSpan := endings[last].Entry.Fixed - endings[last].Entry.Preutterance; conSpan > 80 {
+				releaseTail = math.Max(145.0, math.Min(195.0, conSpan))
+			}
+			durations[last] = releaseTail
+			return durations, true, releaseTail
+		}
+		return durations, true, 0
+	}
+	if mora.Language == linguistics.LanguageEnglish && mora.Vowel == "" {
+		dur := 140.0
+		for i := range durations {
+			durations[i] = dur
+		}
+		return durations, false, dur * float64(len(endings))
+	}
+	d := endingDurationFor(moraDuration, len(endings))
+	for i := range durations {
+		durations[i] = d
+	}
+	return durations, false, 0
 }
 
 func endingDurationFor(moraDuration float64, count int) float64 {
