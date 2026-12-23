@@ -16,7 +16,6 @@ type (
 	ToolError      = base.ToolError
 	Tool           = base.Tool
 	ToolCatalog    = base.ToolCatalog
-	FlagDescriptor = flags.Descriptor
 	FlagEntry      = flags.Entry
 	FlagSet        = flags.FlagSet
 )

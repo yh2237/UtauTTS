@@ -138,11 +138,12 @@ func TestWriteRejectsExistingLocks(t *testing.T) {
 	t.Run("fallback lock", func(t *testing.T) {
 		target := filepath.Join(t.TempDir(), "UtauTTS")
 		defer Remove(target)
-		if err := WriteFallback(target, "v1.2.3", 5678); err != nil {
+		path, err := FallbackPath(target)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if state, err := Read(target); err != nil || state.Version != "v1.2.3" || state.UpdaterPID != 5678 {
-			t.Fatalf("fallback state = %+v, %v", state, err)
+		if err := os.WriteFile(path, []byte(`{"version":"v1.2.3","updater_pid":5678}`), 0o644); err != nil {
+			t.Fatal(err)
 		}
 		if err := Write(target, "v1.2.4", 9012); err == nil {
 			t.Fatal("updater ignored an existing fallback lock")

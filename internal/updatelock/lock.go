@@ -74,18 +74,6 @@ func writeFile(path string, data []byte) error {
 	return nil
 }
 
-func WriteFallback(target, version string, pid int) error {
-	path, err := FallbackPath(target)
-	if err != nil {
-		return err
-	}
-	data, err := marshalState(version, pid, "")
-	if err != nil {
-		return err
-	}
-	return writeFile(path, data)
-}
-
 func Write(target, version string, pid int) error {
 	_, err := Acquire(target, version, pid)
 	return err

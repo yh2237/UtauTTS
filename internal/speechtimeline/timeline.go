@@ -21,11 +21,7 @@ func PhoneTimelineWithSilentGaps(morae []speechtiming.Mora, marginMS float64, fr
 	return speechtiming.Timeline{Spans: spans, Starts: starts, Ends: ends}
 }
 
-// phoneTimelineは音素区間と固定点（秒）を作る。startsはノート開始、endsは休止直前と発話末。
-func phoneTimeline(morae []speechtiming.Mora, marginMS float64, frames int) ([]speechtiming.Span, []float64, []float64) {
-	return phoneTimelineMode(morae, marginMS, frames, false)
-}
-
+// phoneTimelineModeは音素区間と固定点（秒）を作る。startsはノート開始、endsは休止直前と発話末。
 func phoneTimelineMode(morae []speechtiming.Mora, marginMS float64, frames int, gapsAsSilence bool) ([]speechtiming.Span, []float64, []float64) {
 	var phones []speechtiming.Span
 	var starts, ends []float64

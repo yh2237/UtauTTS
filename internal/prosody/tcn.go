@@ -17,18 +17,12 @@ func flattenLayerWeights(layer SequencePitchLayer) []float64 {
 	return weights
 }
 
-func tcnForward(state [][]float64, layers []SequencePitchLayer, sameGroup func(source, position int) bool) [][]float64 {
-	return tcnForwardWithWeights(state, layers, nil, sameGroup)
-}
-
-func tcnForwardWithWeights(state [][]float64, layers []SequencePitchLayer, preflattened [][]float64, sameGroup func(source, position int) bool) [][]float64 {
+func tcnForwardWithWeights(state [][]float64, layers []SequencePitchLayer, preflattened [][]float64) [][]float64 {
 	if len(state) == 0 {
 		return state
 	}
-	if sameGroup == nil {
-		if accelerated, ok := accelFrameTCNForward(state, layers); ok {
-			return accelerated
-		}
+	if accelerated, ok := accelFrameTCNForward(state, layers); ok {
+		return accelerated
 	}
 	for layerIndex, layer := range layers {
 		hidden := len(layer.Bias)
@@ -47,7 +41,7 @@ func tcnForwardWithWeights(state [][]float64, layers []SequencePitchLayer, prefl
 				complete := true
 				for kernel := range sources {
 					source := position + (kernel-1)*layer.Dilation
-					if source >= 0 && source < len(state) && (sameGroup == nil || sameGroup(source, position)) {
+					if source >= 0 && source < len(state) {
 						sources[kernel] = state[source][:hidden]
 					} else {
 						complete = false

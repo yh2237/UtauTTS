@@ -235,7 +235,7 @@ func (m *Model) PredictFrameContour(morae []linguistics.Mora, frames []FeatureFr
 		}
 		speech[frameIndex] = !morae[moraIndex].Pause
 	}
-	state = tcnForwardWithWeights(state, model.Layers, model.flatWeights, nil)
+	state = tcnForwardWithWeights(state, model.Layers, model.flatWeights)
 	values := make([]float64, count)
 	var voiced []float64
 	for position := range state {

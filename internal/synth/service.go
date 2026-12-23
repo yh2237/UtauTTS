@@ -245,13 +245,6 @@ func (s *Service) ParseFlags(raw string, settings render.RenderSettings) (render
 	return render.ParseFlags(raw, settings, s.renderers)
 }
 
-func (s *Service) FlagDescriptors(renderer, resampler string) []render.FlagDescriptor {
-	return render.FlagDescriptors(render.Config{
-		RenderSettings: render.RenderSettings{Renderer: renderer, Resampler: resampler},
-		Renderers:      s.renderers,
-	})
-}
-
 func NewService(catalog *plugin.Catalog, openJTalkPath, openJTalkDictionary string, voicebanks VoicebankResolver) *Service {
 	return &Service{
 		catalog:       catalog,

@@ -29,7 +29,6 @@ type njdNode struct {
 
 type moraToken struct {
 	Mora                 string
-	Vowel                string
 	Pause                bool
 	AccentPhrasePosition int
 	AccentPhraseLength   int
@@ -45,7 +44,6 @@ type moraToken struct {
 
 type kanaMora struct {
 	mora  string
-	vowel string
 	pause bool
 }
 
@@ -306,7 +304,6 @@ func analyzeNJD(nodes []njdNode) (string, []moraToken) {
 				phrasePosition++
 				result = append(result, moraToken{
 					Mora:                 mora.mora,
-					Vowel:                mora.vowel,
 					Pause:                false,
 					AccentPhrasePosition: phrasePosition,
 					AccentPhraseLength:   phraseLength,
@@ -338,18 +335,9 @@ func splitMorae(reading string) []kanaMora {
 		mora := linguistics.ToHiragana(character)
 		if strings.ContainsRune(smallKana, mora) && len(result) > 0 && !result[len(result)-1].pause {
 			result[len(result)-1].mora += string(mora)
-			result[len(result)-1].vowel = linguistics.KanaVowel(mora, result[len(result)-1].vowel)
 			continue
 		}
-		if mora == 'ー' {
-			previous := ""
-			if len(result) > 0 && !result[len(result)-1].pause {
-				previous = result[len(result)-1].vowel
-			}
-			result = append(result, kanaMora{mora: "ー", vowel: previous})
-			continue
-		}
-		result = append(result, kanaMora{mora: string(mora), vowel: linguistics.KanaVowel(mora, "")})
+		result = append(result, kanaMora{mora: string(mora)})
 	}
 	return result
 }

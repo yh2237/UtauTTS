@@ -16,14 +16,6 @@ const (
 	MoraDurationVersion  = 1
 )
 
-var durationNumericFeatureNames = []string{
-	"position", "position2", "from_end", "pause", "duration_scale",
-	"question", "prev_pause", "next_pause", "prev2_pause", "next2_pause",
-	"is_final", "accent_high", "accent_phrase_start", "accent_phrase_end",
-	"word_start", "word_end", "accent_position", "accent_from_end",
-	"accent_nucleus_position", "special_mora", "prev_special", "next_special",
-}
-
 const durationNumericFeatureCount = 22
 
 type DurationMora struct {

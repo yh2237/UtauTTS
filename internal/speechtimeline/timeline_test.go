@@ -45,14 +45,15 @@ func TestPhoneTimelineMarksPhraseEnds(t *testing.T) {
 		{Text: "な", NoteStartMS: 120, DurationMS: 120, EffectivePreutteranceMS: 30},
 		{Text: "た", NoteStartMS: 400, DurationMS: 120, EffectivePreutteranceMS: 40},
 	}
-	phones, starts, ends := phoneTimeline(morae, 50, 80)
+	timeline := PhoneTimeline(morae, 50, 80)
+	starts, ends, spans := timeline.Starts, timeline.Ends, timeline.Spans
 	if !reflect.DeepEqual(starts, []float64{0.05, 0.17, 0.45}) {
 		t.Fatalf("starts = %v", starts)
 	}
 	if len(ends) != 2 || math.Abs(ends[0]-0.29) > 1e-9 || math.Abs(ends[1]-0.57) > 1e-9 {
 		t.Fatalf("ends = %v", ends)
 	}
-	if phones[0].Label != "sil" || phones[1].Label != "k" || phones[2].Label != "a" {
-		t.Fatalf("phones = %v", phones[:3])
+	if spans[0].Label != "sil" || spans[1].Label != "k" || spans[2].Label != "a" {
+		t.Fatalf("spans = %v", spans[:3])
 	}
 }
