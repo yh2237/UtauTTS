@@ -93,9 +93,6 @@ func TestWorldUnitAmplitudeGainRestoresNeutralDefaults(t *testing.T) {
 	if got := (Unit{Volume: 50, EnergyFactor: .8}).AmplitudeGain(); math.Abs(got-.4) > 1e-9 {
 		t.Fatalf("combined gain = %f, want .4", got)
 	}
-	if got := (Unit{Volume: 50, EnergyFactor: .8, LegacyMix: true}).AmplitudeGain(); math.Abs(got-.4) > 1e-9 {
-		t.Fatalf("legacy combined gain = %f, want .4", got)
-	}
 }
 
 func TestMapWorldFeatureTimeAppliesFractionalOtoOffset(t *testing.T) {

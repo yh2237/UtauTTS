@@ -6,7 +6,6 @@ import (
 )
 
 var benchmarkFrame Frame
-var benchmarkSpectrum []float64
 
 func benchmarkAcousticWave() []float64 {
 	wave := make([]float64, 640)
@@ -23,14 +22,5 @@ func BenchmarkAnalyzeFrame(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		benchmarkFrame = AnalyzeFrame(wave, 16000, 24, true)
-	}
-}
-
-func BenchmarkLogSpectrum(b *testing.B) {
-	wave := benchmarkAcousticWave()
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		benchmarkSpectrum = LogSpectrum(wave, 16000, 24, 100, 7200)
 	}
 }

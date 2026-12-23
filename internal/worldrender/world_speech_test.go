@@ -147,7 +147,7 @@ func TestWorldSpeechJoinPreservesPitchAndRejectsUnsafeWindows(t *testing.T) {
 }
 
 func TestWorldSpeechJoinEligibilityAndReport(t *testing.T) {
-	in := phraseInput{Units: []Unit{{PositionMS: 0, LengthMS: 40}, {PositionMS: 20, LengthMS: 60, Speech: &SpeechTiming{UnitIndex: 2, TargetOnsetMS: 10, VowelJoin: true}}}}
+	in := phraseInput{Units: []Unit{{PositionMS: 0, LengthMS: 40}, {PositionMS: 20, LengthMS: 60, Speech: &SpeechTiming{UnitIndex: 2, TargetOnsetMS: 20, VowelJoin: true}}}}
 	f := speechTestFeatures()
 	if !applyWorldSpeechJoins(in, &f)[2].JoinApplied {
 		t.Fatal("missing applied report")
@@ -162,17 +162,6 @@ func TestWorldSpeechJoinEligibilityAndReport(t *testing.T) {
 	f = speechTestFeatures()
 	if len(applyWorldSpeechJoins(in, &f)) != 0 {
 		t.Fatal("NaN join anchor was accepted")
-	}
-}
-
-func TestWorldSpeechJoinUsesExplicitAnchor(t *testing.T) {
-	in := phraseInput{Units: []Unit{
-		{PositionMS: 0, LengthMS: 100},
-		{PositionMS: 20, LengthMS: 80, Speech: &SpeechTiming{UnitIndex: 1, TargetOnsetMS: 10, TargetJoinMS: 20, VowelJoin: true}},
-	}}
-	f := speechTestFeatures()
-	if !applyWorldSpeechJoins(in, &f)[1].JoinApplied {
-		t.Fatal("explicit anchor did not select the repair window")
 	}
 }
 

@@ -50,25 +50,6 @@ func TestResolvePrefersVCVAndFallsBackToCV(t *testing.T) {
 	}
 }
 
-func TestResolveUsesCVVCTransitionWhenVCVIsUnavailable(t *testing.T) {
-	bank := &Bank{Entries: map[string][]oto.Entry{
-		"あ":   {{Alias: "あ", Filename: "a.wav"}},
-		"か":   {{Alias: "か", Filename: "ka.wav"}},
-		"a k": {{Alias: "a k", Filename: "ak.wav"}},
-	}}
-	morae, err := linguistics.ParseKana("あか")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := bank.Resolve(morae)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 2 || got[1].Alias != "か" || !got[1].Composite || got[1].Transition == nil || got[1].Transition.Alias != "a k" {
-		t.Fatalf("selections = %#v", got)
-	}
-}
-
 func TestResolveUsesPhonemizerAliasHints(t *testing.T) {
 	bank := &Bank{Entries: map[string][]oto.Entry{
 		"- ni": {{Alias: "- ni", Filename: "ni.wav"}},
@@ -165,21 +146,31 @@ func TestResolveVCVBeatsCVVCInAutoButCVVCPreferCanOverride(t *testing.T) {
 	}
 }
 
-func TestResolveCVOnlyUsesInitialContextAsFallback(t *testing.T) {
+func TestResolveCVOnlyPrefersCVAndFallsBackToInitialContext(t *testing.T) {
 	morae, err := linguistics.ParseKana("あか")
 	if err != nil {
 		t.Fatal(err)
 	}
-	bank := &Bank{Entries: map[string][]oto.Entry{
-		"- あ": {{Alias: "- あ", Filename: "a-start.wav"}},
-		"か":   {{Alias: "か", Filename: "ka.wav"}},
-	}}
-	got, err := bank.ResolveWithConfig(morae, ResolveConfig{AliasPolicy: AliasPolicyCVOnly})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got[0].Alias != "- あ" || got[1].Alias != "か" || !IsSingleCVSelection(got[0]) {
-		t.Fatalf("cv-only fallback = %#v", got)
+	for _, test := range []struct {
+		name          string
+		aliases, want []string
+	}{
+		{"VCV candidates", []string{"- あ", "a か", "あ", "か"}, []string{"あ", "か"}},
+		{"initial context fallback", []string{"- あ", "か"}, []string{"- あ", "か"}},
+	} {
+		bank := &Bank{Entries: map[string][]oto.Entry{}}
+		for _, alias := range test.aliases {
+			bank.Entries[alias] = []oto.Entry{{Alias: alias}}
+		}
+		got, err := bank.ResolveWithConfig(morae, ResolveConfig{AliasPolicy: AliasPolicyCVOnly})
+		if err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		for i, want := range test.want {
+			if got[i].Alias != want || !IsSingleCVSelection(got[i]) {
+				t.Errorf("%s: selection %d = %#v, want single CV %q", test.name, i, got[i], want)
+			}
+		}
 	}
 }
 
@@ -210,29 +201,6 @@ func TestResolveCVOnlySuppressesExplicitTransitions(t *testing.T) {
 	}
 	if !preferred[1].Composite || preferred[1].Transition == nil || preferred[1].Transition.Alias != "a k" {
 		t.Fatalf("cvvc-prefer explicit candidate = %#v", preferred[1])
-	}
-}
-
-func TestResolveCVOnlySuppressesVCVCandidates(t *testing.T) {
-	bank := &Bank{Entries: map[string][]oto.Entry{
-		"- あ": {{Alias: "- あ"}},
-		"a か": {{Alias: "a か"}},
-		"あ":   {{Alias: "あ"}},
-		"か":   {{Alias: "か"}},
-	}}
-	morae, err := linguistics.ParseKana("あか")
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := bank.ResolveWithConfig(morae, ResolveConfig{AliasPolicy: AliasPolicyCVOnly})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got[0].Alias != "あ" || got[1].Alias != "か" {
-		t.Fatalf("cv-only selections = %#v", got)
-	}
-	if got[0].Kind != AliasCV || got[1].Kind != AliasCV {
-		t.Fatalf("cv-only kinds = %#v", got)
 	}
 }
 

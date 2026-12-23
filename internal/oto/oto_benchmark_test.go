@@ -11,7 +11,6 @@ import (
 )
 
 var benchmarkIni *Ini
-var benchmarkDecoded string
 
 func benchmarkOtoData(b *testing.B, shiftJIS bool) []byte {
 	b.Helper()
@@ -47,24 +46,6 @@ func BenchmarkOtoReadIni(b *testing.B) {
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
 				benchmarkIni, err = ReadIni(path)
-				if err != nil {
-					b.Fatal(err)
-				}
-			}
-		})
-	}
-}
-
-func BenchmarkOtoDecode(b *testing.B) {
-	for _, encoding := range []string{"UTF8", "ShiftJIS"} {
-		b.Run(encoding, func(b *testing.B) {
-			data := benchmarkOtoData(b, encoding == "ShiftJIS")
-			b.ReportAllocs()
-			b.SetBytes(int64(len(data)))
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				var err error
-				benchmarkDecoded, _, err = Decode(data)
 				if err != nil {
 					b.Fatal(err)
 				}

@@ -50,21 +50,3 @@ func TestFFTMatchesReferenceYIN(t *testing.T) {
 		}
 	}
 }
-
-func BenchmarkEstimateMedianFFT(b *testing.B) {
-	wave := makeHarmonicWave(44100, 0.18, 220.0, 0)
-	var det Detector
-	b.ResetTimer()
-	for range b.N {
-		_ = det.EstimateMedian(wave, 44100)
-	}
-}
-
-func BenchmarkEstimateMedianRef(b *testing.B) {
-	wave := makeHarmonicWave(44100, 0.18, 220.0, 0)
-	var ref dsppitch.Detector
-	b.ResetTimer()
-	for range b.N {
-		_ = ref.EstimateMedian(wave, 44100)
-	}
-}

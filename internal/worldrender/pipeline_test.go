@@ -11,12 +11,14 @@ import (
 type fakeWorldEngine struct {
 	analyzeCalls int
 	synthCalls   int
+	inputF0Lens  []int
 }
 
 func (e *fakeWorldEngine) Close() error { return nil }
 
 func (e *fakeWorldEngine) Analyze(samples []float64, rate int, f0 []float64) (worldFeatures, error) {
 	e.analyzeCalls++
+	e.inputF0Lens = append(e.inputF0Lens, len(f0))
 	hop := int(math.Round(worldFramePeriodMS * float64(rate) / 1000))
 	frames := len(samples)/hop + 1
 	const fftSize = 16

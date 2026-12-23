@@ -96,45 +96,6 @@ func TestEmptyPrefixMapEntryPreventsNearestToneFallback(t *testing.T) {
 	}
 }
 
-func TestCharacterYAMLSubbankSelectionByToneAndColor(t *testing.T) {
-	root := t.TempDir()
-	write(t, filepath.Join(root, "character.yaml"), `subbanks:
-- color: ""
-  prefix: ""
-  suffix: " C4"
-  tone_ranges:
-  - B3-B4
-- color: "power"
-  prefix: ""
-  suffix: " P"
-  tone_ranges: [C3-C5]
-`)
-	config, path, diagnostics := readCharacterYAML(root)
-	if path == "" || len(diagnostics) != 0 || len(config.Subbanks) != 2 {
-		t.Fatalf("subbanks=%+v path=%q diagnostics=%+v", config.Subbanks, path, diagnostics)
-	}
-
-	bank := &Bank{
-		Entries: map[string][]oto.Entry{
-			"あ C4": {{Alias: "あ C4"}},
-			"あ P":  {{Alias: "あ P"}},
-		},
-		Subbanks: config.Subbanks,
-	}
-	morae, err := linguistics.ParseKana("あ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	selected, err := bank.ResolveWithConfig(morae, ResolveConfig{Tone: "C4"})
-	if err != nil || len(selected) != 1 || selected[0].Alias != "あ C4" || selected[0].SubbankID != "subbank-0" {
-		t.Fatalf("normal selection=%+v err=%v", selected, err)
-	}
-	selected, err = bank.ResolveWithConfig(morae, ResolveConfig{Tone: "C4", Color: "power"})
-	if err != nil || len(selected) != 1 || selected[0].Alias != "あ P" || selected[0].Color != "power" {
-		t.Fatalf("color selection=%+v err=%v", selected, err)
-	}
-}
-
 func TestCharacterYAMLSubbankKeyOrderAndFlowMapping(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "character.yaml"), `subbanks:

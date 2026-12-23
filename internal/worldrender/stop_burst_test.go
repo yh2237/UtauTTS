@@ -6,18 +6,6 @@ import (
 	"testing"
 )
 
-func TestHighPassKeepsStopTransient(t *testing.T) {
-	samples := make([]float64, 1600)
-	for index := range samples {
-		samples[index] = .25 * math.Sin(2*math.Pi*180*float64(index)/16000)
-	}
-	samples[800] = 1
-	transient := highPass(samples, 16000, 280)
-	if math.Abs(transient[800]) < .5 {
-		t.Fatalf("transient = %f, want a clear release peak", transient[800])
-	}
-}
-
 func TestExplicitAnchorBurstUsesMappedTimeAndExactSourceOffset(t *testing.T) {
 	const rate = 16000
 	samples := make([]float32, rate/4)

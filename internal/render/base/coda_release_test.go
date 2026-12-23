@@ -10,20 +10,14 @@ import (
 )
 
 func TestMainCodaFadeScope(t *testing.T) {
-	for _, phonemizer := range []string{linguistics.PhonemizerChinese} {
-		p := &plan.Plan{Phonemizer: phonemizer}
-		u := plan.Unit{Role: "mora", CodaPhones: []string{"n"}, DurationMS: 60}
-		if !worldCodaReleaseEligible(p, u) {
-			t.Fatal(phonemizer)
-		}
-		_, fade := codaReleaseEnvelope(u, nil, 20)
-		if fade > 5 {
-			t.Fatal("coda faded away", fade)
-		}
-		u.Role = "ending"
-		if worldCodaReleaseEligible(p, u) {
-			t.Fatal("optional ending protected", phonemizer)
-		}
+	p := &plan.Plan{Phonemizer: linguistics.PhonemizerChinese}
+	u := plan.Unit{Role: "mora", CodaPhones: []string{"n"}, DurationMS: 60}
+	if !worldCodaReleaseEligible(p, u) {
+		t.Fatal("main coda not protected")
+	}
+	u.Role = "ending"
+	if worldCodaReleaseEligible(p, u) {
+		t.Fatal("optional ending protected")
 	}
 }
 

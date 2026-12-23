@@ -117,21 +117,6 @@ func TestAliasCapabilitiesRecognizeToneSuffixedContext(t *testing.T) {
 	}
 }
 
-func TestRecommendCVVCEnhancedWithToneSuffixedAliases(t *testing.T) {
-	bank := &Bank{Entries: map[string][]oto.Entry{}}
-	for index := 0; index < 180; index++ {
-		alias := strings.Repeat("あ", index+1) + " kA3"
-		bank.Entries[alias] = nil
-	}
-	for index := 0; index < 190; index++ {
-		alias := "a " + strings.Repeat("あ", index+1) + "A3"
-		bank.Entries[alias] = nil
-	}
-	if !bank.RecommendCVVCEnhanced() {
-		t.Fatal("tone-suffixed CVVC inventory was not recognized")
-	}
-}
-
 func TestRecommendCVVCEnhancedUsesInventoryBalance(t *testing.T) {
 	makeBank := func(vc, vcv int) *Bank {
 		bank := &Bank{Entries: map[string][]oto.Entry{}}

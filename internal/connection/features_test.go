@@ -128,27 +128,21 @@ func TestSourceContinuityScoreConsidersAnchorDistance(t *testing.T) {
 	}
 }
 
-func TestHandcraftedScoreRewardsWaveformCorrelation(t *testing.T) {
+func TestHandcraftedScoreBoundsBonusAndPenalty(t *testing.T) {
 	frame := acoustic.Frame{Valid: true, F0Hz: 220, RMSDB: -18}
-	high := PairFeatures{PreviousOutgoing: frame, CurrentIncoming: frame, WaveformCorrelation: 1}
-	low := PairFeatures{PreviousOutgoing: frame, CurrentIncoming: frame, WaveformCorrelation: 0}
-	if HandcraftedScore(high) <= HandcraftedScore(low) {
-		t.Fatalf("high=%f low=%f, want high > low", HandcraftedScore(high), HandcraftedScore(low))
-	}
-	if HandcraftedScore(high)-HandcraftedScore(low) > 4+1e-9 {
-		t.Fatalf("correlation bonus exceeded bound: %f", HandcraftedScore(high)-HandcraftedScore(low))
-	}
-}
-
-func TestHandcraftedScorePenalizesSpectralTiltDelta(t *testing.T) {
-	frame := acoustic.Frame{Valid: true, F0Hz: 220, RMSDB: -18}
-	small := PairFeatures{PreviousOutgoing: frame, CurrentIncoming: frame, SpectralTiltDelta: 1}
-	large := PairFeatures{PreviousOutgoing: frame, CurrentIncoming: frame, SpectralTiltDelta: 100}
-	if HandcraftedScore(large) >= HandcraftedScore(small) {
-		t.Fatalf("small=%f large=%f, want small > large", HandcraftedScore(small), HandcraftedScore(large))
-	}
-	if HandcraftedScore(small)-HandcraftedScore(large) > 4+1e-9 {
-		t.Fatalf("tilt penalty exceeded bound: %f", HandcraftedScore(small)-HandcraftedScore(large))
+	for _, test := range []struct {
+		name          string
+		better, worse PairFeatures
+	}{
+		{"waveform correlation", PairFeatures{WaveformCorrelation: 1}, PairFeatures{WaveformCorrelation: 0}},
+		{"spectral tilt", PairFeatures{SpectralTiltDelta: 1}, PairFeatures{SpectralTiltDelta: 100}},
+	} {
+		test.better.PreviousOutgoing, test.better.CurrentIncoming = frame, frame
+		test.worse.PreviousOutgoing, test.worse.CurrentIncoming = frame, frame
+		better, worse := HandcraftedScore(test.better), HandcraftedScore(test.worse)
+		if better <= worse || better-worse > 4+1e-9 {
+			t.Errorf("%s: better=%f worse=%f, want a difference in (0, 4]", test.name, better, worse)
+		}
 	}
 }
 

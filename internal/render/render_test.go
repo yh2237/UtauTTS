@@ -108,13 +108,22 @@ func TestReportFromPlanExportsSpeechDiagnostics(t *testing.T) {
 	working.Units[0].SpeechRetimeApplied = true
 	working.Units[0].SpeechJoinApplied = true
 	working.Units[0].EffectiveConsonantMS = 80
+	working.Units[0].SpeechMapping = "oto-landmark-prior-v1"
+	working.Units[0].SpeechSourceAnchorsMS = []float64{0, 100, 300}
+	working.Units[0].SpeechTargetAnchorsMS = []float64{0, 40, 200}
 	report := reportFromPlan(working)
 	exported := plan.Clone(p)
 	report.ApplyTo(exported)
 	if p.Units[0].SpeechRetimeApplied || p.Units[0].SpeechJoinApplied {
 		t.Fatal("canonical plan mutated")
 	}
-	if !exported.Units[0].SpeechRetimeApplied || !exported.Units[0].SpeechJoinApplied || exported.Units[0].EffectiveConsonantMS != 80 {
-		t.Fatal("lost applied diagnostics")
+	unit := exported.Units[0]
+	if !unit.SpeechRetimeApplied || !unit.SpeechJoinApplied || unit.EffectiveConsonantMS != 80 ||
+		unit.SpeechMapping != "oto-landmark-prior-v1" || unit.SpeechTargetAnchorsMS[1] != 40 {
+		t.Fatalf("lost applied diagnostics: %+v", unit)
+	}
+	unit.SpeechSourceAnchorsMS[1] = 999
+	if working.Units[0].SpeechSourceAnchorsMS[1] != 100 || report.Units[0].SpeechSourceAnchorsMS[1] != 100 {
+		t.Fatal("shared diagnostic slices")
 	}
 }

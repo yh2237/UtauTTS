@@ -26,15 +26,8 @@ func TestJapaneseContextDurationFactorsAccentPhraseEndIsLong(t *testing.T) {
 	if factors[0] <= 1 {
 		t.Fatalf("accent phrase end factor = %.4f, want > 1", factors[0])
 	}
-}
-
-func TestJapaneseContextDurationFactorsQuestionFinalIsLongest(t *testing.T) {
-	morae := testMorae("か")
-	features := []prosody.FeatureFrame{{"accent_phrase_end": 1}}
-	statement := japaneseContextDurationFactors(morae, features, false)
-	question := japaneseContextDurationFactors(morae, features, true)
-	if question[0] <= statement[0] || statement[0] <= 1 {
-		t.Fatalf("statement = %.4f question = %.4f", statement[0], question[0])
+	if factors[1] != japanesePhraseFinalFactor {
+		t.Fatalf("statement final factor = %.4f, want %.4f", factors[1], japanesePhraseFinalFactor)
 	}
 }
 
@@ -78,34 +71,12 @@ func TestJapaneseContextDurationFactorsIdentityWithoutFeatures(t *testing.T) {
 	}
 }
 
-func TestApplyJapaneseContextDurationMultipliesExistingFactor(t *testing.T) {
+func TestApplyJapaneseContextDuration(t *testing.T) {
 	morae := testMorae("き", "は", "な")
 	features := []prosody.FeatureFrame{{}, {"pos=助詞": 1}, {}}
-	predictions := []prosody.Prediction{
-		{DurationFactor: 2, PitchFactor: 1, EnergyFactor: 1},
-		{DurationFactor: 2, PitchFactor: 1, EnergyFactor: 1},
-		{DurationFactor: 2, PitchFactor: 1, EnergyFactor: 1},
-	}
-	for _, tc := range []struct {
-		strength, want float64
-	}{{0, 2}, {0.5, 1.85}, {1, 1.7}} {
-		input := append([]prosody.Prediction(nil), predictions...)
-		result := applyJapaneseContextDuration(Config{ContextDuration: true, ContextDurationStrength: tc.strength}, morae, features, input, false)
-		if math.Abs(result[1].DurationFactor-tc.want) > 1e-9 {
-			t.Fatalf("strength %v: particle factor = %.4f, want %.4f", tc.strength, result[1].DurationFactor, tc.want)
-		}
-	}
-}
-
-func TestApplyJapaneseContextDurationIdentityAndDefaults(t *testing.T) {
-	morae := testMorae("き", "は", "な")
-	features := []prosody.FeatureFrame{{}, {"pos=助詞": 1}, {}}
-	factors := func(factor float64) []prosody.Prediction {
-		return []prosody.Prediction{
-			{DurationFactor: factor, PitchFactor: 1, EnergyFactor: 1},
-			{DurationFactor: factor, PitchFactor: 1, EnergyFactor: 1},
-			{DurationFactor: factor, PitchFactor: 1, EnergyFactor: 1},
-		}
+	doubled := func() []prosody.Prediction {
+		prediction := prosody.Prediction{DurationFactor: 2, PitchFactor: 1, EnergyFactor: 1}
+		return []prosody.Prediction{prediction, prediction, prediction}
 	}
 	tests := []struct {
 		name string
@@ -113,9 +84,10 @@ func TestApplyJapaneseContextDurationIdentityAndDefaults(t *testing.T) {
 		in   []prosody.Prediction
 		want float64 // 助詞（位置1）の倍率
 	}{
-		{"disabled", Config{ContextDuration: false, ContextDurationStrength: 1}, factors(2), 2},
-		{"zero strength is identity", Config{ContextDuration: true}, factors(1), 1},
-		{"full strength", Config{ContextDuration: true, ContextDurationStrength: 1}, factors(1), japaneseParticleFactor},
+		{"disabled", Config{ContextDuration: false, ContextDurationStrength: 1}, doubled(), 2},
+		{"zero strength", Config{ContextDuration: true}, doubled(), 2},
+		{"half strength", Config{ContextDuration: true, ContextDurationStrength: 0.5}, doubled(), 1.85},
+		{"full strength", Config{ContextDuration: true, ContextDurationStrength: 1}, doubled(), 1.7},
 		{"fills missing predictions", Config{ContextDuration: true, ContextDurationStrength: 1}, nil, japaneseParticleFactor},
 	}
 	for _, test := range tests {

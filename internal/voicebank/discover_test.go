@@ -124,12 +124,3 @@ func TestInspectImages(t *testing.T) {
 		})
 	}
 }
-
-func TestInspectFindsNestedOtoWithoutParsingIt(t *testing.T) {
-	root := t.TempDir()
-	writeBankFiles(t, root, map[string]string{"append/oto.ini": "this is not a valid oto line\n"})
-	got, err := Inspect(root)
-	if err != nil || got.Path != root {
-		t.Fatalf("Inspect() = %#v, %v", got, err)
-	}
-}

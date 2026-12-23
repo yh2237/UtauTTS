@@ -103,3 +103,13 @@ func TestUnitPitchHandlesOverlappingSpans(t *testing.T) {
 		}
 	}
 }
+
+func TestPitchBaseTrackInterpolatesInLogFrequency(t *testing.T) {
+	phones := []RenderPhone{{NoteStartMS: 0}, {NoteStartMS: 100}}
+	curve := PitchBaseTrack(phones, []float64{200, 400}, []float64{1.03, 0.97}, 220, -20, 10, 13).Hz
+	for frame, want := range map[int]float64{0: 206, 2: 206, 7: math.Sqrt(206 * 388), 12: 388} {
+		if math.Abs(curve[frame]-want) > 0.01 {
+			t.Errorf("frame %d = %.2f Hz, want %.2f", frame, curve[frame], want)
+		}
+	}
+}

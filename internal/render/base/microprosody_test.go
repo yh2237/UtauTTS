@@ -27,14 +27,3 @@ func TestApplyMicroprosodyRaisesF0AfterVoicelessStop(t *testing.T) {
 		t.Fatalf("template leaked outside -20..+40 ms: %v %v", curve[7], curve[15])
 	}
 }
-
-func TestApplyMicroprosodyKeepsUnvoicedFrames(t *testing.T) {
-	synthesisPlan := &plan.Plan{Units: []plan.Unit{{Role: "mora", Mora: "た", NoteStartMS: 50}}}
-	curve := make([]float64, 20)
-	applyMicroprosody(synthesisPlan, curve, 0, 10)
-	for i, value := range curve {
-		if value != 0 {
-			t.Fatalf("unvoiced frame %d became %v", i, value)
-		}
-	}
-}

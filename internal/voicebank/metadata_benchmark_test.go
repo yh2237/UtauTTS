@@ -10,7 +10,7 @@ import (
 
 var benchmarkBank *Bank
 
-func metadataFixture(b *testing.B, large bool) string {
+func metadataFixture(b *testing.B) string {
 	b.Helper()
 	root := b.TempDir()
 	files := map[string]string{
@@ -30,29 +30,16 @@ func metadataFixture(b *testing.B, large bool) string {
 			b.Fatal(err)
 		}
 	}
-	if large {
-		for i := 0; i < 256; i++ {
-			if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("recording-%04d.wav", i)), nil, 0600); err != nil {
-				b.Fatal(err)
-			}
+	for i := 0; i < 256; i++ {
+		if err := os.WriteFile(filepath.Join(root, fmt.Sprintf("recording-%04d.wav", i)), nil, 0600); err != nil {
+			b.Fatal(err)
 		}
 	}
 	return root
 }
 
-func BenchmarkPrefixMapMetadata(b *testing.B) {
-	root := metadataFixture(b, false)
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		bank := &Bank{Root: root, PrefixMap: map[string]Affix{}}
-		bank.loadMetadata()
-		benchmarkBank = bank
-	}
-}
-
 func BenchmarkBankMetadata(b *testing.B) {
-	root := metadataFixture(b, true)
+	root := metadataFixture(b)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {

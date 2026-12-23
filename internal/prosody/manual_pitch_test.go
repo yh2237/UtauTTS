@@ -26,19 +26,6 @@ func TestManualPitchCurveInterpolatesMoraCenters(t *testing.T) {
 	}
 }
 
-func TestManualPitchCurveKeepsUnspecifiedMoraeAtZero(t *testing.T) {
-	file := &ManualPitchFile{Version: 1, Points: []ManualPitchPoint{{Position: 1, Cents: 80}}}
-	morae := []linguistics.Mora{{Text: "あ"}, {Text: "い"}, {Text: "う"}}
-	timings := []MoraTiming{{StartMS: 0, DurationMS: 100}, {StartMS: 100, DurationMS: 100}, {StartMS: 200, DurationMS: 100}}
-	curve, err := file.Curve(morae, timings, 300)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if math.Abs(curve.Cents[5]) > 0.01 || math.Abs(curve.Cents[15]-80) > 0.01 || math.Abs(curve.Cents[25]) > 0.01 {
-		t.Fatalf("sparse curve centers = %.2f, %.2f, %.2f", curve.Cents[5], curve.Cents[15], curve.Cents[25])
-	}
-}
-
 func TestManualPitchFramesModeResamplesToDuration(t *testing.T) {
 	file := &ManualPitchFile{Version: 1, Mode: "frames", Frames: []float64{0, 100, 0}}
 	morae := []linguistics.Mora{{Text: "あ"}, {Text: "い"}}
@@ -141,15 +128,6 @@ func TestManualPitchFramesAddMoraOffsets(t *testing.T) {
 	}
 }
 
-func TestManualPitchFrameStepRejectsInvalidValues(t *testing.T) {
-	for _, step := range []float64{-1, 0.5, math.Inf(1), math.NaN()} {
-		file := &ManualPitchFile{Version: 1, Mode: "frames", FrameMS: step, Frames: []float64{0}}
-		if err := file.Validate(); err == nil {
-			t.Fatalf("frame_ms=%g was accepted", step)
-		}
-	}
-}
-
 func TestManualPitchValidateDefaultsModeToOffset(t *testing.T) {
 	file := &ManualPitchFile{Version: 1, Points: []ManualPitchPoint{{Position: 0, Cents: 10}}}
 	if err := file.Validate(); err != nil {
@@ -176,9 +154,13 @@ func TestManualPitchValidationRejectsInvalidInputs(t *testing.T) {
 		{Version: 1, Points: []ManualPitchPoint{{Position: -1, Cents: 10}}},
 		{Points: []ManualPitchPoint{{Position: 0, Cents: 10}}},
 		{Version: 1, Mode: "frames", Frames: make([]float64, 20001)},
+		{Version: 1, Mode: "frames", FrameMS: -1, Frames: []float64{0}},
+		{Version: 1, Mode: "frames", FrameMS: 0.5, Frames: []float64{0}},
+		{Version: 1, Mode: "frames", FrameMS: math.Inf(1), Frames: []float64{0}},
+		{Version: 1, Mode: "frames", FrameMS: math.NaN(), Frames: []float64{0}},
 	} {
 		if err := file.Validate(); err == nil {
-			t.Fatalf("Validate accepted %+v", file)
+			t.Fatalf("Validate accepted mode=%q frame_ms=%g frames=%d points=%v", file.Mode, file.FrameMS, len(file.Frames), file.Points)
 		}
 	}
 }

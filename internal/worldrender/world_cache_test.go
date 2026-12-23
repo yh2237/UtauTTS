@@ -9,36 +9,6 @@ import (
 	"testing"
 )
 
-type recordingWorldEngine struct {
-	analyzeCalls int
-	inputF0Lens  []int
-}
-
-func (e *recordingWorldEngine) Close() error { return nil }
-
-func (e *recordingWorldEngine) Analyze(samples []float64, sampleRate int, inputF0 []float64) (worldFeatures, error) {
-	e.analyzeCalls++
-	e.inputF0Lens = append(e.inputF0Lens, len(inputF0))
-	hopSize := int(math.Round(worldFramePeriodMS * float64(sampleRate) / 1000))
-	frames := len(samples)/hopSize + 1
-	const fftSize = 16
-	bins := fftSize/2 + 1
-	features := worldFeatures{Frames: frames, FFTSize: fftSize, F0: make([]float64, frames),
-		Spectrum: make([]float64, frames*bins), Aperiodicity: make([]float64, frames*bins)}
-	for frame := range features.F0 {
-		features.F0[frame] = 200
-	}
-	for index := range features.Spectrum {
-		features.Spectrum[index] = 1
-		features.Aperiodicity[index] = .1
-	}
-	return features, nil
-}
-
-func (e *recordingWorldEngine) Synthesize(features worldFeatures, sampleRate int) ([]float64, error) {
-	return nil, nil
-}
-
 func writeTestFRQ(t *testing.T, path string, hopSize, length int, f0 float64) {
 	t.Helper()
 	data := make([]byte, 40+length*16)
@@ -66,7 +36,7 @@ func TestPrepareWorldUnitsCacheKeyIncludesFRQPath(t *testing.T) {
 	}
 	frqPath := filepath.Join(dir, "unit.frq")
 	writeTestFRQ(t, frqPath, 160, 21, 200)
-	engine := &recordingWorldEngine{}
+	engine := &fakeWorldEngine{}
 	input := phraseInput{SampleRate: sampleRate, Units: []Unit{
 		{Source: source, OffsetMS: 0, CutoffMS: 0, LengthMS: 200, RequiredLengthMS: 200, FRQPath: frqPath},
 		{Source: source, OffsetMS: 0, CutoffMS: 0, LengthMS: 200, RequiredLengthMS: 200},

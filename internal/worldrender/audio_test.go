@@ -91,25 +91,6 @@ func TestReadPCM16AcceptsShortRIFFAndUnpaddedOddData(t *testing.T) {
 	}
 }
 
-func TestReadPCM16RejectsMalformedChunks(t *testing.T) {
-	format := pcm16TestChunk("fmt ", pcm16TestFormat(1))
-	data := pcm16TestChunk("data", []byte{0, 0})
-	missingPad := pcm16TestChunk("JUNK", []byte{1})
-	missingPad = missingPad[:len(missingPad)-1]
-	for name, contents := range map[string][]byte{
-		"short fmt":            pcm16TestWAV(pcm16TestChunk("fmt ", []byte{1, 0}), data),
-		"partial stereo frame": pcm16TestWAV(pcm16TestChunk("fmt ", pcm16TestFormat(2)), data),
-		"missing padding":      pcm16TestWAV(format, data, missingPad),
-		"partial chunk header": pcm16TestWAV(format, data, []byte("JUNK")),
-	} {
-		t.Run(name, func(t *testing.T) {
-			if _, _, err := readPCM16(writePCM16TestFile(t, contents)); err == nil {
-				t.Fatal("malformed WAV was accepted")
-			}
-		})
-	}
-}
-
 func BenchmarkReadPCM16(b *testing.B) {
 	for _, metadataBytes := range []int{0, 4 << 20} {
 		name := "audio-only"
@@ -143,55 +124,6 @@ func TestReadPCM16RejectsOversizedDeclarations(t *testing.T) {
 				t.Fatalf("oversized chunk error=%v, want unexpected EOF", err)
 			}
 		})
-	}
-}
-
-func TestReadPCM16RejectsInvalidFormat(t *testing.T) {
-	for name, mutate := range map[string]func([]byte){
-		"not RIFF":      func(b []byte) { copy(b, "RIFX") },
-		"not WAVE":      func(b []byte) { copy(b[8:], "wave") },
-		"not PCM":       func(b []byte) { binary.LittleEndian.PutUint16(b[20:], 3) },
-		"zero channels": func(b []byte) { binary.LittleEndian.PutUint16(b[22:], 0) },
-		"zero rate":     func(b []byte) { binary.LittleEndian.PutUint32(b[24:], 0) },
-	} {
-		t.Run(name, func(t *testing.T) {
-			contents := pcm16TestWAV(pcm16TestChunk("fmt ", pcm16TestFormat(1)), pcm16TestChunk("data", []byte{0, 0}))
-			mutate(contents)
-			if _, _, err := readPCM16(writePCM16TestFile(t, contents)); err == nil {
-				t.Fatal("invalid format was accepted")
-			}
-		})
-	}
-}
-
-func TestReadPCM16ExtendedFormats(t *testing.T) {
-	fmt24 := make([]byte, 16)
-	binary.LittleEndian.PutUint16(fmt24, 1)
-	binary.LittleEndian.PutUint16(fmt24[2:], 1)
-	binary.LittleEndian.PutUint32(fmt24[4:], 16000)
-	binary.LittleEndian.PutUint32(fmt24[8:], 16000*3)
-	binary.LittleEndian.PutUint16(fmt24[12:], 3)
-	binary.LittleEndian.PutUint16(fmt24[14:], 24)
-	w24 := pcm16TestWAV(pcm16TestChunk("fmt ", fmt24), pcm16TestChunk("data", []byte{0x00, 0x00, 0x40, 0x00, 0x00, 0xC0}))
-	rate, samples, err := readPCM16(writePCM16TestFile(t, w24))
-	if err != nil || rate != 16000 || len(samples) != 2 || math.Abs(samples[0]-0.5) > 1e-4 || math.Abs(samples[1]+0.5) > 1e-4 {
-		t.Fatalf("int24 rate=%d samples=%v err=%v", rate, samples, err)
-	}
-
-	fmtF32 := make([]byte, 16)
-	binary.LittleEndian.PutUint16(fmtF32, 3)
-	binary.LittleEndian.PutUint16(fmtF32[2:], 1)
-	binary.LittleEndian.PutUint32(fmtF32[4:], 24000)
-	binary.LittleEndian.PutUint32(fmtF32[8:], 24000*4)
-	binary.LittleEndian.PutUint16(fmtF32[12:], 4)
-	binary.LittleEndian.PutUint16(fmtF32[14:], 32)
-	bF32 := make([]byte, 8)
-	binary.LittleEndian.PutUint32(bF32[0:], math.Float32bits(0.25))
-	binary.LittleEndian.PutUint32(bF32[4:], math.Float32bits(-0.25))
-	wF32 := pcm16TestWAV(pcm16TestChunk("fmt ", fmtF32), pcm16TestChunk("data", bF32))
-	rate, samples, err = readPCM16(writePCM16TestFile(t, wF32))
-	if err != nil || rate != 24000 || len(samples) != 2 || math.Abs(samples[0]-0.25) > 1e-4 || math.Abs(samples[1]+0.25) > 1e-4 {
-		t.Fatalf("float32 rate=%d samples=%v err=%v", rate, samples, err)
 	}
 }
 

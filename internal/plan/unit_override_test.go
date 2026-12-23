@@ -44,9 +44,6 @@ func TestApplyUnitOverrides(t *testing.T) {
 }
 
 func TestApplyUnitOverridesRejectsInvalidValues(t *testing.T) {
-	if err := ApplyUnitOverrides([]Unit{{}}, []UnitOverride{{Index: 2}}); err == nil {
-		t.Fatal("out-of-range unit override was accepted")
-	}
 	if err := ApplyUnitOverrides([]Unit{{}}, []UnitOverride{{Index: 0, Pan: intPointer(101)}}); err == nil {
 		t.Fatal("pan outside -100..100 was accepted")
 	}

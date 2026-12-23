@@ -16,7 +16,7 @@ func curveEndMS(curve *render.PitchCurve) float64 {
 }
 
 func TestApplyBoundaryToneShapes(t *testing.T) {
-	curve := flatPitchCurve(30)
+	curve := flatPitchCurve(100)
 	end := curveEndMS(curve)
 	last := len(curve.Cents) - 1
 
@@ -28,8 +28,10 @@ func TestApplyBoundaryToneShapes(t *testing.T) {
 		if math.Abs(result.Cents[last]-boundaryToneRiseCents) > 1e-9 {
 			t.Fatalf("question final cents = %.4f, want %.4f", result.Cents[last], boundaryToneRiseCents)
 		}
-		if result.Cents[0] != 0 {
-			t.Fatalf("question start cents = %.4f, want 0", result.Cents[0])
+		for index, cents := range result.Cents[:80] {
+			if cents != 0 {
+				t.Fatalf("cents[%d] = %.4f, want 0 before the final window", index, cents)
+			}
 		}
 		if curve.Cents[last] != 0 {
 			t.Fatalf("source curve was mutated: %.4f", curve.Cents[last])
@@ -39,6 +41,13 @@ func TestApplyBoundaryToneShapes(t *testing.T) {
 		got := applyBoundaryTone(curve, end, false, 1).Cents[last]
 		if math.Abs(got-boundaryToneFallCents) > 1e-9 || got >= 0 {
 			t.Fatalf("statement final cents = %.4f, want %.4f", got, boundaryToneFallCents)
+		}
+	})
+	t.Run("holds after end", func(t *testing.T) {
+		for index, cents := range applyBoundaryTone(curve, 200, true, 1).Cents[21:] {
+			if math.Abs(cents-boundaryToneRiseCents) > 1e-9 {
+				t.Fatalf("cents[%d] = %.4f, want held %.4f", index+21, cents, boundaryToneRiseCents)
+			}
 		}
 	})
 	t.Run("ramps smoothly", func(t *testing.T) {
@@ -71,26 +80,6 @@ func TestApplyBoundaryToneShapes(t *testing.T) {
 			t.Fatalf("over strength = %.4f, capped = %.4f", over.Cents[last], capped.Cents[last])
 		}
 	})
-}
-
-func TestApplyBoundaryToneKeepsFrameCountAndWindow(t *testing.T) {
-	curve := flatPitchCurve(100)
-	result := applyBoundaryTone(curve, curveEndMS(curve), true, 1)
-	for index := 0; index < 80; index++ {
-		if result.Cents[index] != 0 {
-			t.Fatalf("cents[%d] = %.4f, want 0", index, result.Cents[index])
-		}
-	}
-}
-
-func TestApplyBoundaryToneHoldsAfterEnd(t *testing.T) {
-	curve := flatPitchCurve(40)
-	result := applyBoundaryTone(curve, 200, true, 1)
-	for index := 21; index < len(result.Cents); index++ {
-		if math.Abs(result.Cents[index]-boundaryToneRiseCents) > 1e-9 {
-			t.Fatalf("cents[%d] = %.4f, want held %.4f", index, result.Cents[index], boundaryToneRiseCents)
-		}
-	}
 }
 
 func TestApplyBoundaryToneNilIsSafe(t *testing.T) {

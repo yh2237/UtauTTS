@@ -58,66 +58,32 @@ func TestPauseContextStrengthAndDisable(t *testing.T) {
 	}
 }
 
-func buildPausePlan(t *testing.T, morae []linguistics.Mora, cfg Config) *Plan {
-	t.Helper()
+func TestBuildPauseContext(t *testing.T) {
 	bank := &voicebank.Bank{Root: "bank"}
+	morae := pauseMorae(linguistics.PauseKindComma, false)
 	selections := []voicebank.Selection{
 		{Position: 0, Mora: morae[0], Alias: "あ", Entry: oto.Entry{Filename: "a.wav"}},
 		{Position: 2, Mora: morae[2], Alias: "い", Entry: oto.Entry{Filename: "i.wav"}},
 	}
-	got, err := Build(bank, "あ、い", morae, selections, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return got
-}
-
-func TestBuildAppliesPauseContext(t *testing.T) {
-	morae := []linguistics.Mora{
-		{Text: "あ", Vowel: "a"},
-		{Pause: true, PauseKind: linguistics.PauseKindComma},
-		{Text: "い", Vowel: "i"},
-	}
-	base := Config{MoraDurationMS: 100, PauseDurationMS: 200}
-	off := buildPausePlan(t, morae, base)
-	if off.Units[1].NoteStartMS != 300 {
-		t.Fatalf("disabled pause start = %v, want 300", off.Units[1].NoteStartMS)
-	}
-	on := buildPausePlan(t, morae, Config{MoraDurationMS: 100, PauseDurationMS: 200, PauseContext: true, PauseContextStrength: 1})
-	wantPause := 200 * pauseContextCommaFactor
-	if math.Abs(on.Units[1].NoteStartMS-(100+wantPause)) > 1e-9 {
-		t.Fatalf("comma pause start = %v, want %v", on.Units[1].NoteStartMS, 100+wantPause)
-	}
-}
-
-func TestBuildPauseContextManualOverrideWins(t *testing.T) {
-	morae := []linguistics.Mora{
-		{Text: "あ", Vowel: "a"},
-		{Pause: true, PauseKind: linguistics.PauseKindComma},
-		{Text: "い", Vowel: "i"},
-	}
-	got := buildPausePlan(t, morae, Config{
-		MoraDurationMS: 100, PauseDurationMS: 200,
-		PauseContext: true, PauseContextStrength: 1,
-		MoraDurationsMS: []float64{0, 500, 0},
-	})
-	if got.Units[1].NoteStartMS != 600 {
-		t.Fatalf("manual pause override = %v, want 600", got.Units[1].NoteStartMS)
-	}
-}
-
-func TestBuildPauseContextPredictionWins(t *testing.T) {
-	morae := []linguistics.Mora{
-		{Text: "あ", Vowel: "a"},
-		{Pause: true, PauseKind: linguistics.PauseKindComma},
-		{Text: "い", Vowel: "i"},
-	}
-	got := buildPausePlan(t, morae, Config{
-		MoraDurationMS: 100, PauseDurationMS: 200,
-		PauseContext: true, PauseContextStrength: 1,
-		Predictions: []prosody.Prediction{{}, {DurationMS: 333}, {}},
-	})
-	if got.Units[1].NoteStartMS != 433 {
-		t.Fatalf("predicted pause duration = %v, want 433", got.Units[1].NoteStartMS)
+	for _, test := range []struct {
+		name        string
+		manual      []float64
+		predictions []prosody.Prediction
+		want        float64
+	}{
+		{"comma", nil, nil, 100 + 200*pauseContextCommaFactor},
+		{"manual duration wins", []float64{0, 500, 0}, nil, 600},
+		{"prediction wins", nil, []prosody.Prediction{{}, {DurationMS: 333}, {}}, 433},
+	} {
+		got, err := Build(bank, "あ、い", morae, selections, Config{
+			MoraDurationMS: 100, PauseDurationMS: 200, PauseContext: true, PauseContextStrength: 1,
+			MoraDurationsMS: test.manual, Predictions: test.predictions,
+		})
+		if err != nil {
+			t.Fatalf("%s: %v", test.name, err)
+		}
+		if start := got.Units[1].NoteStartMS; math.Abs(start-test.want) > 1e-9 {
+			t.Errorf("%s: note after the pause starts at %v, want %v", test.name, start, test.want)
+		}
 	}
 }

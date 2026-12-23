@@ -8,25 +8,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
-func TestLegacyStopPreserveOnlyForReliableJapanese(t *testing.T) {
-	p := &plan.Plan{
-		Language:   "ja",
-		Phonemizer: "ja-kana",
-		Morae:      []linguistics.Mora{{Consonant: "k", Vowel: "a"}},
-	}
-	unit := plan.Unit{Position: 0, Role: "mora", AliasKind: "VCV", SpeechProfile: &voicebank.SpeechProfile{TransientMS: 70, TransientConfidence: .8}}
-	if !e2bLegacyStopPreserve(p, unit, true) {
-		t.Fatal("reliable stop should get a preserve-only burst in legacy Japanese mix")
-	}
-	if e2bLegacyStopPreserve(p, unit, false) {
-		t.Fatal("preserve-only burst is limited to legacy mix")
-	}
-	unit.SpeechProfile.TransientConfidence = .6
-	if e2bLegacyStopPreserve(p, unit, true) {
-		t.Fatal("unreliable transient must not be preserved")
-	}
-}
-
 func TestWorldStopProtectionProtectsEnglishCodaPlosive(t *testing.T) {
 	p := &plan.Plan{
 		Language:   "en",

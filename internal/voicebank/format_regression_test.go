@@ -61,7 +61,8 @@ func TestLoadedCharacterYAMLSubbanksSelectAliases(t *testing.T) {
 - color: ""
   prefix: ""
   suffix: " C4"
-  tone_ranges: [B3-B4]
+  tone_ranges:
+  - B3-B4
 - color: power
   prefix: ""
   suffix: " P"

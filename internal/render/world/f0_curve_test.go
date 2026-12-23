@@ -1,7 +1,6 @@
 package world
 
 import (
-	"math"
 	"strings"
 	"testing"
 
@@ -13,35 +12,5 @@ func TestWorldRejectsUnknownCVVCTimingBeforeResolvingAssets(t *testing.T) {
 	_, err := base.RenderPlan(Renderer{}, &plan.Plan{CVVCTiming: "unknown", Units: []plan.Unit{{Role: "mora"}}}, base.Config{})
 	if err == nil || !strings.Contains(err.Error(), "unknown CVVC timing mode") {
 		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
-func TestWorldF0CurveInterpolatesInLogFrequency(t *testing.T) {
-	p := []base.RenderPhone{{NoteStartMS: 0}, {NoteStartMS: 100}}
-	curve := base.PitchBaseTrack(p, []float64{200, 400}, []float64{1, 1}, 220, 0, worldFrameMS, 11).Hz
-	if math.Abs(curve[0]-200) > 0.01 || math.Abs(curve[10]-400) > 0.01 {
-		t.Fatalf("curve endpoints = %.2f..%.2f", curve[0], curve[10])
-	}
-	if math.Abs(curve[5]-math.Sqrt(200*400)) > 0.1 {
-		t.Fatalf("log midpoint = %.2f", curve[5])
-	}
-}
-
-func TestWorldF0CurveOffsetIncludesPhraseLeading(t *testing.T) {
-	p := []base.RenderPhone{{NoteStartMS: 0}, {NoteStartMS: 100}}
-	curve := base.PitchBaseTrack(p, []float64{200, 400}, []float64{1, 1}, 220, -20, 10, 13).Hz
-	if math.Abs(curve[0]-200) > 0.01 || math.Abs(curve[2]-200) > 0.01 {
-		t.Fatalf("leading frames = %.2f, %.2f; want 200Hz", curve[0], curve[2])
-	}
-	if math.Abs(curve[12]-400) > 0.01 {
-		t.Fatalf("second unit at shifted frame = %.2f, want 400Hz", curve[12])
-	}
-}
-
-func TestWorldF0CurveAppliesLearnedPitchFactors(t *testing.T) {
-	p := []base.RenderPhone{{NoteStartMS: 0}, {NoteStartMS: 100}}
-	curve := base.PitchBaseTrack(p, []float64{200, 200}, []float64{1.03, 0.97}, 200, 0, worldFrameMS, 11).Hz
-	if math.Abs(curve[0]-206) > 0.01 || math.Abs(curve[10]-194) > 0.01 {
-		t.Fatalf("factored curve endpoints = %.2f..%.2f", curve[0], curve[10])
 	}
 }

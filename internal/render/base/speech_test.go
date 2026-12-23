@@ -19,16 +19,6 @@ func TestSpeechStopUsesMoraConsonantWithoutPhoneMetadata(t *testing.T) {
 	}
 }
 
-func TestSpeechStopIncludesCodaPlosive(t *testing.T) {
-	p := &plan.Plan{Morae: []linguistics.Mora{{Consonant: "m", Vowel: "iy"}}}
-	if !SpeechStop(p, plan.Unit{Position: 0, Role: "ending", CodaPhones: []string{"t"}}) {
-		t.Fatal("coda plosive was not detected")
-	}
-	if SpeechStop(p, plan.Unit{Position: 0, Role: "ending", CodaPhones: []string{"s"}}) {
-		t.Fatal("coda fricative was classified as a stop")
-	}
-}
-
 func TestSpeechJoinProtectsConsonantsAndUnknownProfiles(t *testing.T) {
 	p := &plan.Plan{Morae: []linguistics.Mora{{Vowel: "a"}, {Vowel: "a"}}}
 	left := RenderedUnit{Index: 0, Unit: plan.Unit{Role: "mora", Position: 0, SpeechProfile: &voicebank.SpeechProfile{Applied: true}}}

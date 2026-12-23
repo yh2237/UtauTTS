@@ -10,7 +10,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/prosody"
 )
 
-func unifiedProsodyFixture(t testing.TB) (*prosody.Model, []linguistics.Mora, []prosody.FeatureFrame, *plan.Plan) {
+func unifiedProsodyFixture(t *testing.T) (*prosody.Model, []linguistics.Mora, []prosody.FeatureFrame, *plan.Plan) {
 	t.Helper()
 	model, err := prosody.LoadModel(filepath.Join("..", "..", "models", "frame-intonation-tcn-v12.json"))
 	if err != nil {
@@ -83,23 +83,5 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 		if unit.EnergyFactor != 1 {
 			t.Fatalf("pitch-only mode changed energy: %g", unit.EnergyFactor)
 		}
-	}
-}
-
-func BenchmarkResolveUnifiedProsody(b *testing.B) {
-	model, morae, features, synthesisPlan := unifiedProsodyFixture(b)
-	cfg := Config{ApplyPitch: true, IntonationStrength: 4}
-	for _, mode := range []string{"cold", "warm"} {
-		b.Run(mode, func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				if mode == "cold" {
-					synthesisCache.clear()
-				}
-				if _, err := resolveSynthesisPitch(cfg, japaneseProfile{}, model, morae, features, "あか、さな", "ja", synthesisPlan); err != nil {
-					b.Fatal(err)
-				}
-			}
-		})
 	}
 }

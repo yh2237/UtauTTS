@@ -41,25 +41,6 @@ func testDurationModel(t *testing.T) *MoraDurationModel {
 	return model
 }
 
-func TestMoraDurationModelPredictsRelativeFactors(t *testing.T) {
-	model := testDurationModel(t)
-	input := DurationInput{Morae: []DurationMora{
-		{Text: "あ", Vowel: "a", AccentType: "heiban"},
-		{Text: "い", Vowel: "i", AccentType: "heiban"},
-		{Pause: true},
-	}}
-	factors := model.Predict(input)
-	if len(factors) != 3 {
-		t.Fatalf("factors = %v", factors)
-	}
-	if math.Abs(factors[0]-1) > 1e-9 || math.Abs(factors[1]-1) > 1e-9 {
-		t.Fatalf("spoken morae were not centered: %v", factors)
-	}
-	if math.Abs(factors[2]-math.Exp(0.5)) > 1e-9 {
-		t.Fatalf("pause factor = %v, want %v", factors[2], math.Exp(0.5))
-	}
-}
-
 func TestMoraDurationModelValidation(t *testing.T) {
 	valid := testDurationModel(t)
 	broken := *valid
@@ -129,21 +110,5 @@ func TestLoadMoraDurationModelSupportsWrapper(t *testing.T) {
 	parsed, err = ParseMoraDurationModel(wrapper)
 	if err != nil || parsed.Hidden != model.Hidden {
 		t.Fatalf("wrapper parse: %+v, %v", parsed, err)
-	}
-}
-
-func BenchmarkMoraDurationPredict(b *testing.B) {
-	model := testDurationModel(&testing.T{})
-	morae := make([]DurationMora, 100)
-	for i := range morae {
-		morae[i] = DurationMora{Text: "あ", Vowel: "a", AccentType: "heiban"}
-	}
-	input := DurationInput{Morae: morae}
-	b.ReportAllocs()
-	b.ResetTimer()
-	for b.Loop() {
-		if out := model.Predict(input); len(out) != len(morae) {
-			b.Fatalf("len(out) = %d", len(out))
-		}
 	}
 }

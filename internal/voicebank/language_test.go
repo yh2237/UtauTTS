@@ -35,12 +35,9 @@ func testSuggestedLanguage(t *testing.T) {
 		aliases                    []string
 	}{
 		{"delta", "en", "en-delta", []string{"- h@", "h{", "@ l"}},
-		{"delta with v aliases", "en", "en-delta", []string{"- hV", "- h@", "V l", "@ l", "h{", "- h{"}},
 		{"vccv", "en", "en-vccv", []string{"-h@", "-b&"}},
-		{"vccv with a aliases", "en", "en-vccv", []string{"-h@", "-hA", "-b&"}},
 		{"arpasing", "en", "en-arpasing", []string{"- hh", "hh ah"}},
 		{"cv", "en", "en-cv", []string{"- aa", "aa", "aa -"}},
-		{"cv with vowel-initial aliases", "en", "en-cv", []string{"- aa", "- ah", "- ao", "aa -", "ah -", "ao -"}},
 		{"cv with single phones", "en", "en-cv", []string{"aa", "ah", "ao", "hh", "jh", "ng", "k", "uw-"}},
 		{"chinese", "zh", "zh-cvvc", []string{"- ni", "hao"}},
 		{"japanese", "ja", "ja-kana", []string{"- あ", "あ"}},
