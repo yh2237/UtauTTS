@@ -94,6 +94,9 @@ func TestExtractCP932Zip(t *testing.T) {
 	if _, err := w.Write([]byte("a.wav=あ,0,0,0,0,0\n")); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := zw.Create("音源/readme.txt"); err != nil {
+		t.Fatal(err)
+	}
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +115,9 @@ func TestExtractCP932Zip(t *testing.T) {
 	if !strings.Contains(string(got), "a.wav=あ") {
 		t.Errorf("unexpected content: %q", string(got))
 	}
+	if !fileExists(filepath.Join(outDir, "音源", "readme.txt")) {
+		t.Error("UTF-8 filename was not kept")
+	}
 }
 
 func TestValidateReadelfOutput(t *testing.T) {
@@ -128,33 +134,23 @@ func TestValidateReadelfOutput(t *testing.T) {
 
 func TestCollectQtLicenses(t *testing.T) {
 	root := t.TempDir()
-	write := func(p, body string) {
-		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	write(filepath.Join(root, "licenses", "Qt", "LGPL-3.0.txt"), "LGPL3")
-	write(filepath.Join(root, "licenses", "Qt", "GPL-3.0.txt"), "GPL3")
-	write(filepath.Join(root, "licenses", "ICU", "LICENSE.txt"), "ICU")
+	writeTestFile(t, filepath.Join(root, "licenses", "Qt", "LGPL-3.0.txt"), "LGPL3")
+	writeTestFile(t, filepath.Join(root, "licenses", "Qt", "GPL-3.0.txt"), "GPL3")
+	writeTestFile(t, filepath.Join(root, "licenses", "ICU", "LICENSE.txt"), "ICU")
 
 	qtBase := filepath.Join(root, "sdk")
 	qtRoot := filepath.Join(qtBase, "6.8.3", "mingw_64")
-	write(filepath.Join(qtRoot, "lib", "cmake", "Qt6", "Qt6Config.cmake"),
+	writeTestFile(t, filepath.Join(qtRoot, "lib", "cmake", "Qt6", "Qt6Config.cmake"),
 		"QT_VERSION_MAJOR 6\nQT_VERSION_MINOR 8\nQT_VERSION_PATCH 3\n")
 	for _, mod := range []string{"qtbase", "qtdeclarative", "qtmultimedia", "qtwayland"} {
-		write(filepath.Join(qtRoot, "sbom", mod+"-6.8.3.spdx.json"), `{"spdxVersion":"SPDX-2.3","name":"`+mod+`-6.8.3","packages":[]}`)
+		writeTestFile(t, filepath.Join(qtRoot, "sbom", mod+"-6.8.3.spdx.json"), `{"spdxVersion":"SPDX-2.3","name":"`+mod+`-6.8.3","packages":[]}`)
 	}
 	for _, rel := range []string{
 		"gcc/COPYING", "gcc/COPYING.LIB", "gcc/COPYING.RUNTIME",
 		"mingw-w64/COPYING", "mingw-w64/COPYING.MinGW-w64-runtime.txt",
 		"mingw-w64/COPYING.MinGW-w64.txt", "winpthreads/COPYING",
 	} {
-		write(filepath.Join(qtBase, "Tools", "mingw1310_64", "licenses", filepath.FromSlash(rel)), rel)
+		writeTestFile(t, filepath.Join(qtBase, "Tools", "mingw1310_64", "licenses", filepath.FromSlash(rel)), rel)
 	}
 
 	for _, platform := range []string{"windows", "macos", "linux"} {
@@ -171,12 +167,12 @@ func TestCollectQtLicenses(t *testing.T) {
 			scanRoots = []string{scanDir}
 		case "linux":
 			scanDir = filepath.Join(pkgDir, "plugins")
-			write(filepath.Join(pkgDir, "lib", "libQt6Core.so.6"), "ok")
+			writeTestFile(t, filepath.Join(pkgDir, "lib", "libQt6Core.so.6"), "ok")
 		}
-		write(filepath.Join(scanDir, "Qt6Core.dll"), "ok")
-		write(filepath.Join(pkgDir, "licenses", "Qt", "LGPL-2.1.txt"), "stale")
-		write(filepath.Join(pkgDir, "licenses", "Qt", "FFmpeg-OPTIONAL.txt"), "stale")
-		write(filepath.Join(pkgDir, "licenses", "Qt", "sbom", "old.json"), "stale")
+		writeTestFile(t, filepath.Join(scanDir, "Qt6Core.dll"), "ok")
+		writeTestFile(t, filepath.Join(pkgDir, "licenses", "Qt", "LGPL-2.1.txt"), "stale")
+		writeTestFile(t, filepath.Join(pkgDir, "licenses", "Qt", "FFmpeg-OPTIONAL.txt"), "stale")
+		writeTestFile(t, filepath.Join(pkgDir, "licenses", "Qt", "sbom", "old.json"), "stale")
 
 		if err := collectQtLicenses(qtLicenseOptions{
 			Root:        root,
@@ -225,7 +221,7 @@ func TestCollectQtLicenses(t *testing.T) {
 			}
 		}
 
-		write(filepath.Join(scanDir, "avcodec-61.dll"), "bad")
+		writeTestFile(t, filepath.Join(scanDir, "avcodec-61.dll"), "bad")
 		if err := collectQtLicenses(qtLicenseOptions{
 			Root:        root,
 			PackageRoot: pkgDir,

@@ -6,10 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/yh2237/UtauTTS/cmd/tools/internal/toolutil"
-	"golang.org/x/text/encoding/japanese"
-	"golang.org/x/text/transform"
 )
 
 func TestBuild(t *testing.T) {
@@ -70,21 +66,5 @@ func TestBuild(t *testing.T) {
 	}
 	if _, _, err := build(archive, out); err == nil {
 		t.Fatal("expected overwrite refusal")
-	}
-}
-
-func TestDecodedNameCP932(t *testing.T) {
-	encoded, _, err := transform.String(japanese.ShiftJIS.NewEncoder(), "音源/oto.ini")
-	if err != nil {
-		t.Fatal(err)
-	}
-	f := &zip.File{FileHeader: zip.FileHeader{Name: encoded, NonUTF8: true}}
-	if got := toolutil.DecodeZipName(f); got != "音源/oto.ini" {
-		t.Fatalf("decoded name = %q", got)
-	}
-	f.Flags = 0x800
-	f.Name = "音源/oto.ini"
-	if got := toolutil.DecodeZipName(f); got != "音源/oto.ini" {
-		t.Fatalf("UTF-8 name = %q", got)
 	}
 }

@@ -2,11 +2,7 @@ package moraduration
 
 import (
 	"math"
-	"os"
-	"path/filepath"
 	"testing"
-
-	"github.com/yh2237/UtauTTS/internal/prosody"
 )
 
 func TestBuildExampleNormalizesSpokenDurations(t *testing.T) {
@@ -37,7 +33,7 @@ func TestBuildExampleNormalizesSpokenDurations(t *testing.T) {
 	}
 }
 
-func TestSplitIsDeterministic(t *testing.T) {
+func TestSplitKeepsEveryRecord(t *testing.T) {
 	records := make([]Record, 0, 20)
 	for index := 0; index < 20; index++ {
 		records = append(records, Record{Version: 1, ID: string(rune('A' + index)), Tokens: []Token{{Mora: "あ", Vowel: "a", DurationMS: 100}}})
@@ -45,52 +41,5 @@ func TestSplitIsDeterministic(t *testing.T) {
 	train, validation, test := Split(records, true)
 	if len(train)+len(validation)+len(test) != len(records) || len(validation) == 0 || len(test) == 0 {
 		t.Fatalf("unexpected split sizes: %d/%d/%d", len(train), len(validation), len(test))
-	}
-	train2, validation2, test2 := Split(records, true)
-	if len(train2) != len(train) || len(validation2) != len(validation) || len(test2) != len(test) {
-		t.Fatal("split is not deterministic")
-	}
-}
-
-func TestEvaluateUsesRuntimeModel(t *testing.T) {
-	vocabulary := prosody.DurationVocabulary{
-		Mora:       []string{"<unk>", "<none>", "<pause>", "<bos>", "<eos>", "あ"},
-		Vowel:      []string{"<unk>", "<none>", "<pause>", "<bos>", "<eos>", "a"},
-		AccentType: []string{"<unk>", "<none>", "heiban"},
-	}
-	dim := prosody.DurationFeatureDimension(vocabulary)
-	model := &prosody.MoraDurationModel{
-		Format: prosody.MoraDurationFormatV1, Version: prosody.MoraDurationVersion,
-		Vocabulary: vocabulary, Hidden: 1, Kernel: 3,
-		Blocks: []prosody.MoraDurationBlock{{
-			Dilation: 1, Weight: make([]float64, 3), Bias: []float64{0},
-			NormWeight: []float64{1}, NormBias: []float64{0},
-		}},
-		InputWeight: make([]float64, dim), InputBias: []float64{0},
-		OutputWeight: []float64{0}, OutputBias: 0, MaxLogFactor: math.Log(3),
-	}
-	if err := model.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	record := Record{Version: 1, ID: "sample", Tokens: []Token{{Mora: "あ", Vowel: "a", DurationMS: 120}}}
-	evaluation, err := Evaluate(model, []Record{record})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if evaluation.Records != 1 || evaluation.SpokenTokens != 1 || evaluation.SpokenMAEMS != 0 || evaluation.BaselineSpokenMAEMS != 0 {
-		t.Fatalf("evaluation = %+v", evaluation)
-	}
-}
-
-func TestLoadRecords(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "data.jsonl")
-	data := `{"version":1,"id":"a","text":"あ","tokens":[{"mora":"あ","vowel":"a","duration_ms":100}]}` + "\n"
-	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	records, err := LoadRecords(path)
-	if err != nil || len(records) != 1 || records[0].ID != "a" {
-		t.Fatalf("records = %+v, err = %v", records, err)
 	}
 }

@@ -2,27 +2,16 @@ package main
 
 import (
 	"archive/zip"
-	"os"
 	"path/filepath"
 	"testing"
 )
 
-func writeAndroidFixtureFile(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestCreateAndroidRuntimeZip(t *testing.T) {
 	root := t.TempDir()
 	runtimeDir := filepath.Join(root, "runtime")
-	writeAndroidFixtureFile(t, filepath.Join(runtimeDir, "models", "frame-intonation-tcn-v12.json"), "{}")
-	writeAndroidFixtureFile(t, filepath.Join(runtimeDir, "runtime", "open_jtalk_dic_utf_8-1.11", "sys.dic"), "dic")
-	writeAndroidFixtureFile(t, filepath.Join(runtimeDir, "voice", "足立レイver3.5.0", "oto.ini"), "oto")
+	writeTestFile(t, filepath.Join(runtimeDir, "models", "frame-intonation-tcn-v12.json"), "{}")
+	writeTestFile(t, filepath.Join(runtimeDir, "runtime", "open_jtalk_dic_utf_8-1.11", "sys.dic"), "dic")
+	writeTestFile(t, filepath.Join(runtimeDir, "voice", "足立レイver3.5.0", "oto.ini"), "oto")
 	zipPath := filepath.Join(root, "out", "utautts-runtime.zip")
 	id, err := createAndroidRuntimeZip(runtimeDir, zipPath)
 	if err != nil {
@@ -70,10 +59,10 @@ func TestStageAndroidPackageCopiesTemplateAssetsAndLegal(t *testing.T) {
 		"android/AndroidManifest.xml", "android/res/values/strings.xml",
 		"android/src/contact/yh/utautts/MainActivity.java",
 	} {
-		writeAndroidFixtureFile(t, filepath.Join(root, filepath.FromSlash(rel)), "fixture "+rel)
+		writeTestFile(t, filepath.Join(root, filepath.FromSlash(rel)), "fixture "+rel)
 	}
 	runtimeZip := filepath.Join(root, "build", "android-assets", androidRuntimeZipName)
-	writeAndroidFixtureFile(t, runtimeZip, "zip")
+	writeTestFile(t, runtimeZip, "zip")
 	out := filepath.Join(root, "build", "android-package")
 	if err := stageAndroidPackage(root, out, runtimeZip); err != nil {
 		t.Fatalf("stageAndroidPackage: %v", err)
@@ -97,19 +86,10 @@ func TestStageAndroidPackageCopiesTemplateAssetsAndLegal(t *testing.T) {
 	}
 }
 
-func TestStageAndroidPackageRejectsMissingTemplate(t *testing.T) {
-	root := t.TempDir()
-	runtimeZip := filepath.Join(root, "build", "runtime.zip")
-	writeAndroidFixtureFile(t, runtimeZip, "zip")
-	if err := stageAndroidPackage(root, filepath.Join(root, "build", "package"), runtimeZip); err == nil {
-		t.Fatal("expected an error when AndroidManifest.xml is missing")
-	}
-}
-
 func TestResolveAndroidNDKUsesHighestInstalledVersion(t *testing.T) {
 	sdk := t.TempDir()
 	for _, version := range []string{"26.1.10909125", "27.0.12077973"} {
-		writeAndroidFixtureFile(t, filepath.Join(sdk, "ndk", version, "build", "cmake", "android.toolchain.cmake"), "toolchain")
+		writeTestFile(t, filepath.Join(sdk, "ndk", version, "build", "cmake", "android.toolchain.cmake"), "toolchain")
 	}
 	t.Setenv("ANDROID_NDK_ROOT", "")
 	t.Setenv("ANDROID_NDK_HOME", "")

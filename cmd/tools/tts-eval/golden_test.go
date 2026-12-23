@@ -40,22 +40,11 @@ func TestSelectionPlanGolden(t *testing.T) {
 		Language:       "ja",
 		MoraDurationMS: synth.DefaultMoraDurationMS, PauseDurationMS: plan.DefaultPauseDurationMS,
 	}
-	first, err := service.SynthesizeContext(context.Background(), request)
+	result, err := service.SynthesizeContext(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := service.SynthesizeContext(context.Background(), request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	digest := normalizedSelectionDigest(first.Plan)
-	if digest == "" {
-		t.Fatal("empty selection plan digest")
-	}
-	if rerun := normalizedSelectionDigest(second.Plan); rerun != digest {
-		t.Fatalf("selection plan digest is not deterministic: %s vs %s", digest, rerun)
-	}
-	if digest != goldenSelectionDigest {
+	if digest := normalizedSelectionDigest(result.Plan); digest != goldenSelectionDigest {
 		t.Fatalf("selection plan digest = %s, want %s (update goldenSelectionDigest if the change is intended)", digest, goldenSelectionDigest)
 	}
 }

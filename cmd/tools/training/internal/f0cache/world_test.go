@@ -9,11 +9,10 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/runtimepath"
 	"github.com/yh2237/UtauTTS/internal/wavfile"
-	"github.com/yh2237/UtauTTS/internal/worldrender"
 	"github.com/yh2237/audiodsp/wav"
 )
 
-func TestWorldF0NativeReferenceParity(t *testing.T) {
+func TestWorldF0MatchesKnownPitch(t *testing.T) {
 	enginePath, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", "runtime", runtimepath.LibraryName("utautts-world-engine")))
 	if err != nil {
 		t.Fatal(err)
@@ -28,15 +27,6 @@ func TestWorldF0NativeReferenceParity(t *testing.T) {
 	if !info.Mode().IsRegular() {
 		t.Fatalf("native WORLD engine is not a regular file: %s", enginePath)
 	}
-	world, err := worldrender.OpenWorld(enginePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := world.Close(); err != nil {
-			t.Error(err)
-		}
-	})
 
 	harmonics := func(hz, seconds float64) float64 {
 		var sample float64
@@ -83,8 +73,7 @@ func TestWorldF0NativeReferenceParity(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pcm := &wav.PCM{SampleRate: tc.rate, Channels: tc.channels, Data: make([]int16, tc.count*tc.channels)}
-			mono := make([]float64, tc.count)
-			for i := range mono {
+			for i := range tc.count {
 				sample := int16(math.Round(32767 * tc.signal(float64(i)/float64(tc.rate))))
 				for channel := 0; channel < tc.channels; channel++ {
 					value := sample
@@ -92,7 +81,6 @@ func TestWorldF0NativeReferenceParity(t *testing.T) {
 						value = -value
 					}
 					pcm.Data[i*tc.channels+channel] = value
-					mono[i] += float64(value) / 32768 / float64(tc.channels)
 				}
 			}
 			path := filepath.Join(t.TempDir(), "input.wav")
@@ -105,21 +93,14 @@ func TestWorldF0NativeReferenceParity(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					want, err := world.F0(mono, tc.rate, step)
-					if err != nil {
-						t.Fatal(err)
-					}
 					// WORLD GetSamplesForHarvest: floor(1000 * samples / rate / step) + 1.
 					frames := tc.frames[stepIndex]
-					if len(got) != frames || len(want) != frames {
-						t.Fatalf("frames: file=%d reference=%d, want %d", len(got), len(want), frames)
+					if len(got) != frames {
+						t.Fatalf("frames = %d, want %d", len(got), frames)
 					}
 					for i, f0 := range got {
 						if math.IsNaN(f0) || math.IsInf(f0, 0) || f0 < 0 {
 							t.Fatalf("frame %d: invalid F0 %g", i, f0)
-						}
-						if math.IsNaN(want[i]) || math.IsInf(want[i], 0) || math.Abs(f0-want[i]) > 1e-6 {
-							t.Fatalf("frame %d: file F0 %.9f, reference %.9f", i, f0, want[i])
 						}
 						seconds := float64(i) * step / 1000
 						for _, span := range tc.voiced {

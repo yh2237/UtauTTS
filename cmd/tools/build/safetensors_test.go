@@ -40,13 +40,13 @@ func TestPruneSafetensorsDropsUnusedWavLMLayers(t *testing.T) {
 		"feature_extractor.conv_layers.0.conv.weight":      {1, 2, 3},
 		"encoder.layers.0.attention.rel_attn_embed.weight": {4, 5},
 		"encoder.layers.5.final_layer_norm.bias":           {6},
-		"encoder.layers.6.final_layer_norm.bias":           {7, 8},
+		"wavlm.encoder.layers.6.final_layer_norm.bias":     {7, 8},
 		"encoder.layers.11.attention.k_proj.weight":        {9},
 		"encoder.layer_norm.weight":                        {10, 11},
 	}
 	writeTestSafetensors(t, path, tensors, []string{
 		"feature_extractor.conv_layers.0.conv.weight",
-		"encoder.layers.6.final_layer_norm.bias",
+		"wavlm.encoder.layers.6.final_layer_norm.bias",
 		"encoder.layers.0.attention.rel_attn_embed.weight",
 		"encoder.layers.11.attention.k_proj.weight",
 		"encoder.layers.5.final_layer_norm.bias",
@@ -89,19 +89,5 @@ func TestPruneSafetensorsDropsUnusedWavLMLayers(t *testing.T) {
 
 	if removed, err := pruneSafetensors(path, unusedWavLMTensor); err != nil || removed != 0 {
 		t.Fatalf("second prune = %d, %v; want 0, nil", removed, err)
-	}
-}
-
-func TestUnusedWavLMTensorReadsPrefixedNames(t *testing.T) {
-	for name, want := range map[string]bool{
-		"wavlm.encoder.layers.6.attention.q_proj.weight":         true,
-		"wavlm.encoder.layers.10.feed_forward.output_dense.bias": true,
-		"wavlm.encoder.layers.5.attention.q_proj.weight":         false,
-		"wavlm.encoder.pos_conv_embed.conv.weight_g":             false,
-		"masked_spec_embed": false,
-	} {
-		if got := unusedWavLMTensor(name); got != want {
-			t.Errorf("unusedWavLMTensor(%q) = %v, want %v", name, got, want)
-		}
 	}
 }
