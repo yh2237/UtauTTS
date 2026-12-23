@@ -40,10 +40,11 @@ type Config struct {
 	BoundaryTone         bool
 	BoundaryToneStrength float64
 	// StretchAdaptは伸縮補正。
-	StretchAdapt         bool
-	StretchAdaptStrength float64
-	PauseContext         bool
-	PauseContextStrength float64
+	StretchAdapt            bool
+	StretchAdaptStrength    float64
+	PauseContext            bool
+	PauseContextStrength    float64
+	PronunciationCorrection bool
 	// nilは既定で有効。
 	Context         context.Context
 	VoicebankPath   string
@@ -256,40 +257,45 @@ func analyzeAndAlignRuntimeFeatures(ctx context.Context, morae []linguistics.Mor
 }
 
 func Synthesize(cfg Config) (*Result, error) {
-	if err := synthesisContextError(cfg.Context); err != nil {
-		return nil, err
-	}
-	cfg, err := ResolveConfig(cfg)
+	cfg, utterance, err := prepareSynthesis(cfg)
 	if err != nil {
-		return nil, err
-	}
-	start := time.Now()
-	bank, err := ensureVoicebank(&cfg)
-	if err != nil {
-		return nil, fmt.Errorf("load voicebank: %w", err)
-	}
-	requestedAliasPolicy := cfg.AliasPolicy
-	if requestedAliasPolicy == "" {
-		requestedAliasPolicy = voicebank.AliasPolicyAuto
-	}
-	traceMark(&start, "setup")
-	utterance, err := resolvePronunciation(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("phonemize: %w", err)
-	}
-	if len(utterance.Morae) == 0 {
-		return nil, fmt.Errorf("no pronounceable morae in the input")
-	}
-	cfg.Phonemizer = utterance.Phonemizer
-	if err := applyAliasProfileForLanguage(bank, &cfg, utterance.Language); err != nil {
 		return nil, err
 	}
 	method, err := lookupMethod(cfg.Method)
 	if err != nil {
 		return nil, err
 	}
-	cfg.requestedAliasPolicy = requestedAliasPolicy
 	return method.Synthesize(cfg, utterance)
+}
+
+func prepareSynthesis(input Config) (cfg Config, utterance linguistics.Utterance, err error) {
+	if err := synthesisContextError(input.Context); err != nil {
+		return cfg, utterance, err
+	}
+	cfg, err = ResolveConfig(input)
+	if err != nil {
+		return cfg, utterance, err
+	}
+	start := time.Now()
+	bank, err := ensureVoicebank(&cfg)
+	if err != nil {
+		return cfg, utterance, fmt.Errorf("load voicebank: %w", err)
+	}
+	cfg.requestedAliasPolicy = cfg.AliasPolicy
+	if cfg.requestedAliasPolicy == "" {
+		cfg.requestedAliasPolicy = voicebank.AliasPolicyAuto
+	}
+	traceMark(&start, "setup")
+	utterance, err = resolvePronunciation(cfg)
+	if err != nil {
+		return cfg, utterance, fmt.Errorf("phonemize: %w", err)
+	}
+	if len(utterance.Morae) == 0 {
+		return cfg, utterance, fmt.Errorf("no pronounceable morae in the input")
+	}
+	cfg.Phonemizer = utterance.Phonemizer
+	err = applyAliasProfileForLanguage(bank, &cfg, utterance.Language)
+	return cfg, utterance, err
 }
 
 func ensureVoicebank(cfg *Config) (*voicebank.Bank, error) {

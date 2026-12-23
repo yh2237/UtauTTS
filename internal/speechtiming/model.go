@@ -4,14 +4,14 @@ package speechtiming
 
 import (
 	_ "embed"
-	"encoding/binary"
-	"encoding/json"
 	"fmt"
 	"math"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/yh2237/UtauTTS/internal/safetensors"
 )
 
 type Predictor interface {
@@ -48,57 +48,13 @@ type tensor struct {
 }
 
 func readSafeTensors(data []byte) (map[string]tensor, map[string]string, error) {
-	if len(data) < 8 {
-		return nil, nil, fmt.Errorf("safetensors: short file")
+	values, metadata, err := safetensors.Read(data)
+	if err != nil {
+		return nil, nil, err
 	}
-	size := binary.LittleEndian.Uint64(data[:8])
-	if size > uint64(len(data)-8) {
-		return nil, nil, fmt.Errorf("safetensors: header size %d", size)
-	}
-	var header map[string]json.RawMessage
-	if err := json.Unmarshal(data[8:8+size], &header); err != nil {
-		return nil, nil, fmt.Errorf("safetensors: %w", err)
-	}
-	body := data[8+size:]
-	tensors := make(map[string]tensor, len(header))
-	metadata := map[string]string{}
-	for name, raw := range header {
-		if name == "__metadata__" {
-			if err := json.Unmarshal(raw, &metadata); err != nil {
-				return nil, nil, fmt.Errorf("safetensors metadata: %w", err)
-			}
-			continue
-		}
-		var entry struct {
-			DType   string   `json:"dtype"`
-			Shape   []int    `json:"shape"`
-			Offsets [2]int64 `json:"data_offsets"`
-		}
-		if err := json.Unmarshal(raw, &entry); err != nil {
-			return nil, nil, fmt.Errorf("safetensors %s: %w", name, err)
-		}
-		if entry.DType != "F32" {
-			return nil, nil, fmt.Errorf("safetensors %s: dtype %s", name, entry.DType)
-		}
-		count := 1
-		for _, dim := range entry.Shape {
-			if dim <= 0 || count > math.MaxInt/dim {
-				return nil, nil, fmt.Errorf("safetensors %s: invalid shape %v", name, entry.Shape)
-			}
-			count *= dim
-		}
-		if count > math.MaxInt/4 {
-			return nil, nil, fmt.Errorf("safetensors %s: shape overflow", name)
-		}
-		start, end := entry.Offsets[0], entry.Offsets[1]
-		if start < 0 || end < start || end > int64(len(body)) || end-start != int64(count)*4 {
-			return nil, nil, fmt.Errorf("safetensors %s: bad offsets", name)
-		}
-		values := make([]float32, count)
-		for i := range values {
-			values[i] = math.Float32frombits(binary.LittleEndian.Uint32(body[start+int64(i)*4:]))
-		}
-		tensors[name] = tensor{shape: entry.Shape, data: values}
+	tensors := make(map[string]tensor, len(values))
+	for name, value := range values {
+		tensors[name] = tensor{shape: value.Shape, data: value.Data}
 	}
 	return tensors, metadata, nil
 }

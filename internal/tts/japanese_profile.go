@@ -47,6 +47,8 @@ func (japaneseProfile) ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, d
 	return applyBoundaryTone(curve, durationMS, question, cfg.BoundaryToneStrength)
 }
 
+func (japaneseProfile) EnvelopeTarget(Config) (render.EnvelopeTarget, error) { return nil, nil }
+
 func japaneseSpeechPhones(morae []linguistics.Mora) {
 	for i := range morae {
 		m := &morae[i]

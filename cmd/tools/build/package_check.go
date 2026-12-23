@@ -337,7 +337,7 @@ func (t *packageCheck) checkModelNotices(pkg string) error {
 	if err != nil {
 		return err
 	}
-	embedded, err := loadEmbeddedModelNotices(filepath.Join(t.root, "internal", "speechtiming"))
+	embedded, err := loadEmbeddedModelNotices(filepath.Join(t.root, "internal"))
 	if err != nil {
 		return err
 	}

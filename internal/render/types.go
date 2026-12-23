@@ -7,6 +7,7 @@ type (
 	Config         = base.Config
 	ClassicOptions = base.ClassicOptions
 	WorldOptions   = base.WorldOptions
+	EnvelopeTarget = base.EnvelopeTarget
 	PitchCurve     = base.PitchCurve
 	F0Track        = base.F0Track
 )

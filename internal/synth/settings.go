@@ -49,6 +49,8 @@ var settingTargets = map[string]settingTarget{
 		func(value bool, cfg *tts.Config) { cfg.World.TimingWarp = value }),
 	"microprosody": boolean(func(r Request) bool { return r.World.microprosody() },
 		func(value bool, cfg *tts.Config) { cfg.World.Microprosody = value }),
+	"pronunciation_correction": boolean(func(r Request) bool { return r.World.pronunciationCorrection() },
+		func(value bool, cfg *tts.Config) { cfg.PronunciationCorrection = value }),
 }
 
 func number(typed func(Request) float64, apply func(float64, *tts.Config)) settingTarget {

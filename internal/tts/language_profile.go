@@ -20,6 +20,7 @@ type languageProfile interface {
 	AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) []prosody.Prediction
 	DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, question bool) *render.PitchCurve
 	ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, durationMS float64, question bool) *render.PitchCurve
+	EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error)
 }
 
 func languageProfileFor(language string) languageProfile {
@@ -63,6 +64,8 @@ func (defaultWaveformProfile) DefaultPitchCurve(_ Config, _ []linguistics.Mora, 
 func (defaultWaveformProfile) ApplyBoundaryTone(_ Config, curve *render.PitchCurve, _ float64, _ bool) *render.PitchCurve {
 	return curve
 }
+
+func (defaultWaveformProfile) EnvelopeTarget(Config) (render.EnvelopeTarget, error) { return nil, nil }
 
 func predictMorae(cfg Config, profile languageProfile, model *prosody.Model, morae []linguistics.Mora, features []prosody.FeatureFrame) ([]prosody.Prediction, error) {
 	var predictions []prosody.Prediction

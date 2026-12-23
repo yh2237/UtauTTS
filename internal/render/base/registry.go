@@ -7,6 +7,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/flags"
+	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 	"github.com/yh2237/audiodsp/wav"
 )
 
@@ -36,6 +37,7 @@ type WorldRenderer interface {
 	Renderer
 	FlagDescriptors() []flags.Descriptor
 	Render(*WorldPhrase, WorldConfig) (*WorldOutput, error)
+	Envelope(*WorldPhrase, WorldConfig) (spectralenvelope.Track, error)
 }
 
 func RendererFlags(renderer Renderer, cfg Config) []flags.Descriptor {

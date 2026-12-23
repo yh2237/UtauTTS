@@ -35,7 +35,8 @@ type Phrase struct {
 	// Flagsはフレーム単位のWORLD声質フラグ。空なら無加工。
 	Flags []FrameFlags
 
-	Levels []PhoneLevel
+	Levels   []PhoneLevel
+	Envelope *EnvelopeTarget
 }
 
 type FlagID int

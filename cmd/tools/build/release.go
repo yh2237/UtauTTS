@@ -193,7 +193,6 @@ func stageModels(root, profile string, packageDirs ...string) error {
 		return fmt.Errorf("models/README.md is required when bundling prosody models")
 	}
 
-	speechTimingDir := filepath.Join(root, "internal", "speechtiming")
 	for _, pkgDir := range packageDirs {
 		dstModels := filepath.Join(pkgDir, "models")
 		if err := os.MkdirAll(dstModels, 0o755); err != nil {
@@ -220,7 +219,7 @@ func stageModels(root, profile string, packageDirs ...string) error {
 				}
 			}
 		}
-		if err := copyModelNotices(dstModels, speechTimingDir, pkgDir, root, false); err != nil {
+		if err := copyModelNotices(dstModels, filepath.Join(root, "internal"), pkgDir, root, false); err != nil {
 			return err
 		}
 	}

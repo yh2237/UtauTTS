@@ -29,7 +29,7 @@ type modelNotices struct {
 func cmdModelLicenses(root string, args []string) error {
 	fs := flag.NewFlagSet("model-licenses", flag.ContinueOnError)
 	models := fs.String("models", "", "Models directory")
-	embedded := fs.String("embedded-models", "", "Directory of safetensors models embedded in executables (optional)")
+	embedded := fs.String("embedded-models", "", "Directory of packages that embed safetensors models in executables (optional)")
 	packageRoot := fs.String("package-root", "", "Package directory")
 	repositoryRoot := fs.String("repository-root", root, "Repository root")
 	checkOnly := fs.Bool("check-only", false, "Only verify that packaged notices exist")
@@ -169,7 +169,7 @@ func loadModelNoticeFiles(modelsRoot string) ([]modelNotices, error) {
 }
 
 func loadEmbeddedModelNotices(root string) ([]modelNotices, error) {
-	paths, err := filepath.Glob(filepath.Join(root, "*.safetensors"))
+	paths, err := filepath.Glob(filepath.Join(root, "*", "*.safetensors"))
 	if err != nil {
 		return nil, err
 	}

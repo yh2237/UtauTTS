@@ -180,6 +180,7 @@
     "settings.stretchAdapt": "Alongamento conforme o voicebank",
     "settings.microprosody": "Microprosódia das consoantes",
     "settings.timingWarp": "Ritmo semelhante à fala",
+    "settings.pronunciationCorrection": "Correção da pronúncia em inglês",
     "settings.pauseContext": "Duração da pausa conforme o contexto",
     "settings.defaultTone": "Tom de referência",
     "settings.defaultAliasPolicy": "Formato do voicebank",

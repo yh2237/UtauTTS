@@ -12,6 +12,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/render/flags"
+	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 	"github.com/yh2237/UtauTTS/internal/wavfile"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
@@ -49,19 +50,54 @@ func (Renderer) FlagDescriptors() []flags.Descriptor { return Descriptors() }
 
 func (Renderer) Render(timing *base.WorldPhrase, cfg base.WorldConfig) (*base.WorldOutput, error) {
 	started := time.Now()
-	worldEnginePath, err := resolveWorldEngine(cfg.WorldEnginePath)
+	out := &base.WorldOutput{}
+	err := withWorldPhrase(timing, cfg, func(ctx context.Context, phrase worldrender.Phrase, enginePath string) (err error) {
+		traceMark(&started, "units")
+		out.Audio, out.Speech, err = worldRenderer.Render(ctx, phrase, enginePath)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	// 一時ファイルは合成ごとに隔離する。
+	traceMark(&started, "world")
+	pcm := out.Audio
+	minimumSamples := base.MsToFrames(timing.OutputDurationMS, pcm.SampleRate) * pcm.Channels
+	if len(pcm.Data) < minimumSamples {
+		pcm.Data = append(pcm.Data, make([]int16, minimumSamples-len(pcm.Data))...)
+	}
+	return out, nil
+}
+
+func (Renderer) Envelope(timing *base.WorldPhrase, cfg base.WorldConfig) (spectralenvelope.Track, error) {
+	var track spectralenvelope.Track
+	err := withWorldPhrase(timing, cfg, func(ctx context.Context, phrase worldrender.Phrase, enginePath string) (err error) {
+		track, err = worldRenderer.Envelope(ctx, phrase, enginePath)
+		return err
+	})
+	return track, err
+}
+
+func withWorldPhrase(timing *base.WorldPhrase, cfg base.WorldConfig, work func(context.Context, worldrender.Phrase, string) error) error {
+	enginePath, err := resolveWorldEngine(cfg.WorldEnginePath)
+	if err != nil {
+		return err
+	}
 	tempDir, err := os.MkdirTemp("", "utautts-world-")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer os.RemoveAll(tempDir)
+	phrase, err := buildPhrase(timing, tempDir)
+	if err != nil {
+		return err
+	}
+	return useWorld(cfg.Context, func(ctx context.Context) error { return work(ctx, phrase, enginePath) })
+}
+
+func buildPhrase(timing *base.WorldPhrase, tempDir string) (worldrender.Phrase, error) {
 	normalizedSources, err := normalizeWorldSources(timing, tempDir)
 	if err != nil {
-		return nil, err
+		return worldrender.Phrase{}, err
 	}
 	phrase := worldrender.Phrase{
 		SampleRate: timing.SampleRate,
@@ -69,6 +105,7 @@ func (Renderer) Render(timing *base.WorldPhrase, cfg base.WorldConfig) (*base.Wo
 		TimingWarp: timing.TimingWarp,
 		Flags:      buildWorldFrameFlags(timing),
 		Levels:     timing.Levels,
+		Envelope:   timing.Envelope,
 	}
 	units := worldUnitBuilder{
 		timing:            timing,
@@ -80,21 +117,11 @@ func (Renderer) Render(timing *base.WorldPhrase, cfg base.WorldConfig) (*base.Wo
 		}
 		item, err := units.build(i)
 		if err != nil {
-			return nil, err
+			return worldrender.Phrase{}, err
 		}
 		phrase.Units = append(phrase.Units, item)
 	}
-	traceMark(&started, "units")
-	out, err := renderPhrase(cfg, phrase, worldEnginePath, &started)
-	if err != nil {
-		return nil, err
-	}
-	pcm := out.Audio
-	minimumSamples := base.MsToFrames(timing.OutputDurationMS, pcm.SampleRate) * pcm.Channels
-	if len(pcm.Data) < minimumSamples {
-		pcm.Data = append(pcm.Data, make([]int16, minimumSamples-len(pcm.Data))...)
-	}
-	return out, nil
+	return phrase, nil
 }
 
 func normalizeWorldSources(phrase *base.WorldPhrase, tempDir string) (map[string]string, error) {
@@ -192,24 +219,6 @@ func (b worldUnitBuilder) sourceDurationMS(phone *base.RenderPhone) (float64, er
 	}
 	sourceDuration := float64(len(mono.Data)/mono.Channels) * 1000 / float64(mono.SampleRate)
 	return min(sourceDuration, worldrender.SourceEndMS(sourceDuration, phone.Input.OffsetMS, phone.Input.CutoffMS)) - phone.Input.OffsetMS, nil
-}
-
-func renderPhrase(cfg base.WorldConfig, phrase worldrender.Phrase, enginePath string, started *time.Time) (*base.WorldOutput, error) {
-	ctx := cfg.Context
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
-	defer cancel()
-	pcm, speechResults, err := renderWorld(ctx, phrase, enginePath)
-	if err != nil {
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, fmt.Errorf("WORLD render canceled: %w", ctxErr)
-		}
-		return nil, fmt.Errorf("WORLD render failed: %w", err)
-	}
-	traceMark(started, "world")
-	return &base.WorldOutput{Audio: pcm, Speech: speechResults}, nil
 }
 
 func findFRQPath(wavPath string) string {

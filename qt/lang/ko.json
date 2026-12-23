@@ -180,6 +180,7 @@
     "settings.stretchAdapt": "음원에 맞춘 신축",
     "settings.microprosody": "자음 전후의 미세한 음높이 변화",
     "settings.timingWarp": "낭독 움직임에 맞춘 신축",
+    "settings.pronunciationCorrection": "영어 발음 보정",
     "settings.pauseContext": "문맥 기반 휴지 길이",
     "settings.defaultTone": "음높이",
     "settings.defaultAliasPolicy": "원음 형식",

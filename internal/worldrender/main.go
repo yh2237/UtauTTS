@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 	"github.com/yh2237/audiodsp/wav"
 )
 
@@ -15,6 +16,7 @@ type phraseInput struct {
 	Flags           []FrameFlags `json:"flags,omitempty"`
 	timingWarp      *timingWarp
 	levels          []PhoneLevel
+	envelope        *EnvelopeTarget
 }
 
 func newPhraseInput(enginePath string, phrase Phrase) phraseInput {
@@ -23,6 +25,7 @@ func newPhraseInput(enginePath string, phrase Phrase) phraseInput {
 		F0Curve: phrase.F0Curve, Units: phrase.Units, Flags: phrase.Flags,
 		timingWarp: timingWarpFromJob(phrase.TimingWarp),
 		levels:     phrase.Levels,
+		envelope:   phrase.Envelope,
 	}
 }
 
@@ -81,38 +84,50 @@ func (renderer *Renderer) Render(ctx context.Context, phrase Phrase, enginePath 
 	return &wav.PCM{SampleRate: input.SampleRate, Channels: audio.channels, Data: pcm16(audio.samples)}, results, nil
 }
 
+func (renderer *Renderer) Envelope(ctx context.Context, phrase Phrase, enginePath string) (spectralenvelope.Track, error) {
+	engine, err := renderer.state.engine(enginePath)
+	if err != nil {
+		return spectralenvelope.Track{}, err
+	}
+	return measureWorldEnvelope(ctx, engine, newPhraseInput(enginePath, phrase))
+}
+
 type rendererState struct {
 	worldEngines map[string]worldEngine
 	worldUnits   *worldFeatureCache
+}
+
+func (state *rendererState) engine(path string) (worldEngine, error) {
+	if engine := state.worldEngines[path]; engine != nil {
+		return engine, nil
+	}
+	engine, err := openWorldEngine(path)
+	if err != nil {
+		return nil, err
+	}
+	for path, previous := range state.worldEngines {
+		_ = previous.Close()
+		delete(state.worldEngines, path)
+	}
+	state.worldEngines[path] = engine
+	return engine, nil
 }
 
 func renderManifest(ctx context.Context, input phraseInput, state *rendererState) (worldAudio, []SpeechResult, error) {
 	if len(input.Units) == 0 {
 		return worldAudio{}, nil, fmt.Errorf("manifest has no synthesis data")
 	}
-	var engine worldEngine
-	var err error
-	if state != nil {
-		engine = state.worldEngines[input.WorldEnginePath]
-	}
-	if engine == nil {
-		engine, err = openWorldEngine(input.WorldEnginePath)
+	if state == nil {
+		engine, err := openWorldEngine(input.WorldEnginePath)
 		if err != nil {
 			return worldAudio{}, nil, err
 		}
-		if state != nil {
-			for path, previous := range state.worldEngines {
-				_ = previous.Close()
-				delete(state.worldEngines, path)
-			}
-			state.worldEngines[input.WorldEnginePath] = engine
-		} else {
-			defer engine.Close()
-		}
+		defer engine.Close()
+		return renderUtauTTSWorldPhrase(ctx, engine, input, nil)
 	}
-	var cache *worldFeatureCache
-	if state != nil {
-		cache = state.worldUnits
+	engine, err := state.engine(input.WorldEnginePath)
+	if err != nil {
+		return worldAudio{}, nil, err
 	}
-	return renderUtauTTSWorldPhrase(ctx, engine, input, cache)
+	return renderUtauTTSWorldPhrase(ctx, engine, input, state.worldUnits)
 }

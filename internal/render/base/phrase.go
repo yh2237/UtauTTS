@@ -41,14 +41,18 @@ func ApplyEffectiveUnitFlags(synthesisPlan *plan.Plan, utteranceFlags string, de
 	}
 }
 
-func RenderPlan(renderer Renderer, p *plan.Plan, cfg Config) (*wav.PCM, error) {
+func checkPlan(p *plan.Plan, cfg Config) error {
 	if err := ContextError(cfg.Context); err != nil {
-		return nil, err
+		return err
 	}
 	if p == nil || len(p.Units) == 0 {
-		return nil, errors.New("empty synthesis plan")
+		return errors.New("empty synthesis plan")
 	}
-	if err := plan.ValidateCVVC(p.CVVCTiming, p.CVVCTransitionGain); err != nil {
+	return plan.ValidateCVVC(p.CVVCTiming, p.CVVCTransitionGain)
+}
+
+func RenderPlan(renderer Renderer, p *plan.Plan, cfg Config) (*wav.PCM, error) {
+	if err := checkPlan(p, cfg); err != nil {
 		return nil, err
 	}
 	switch engine := renderer.(type) {
@@ -62,7 +66,7 @@ func RenderPlan(renderer Renderer, p *plan.Plan, cfg Config) (*wav.PCM, error) {
 		if err != nil {
 			return nil, err
 		}
-		out, err := engine.Render(phrase, WorldConfig{Context: cfg.Context, WorldEnginePath: cfg.WorldEnginePath})
+		out, err := engine.Render(phrase, cfg.worldConfig())
 		if err != nil {
 			return nil, err
 		}

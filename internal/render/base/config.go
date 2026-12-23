@@ -37,6 +37,10 @@ func (cfg Config) classicConfig() ClassicConfig {
 	return ClassicConfig{Context: cfg.Context, Resampler: cfg.Resampler, Wavtool: cfg.Wavtool, Classic: cfg.Classic}
 }
 
+func (cfg Config) worldConfig() WorldConfig {
+	return WorldConfig{Context: cfg.Context, WorldEnginePath: cfg.WorldEnginePath}
+}
+
 type Config struct {
 	RenderSettings
 	// Renderersがnilなら既定のレジストリを使う。
@@ -58,6 +62,7 @@ type Config struct {
 	StretchAdapt bool
 	// StretchAdaptStrengthは伸縮補正の強度。0は既定1.0、負値は恒等。
 	StretchAdaptStrength float64
+	EnvelopeTarget       EnvelopeTarget
 }
 
 type ClassicOptions struct {

@@ -180,6 +180,7 @@
     "settings.stretchAdapt": "Voicebank-aware stretching",
     "settings.microprosody": "Consonant microprosody",
     "settings.timingWarp": "Speech-like timing",
+    "settings.pronunciationCorrection": "English pronunciation correction",
     "settings.pauseContext": "Context-aware pause length",
     "settings.defaultTone": "Pitch Reference",
     "settings.defaultAliasPolicy": "Voicebank Format",

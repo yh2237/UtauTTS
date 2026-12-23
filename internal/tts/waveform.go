@@ -18,49 +18,86 @@ type waveformMethod struct{}
 
 func init() { RegisterMethod(MethodWaveformSynthesis, waveformMethod{}) }
 
-func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*Result, error) {
+type waveformPlan struct {
+	plan         *plan.Plan
+	profile      languageProfile
+	prosody      *prosody.Model
+	features     []prosody.FeatureFrame
+	stretchAdapt bool
+}
+
+func planWaveform(cfg Config, utterance linguistics.Utterance) (waveformPlan, error) {
 	start := time.Now()
 	bank := cfg.Voicebank
-	requestedAliasPolicy := cfg.requestedAliasPolicy
+	result := waveformPlan{profile: languageProfileFor(utterance.Language)}
 	ph, err := phonemizer.Resolve(utterance.Phonemizer)
 	if err != nil {
-		return nil, fmt.Errorf("language %q does not support method %q: %w", utterance.Language, MethodWaveformSynthesis, err)
+		return result, fmt.Errorf("language %q does not support method %q: %w", utterance.Language, MethodWaveformSynthesis, err)
 	}
 	aliases, err := ph.Aliases(utterance, bank.Presamp.Config())
 	if err != nil {
-		return nil, fmt.Errorf("phonemize aliases: %w", err)
+		return result, fmt.Errorf("phonemize aliases: %w", err)
 	}
-	language, phonemizerID, reading, morae := utterance.Language, utterance.Phonemizer, utterance.Reading, utterance.Morae
-	profile := languageProfileFor(language)
+	reading, morae := utterance.Reading, utterance.Morae
 	traceMark(&start, "phonemize")
-	loadedProsody, err := resolveProsodyModelForProfile(cfg, profile)
+	result.prosody, err = resolveProsodyModelForProfile(cfg, result.profile)
 	if err != nil {
-		return nil, fmt.Errorf("load prosody model: %w", err)
+		return result, fmt.Errorf("load prosody model: %w", err)
 	}
 	traceMark(&start, "prosodyModel")
-	prosodyFeatures, predictions, err := resolveProsodyComputation(cfg, profile, loadedProsody, morae, reading)
+	features, predictions, err := resolveProsodyComputation(cfg, result.profile, result.prosody, morae, reading)
 	if err != nil {
-		return nil, err
+		return result, err
 	}
+	result.features = features
 	traceMark(&start, "prosody")
 	selections, err := bank.ResolveWithConfig(morae, voicebank.ResolveConfig{
 		MetadataOnly: cfg.Renderer == render.RendererClassic,
 		Tone:         cfg.Tone, Color: cfg.Color, AliasPolicy: cfg.AliasPolicy, Aliases: aliases,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("resolve voicebank units: %w", err)
+		return result, fmt.Errorf("resolve voicebank units: %w", err)
 	}
 	traceMark(&start, "select")
-	synthesisPlan, stretchAdapt, err := buildSynthesisPlan(cfg, profile, bank, reading, language, phonemizerID, morae, selections, predictions, requestedAliasPolicy)
+	result.plan, result.stretchAdapt, err = buildSynthesisPlan(cfg, result.profile, bank, reading, utterance.Language, utterance.Phonemizer, morae, selections, predictions, cfg.requestedAliasPolicy)
+	traceMark(&start, "plan")
+	return result, err
+}
+
+func envelopeTarget(cfg Config, profile languageProfile) (render.EnvelopeTarget, error) {
+	if !cfg.PronunciationCorrection {
+		return nil, nil
+	}
+	target, err := profile.EnvelopeTarget(cfg)
+	if err == nil {
+		return target, nil
+	}
+	if canceled := synthesisContextError(cfg.Context); canceled != nil {
+		return nil, canceled
+	}
+	if cfg.Logf != nil {
+		cfg.Logf(fmt.Sprintf("発音を補正できませんでした: %v", err))
+	}
+	return nil, nil
+}
+
+func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*Result, error) {
+	planned, err := planWaveform(cfg, utterance)
 	if err != nil {
 		return nil, err
 	}
-	traceMark(&start, "plan")
-	pitch, err := resolveSynthesisPitch(cfg, profile, loadedProsody, morae, prosodyFeatures, reading, language, synthesisPlan)
+	synthesisPlan, profile, morae := planned.plan, planned.profile, utterance.Morae
+	start := time.Now()
+	pitch, err := resolveSynthesisPitch(cfg, profile, planned.prosody, morae, planned.features, utterance.Reading, utterance.Language, synthesisPlan)
 	if err != nil {
 		return nil, err
 	}
 	traceMark(&start, "pitch")
+	target, err := envelopeTarget(cfg, profile)
+	if err != nil {
+		return nil, err
+	}
+	traceMark(&start, "envelopeTarget")
 	rendered, err := render.RenderWithReport(synthesisPlan, render.Config{
 		RenderSettings:        cfg.RenderSettings,
 		Renderers:             cfg.Renderers,
@@ -75,8 +112,9 @@ func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*
 		LevelSourcePitch:      pitch.Apply && profile.LevelsSourcePitch(),
 		World:                 cfg.World,
 		PitchCurve:            pitch.Curve,
-		StretchAdapt:          stretchAdapt,
+		StretchAdapt:          planned.stretchAdapt,
 		StretchAdaptStrength:  cfg.StretchAdaptStrength,
+		EnvelopeTarget:        target,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("render: %w", err)
@@ -95,7 +133,7 @@ func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*
 		}
 	}
 	return &Result{
-		Voicebank:       bank,
+		Voicebank:       cfg.Voicebank,
 		Plan:            synthesisPlan,
 		Audio:           pcm,
 		RenderReport:    &rendered.Report,

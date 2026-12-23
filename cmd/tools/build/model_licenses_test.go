@@ -20,7 +20,7 @@ func TestCopyAndCheckModelNotices(t *testing.T) {
 	embedded := filepath.Join(repository, "embedded")
 	header := `{"__metadata__":{"license":"CC BY 4.0","license_notices":"licenses/EMBEDDED-NOTICE.txt licenses/MODEL-NOTICE.txt"}}`
 	size := []byte{byte(len(header)), 0, 0, 0, 0, 0, 0, 0}
-	writeTestFile(t, filepath.Join(embedded, "timing-v1.safetensors"), string(size)+header)
+	writeTestFile(t, filepath.Join(embedded, "timing", "timing-v1.safetensors"), string(size)+header)
 
 	packageRoot := t.TempDir()
 	if err := copyModelNotices(models, embedded, packageRoot, repository, false); err != nil {

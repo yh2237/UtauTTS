@@ -27,6 +27,7 @@ type WorldPhrase struct {
 	SampleRate int
 	Cache      *SourceCache
 	Levels     []worldrender.PhoneLevel
+	Envelope   *worldrender.EnvelopeTarget
 }
 
 type WorldPhone struct {

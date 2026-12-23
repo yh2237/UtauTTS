@@ -109,6 +109,7 @@ func prepareWorld(p *plan.Plan, cfg Config) (*WorldPhrase, error) {
 		u.TargetF0Hz = hz * pitch.factors[i] * pitch.edits.FactorAt(phone.NoteStartMS+phone.DurationMS/2) * PitchCurveFactorAt(cfg.PitchCurve, phone.NoteStartMS)
 	}
 	phrase.Levels = phoneLevels(p, common)
+	phrase.Envelope = cfg.EnvelopeTarget.forPlan(p)
 	phrase.prepareTracks(p, cfg, pitch)
 	planner := worldPlanner{plan: p, timing: phrase, cfg: cfg}
 	planner.prepare()

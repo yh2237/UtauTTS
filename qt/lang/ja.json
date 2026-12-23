@@ -180,6 +180,7 @@
     "settings.stretchAdapt": "音源に合わせた伸縮",
     "settings.microprosody": "子音の前後の小さな音高の動き",
     "settings.timingWarp": "読み上げの動きに合わせた伸縮",
+    "settings.pronunciationCorrection": "英語の発音補正",
     "settings.pauseContext": "句読点の休止長を文脈化",
     "settings.defaultTone": "音高",
     "settings.defaultAliasPolicy": "原音形式",

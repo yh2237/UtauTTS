@@ -1,0 +1,49 @@
+package tts
+
+import (
+	"github.com/yh2237/UtauTTS/internal/acousticmodel"
+	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/render"
+	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
+)
+
+var englishAdaptationTexts = []string{
+	"My father took the young children to a quiet beach this morning.",
+	"She always keeps a few good books beside the yellow couch.",
+	"The judge gave both boys a choice between work and school.",
+	"We heard a strange noise coming from the engine room.",
+	"Put the fresh vegetables and rice in the large brown bowl.",
+	"He usually enjoys his coffee with sugar and a thick piece of toast.",
+	"Nothing could stop the huge ship from crossing the open ocean.",
+	"Ask your mother whether they should visit the zoo on Thursday.",
+	"Our teacher wrote the wrong date at the top of the page.",
+	"The long road up the hill was covered with deep snow.",
+	"Leave the measure of pleasure to those who have the time.",
+	"Jack fixed the loud clock while Beth washed the dirty cups.",
+}
+
+func (englishProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error) {
+	model, err := acousticmodel.English()
+	if err != nil {
+		return nil, err
+	}
+	adaptation, err := resolveVoiceAdaptation(cfg, model, englishAdaptationTexts)
+	if err != nil {
+		return nil, err
+	}
+	return func(p *plan.Plan) spectralenvelope.Track {
+		return model.Envelope(englishAcousticPhones(p), adaptation)
+	}, nil
+}
+
+func englishAcousticPhones(p *plan.Plan) []acousticmodel.Phone {
+	phones := make([]acousticmodel.Phone, len(p.PhoneTimings))
+	for i, timing := range p.PhoneTimings {
+		mora, start := p.Morae[timing.Position], p.LeadingMarginMS+timing.StartMS
+		phones[i] = acousticmodel.Phone{
+			Symbol: englishPhoneSymbol(timing.Symbol), Role: timing.Role, Stress: mora.Stress, Word: mora.WordIndex,
+			StartMS: start, EndMS: start + timing.DurationMS,
+		}
+	}
+	return phones
+}

@@ -33,6 +33,7 @@ type synthesisCacheState struct {
 	unified          map[unifiedProsodyCacheKey]unifiedProsodyPrediction
 	unifiedOrder     []unifiedProsodyCacheKey
 	unifiedBytes     int
+	adaptations      map[voiceAdaptationKey]*voiceAdaptation
 }
 
 func newSynthesisCache() *synthesisCacheState {
@@ -41,6 +42,7 @@ func newSynthesisCache() *synthesisCacheState {
 		analyses:     make(map[analysisCacheKey]*openjtalk.Analysis),
 		computations: make(map[prosodyComputationKey]prosodyComputation),
 		unified:      make(map[unifiedProsodyCacheKey]unifiedProsodyPrediction),
+		adaptations:  make(map[voiceAdaptationKey]*voiceAdaptation),
 	}
 }
 
@@ -209,6 +211,17 @@ func loadVoicebankCachedContext(ctx context.Context, path string) (*voicebank.Ba
 	return bank, nil
 }
 
+func (cache *synthesisCacheState) voiceAdaptation(key voiceAdaptationKey) *voiceAdaptation {
+	cache.Lock()
+	defer cache.Unlock()
+	entry := cache.adaptations[key]
+	if entry == nil {
+		entry = &voiceAdaptation{turn: make(chan struct{}, 1)}
+		cache.adaptations[key] = entry
+	}
+	return entry
+}
+
 func loadProsodyModelCached(ctx context.Context, path string) (*prosody.Model, error) {
 	cache, err := cacheFor(ctx)
 	if err != nil {
@@ -295,4 +308,5 @@ func (cache *synthesisCacheState) clear() {
 	cache.unified = make(map[unifiedProsodyCacheKey]unifiedProsodyPrediction)
 	cache.unifiedOrder = nil
 	cache.unifiedBytes = 0
+	cache.adaptations = make(map[voiceAdaptationKey]*voiceAdaptation)
 }

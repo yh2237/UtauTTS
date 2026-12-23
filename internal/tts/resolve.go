@@ -47,6 +47,7 @@ func settleDefaults(cfg *Config) {
 		{"stretch_adapt", &cfg.StretchAdapt},
 		{"context_duration", &cfg.ContextDuration},
 		{"pause_context", &cfg.PauseContext},
+		{"pronunciation_correction", &cfg.PronunciationCorrection},
 		{"timing_warp", &cfg.World.TimingWarp},
 		{"microprosody", &cfg.World.Microprosody},
 	} {

@@ -382,6 +382,13 @@ phone durations and phone levels measured from LibriTTS-R (CC BY 4.0) and The LJ
 Speech Dataset 1.1 (public domain); the audio, texts and alignments are not
 bundled. See licenses/ENGLISH-PROSODY-NOTICE.txt.
 
+The english-acoustic-v1 weights (embedded in the UtauTTS binaries) were trained
+on spectral envelopes measured from LibriTTS-R audio (CC BY 4.0) and from speech
+that UtauTTS generated locally with Kokoro-82M (Apache License 2.0), reading
+texts of LibriTTS-R and The LJ Speech Dataset 1.1; the audio, the generated
+speech and the texts are not bundled. See
+licenses/ENGLISH-ACOUSTIC-MODEL-NOTICE.txt.
+
 Reference matching uses Kokoro-82M and Kokoro-82M-v1.1-zh from models/reference,
 redistributed unmodified under the Apache License 2.0, the misaki English
 lexicon, embedded in the binaries with gzip under the Apache License 2.0, and

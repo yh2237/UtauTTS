@@ -1,0 +1,39 @@
+English acoustic model v1
+=========================
+
+UtauTTS embeds english-acoustic-v1
+(internal/acousticmodel/english-acoustic-v1.safetensors).
+The model consists of two networks. The predictor was trained on spectral
+envelopes measured from speech that UtauTTS generated locally with Kokoro-82M.
+The normalizer was trained to convert the spectral envelopes of LibriTTS-R
+speakers to those of the generated speech. UtauTTS redistributes only the trained
+weights, not the generated speech, the corpus audio, or the texts.
+
+Kokoro-82M (generated speech)
+    https://huggingface.co/hexgrad/Kokoro-82M
+    Revision: f3ff3571791e39611d31c381e3a41a3af07b4987, voice af_heart
+    License: Apache License 2.0
+    Used locally to read 15,000 sentences (16.4 hours).
+LibriTTS-R (normalizer, and texts of the generated speech)
+    Yuma Koizumi, Heiga Zen, Shigeki Karita, Yifan Ding, Kohei Yatabe,
+    Nobuyuki Morioka, Michiel Bacchiani, Yu Zhang, Wei Han, and Ankur Bapna,
+    "LibriTTS-R: A Restored Multi-Speaker Text-to-Speech Corpus," 2023.
+    https://www.openslr.org/141/
+    License: Creative Commons Attribution 4.0 International
+    https://creativecommons.org/licenses/by/4.0/
+    Subset: 246 speakers (12.3 hours of audio) from train-clean-100
+    Changes: spectral envelopes were extracted from the audio and used for
+    training, and the texts were split into short sentences.
+The LJ Speech Dataset 1.1 (texts of the generated speech)
+    Keith Ito and Linda Johnson, 2017.
+    https://keithito.com/LJ-Speech-Dataset/
+    License: public domain
+WavLM base+ (matching of LibriTTS-R audio and generated speech)
+    https://huggingface.co/microsoft/wavlm-base-plus
+    Revision: 4c66d4806a428f2e922ccfa1a962776e232d487b
+    License: MIT License, Copyright (c) Microsoft Corporation
+    Used locally for training.
+
+UtauTTS converts the predicted envelope to the voice of each voicebank and uses
+it to correct the envelope of the voicebank recordings. No generated speech or
+corpus audio is mixed into the output.

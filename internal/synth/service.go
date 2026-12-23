@@ -60,12 +60,14 @@ var (
 	DefaultPauseContextStrength    = settings.Number("pause_context_strength")
 	DefaultTimingWarp              = settings.Bool("timing_warp")
 	DefaultMicroprosody            = settings.Bool("microprosody")
+	DefaultPronunciationCorrection = settings.Bool("pronunciation_correction")
 )
 
 // WorldOptionsはCLIのフラグで指定するWORLDの切り替え。nilは設定の既定値を使う。
 type WorldOptions struct {
-	TimingWarp   *bool
-	Microprosody *bool
+	TimingWarp              *bool
+	Microprosody            *bool
+	PronunciationCorrection *bool
 }
 
 func (options WorldOptions) timingWarp() bool {
@@ -80,6 +82,13 @@ func (options WorldOptions) microprosody() bool {
 		return DefaultMicroprosody
 	}
 	return *options.Microprosody
+}
+
+func (options WorldOptions) pronunciationCorrection() bool {
+	if options.PronunciationCorrection == nil {
+		return DefaultPronunciationCorrection
+	}
+	return *options.PronunciationCorrection
 }
 
 const DefaultReleaseMS = render.DefaultReleaseMS
@@ -153,8 +162,7 @@ type Request struct {
 	CVVCTransitionGainSet   bool                   `json:"-"`
 	CVVCTransitionGain      float64                `json:"-"`
 	CVVCPreBoundaryFade     bool                   `json:"-"`
-	// WorldはCLIのフラグから指定する。JSONではsettingsのtiming_warpとmicroprosodyを使う。
-	World WorldOptions `json:"-"`
+	World                   WorldOptions           `json:"-"`
 	// Settingsは/api/settingsの設定をIDで指定する。使えない値は結果の診断で返す。
 	Settings map[string]json.RawMessage `json:"settings,omitempty"`
 }

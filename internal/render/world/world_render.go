@@ -2,9 +2,10 @@ package world
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/yh2237/UtauTTS/internal/worldrender"
-	"github.com/yh2237/audiodsp/wav"
 )
 
 // WORLDは同じプロセスで動かし、読み込んだエンジンと分析結果を合成間で使い回す。そのため同時には1つだけ合成する。
@@ -13,15 +14,27 @@ var (
 	worldGate     = make(chan struct{}, 1)
 )
 
-func renderWorld(ctx context.Context, options worldrender.Phrase, enginePath string) (*wav.PCM, []worldrender.SpeechResult, error) {
+func useWorld(ctx context.Context, work func(context.Context) error) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
 	select {
 	case worldGate <- struct{}{}:
 	case <-ctx.Done():
-		return nil, nil, ctx.Err()
+		return fmt.Errorf("WORLD render canceled: %w", ctx.Err())
 	}
 	defer func() { <-worldGate }()
-	if err := ctx.Err(); err != nil {
-		return nil, nil, err
+	err := ctx.Err()
+	if err == nil {
+		err = work(ctx)
 	}
-	return worldRenderer.Render(ctx, options, enginePath)
+	if err == nil {
+		return nil
+	}
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return fmt.Errorf("WORLD render canceled: %w", ctxErr)
+	}
+	return fmt.Errorf("WORLD render failed: %w", err)
 }

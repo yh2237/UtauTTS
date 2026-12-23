@@ -1,0 +1,65 @@
+package acousticmodel
+
+import (
+	_ "embed"
+	"fmt"
+	"strings"
+	"sync"
+
+	"github.com/yh2237/UtauTTS/internal/safetensors"
+	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
+)
+
+//go:embed english-acoustic-v1.safetensors
+var englishWeights []byte
+
+var English = sync.OnceValues(func() (*Model, error) { return load(englishWeights) })
+
+const (
+	frameMS       = 10.0
+	modelOrders   = 24
+	voicedFloorDB = -35.0
+)
+
+type Model struct {
+	ID         string
+	predictor  predictor
+	normalizer normalizer
+}
+
+func load(data []byte) (*Model, error) {
+	tensors, metadata, err := safetensors.Read(data)
+	if err != nil {
+		return nil, err
+	}
+	w := &weights{tensors: tensors}
+	model := &Model{ID: metadata["id"], predictor: w.predictor(strings.Fields(metadata["phones"])), normalizer: w.normalizer()}
+	if w.err != nil {
+		return nil, fmt.Errorf("acoustic model: %w", w.err)
+	}
+	return model, nil
+}
+
+func (m *Model) Envelope(phones []Phone, adaptation *Adaptation) spectralenvelope.Track {
+	coefficients, levels, voiced := m.predictor.predict(phones)
+	levels = relativeLevels(levels)
+	adapted := make([]float64, 0, len(levels)*bankOrders)
+	for frame, level := range levels {
+		adapted = append(adapted, adaptation.transform(voiced[frame]).apply(adaptationInput(coefficients[frame*modelOrders:(frame+1)*modelOrders], level))...)
+	}
+	return spectralenvelope.FromCepstrum(adapted, levels, voiced, frameMS)
+}
+
+func relativeLevels(levelsDB []float64) []float64 {
+	if len(levelsDB) == 0 {
+		return nil
+	}
+	loudness := spectralenvelope.Loudness(levelsDB)
+	result := make([]float64, len(levelsDB))
+	for i, v := range levelsDB {
+		result[i] = v - loudness
+	}
+	return result
+}
+
+func clamp(value, low, high float64) float64 { return min(max(low, value), high) }

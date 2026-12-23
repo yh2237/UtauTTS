@@ -8,10 +8,6 @@ import (
 // Worldは、フレーム周期とD4Cのthresholdを指定してWORLDエンジンを使う。
 type World struct{ engine worldEngine }
 
-type worldAnalyzerWith interface {
-	AnalyzeWith(samples []float64, sampleRate int, inputF0 []float64, frameMS, d4cThreshold float64) (worldFeatures, error)
-}
-
 func OpenWorld(enginePath string) (*World, error) {
 	engine, err := openWorldEngine(enginePath)
 	if err != nil {

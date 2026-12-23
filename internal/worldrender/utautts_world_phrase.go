@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/yh2237/UtauTTS/internal/pan"
+	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 )
 
 type cachedWorldUnit struct {
@@ -61,40 +62,61 @@ type worldPhrasePipeline struct {
 	report     map[int]SpeechResult
 	stopBursts map[int]float64
 	fftSize    int
+	timings    map[string]float64
 }
 
-// ctxは段の間と原音の解析ごとに確かめる。WORLDの合成の呼び出し自体は途中で止められない。
-func renderUtauTTSWorldPhrase(ctx context.Context, engine worldEngine, input phraseInput, cache *worldFeatureCache) (worldAudio, []SpeechResult, error) {
-	if len(input.F0Curve) < 2 {
-		return worldAudio{}, nil, fmt.Errorf("WORLD phrase has no frames")
-	}
-	pipeline := &worldPhrasePipeline{ctx: ctx, engine: engine, cache: cache, input: input, report: map[int]SpeechResult{}}
-	stages := []worldPhraseStage{
+var (
+	worldFeatureStages = []worldPhraseStage{
 		{"analysis", (*worldPhrasePipeline).analyze},
 		{"mix", (*worldPhrasePipeline).mix},
 		{"joins", (*worldPhrasePipeline).join},
 		{"warp", (*worldPhrasePipeline).warp},
+	}
+	worldAudioStages = []worldPhraseStage{
+		{"envelope", (*worldPhrasePipeline).envelope},
 		{"flags", (*worldPhrasePipeline).flags},
 		{"synthesis", (*worldPhrasePipeline).synthesize},
 		{"bursts", (*worldPhrasePipeline).bursts},
 	}
-	timings := make(map[string]float64, len(stages))
-	started := time.Now()
-	for _, stage := range stages {
+)
+
+func runWorldPhrase(ctx context.Context, engine worldEngine, input phraseInput, cache *worldFeatureCache, stages ...[]worldPhraseStage) (*worldPhrasePipeline, error) {
+	if len(input.F0Curve) < 2 {
+		return nil, fmt.Errorf("WORLD phrase has no frames")
+	}
+	pipeline := &worldPhrasePipeline{ctx: ctx, engine: engine, cache: cache, input: input, report: map[int]SpeechResult{}, timings: map[string]float64{}}
+	for _, stage := range slices.Concat(stages...) {
 		if err := ctx.Err(); err != nil {
-			return worldAudio{}, nil, err
+			return nil, err
 		}
-		stageStart := time.Now()
+		started := time.Now()
 		if err := stage.run(pipeline); err != nil {
-			return worldAudio{}, nil, fmt.Errorf("WORLD %s: %w", stage.name, err)
+			return nil, fmt.Errorf("WORLD %s: %w", stage.name, err)
 		}
-		timings[stage.name] = float64(time.Since(stageStart).Microseconds()) / 1000
+		pipeline.timings[stage.name] = float64(time.Since(started).Microseconds()) / 1000
+	}
+	return pipeline, nil
+}
+
+func renderUtauTTSWorldPhrase(ctx context.Context, engine worldEngine, input phraseInput, cache *worldFeatureCache) (worldAudio, []SpeechResult, error) {
+	started := time.Now()
+	pipeline, err := runWorldPhrase(ctx, engine, input, cache, worldFeatureStages, worldAudioStages)
+	if err != nil {
+		return worldAudio{}, nil, err
 	}
 	results := pipeline.publish()
-	if err := writeWorldProfile(input, timings, time.Since(started)); err != nil {
+	if err := writeWorldProfile(input, pipeline.timings, time.Since(started)); err != nil {
 		return worldAudio{}, nil, err
 	}
 	return pipeline.output(), results, nil
+}
+
+func measureWorldEnvelope(ctx context.Context, engine worldEngine, input phraseInput) (spectralenvelope.Track, error) {
+	pipeline, err := runWorldPhrase(ctx, spectrumEngine{engine}, input, nil, worldFeatureStages)
+	if err != nil {
+		return spectralenvelope.Track{}, err
+	}
+	return envelopeTrack(input.levels, input.SampleRate, &pipeline.features), nil
 }
 
 func (p *worldPhrasePipeline) analyze() error {
@@ -144,6 +166,11 @@ func (p *worldPhrasePipeline) join() error {
 
 func (p *worldPhrasePipeline) warp() error {
 	return applyTimingWarp(p.input.timingWarp, p.input.SampleRate, &p.features)
+}
+
+func (p *worldPhrasePipeline) envelope() error {
+	applyEnvelopeTarget(p.input.envelope, p.input.levels, p.input.SampleRate, &p.features)
+	return nil
 }
 
 func (p *worldPhrasePipeline) flags() error {
