@@ -423,13 +423,13 @@ function sharedState(items) {
 }
 
 test("settings stay in the draft until applied, write only changed fields and reset from backend defaults", () => {
-  const settings = vm.runInNewContext(source("qt/qml/SettingsIO.js")
-    .replace(/^\uFEFF?\.pragma library\s*/, "") + "\n({ loadCurrent, applySettings, reset })");
+  const settings = qmlScript("qt/qml/SettingsIO.js", { QmlCore }, "({ loadCurrent, applySettings, reset })");
   const saved = { intonation_strength: 4 };
   const writes = [];
   const backend = {
     previewCacheFileCount: 64, defaultModelId: "none", exportDirectory: "/exports",
-    defaultExportDirectory: "/documents/UtauTTS", models: [{ id: "frame-intonation-tcn-v12" }],
+    defaultExportDirectory: "/documents/UtauTTS",
+    models: [{ id: "en-model", language: "en" }, { id: "ja-model", language: "ja" }],
     settingDefinitions: [
       { id: "intonation_strength", default: 2 },
       { id: "boundary_tone", default: true },
@@ -447,10 +447,10 @@ test("settings stay in the draft until applied, write only changed fields and re
       writes.push(["previewCacheFileCount", value]);
       backend.previewCacheFileCount = value;
     },
-    defaultSettingValue: field => ({ previewCacheFileCount: 32, defaultModelId: "frame-intonation-tcn-v12" })[field],
+    defaultSettingValue: field => ({ previewCacheFileCount: 32 })[field],
   };
   const draft = {};
-  const valid = { voicebank: value => value, model: value => value };
+  const valid = { voicebank: value => value };
   const initial = { intonation_strength: 4, boundary_tone: true, alias_policy: "auto", pause_duration_ms: 180 };
   const edited = { intonation_strength: 0, boundary_tone: false, alias_policy: "cv-only" };
   const editDraft = () => {
@@ -480,7 +480,7 @@ test("settings stay in the draft until applied, write only changed fields and re
   for (const field of ["previewCacheFileCount", "defaultModelId", "exportDirectory"])
     settings.reset(draft, field, backend);
   assert.equal(draft.previewCacheFileCount, 32);
-  assert.equal(draft.defaultModelId, "frame-intonation-tcn-v12");
+  assert.equal(draft.defaultModelId, "ja-model");
   assert.equal(draft.exportDirectory, "/documents/UtauTTS");
 });
 

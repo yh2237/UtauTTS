@@ -36,7 +36,7 @@ Item {
             appWindow.selectedIndex = 0;
             appWindow.addUtterance(false);
             testBackend.voicebanks = [{id: "rei", name: "足立レイ"}];
-            testBackend.models = [{id: "frame-intonation-tcn-v12", display_name: "v12"}];
+            testBackend.models = [{id: "ja-model", display_name: "ja", language: "ja"}];
             testBackend.settingDefinitions = [
                 {id: "mora_duration_ms", type: "integer", group: "timing", default: 120,
                  min: 20, max: 1000, label: "settings.defaultMoraDuration"},
@@ -213,6 +213,38 @@ Item {
                 Platform.setTestPlatform("");
                 testBackend.renderers = originalRenderers;
                 testBackend.referenceProviders = originalProviders;
+            }
+        }
+
+        function test_engineListsDriveLanguageAndModelChoices() {
+            const originalLanguages = testBackend.languages;
+            const originalModels = testBackend.models;
+            const originalDefaultModelId = testBackend.defaultModelId;
+            try {
+                testBackend.languages = originalLanguages.concat([
+                    {id: "fr", methods: ["waveform-synthesis"], phonemizers: ["fr-cvvc", "fr-syllable"]}
+                ]);
+                compare(appWindow.languageOptions("").map(option => option.id), ["ja", "en", "fr"]);
+                compare(appWindow.phonemizerOptions("fr").map(option => option.display_name),
+                        ["auto", "fr-cvvc", "fr-syllable"]);
+                compare(appWindow.phonemizerOptions("en")[1].display_name, "English ARPAsing");
+                compare(appWindow.resolvedPhonemizer("fr", "auto", ""), "fr-cvvc");
+                compare(appWindow.normalizeMethod("reference", "en"), "reference-matching");
+                compare(appWindow.normalizeMethod("reference-matching", "fr"), "waveform-synthesis");
+                compare(appWindow.normalizeMethod("", "zh"), "reference-matching");
+
+                testBackend.models = [{id: "ja-1", language: "ja"}, {id: "ja-2", language: "ja"},
+                                      {id: "en-1", language: "en"}];
+                for (const [configured, expected] of [["", ["ja-1", "en-1", "none"]],
+                                                      ["ja-2", ["ja-2", "en-1", "none"]],
+                                                      ["none", ["none", "none", "none"]]]) {
+                    testBackend.defaultModelId = configured;
+                    compare(["ja", "en", "fr"].map(id => appWindow.defaultModelIdForLanguage(id)), expected);
+                }
+            } finally {
+                testBackend.languages = originalLanguages;
+                testBackend.models = originalModels;
+                testBackend.defaultModelId = originalDefaultModelId;
             }
         }
 

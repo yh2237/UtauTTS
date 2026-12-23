@@ -94,6 +94,9 @@ ApplicationWindow {
     readonly property var licenseDocuments: injectedLegalDocuments
     readonly property real defaultIntonationStrength: appBackend.defaultIntonationStrength
     readonly property real maxIntonationStrength: 8.0
+    readonly property string defaultLanguage: core.defaultLanguage
+    readonly property string waveformMethod: core.waveformMethod
+    readonly property string referenceMethod: core.referenceMethod
     readonly property string projectDisplayName: {
         const name = window.projectFileName(window.displayPath(window.projectFile));
         return name.length ? name : window.translator.tr("main.untitled") + ".utautts";
@@ -1227,7 +1230,7 @@ ApplicationWindow {
         return SelfTest.run(window.selfTestContext);
     }
     function intonationLabBaseModelPath() {
-        return IntonationLab.baseModelPath();
+        return IntonationLab.baseModelPath(window.intonationLabContext);
     }
 
     function intonationLabFirstIncomplete() {
@@ -1354,7 +1357,7 @@ ApplicationWindow {
         if (!item.content.trim())
             return;
         window.appBackend.analyzeSpeech(item.content, item.utteranceId,
-                                        item.language || "ja",
+                                        item.language,
                                         window.resolvedPhonemizer(item.language, item.phonemizer,
                                                                  item.voicebankId),
                                         item.voicebankId || "");

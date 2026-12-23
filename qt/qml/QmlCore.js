@@ -32,5 +32,12 @@ function utteranceIndex(utterances, id) {
     return -1;
 }
 
+function defaultModelId(models, configured) {
+    const id = String(configured || "");
+    if (id === "none" || !models.length)
+        return "none";
+    return models.some(model => model.id === id) ? id : String(models[0].id);
+}
+
 if (typeof module !== "undefined" && module.exports)
-    module.exports = {decodeSequence, copySequence, currentUtterance, utteranceIndex};
+    module.exports = {decodeSequence, copySequence, currentUtterance, utteranceIndex, defaultModelId};

@@ -112,7 +112,7 @@ Item {
         RowLayout {
             id: settingRow
             enabled: !modelData.renderers || !modelData.renderers.length
-                     || modelData.renderers.indexOf(root.pendingDefaultRenderer || "world") >= 0
+                     || modelData.renderers.indexOf(root.hostWindow.normalizeRenderer(root.pendingDefaultRenderer)) >= 0
             required property var modelData
             Layout.fillWidth: true
             property string settingType: String(settingRow.modelData.type || "integer")
@@ -293,8 +293,7 @@ Item {
         if (root.indexesAvailable)
             root.backend.refreshReferenceIndexes();
         SettingsIO.loadCurrent(draftObject, root.backend, {
-            voicebank: value => root.validDefaultVoicebankId(value),
-            model: value => root.validDefaultModelId(value)
+            voicebank: value => root.validDefaultVoicebankId(value)
         });
     }
 
@@ -323,27 +322,6 @@ Item {
             if (root.backend.voicebanks[index].id === id)
                 return id;
         return "";
-    }
-
-    readonly property var defaultModels: SettingsIO.defaultModels(root.backend)
-
-    function validDefaultModelId(value) {
-        const id = String(value || "none");
-        if (id === "none")
-            return id;
-        for (let index = 0; index < root.defaultModels.length; ++index)
-            if (root.defaultModels[index].id === id)
-                return id;
-        return root.defaultModels.length ? root.defaultModels[0].id : "none";
-    }
-
-    function defaultModelIndex() {
-        if (root.pendingDefaultModelId === "none")
-            return 0;
-        for (let index = 0; index < root.defaultModels.length; ++index)
-            if (root.defaultModels[index].id === root.pendingDefaultModelId)
-                return index + 1;
-        return root.defaultModels.length ? 1 : 0;
     }
 
     function audioOutputDeviceModel() {
@@ -765,7 +743,7 @@ Item {
                 SettingsTabs {
                     objectName: "synthesisTabs"
                     titles: [root.translator.tr("settings.synthesisGeneral"),
-                        root.translator.tr("main.method.native")].concat(
+                        root.translator.tr("main.method.waveformSynthesis")].concat(
                             root.settingGroups().map(group => root.groupLabel(String(group.id))))
 
                     SettingsSection {
@@ -849,10 +827,10 @@ Item {
                                 model: [{
                                     id: "none",
                                     display_name: root.translator.tr("main.modelNone")
-                                }].concat(root.defaultModels)
+                                }].concat(SettingsIO.defaultModels(root.backend))
                                 textRole: "display_name"
                                 valueRole: "id"
-                                currentIndex: root.defaultModelIndex()
+                                currentIndex: count > 0 ? indexOfValue(SettingsIO.validDefaultModelId(root.backend, root.pendingDefaultModelId)) : -1
                                 onActivated: root.pendingDefaultModelId = currentValue
                             }
                             SettingsResetButton {

@@ -6,8 +6,9 @@ function defaultFile(ctx) {
     return ctx.window.appBackend.defaultSaveFile("intonation-lab-" + stamp + ".utautts");
 }
 
-function baseModelPath() {
-    return "models/frame-intonation-tcn-v12.json";
+function baseModelPath(ctx) {
+    const models = ctx.window.modelsForLanguage("ja");
+    return models.length ? "models/" + String(models[0].path).split(/[\\/]/).pop() : "";
 }
 
 function firstIncomplete(ctx) {

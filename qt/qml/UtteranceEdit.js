@@ -111,7 +111,7 @@ function updateVoicebank(ctx, voicebankId) {
     if (!ctx.utterances.count)
         return;
     const item = current(ctx);
-    const language = String(item.language || "ja");
+    const language = item.language;
     const automaticMethod = host.normalizeMethod(item.method, language) === host.defaultMethod(language, item.voicebankId);
     host.groupHistoryChange("voicebank:" + item.utteranceId, function() {
         updateUtteranceField(ctx, "voicebankId", voicebankId);
@@ -120,7 +120,7 @@ function updateVoicebank(ctx, voicebankId) {
         if (voice && voice.suggested_language && !String(item.content || "").trim().length)
             updateSpeechLanguage(ctx, String(voice.suggested_language), "auto");
         if (automaticMethod)
-            updateSpeechMethod(ctx, host.defaultMethod(item.language || "ja", voicebankId));
+            updateSpeechMethod(ctx, host.defaultMethod(item.language, voicebankId));
         if (!host.voicebankHasColor(voicebankId, item.color || "")) {
             const options = host.voicebankTypeOptions(voicebankId);
             updateUtteranceField(ctx, "color", options.length ? options[0].color : "");
@@ -133,7 +133,7 @@ function updateSpeechMethod(ctx, method) {
     if (!ctx.utterances.count)
         return;
     const item = current(ctx);
-    const language = String(item.language || "ja");
+    const language = item.language;
     const next = host.normalizeMethod(method, language);
     if (host.normalizeMethod(item.method, language) === next)
         return;
@@ -151,7 +151,7 @@ function syncSpeechCombos(ctx) {
     const item = current(ctx);
     if (!item)
         return;
-    const language = String(item.language || "ja");
+    const language = item.language;
     selectCombo(editorContent.speechLanguageCombo, language);
     selectCombo(editorContent.methodCombo, host.normalizeMethod(item.method, language));
     selectCombo(editorContent.phonemizerCombo, item.phonemizer || host.defaultPhonemizer(language));
@@ -213,7 +213,7 @@ function scaledManualTiming(ctx, item, name, previous, value) {
     if (!morae.length || durations.length !== morae.length)
         return null;
     const editor = ctx.editorContent.pitchEditor;
-    const speed = host.normalizeMethod(item.method, item.language || "ja") === "reference-matching";
+    const speed = host.normalizeMethod(item.method, item.language) === host.referenceMethod;
     const scaled = durations.map((duration, index) => {
         const pause = !!morae[index].pause;
         if (!(Number(duration) > 0) || (name === "moraDuration" ? pause && !speed : !pause))
@@ -668,7 +668,7 @@ function addUtterance(ctx, markDirty) {
     const utterances = ctx.utterances;
     const voice = host.defaultVoicebank();
     const language = voice && voice.suggested_language
-            ? String(voice.suggested_language) : "ja";
+            ? String(voice.suggested_language) : host.defaultLanguage;
     const phonemizer = "auto";
     const defaultFlagEntries = FlagUtils.decodeEntries(host.appBackend.defaultFlagEntries);
     const id = host.nextUtteranceId;
@@ -814,7 +814,7 @@ function hasExportableText(ctx) {
 function hasUstxExportableText(ctx) {
     for (let index = 0; index < ctx.utterances.count; ++index) {
         const item = ctx.utterances.get(index);
-        if (item.method === "waveform-synthesis" && (item.reading.length || item.content.trim().length))
+        if (item.method === ctx.window.waveformMethod && (item.reading.length || item.content.trim().length))
             return true;
     }
     return false;
@@ -872,10 +872,14 @@ function assignDefaultSynthesisSettings(ctx, suppressDirty) {
     for (let index = 0; index < utterances.count; ++index) {
         const item = utterances.get(index);
         let changed = false;
+        const method = host.normalizeMethod(item.method, item.language);
+        if (item.method !== method) {
+            utterances.setProperty(index, "method", method);
+            changed = true;
+        }
         const modelId = String(item.modelId || "");
         if (modelId !== "none" && !host.modelById(modelId)) {
-            utterances.setProperty(index, "modelId",
-                                   host.defaultModelIdForLanguage(item.language || "ja"));
+            utterances.setProperty(index, "modelId", host.defaultModelIdForLanguage(item.language));
             changed = true;
         }
         if (!item.aliasPolicy) {

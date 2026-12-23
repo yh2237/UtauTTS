@@ -41,59 +41,26 @@ QVariantMap callNative(uintptr_t handle, const QByteArray &method,
     return result.toObject().toVariantMap();
 }
 
-QVariantMap initializeNative(const QByteArray &encoded,
-                             const std::function<void(int)> &progress) {
+uintptr_t createNative(const QByteArray &config) {
     QString runtimeError;
     startupTrace("platform runtime begin");
     if (!platformEnsureRuntime(&runtimeError)) {
-        return {{"_error", runtimeError.isEmpty()
-                                      ? QStringLiteral("could not extract Android runtime data")
-                                      : runtimeError}};
+        throw std::runtime_error(runtimeError.isEmpty()
+                                         ? "could not extract Android runtime data"
+                                         : runtimeError.toStdString());
     }
     startupTrace("platform runtime ready");
-    QByteArray config = encoded;
+    QByteArray configCopy = config;
     startupTrace("native create begin");
-    const uintptr_t handle = UtauTTSCreate(config.data());
+    const uintptr_t handle = UtauTTSCreate(configCopy.data());
     startupTrace("native create end");
     if (!handle) {
-        std::unique_ptr<char, decltype(&UtauTTSFree)> detail(
-            UtauTTSLastError(), &UtauTTSFree);
-        const QString message = detail ? QString::fromUtf8(detail.get()) : QString();
-        return {{"_error", message.isEmpty()
-                              ? QStringLiteral("could not initialize the native backend")
-                              : message}};
+        const QString message = lastNativeError();
+        throw std::runtime_error(message.isEmpty()
+                                         ? "could not initialize the native backend"
+                                         : message.toStdString());
     }
-    try {
-        if (progress) {
-            progress(0);
-        }
-        const QVariantMap voices = callNative(handle, "voicebanks");
-        startupTrace("native voicebanks");
-        if (progress) {
-            progress(1);
-        }
-        const QVariantMap models = callNative(handle, "models");
-        startupTrace("native models");
-        if (progress) {
-            progress(2);
-        }
-        const QVariantMap settings = callNative(handle, "settings");
-        const QVariantMap providers = callNative(handle, "referenceProviders");
-        const QVariantMap renderers = callNative(handle, "renderers");
-        startupTrace("native settings and providers");
-        return {
-            {"_handle", QVariant::fromValue<qulonglong>(static_cast<qulonglong>(handle))},
-            {"voicebanks", voices.value("voicebanks")},
-            {"models", models.value("models")},
-            {"settings", settings.value("settings")},
-            {"problems", settings.value("problems")},
-            {"reference_providers", providers.value("reference_providers")},
-            {"renderers", renderers},
-        };
-    } catch (const std::exception &exception) {
-        UtauTTSDestroy(handle);
-        return {{"_error", QString::fromUtf8(exception.what())}};
-    }
+    return handle;
 }
 
 void destroyNative(uintptr_t handle) {

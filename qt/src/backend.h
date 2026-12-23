@@ -43,6 +43,7 @@ class Backend final : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QVariantList voicebanks READ voicebanks NOTIFY metadataChanged)
     Q_PROPERTY(QVariantList models READ models NOTIFY metadataChanged)
+    Q_PROPERTY(QVariantList languages READ languages NOTIFY metadataChanged)
     Q_PROPERTY(QVariantList renderers READ renderers NOTIFY metadataChanged)
     Q_PROPERTY(QVariantList resamplers READ resamplers NOTIFY metadataChanged)
     Q_PROPERTY(QVariantList wavtools READ wavtools NOTIFY metadataChanged)
@@ -110,6 +111,7 @@ public:
     QString error() const { return m_error; }
     QVariantList voicebanks() const { return m_voicebanks; }
     QVariantList models() const { return m_models; }
+    QVariantList languages() const { return m_languages; }
     QVariantList renderers() const { return m_renderers; }
     QVariantList resamplers() const { return m_resamplers; }
     QVariantList wavtools() const { return m_wavtools; }
@@ -191,7 +193,6 @@ public:
     Q_INVOKABLE void installVoicebankArchives(const QVariantList &archives);
     void handlePickedVoicebankArchives();
     void handleWasmCallCompleted();
-    Q_INVOKABLE void analyze(const QString &text, const QString &requestId);
     Q_INVOKABLE void analyzeSpeech(const QString &text, const QString &requestId,
                                    const QString &language, const QString &phonemizer,
                                    const QString &voicebankId);
@@ -334,9 +335,10 @@ private:
                         std::function<void(const QVariantMap &)> completed);
     void callAsync(const QByteArray &method, const QVariantMap &request,
                    std::function<void(const QVariantMap &)> completed);
-    void applyMetadata(const QVariantMap &voices, const QVariantMap &models,
-                      const QVariantMap &settings);
-    void refreshMetadata();
+    void fetchMetadata(std::function<void(const QVariantMap &)> completed,
+                       const QVariantMap &metadata = {}, qsizetype index = 0);
+    void applyMetadata(const QVariantMap &metadata);
+    bool finishInitialization(const QVariantMap &metadata);
     void setBusy(bool value);
     void setError(const QString &value);
     // Goエンジンは英語のメッセージだけを返すため、既知のものを訳す。
@@ -397,7 +399,7 @@ private:
     qulonglong m_wasmCallSerial = 0;
     QHash<qulonglong, std::function<void(const QVariantMap &)>> m_wasmCallbacks;
     int m_activeCallCount = 0;
-    QVariantList m_voicebanks, m_models, m_settingDefinitions, m_dictionaryEntries;
+    QVariantList m_voicebanks, m_models, m_languages, m_settingDefinitions, m_dictionaryEntries;
     QVariantList m_renderers, m_resamplers, m_wavtools;
     QVariantMap m_retiredModels;
     QVariantList m_referenceProviders;

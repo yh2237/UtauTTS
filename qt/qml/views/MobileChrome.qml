@@ -48,7 +48,7 @@ Item {
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
             enabled: !modelData.renderers || !modelData.renderers.length
-                     || modelData.renderers.indexOf(settingsDraft.defaultRenderer || "world") >= 0
+                     || modelData.renderers.indexOf(root.window.normalizeRenderer(settingsDraft.defaultRenderer)) >= 0
 
             property string settingType: String(mobileSettingRow.modelData.type || "integer")
             property bool scaled: mobileSettingRow.settingType === "number"
@@ -513,29 +513,6 @@ Item {
             return root.backend.voicebanks.length ? 0 : -1;
         }
 
-        readonly property var defaultModels: SettingsIO.defaultModels(root.backend)
-
-        function validDefaultModelId(value) {
-            const id = String(value || "none");
-            if (id === "none")
-                return id;
-            for (let index = 0; index < settingsDialog.defaultModels.length; ++index) {
-                if (settingsDialog.defaultModels[index].id === id)
-                    return id;
-            }
-            return settingsDialog.defaultModels.length ? settingsDialog.defaultModels[0].id : "none";
-        }
-
-        function defaultModelIndex() {
-            if (settingsDraft.defaultModelId === "none")
-                return 0;
-            for (let index = 0; index < settingsDialog.defaultModels.length; ++index) {
-                if (settingsDialog.defaultModels[index].id === settingsDraft.defaultModelId)
-                    return index + 1;
-            }
-            return settingsDialog.defaultModels.length ? 1 : 0;
-        }
-
         function audioOutputDeviceModel() {
             const rows = [{
                 id: "",
@@ -569,8 +546,7 @@ Item {
 
         function loadCurrent() {
             SettingsIO.loadCurrent(settingsDraft, root.backend, {
-                voicebank: value => settingsDialog.validDefaultVoicebankId(value),
-                model: value => settingsDialog.validDefaultModelId(value)
+                voicebank: value => settingsDialog.validDefaultVoicebankId(value)
             });
         }
 
@@ -1007,10 +983,11 @@ Item {
                                     model: [{
                                         id: "none",
                                         display_name: root.window.translator.tr("main.modelNone")
-                                    }].concat(settingsDialog.defaultModels)
+                                    }].concat(SettingsIO.defaultModels(root.backend))
                                     textRole: "display_name"
                                     valueRole: "id"
-                                    currentIndex: settingsDialog.defaultModelIndex()
+                                    currentIndex: count > 0 ? indexOfValue(SettingsIO.validDefaultModelId(
+                                            root.backend, settingsDraft.defaultModelId)) : -1
                                     onActivated: settingsDraft.defaultModelId = String(currentValue)
                                 }
                             }

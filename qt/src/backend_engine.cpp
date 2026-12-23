@@ -24,6 +24,39 @@
 #include <stdexcept>
 #include <utility>
 
+namespace {
+
+const QByteArrayList metadataMethods{
+    "voicebanks", "models", "languages", "settings", "referenceProviders", "renderers",
+};
+const QByteArrayList metadataReloadStages{"voicebanks", "models", "settings"};
+
+QVariantMap initializeEngine(const QByteArray &config,
+                             const std::function<void(const QByteArray &)> &progress = {}) {
+    QVariantMap metadata;
+    uintptr_t handle = 0;
+    try {
+        handle = createNative(config);
+        for (const QByteArray &method : metadataMethods) {
+            if (progress)
+                progress(method);
+            metadata.insert(callNative(handle, method));
+            startupTrace(QByteArray("native " + method).constData());
+            if (metadata.contains(QStringLiteral("_error")))
+                break;
+        }
+    } catch (const std::exception &exception) {
+        metadata.insert(QStringLiteral("_error"), QString::fromUtf8(exception.what()));
+    }
+    if (metadata.contains(QStringLiteral("_error")))
+        destroyNative(handle);
+    else
+        metadata.insert(QStringLiteral("_handle"), QVariant::fromValue<qulonglong>(handle));
+    return metadata;
+}
+
+} // namespace
+
 QVariantMap Backend::parseFlags(const QString &raw, const QString &renderer,
                                 const QString &resampler) {
     const QVariantMap req{
@@ -56,32 +89,21 @@ void Backend::initialize() {
         m_handle = 0;
         emit connectedChanged();
     }
-    try {
-        const QVariantMap result = initializeNative(platformNativeConfig(), nullptr);
-        if (result.contains(QStringLiteral("_error"))) {
-            setEngineError(result);
-            return;
-        }
-        m_handle = static_cast<uintptr_t>(
-            result.value(QStringLiteral("_handle")).toULongLong());
-        emit connectedChanged();
-        applyMetadata(
-            QVariantMap{{QStringLiteral("voicebanks"), result.value(QStringLiteral("voicebanks"))}},
-            QVariantMap{{QStringLiteral("models"), result.value(QStringLiteral("models"))}},
-            QVariantMap{
-                {QStringLiteral("settings"), result.value(QStringLiteral("settings"))},
-                {QStringLiteral("problems"), result.value(QStringLiteral("problems"))},
-                {QStringLiteral("reference_providers"), result.value(QStringLiteral("reference_providers"))},
-                {QStringLiteral("renderers"), result.value(QStringLiteral("renderers"))},
-            });
-        if (!m_startupMigrationError.isEmpty())
-            setError(m_startupMigrationError);
-        else
-            setError({});
-    } catch (const std::exception &exception) {
-        setError(translateEngineError(QString::fromUtf8(exception.what())));
-    }
+    finishInitialization(initializeEngine(platformNativeConfig()));
 }
+
+bool Backend::finishInitialization(const QVariantMap &metadata) {
+    if (metadata.contains(QStringLiteral("_error"))) {
+        setEngineError(metadata);
+        return false;
+    }
+    m_handle = static_cast<uintptr_t>(metadata.value(QStringLiteral("_handle")).toULongLong());
+    emit connectedChanged();
+    applyMetadata(metadata);
+    setError(m_startupMigrationError);
+    return true;
+}
+
 void Backend::initializeAsync() {
     if (m_handle || m_busy || m_activeCallCount != 0) {
         return;
@@ -94,27 +116,14 @@ void Backend::initializeAsync() {
         if (m_wasmAsync) {
             m_handle = 1;
             emit connectedChanged();
-            callAsync("voicebanks", {}, [this](const QVariantMap &voices) {
-                callAsync("models", {}, [this, voices](const QVariantMap &models) {
-                    callAsync("settings", {}, [this, voices, models](const QVariantMap &settings) {
-                        callAsync("referenceProviders", {}, [this, voices, models, settings](const QVariantMap &providers) {
-                            callAsync("renderers", {}, [this, voices, models, settings, providers](const QVariantMap &renderers) {
-                                setBusy(false);
-                                if (voices.contains("_error") || models.contains("_error") || settings.contains("_error")) {
-                                    setEngineError(voices.contains("_error") ? voices
-                                            : models.contains("_error") ? models : settings);
-                                } else {
-                                    QVariantMap merged = settings;
-                                    merged.insert(QStringLiteral("reference_providers"),
-                                                  providers.value(QStringLiteral("reference_providers")));
-                                    merged.insert(QStringLiteral("renderers"), renderers);
-                                    applyMetadata(voices, models, merged);
-                                    setError({});
-                                }
-                            });
-                        });
-                    });
-                });
+            fetchMetadata([this](const QVariantMap &metadata) {
+                setBusy(false);
+                if (metadata.contains(QStringLiteral("_error"))) {
+                    setEngineError(metadata);
+                } else {
+                    applyMetadata(metadata);
+                    setError({});
+                }
             });
             return;
         }
@@ -125,40 +134,15 @@ void Backend::initializeAsync() {
 #ifndef UTAUTTS_WASM
     const QByteArray encoded = platformNativeConfig();
     auto *watcher = new QFutureWatcher<QVariantMap>(this);
-    const QStringList stages{
-        QStringLiteral("voicebanks"), QStringLiteral("models"),
-        QStringLiteral("settings"),
-    };
     connect(watcher, &QFutureWatcher<QVariantMap>::progressValueChanged, this,
-            [this, stages](int value) {
-                if (value >= 0 && value < stages.size()) {
-                    emit metadataReloadStageChanged(stages.at(value));
+            [this](int value) {
+                if (value >= 0 && value < metadataReloadStages.size()) {
+                    emit metadataReloadStageChanged(QString::fromLatin1(metadataReloadStages.at(value)));
                 }
             });
     connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher]() {
-        const QVariantMap result = watcher->result();
-        if (result.contains(QStringLiteral("_error"))) {
-            setEngineError(result);
-        } else {
-            m_handle = static_cast<uintptr_t>(
-                result.value(QStringLiteral("_handle")).toULongLong());
-            emit connectedChanged();
-            applyMetadata(
-                QVariantMap{{QStringLiteral("voicebanks"), result.value(QStringLiteral("voicebanks"))}},
-                QVariantMap{{QStringLiteral("models"), result.value(QStringLiteral("models"))}},
-                QVariantMap{
-                    {QStringLiteral("settings"), result.value(QStringLiteral("settings"))},
-                    {QStringLiteral("problems"), result.value(QStringLiteral("problems"))},
-                    {QStringLiteral("reference_providers"), result.value(QStringLiteral("reference_providers"))},
-                    {QStringLiteral("renderers"), result.value(QStringLiteral("renderers"))},
-                });
-            if (!m_startupMigrationError.isEmpty()) {
-                setError(m_startupMigrationError);
-            } else {
-                setError({});
-            }
+        if (finishInitialization(watcher->result()))
             startReferenceIndexTracking();
-        }
         setBusy(false);
         startupTrace("backend metadata applied");
         watcher->deleteLater();
@@ -169,18 +153,12 @@ void Backend::initializeAsync() {
     });
     QPromise<QVariantMap> promise;
     promise.start();
-    promise.setProgressRange(0, stages.size() - 1);
+    promise.setProgressRange(0, metadataReloadStages.size() - 1);
     m_initializationFuture = promise.future();
     m_initializationTask = QtConcurrent::run([encoded, promise = std::move(promise)]() mutable {
-        QVariantMap result;
-        try {
-            result = initializeNative(encoded, [&promise](int value) {
-                promise.setProgressValue(value);
-            });
-        } catch (const std::exception &exception) {
-            result = {{"_error", QString::fromUtf8(exception.what())}};
-        }
-        promise.addResult(result);
+        promise.addResult(initializeEngine(encoded, [&promise](const QByteArray &method) {
+            promise.setProgressValue(metadataReloadStages.indexOf(method));
+        }));
         promise.finish();
     });
     ++m_activeCallCount;
@@ -286,16 +264,16 @@ void Backend::handleWasmCallCompleted() {
     }
     callback(result);
 }
-void Backend::applyMetadata(const QVariantMap &voices, const QVariantMap &models,
-                            const QVariantMap &settings) {
-    m_voicebanks = voices.value("voicebanks").toList();
-    m_models = models.value("models").toList();
-    m_retiredModels = models.value("retired_models").toMap();
-    m_settingDefinitions = settings.value("settings").toList();
-    for (const QVariant &problem : settings.value("problems").toList())
+void Backend::applyMetadata(const QVariantMap &metadata) {
+    m_voicebanks = metadata.value("voicebanks").toList();
+    m_models = metadata.value("models").toList();
+    m_retiredModels = metadata.value("retired_models").toMap();
+    m_languages = metadata.value("languages").toList();
+    m_settingDefinitions = metadata.value("settings").toList();
+    for (const QVariant &problem : metadata.value("problems").toList())
         appendLog(problem.toString());
-    m_referenceProviders = settings.value("reference_providers").toList();
-    applyRendererCatalog(settings.value(QStringLiteral("renderers")).toMap());
+    m_referenceProviders = metadata.value("reference_providers").toList();
+    applyRendererCatalog(metadata);
     const auto containsId = [](const QVariantList &items, const QString &id) {
         return std::any_of(items.cbegin(), items.cend(), [&id](const QVariant &item) {
             return item.toMap().value(QStringLiteral("id")).toString() == id;
@@ -321,38 +299,27 @@ void Backend::applyMetadata(const QVariantMap &voices, const QVariantMap &models
     emit metadataChanged();
 }
 
-void Backend::refreshMetadata() {
-    QVariantMap settings = call("settings");
-    settings.insert(QStringLiteral("reference_providers"),
-                    call("referenceProviders").value(QStringLiteral("reference_providers")));
-    settings.insert(QStringLiteral("renderers"), call("renderers"));
-    applyMetadata(call("voicebanks"), call("models"), settings);
+void Backend::fetchMetadata(std::function<void(const QVariantMap &)> completed,
+                            const QVariantMap &metadata, qsizetype index) {
+    if (index == metadataMethods.size() || metadata.contains(QStringLiteral("_error"))) {
+        completed(metadata);
+        return;
+    }
+    callAsync(metadataMethods.at(index), {},
+              [this, completed = std::move(completed), metadata, index](const QVariantMap &result) {
+        QVariantMap merged = metadata;
+        merged.insert(result);
+        fetchMetadata(completed, merged, index + 1);
+    });
 }
 
 void Backend::refreshMetadataFromWasm() {
-    if (m_wasmAsync) {
-        callAsync("voicebanks", {}, [this](const QVariantMap &voices) {
-            callAsync("models", {}, [this, voices](const QVariantMap &models) {
-                callAsync("settings", {}, [this, voices, models](const QVariantMap &settings) {
-                    callAsync("referenceProviders", {}, [this, voices, models, settings](const QVariantMap &providers) {
-                        callAsync("renderers", {}, [this, voices, models, settings, providers](const QVariantMap &renderers) {
-                            QVariantMap merged = settings;
-                            merged.insert(QStringLiteral("reference_providers"),
-                                          providers.value(QStringLiteral("reference_providers")));
-                            merged.insert(QStringLiteral("renderers"), renderers);
-                            applyMetadata(voices, models, merged);
-                        });
-                    });
-                });
-            });
-        });
-        return;
-    }
-    try {
-        refreshMetadata();
-    } catch (const std::exception &exception) {
-        setError(translateEngineError(QString::fromUtf8(exception.what())));
-    }
+    fetchMetadata([this](const QVariantMap &metadata) {
+        if (metadata.contains(QStringLiteral("_error")))
+            setEngineError(metadata);
+        else
+            applyMetadata(metadata);
+    });
 }
 void Backend::applyRendererCatalog(const QVariantMap &catalog) {
     if (catalog.isEmpty())
@@ -361,10 +328,6 @@ void Backend::applyRendererCatalog(const QVariantMap &catalog) {
     m_resamplers = catalog.value(QStringLiteral("resamplers")).toList();
     m_wavtools = catalog.value(QStringLiteral("wavtools")).toList();
 }
-void Backend::analyze(const QString &text, const QString &requestId) {
-    analyzeSpeech(text, requestId, QStringLiteral("ja"), QStringLiteral("ja-kana"), {});
-}
-
 void Backend::analyzeSpeech(const QString &text, const QString &requestId,
                             const QString &language, const QString &phonemizer,
                             const QString &voicebankId) {

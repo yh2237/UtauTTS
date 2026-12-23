@@ -65,7 +65,7 @@ void settle() {
 }
 
 bool captureInterface(QObject *rootObject, QQuickWindow *window, QQuickWindow *settings,
-                      const QString &directory) {
+                      const QVariantList &languages, const QString &directory) {
     const QDir output(directory);
     if (!require(QDir().mkpath(directory), QStringLiteral("UI capture could not be initialized")))
         return false;
@@ -102,19 +102,22 @@ bool captureInterface(QObject *rootObject, QQuickWindow *window, QQuickWindow *s
     }
     const QSize size = window->size();
     window->resize(size.width(), 1100);
-    const auto captureSpeech = [&](const char *function, const QVariantList &arguments, const QString &name) {
-        if (arguments.size() == 1)
-            QMetaObject::invokeMethod(rootObject, function, Q_ARG(QVariant, arguments[0]));
-        else if (arguments.size() == 2)
-            QMetaObject::invokeMethod(rootObject, function, Q_ARG(QVariant, arguments[0]), Q_ARG(QVariant, arguments[1]));
-        settle();
-        window->grabWindow().save(output.filePath(name));
+    const auto selectLanguage = [&](const QVariant &language) {
+        QMetaObject::invokeMethod(rootObject, "updateSpeechLanguage", Q_ARG(QVariant, language.toMap().value("id")),
+                                  Q_ARG(QVariant, "auto"));
     };
-    captureSpeech("", {}, QStringLiteral("speech-ja.png"));
-    captureSpeech("updateSpeechLanguage", {"en", "auto"}, QStringLiteral("speech-en.png"));
-    captureSpeech("updateSpeechMethod", {"reference-matching"}, QStringLiteral("speech-en-reference.png"));
-    captureSpeech("updateSpeechLanguage", {"zh", "auto"}, QStringLiteral("speech-zh.png"));
-    captureSpeech("updateSpeechLanguage", {"ja", "auto"}, QStringLiteral("speech-ja-restored.png"));
+    for (const QVariant &language : languages) {
+        selectLanguage(language);
+        for (const QVariant &method : language.toMap().value("methods").toList()) {
+            QMetaObject::invokeMethod(rootObject, "updateSpeechMethod", Q_ARG(QVariant, method));
+            settle();
+            window->grabWindow().save(output.filePath(QStringLiteral("speech-%1-%2.png").arg(
+                    language.toMap().value("id").toString(), method.toString())));
+        }
+    }
+    selectLanguage(languages.first());
+    settle();
+    window->grabWindow().save(output.filePath(QStringLiteral("speech-restored.png")));
     if (QObject *combo = rootObject->findChild<QObject *>(QStringLiteral("speechLanguageCombo"))) {
         if (auto *popup = combo->property("popup").value<QObject *>()) {
             QMetaObject::invokeMethod(popup, "open");
@@ -486,6 +489,7 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
                         QStringLiteral("portable config file was not created"))
             || !require(!backend.voicebanks().isEmpty(), QStringLiteral("no bundled voicebank"))
             || !require(!backend.models().isEmpty(), QStringLiteral("no bundled prosody model"))
+            || !require(!backend.languages().isEmpty(), QStringLiteral("no languages"))
             || !require(!backend.settingDefinitions().isEmpty(), QStringLiteral("no synthesis settings")))
         return 1;
 
@@ -544,7 +548,7 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
         const bool previousDarkMode = backend.darkMode();
         for (const bool dark : {false, true}) {
             backend.setDarkMode(dark);
-            if (!captureInterface(rootObject, window, settings,
+            if (!captureInterface(rootObject, window, settings, backend.languages(),
                                   dark ? QDir(captureDirectory).filePath(QStringLiteral("dark")) : captureDirectory))
                 return 1;
         }
@@ -654,7 +658,8 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
         return 1;
 
     if (!waitFor(backend, &Backend::analysisChanged,
-                 [&] { backend.analyze(QStringLiteral("こんにちは"), QStringLiteral("self-test")); },
+                 [&] { backend.analyzeSpeech(QStringLiteral("こんにちは"), QStringLiteral("self-test"),
+                                             QStringLiteral("ja"), {}, {}); },
                  QStringLiteral("analysis")))
         return 1;
     const QJsonDocument analysis = QJsonDocument::fromJson(backend.analysisJson().toUtf8());
@@ -956,8 +961,7 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
     if (!require(backend.dictionaryEntries().size() == 1 && !backend.dictionaryFingerprint().isEmpty(),
                  QStringLiteral("dictionary settings failed")))
         return 1;
-    backend.setSynthesisDefaults(QStringLiteral("frame-intonation-tcn-v12"),
-                                 QStringLiteral("D4"), QStringLiteral("cv-only"));
+    backend.setSynthesisDefaults(modelID, QStringLiteral("D4"), QStringLiteral("cv-only"));
     backend.setSynthesisSetting(QStringLiteral("mora_duration_ms"), 130);
     backend.setSynthesisSetting(QStringLiteral("pause_duration_ms"), 190);
     backend.setSynthesisSetting(QStringLiteral("leading_preutterance_ms"), 45);
@@ -968,7 +972,7 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
                                  "Ctrl+Shift+E");
     if (!require(backend.defaultMoraDuration() == 130 && backend.defaultPauseDuration() == 190
                  && backend.defaultLeadingPreutterance() == 45
-                 && backend.defaultModelId() == QStringLiteral("frame-intonation-tcn-v12")
+                 && backend.defaultModelId() == modelID
                  && backend.previewCacheFileCount() == 7
                  && backend.defaultIntonationStrength() == 2.5
                  && backend.defaultTone() == QStringLiteral("D4")

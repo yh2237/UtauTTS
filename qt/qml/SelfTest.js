@@ -39,7 +39,7 @@ function run(ctx) {
     const languages = host.languageOptions("").map(option => option.id);
     error = check(languages.every(id => host.methodOptions(id, "")[0].id === host.defaultMethod(id))
                   && host.referenceLanguages().every(id => languages.indexOf(id) >= 0
-                        && host.methodOptions(id, "").some(option => option.id === "reference-matching")),
+                        && host.methodOptions(id, "").some(option => option.id === host.referenceMethod)),
                   "language and method options are inconsistent");
     if (error.length)
         return error;

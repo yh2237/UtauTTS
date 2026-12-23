@@ -3,11 +3,15 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import UtauTTS.Platform 1.0
 import "MoraPositions.js" as MoraPositions
+import "QmlCore.js" as QmlCore
 
 QtObject {
     id: core
     required property var backend
     required property var translator
+    readonly property string defaultLanguage: "ja"
+    readonly property string waveformMethod: "waveform-synthesis"
+    readonly property string referenceMethod: "reference-matching"
 
     function voicebankById(id) {
         for (let i = 0; i < core.backend.voicebanks.length; ++i)
@@ -58,54 +62,12 @@ QtObject {
         return core.defaultModelIdForLanguage(language);
     }
 
-    function defaultModelId() {
-        const configured = String(core.backend.defaultModelId || "none");
-        return configured === "none" || core.modelById(configured)
-                ? configured : (core.backend.models.length ? core.backend.models[0].id : "none");
-    }
-
     function modelsForLanguage(language) {
-        const normalized = String(language || "ja").toLowerCase();
-        const result = [];
-        const list = core.backend.models || [];
-        for (let index = 0; index < list.length; ++index) {
-            const model = list[index];
-            const modelLanguage = String((model && model.language) || "").trim().toLowerCase();
-            if (normalized === "ja" ? (!modelLanguage.length || modelLanguage === "ja")
-                                    : modelLanguage === normalized)
-                result.push(model);
-        }
-        return result;
+        return Array.from(core.backend.models || []).filter(model => model.language === language);
     }
 
     function defaultModelIdForLanguage(language) {
-        const normalized = String(language || "ja").toLowerCase();
-        if (normalized === "en" || normalized === "zh") {
-            if (String(core.backend.defaultModelId || "none") === "none")
-                return "none";
-            for (let index = 0; index < core.backend.models.length; ++index) {
-                const model = core.backend.models[index];
-                if (String(model.language || "").toLowerCase() === normalized)
-                    return model.id;
-            }
-            return "none";
-        }
-        if (normalized !== "ja")
-            return "none";
-        const selected = core.defaultModelId();
-        if (selected === "none")
-            return "none";
-        const configured = core.modelById(selected);
-        if (!configured || !String(configured.language || "").trim()
-                || String(configured.language).toLowerCase() === "ja")
-            return configured ? configured.id : "none";
-        for (let index = 0; index < core.backend.models.length; ++index) {
-            const model = core.backend.models[index];
-            if (!String(model.language || "").trim()
-                    || String(model.language).toLowerCase() === "ja")
-                return model.id;
-        }
-        return "none";
+        return QmlCore.defaultModelId(core.modelsForLanguage(language), core.backend.defaultModelId);
     }
 
     function normalizeAliasPolicy(value) {
@@ -238,107 +200,95 @@ QtObject {
         return number + "_" + core.audioFileName(item);
     }
 
-    function defaultPhonemizer(language) {
-        if (language === "en")
-            return "en-arpasing";
-        if (language === "zh")
-            return "zh-cvvc";
-        if (language === "es")
-            return "es-syllable";
-        if (language === "pt")
-            return "pt-syllable";
-        return "ja-kana";
+    function languages() {
+        return Array.from(core.backend.languages || []);
     }
 
-    readonly property var waveformLanguages: ["ja", "en"]
+    function languageMethods(language) {
+        return Array.from(core.languages().find(entry => entry.id === language)?.methods || []);
+    }
 
-    function supportsWaveform(language) {
-        return core.waveformLanguages.indexOf(String(language || "ja").toLowerCase()) >= 0;
+    function languagePhonemizers(language) {
+        return Array.from(core.languages().find(entry => entry.id === language)?.phonemizers || []);
+    }
+
+    function idLabel(prefix, id) {
+        const key = prefix + id.replace(/-(.)/g, (match, letter) => letter.toUpperCase());
+        const text = core.translator.tr(key);
+        return text === key ? id : text;
+    }
+
+    function defaultPhonemizer(language) {
+        return String(core.languagePhonemizers(language)[0] || "");
     }
 
     function referenceLanguages() {
-        const result = [];
-        for (const provider of Array.from(core.backend.referenceProviders || [])) {
-            const language = String((provider || {}).language || "");
-            if (language.length && language !== "ja" && result.indexOf(language) < 0)
-                result.push(language);
-        }
-        return result;
+        const provided = Array.from(core.backend.referenceProviders || []).map(provider => provider.language);
+        return core.languages().map(language => language.id).filter(
+                    id => provided.indexOf(id) >= 0
+                          && core.languageMethods(id).indexOf(core.referenceMethod) >= 0);
+    }
+
+    function methodAvailable(method, language) {
+        return method !== core.referenceMethod || core.referenceLanguages().indexOf(language) >= 0;
     }
 
     function defaultMethod(language, voicebankId) {
-        const id = String(language || "ja").toLowerCase();
         const voice = core.voicebankById(voicebankId || "");
-        const recorded = String((voice || {}).suggested_language || id);
-        if (!core.supportsWaveform(id) || (recorded !== id && core.referenceLanguages().indexOf(id) >= 0))
-            return "reference-matching";
-        return "waveform-synthesis";
+        const recorded = String((voice || {}).suggested_language || language);
+        if (recorded !== language && core.referenceLanguages().indexOf(language) >= 0)
+            return core.referenceMethod;
+        return String(core.languageMethods(language)[0] || "");
     }
 
     // 保存済みのプロジェクトには古い識別子が入っているため、今の名前へ直す。
     function normalizeMethod(method, language) {
-        const value = String(method || "");
-        const id = String(language || "ja").toLowerCase();
-        if ((value === "reference" || value === "reference-matching") && id !== "ja")
-            return "reference-matching";
-        return core.supportsWaveform(language) ? "waveform-synthesis" : "reference-matching";
+        const value = method === "reference" ? core.referenceMethod : String(method || "");
+        const methods = core.languageMethods(language);
+        return !methods.length || methods.indexOf(value) >= 0 ? value : methods[0];
     }
 
     function methodOptions(language, selectedMethod) {
+        const selected = core.normalizeMethod(selectedMethod, language);
         const options = [];
-        if (core.supportsWaveform(language))
-            options.push({ id: "waveform-synthesis", display_name: core.translator.tr("main.method.native") });
-        const available = core.referenceLanguages().indexOf(String(language || "ja").toLowerCase()) >= 0;
-        if (available || core.normalizeMethod(selectedMethod, language) === "reference-matching") {
-            const name = core.translator.tr("main.param.beta", core.translator.tr("main.method.reference"));
-            options.push({ id: "reference-matching", display_name: available ? name : core.missingLabel(name) });
+        for (const method of core.languageMethods(language)) {
+            const available = core.methodAvailable(method, language);
+            if (!available && method !== selected)
+                continue;
+            const label = core.idLabel("main.method.", method);
+            const name = method === core.referenceMethod ? core.translator.tr("main.param.beta", label) : label;
+            options.push({ id: method, display_name: available ? name : core.missingLabel(name) });
         }
         return options;
     }
 
     function languageOptions(selectedLanguage) {
-        const labels = {
-            "ja": core.translator.tr("main.language.ja"),
-            "en": core.translator.tr("main.language.en"),
-            "zh": core.translator.tr("main.language.zh"),
-            "es": core.translator.tr("main.language.es"),
-            "pt": core.translator.tr("main.language.pt")
-        };
-        const options = core.waveformLanguages.map(id => ({ id: id, display_name: labels[id] }));
-        const beta = id => core.translator.tr("main.param.beta", labels[id] || id);
-        for (const id of core.referenceLanguages()) {
-            if (!core.supportsWaveform(id))
-                options.push({ id: id, display_name: beta(id) });
-        }
         const selected = String(selectedLanguage || "");
-        if (selected.length && !options.some(option => option.id === selected))
-            options.push({ id: selected, display_name: core.missingLabel(beta(selected)) });
+        const options = [];
+        for (const id of core.languages().map(language => language.id)) {
+            const methods = core.languageMethods(id);
+            const available = methods.some(method => core.methodAvailable(method, id));
+            if (!available && id !== selected)
+                continue;
+            const label = core.idLabel("main.language.", id);
+            const name = methods.every(method => method === core.referenceMethod)
+                    ? core.translator.tr("main.param.beta", label) : label;
+            options.push({ id: id, display_name: available ? name : core.missingLabel(name) });
+        }
+        if (selected.length && !options.some(option => option.id === selected)) {
+            const label = core.idLabel("main.language.", selected);
+            options.push({ id: selected, display_name: options.length ? core.missingLabel(label) : label });
+        }
         return options;
     }
 
     function phonemizerOptions(language) {
-        const labels = {
-            "auto": core.translator.tr("main.phonemizer.auto"),
-            "ja-kana": core.translator.tr("main.phonemizer.jaKana"),
-            "en-arpasing": core.translator.tr("main.phonemizer.enArpasing"),
-            "en-delta": core.translator.tr("main.phonemizer.enDelta"),
-            "en-vccv": core.translator.tr("main.phonemizer.enVccv"),
-            "en-cv": core.translator.tr("main.phonemizer.enCv"),
-            "zh-cvvc": core.translator.tr("main.phonemizer.zhCvvc"),
-            "es-syllable": core.translator.tr("main.phonemizer.esSyllable"),
-            "pt-syllable": core.translator.tr("main.phonemizer.ptSyllable")
-        };
-        if (language === "en")
-            return ["auto", "en-arpasing", "en-delta", "en-vccv", "en-cv"].map(
-                        id => ({id: id, display_name: labels[id]}));
-        const id = core.defaultPhonemizer(language);
-        return ["auto", id].map(value => ({id: value, display_name: labels[value]}));
+        return ["auto"].concat(core.languagePhonemizers(language)).map(
+                    id => ({ id: id, display_name: core.idLabel("main.phonemizer.", id) }));
     }
 
     function resolvedPhonemizer(language, phonemizer, voicebankId) {
-        language = language || "ja";
-        phonemizer = phonemizer || "auto";
-        if (phonemizer !== "auto")
+        if (phonemizer && phonemizer !== "auto")
             return phonemizer;
         const voice = core.voicebankById(voicebankId || "");
         if (voice && String(voice.suggested_language || "") === language

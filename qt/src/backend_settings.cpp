@@ -169,8 +169,7 @@ Backend::Backend(QObject *parent)
           portableSettingValue("media/ffmpegPath", QString()).toString())),
       m_audioOutputDeviceId(portableSettingValue(
           "media/audioOutputDeviceId", QString()).toString().trimmed()),
-      m_defaultModelId(portableSettingValue("synthesis/defaultModelId",
-                                         QStringLiteral("frame-intonation-tcn-v12")).toString().trimmed()),
+      m_defaultModelId(portableSettingValue("synthesis/defaultModelId", QString()).toString().trimmed()),
       m_defaultVoicebankId(portableSettingValue("voicebank/defaultId", QString()).toString().trimmed()),
       m_defaultTone(portableSettingValue("synthesis/defaultBaseTone", QString()).toString().trimmed()),
       m_defaultAliasPolicy(normalizeAliasPolicySetting(
@@ -752,8 +751,6 @@ QVariant Backend::defaultSettingValue(const QString &field) const {
         return QString();
     if (field == QLatin1String("defaultVoicebankId"))
         return QString();
-    if (field == QLatin1String("defaultModelId"))
-        return QStringLiteral("frame-intonation-tcn-v12");
     if (field == QLatin1String("defaultTone"))
         return QString();
     if (field == QLatin1String("defaultAliasPolicy"))

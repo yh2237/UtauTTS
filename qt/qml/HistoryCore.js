@@ -47,7 +47,7 @@ function savedUtteranceItem(saved) {
     return {
         utteranceId: String(saved.utteranceId || ""),
         content: String(saved.content || ""),
-        language: String(saved.language || "ja"),
+        language: String(saved.language || ""),
         phonemizer: String(saved.phonemizer || "auto"),
         method: String(saved.method || ""),
         reading: String(saved.reading || ""),

@@ -41,34 +41,7 @@ QVariantMap callNative(uintptr_t, const QByteArray &method, const QVariantMap &r
 #endif
 }
 
-QVariantMap initializeNative(const QByteArray &, const std::function<void(int)> &progress) {
-    if (progress) {
-        progress(0);
-    }
-    const QVariantMap voices = callNative(0, "voicebanks");
-    if (voices.contains(QStringLiteral("_error"))) {
-        return voices;
-    }
-    if (progress) {
-        progress(1);
-    }
-    const QVariantMap models = callNative(0, "models");
-    if (progress) {
-        progress(2);
-    }
-    const QVariantMap settings = callNative(0, "settings");
-    const QVariantMap providers = callNative(0, "referenceProviders");
-    const QVariantMap renderers = callNative(0, "renderers");
-    return {
-        {"_handle", QVariant::fromValue<qulonglong>(1)},
-        {"voicebanks", voices.value("voicebanks")},
-        {"models", models.value("models")},
-        {"settings", settings.value("settings")},
-        {"problems", settings.value("problems")},
-        {"reference_providers", providers.value("reference_providers")},
-        {"renderers", renderers},
-    };
-}
+uintptr_t createNative(const QByteArray &) { return 1; }
 
 void destroyNative(uintptr_t) {}
 

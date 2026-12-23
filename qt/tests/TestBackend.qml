@@ -15,6 +15,14 @@ QtObject {
     property string error: ""
     property var voicebanks: []
     property var models: []
+    property var languages: [
+        { id: "ja", methods: ["waveform-synthesis"], phonemizers: ["ja-kana"] },
+        { id: "en", methods: ["waveform-synthesis", "reference-matching"],
+          phonemizers: ["en-arpasing", "en-delta", "en-vccv", "en-cv"] },
+        { id: "zh", methods: ["reference-matching"], phonemizers: ["zh-cvvc"] },
+        { id: "es", methods: ["reference-matching"], phonemizers: ["es-syllable"] },
+        { id: "pt", methods: ["reference-matching"], phonemizers: ["pt-syllable"] }
+    ]
     property var renderers: [{ id: "world", display_name: "UtauTTS WORLD", available: true, flags: [] }]
     property var resamplers: []
     property var wavtools: [
@@ -154,7 +162,8 @@ QtObject {
     function loadLanguageFile(code) {
         return JSON.stringify({
             "main.ustxExportSuccess": "USTX exported.\n{0}",
-            "main.ustxExportFailed": "Failed to export USTX.\n{0}"
+            "main.ustxExportFailed": "Failed to export USTX.\n{0}",
+            "main.phonemizer.enArpasing": "English ARPAsing"
         });
     }
     function clearError() { error = ""; }

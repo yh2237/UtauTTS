@@ -3,7 +3,7 @@ import QtQml
 // SettingsDraftは、設定画面で編集中の値。保存するまでバックエンドへは書かない。
 QtObject {
     property string defaultVoicebankId: ""
-    property string defaultModelId: "frame-intonation-tcn-v12"
+    property string defaultModelId: ""
     property string defaultAliasPolicy: "auto"
     property string defaultTone: ""
     property string defaultRenderer: ""

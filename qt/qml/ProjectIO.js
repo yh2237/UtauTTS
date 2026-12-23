@@ -68,7 +68,7 @@ function analysisInputHash(item, host, context) {
 // analysisCacheableは、保存した解析キャッシュを使ってよい発話かを返す。
 // 英語の読みは音源の arpasing.yaml にも依存する。その内容は指紋にできないため、英語は使わない。
 function analysisCacheable(item) {
-    return String(item.language || "ja") !== "en";
+    return item.language !== "en";
 }
 
 // projectDataは、発話の一覧をプロジェクトの形式へまとめる。
@@ -82,15 +82,15 @@ function projectData(ctx) {
         const item = utterances.get(index);
         const saved = {
             text: item.content || "",
-            language: item.language || "ja",
-            phonemizer: item.phonemizer || host.defaultPhonemizer(item.language || "ja"),
-            method: host.normalizeMethod(item.method, item.language || "ja"),
+            language: item.language,
+            phonemizer: item.phonemizer || host.defaultPhonemizer(item.language),
+            method: host.normalizeMethod(item.method, item.language),
             renderer: String(item.renderer || ""),
             resampler: String(item.resampler || ""),
             wavtool: String(item.wavtool || ""),
             flag_entries: FlagUtils.decodeEntries(item.flagEntriesJson),
             voicebank_id: item.voicebankId || "",
-            model_id: host.normalizeModelId(item.modelId, item.language || "ja"),
+            model_id: host.normalizeModelId(item.modelId, item.language),
             alias_policy: host.normalizeAliasPolicy(item.aliasPolicy),
             tone: item.tone || "",
             color: item.color || "",
@@ -145,7 +145,7 @@ function projectData(ctx) {
 function utteranceFromSaved(saved, ctx) {
     const host = ctx.host;
     const bank = ctx.voicebank;
-    const language = String(saved.language || "ja");
+    const language = String(saved.language || host.defaultLanguage);
     const voicebankId = String(saved.voicebank_id || "");
     const points = host.copySequence(saved.pitch_points);
     const pitchFrames = host.copySequence(saved.pitch_frames);

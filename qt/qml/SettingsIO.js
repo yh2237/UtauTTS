@@ -1,4 +1,5 @@
 ﻿.pragma library
+.import "QmlCore.js" as QmlCore
 
 function audioOutputDeviceKey(backend, device) {
     if (!device)
@@ -191,7 +192,7 @@ function applySettings(draft, backend) {
 
 function loadCurrent(draft, backend, valid) {
     draft.defaultVoicebankId = valid.voicebank(backend.defaultVoicebankId);
-    draft.defaultModelId = valid.model(backend.defaultModelId);
+    draft.defaultModelId = validDefaultModelId(backend, backend.defaultModelId);
     draft.defaultAliasPolicy = backend.defaultAliasPolicy;
     draft.defaultTone = backend.defaultTone;
     draft.defaultRenderer = backend.defaultRenderer || "";
@@ -239,7 +240,6 @@ function loadCurrent(draft, backend, valid) {
 
 const defaults = {
     defaultVoicebankId: "",
-    defaultModelId: "frame-intonation-tcn-v12",
     defaultAliasPolicy: "auto",
     defaultTone: "",
     defaultRenderer: "",
@@ -273,8 +273,11 @@ const defaults = {
 };
 
 function defaultModels(backend) {
-    return Array.from(backend.models || []).filter(
-                model => !String(model.language || "").length || String(model.language).toLowerCase() === "ja");
+    return Array.from(backend.models || []).filter(model => model.language === "ja");
+}
+
+function validDefaultModelId(backend, value) {
+    return QmlCore.defaultModelId(defaultModels(backend), value);
 }
 
 function reset(draft, field, backend) {
@@ -283,23 +286,14 @@ function reset(draft, field, backend) {
                 ? backend.defaultExportDirectory : "";
         return;
     }
+    if (field === "defaultModelId") {
+        draft.defaultModelId = validDefaultModelId(backend, "");
+        return;
+    }
     if (backend && typeof backend.defaultSettingValue === "function") {
         const value = backend.defaultSettingValue(field);
         if (value !== undefined && value !== null) {
-            if (field === "defaultModelId" && String(value) !== "none") {
-                const models = backend.models || [];
-                let found = !models.length;
-                for (let index = 0; index < models.length; ++index) {
-                    if (String(models[index].id) === String(value)) {
-                        found = true;
-                        break;
-                    }
-                }
-                draft.defaultModelId = found ? String(value)
-                                             : (models.length ? String(models[0].id) : "none");
-            } else {
-                draft[field] = value;
-            }
+            draft[field] = value;
             return;
         }
     }
