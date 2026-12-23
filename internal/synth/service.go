@@ -526,6 +526,8 @@ func (s *Service) ReferenceProviders() []reference.ReferenceProviderInfo {
 	return reference.ReferenceProviders(s.referenceDir())
 }
 
+func Languages() []tts.Language { return tts.Languages() }
+
 // referenceDirは、抑揚モデルのあるフォルダのうち、参照照合のモデルを置いたフォルダを返す。
 func (s *Service) referenceDir() string {
 	if s.catalog == nil {

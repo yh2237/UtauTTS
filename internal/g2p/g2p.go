@@ -119,6 +119,15 @@ func (r *Registry) ResolveLanguage(language, phonemizer string) (string, string,
 	return language, phonemizer, nil
 }
 
+// Phonemizersは指定言語の発音形式を、既定のものを先頭にして返す。
+func (r *Registry) Phonemizers(language string) []string {
+	analyzer, ok := r.Get(language)
+	if !ok {
+		return nil
+	}
+	return analyzer.Phonemizers()
+}
+
 // Normalizeはその言語の正規化規則で数字・通貨・記号等を語へ広げる。
 func (r *Registry) Normalize(language, text string) string {
 	analyzer, ok := r.Get(language)
@@ -143,6 +152,7 @@ func Register(analyzer Analyzer) { defaultRegistry.Register(analyzer) }
 func ResolveLanguage(language, phonemizer string) (string, string, error) {
 	return defaultRegistry.ResolveLanguage(language, phonemizer)
 }
+func Phonemizers(language string) []string { return defaultRegistry.Phonemizers(language) }
 func Normalize(language Language, text string) string {
 	return defaultRegistry.Normalize(string(language), text)
 }

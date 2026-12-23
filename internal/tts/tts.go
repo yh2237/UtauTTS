@@ -453,20 +453,3 @@ func moraTimings(morae []linguistics.Mora, synthesisPlan *plan.Plan) []prosody.M
 	}
 	return timings
 }
-
-// 合成の方式。表示名（波形合成・参照照合）と同じ意味の識別子を使う。
-const (
-	MethodWaveformSynthesis = "waveform-synthesis"
-	MethodReferenceMatching = "reference-matching"
-)
-
-// ValidateMethodは、合成の方式の指定を確かめる。方式は必須で、既定値はない。
-func ValidateMethod(method string) error {
-	switch method {
-	case MethodWaveformSynthesis, MethodReferenceMatching:
-		return nil
-	case "":
-		return fmt.Errorf("method is required: %q or %q", MethodWaveformSynthesis, MethodReferenceMatching)
-	}
-	return fmt.Errorf("unknown method %q: %q or %q", method, MethodWaveformSynthesis, MethodReferenceMatching)
-}

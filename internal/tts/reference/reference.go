@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/yh2237/UtauTTS/internal/refspeech"
 )
 
 // ReferenceDirはモデルのフォルダの下で、参照照合のモデル（参照TTSと特徴量のモデル）を置くフォルダ。
@@ -19,22 +21,15 @@ type ReferenceProviderInfo struct {
 }
 
 // ReferenceProvidersは、モデルが入っている参照TTSを返す。
-// 参照モデルを増やしたら、ここに足す。
 func ReferenceProviders(dir string) []ReferenceProviderInfo {
 	if dir == "" {
 		return nil
 	}
 	have := referenceFiles(dir)
 	var providers []ReferenceProviderInfo
-	if have("kokoro-v1_0.pth") {
-		providers = append(providers, ReferenceProviderInfo{ID: "kokoro-en", Language: "en", Name: "Kokoro-82M"})
-	}
-	if have("kokoro-zh/kokoro-v1_1-zh.pth") {
-		providers = append(providers, ReferenceProviderInfo{ID: "kokoro-zh", Language: "zh", Name: "Kokoro-82M v1.1-zh"})
-	}
-	for _, voice := range []struct{ id, language string }{{"kokoro-es", "es"}, {"kokoro-pt", "pt"}} {
-		if have("kokoro-v1_0.pth") && have(sharedReferenceVoices[voice.id]) {
-			providers = append(providers, ReferenceProviderInfo{ID: voice.id, Language: voice.language, Name: "Kokoro-82M"})
+	for _, spec := range refspeech.Providers() {
+		if have(spec.Weights) && (spec.SharedVoice == "" || have(spec.SharedVoice)) {
+			providers = append(providers, ReferenceProviderInfo{ID: spec.ID, Language: spec.Language, Name: spec.Name})
 		}
 	}
 	return providers
@@ -58,9 +53,6 @@ func referenceFiles(dir string) func(name string) bool {
 		return slices.Contains(listed.Models, stem) || slices.Contains(listed.Voices, stem)
 	}
 }
-
-// sharedReferenceVoicesは、英語と同じKokoro v1.0のモデルで読む言語の声のファイル。
-var sharedReferenceVoices = map[string]string{"kokoro-es": "ef_dora.pt", "kokoro-pt": "pf_dora.pt"}
 
 func exists(path string) bool {
 	_, err := os.Stat(path)

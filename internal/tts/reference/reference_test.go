@@ -1,6 +1,8 @@
 package reference
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,6 +17,22 @@ func TestReferenceProviders(t *testing.T) {
 	}
 	if providers := ReferenceProviders(t.TempDir()); providers != nil {
 		t.Fatalf("providers for a folder without models: %v", providers)
+	}
+}
+
+func TestWebReferenceVoices(t *testing.T) {
+	dir := t.TempDir()
+	manifest := []byte(`{"models":["kokoro-v1_0"],"voices":["ef_dora"]}`)
+	if err := os.WriteFile(filepath.Join(dir, "inference.json"), manifest, 0600); err != nil {
+		t.Fatal(err)
+	}
+	providers := ReferenceProviders(dir)
+	if len(providers) != 2 || providers[0].Language != "en" || providers[1].Language != "es" {
+		t.Fatalf("providers: %+v", providers)
+	}
+	voices := ReferenceModels(dir).SharedVoices
+	if len(voices) != 1 || voices[providers[1].ID] != filepath.Join(dir, "ef_dora.pt") {
+		t.Fatalf("shared voices: %v", voices)
 	}
 }
 

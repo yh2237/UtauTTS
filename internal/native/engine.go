@@ -159,6 +159,8 @@ func (e *Engine) Call(method string, requestJSON []byte) ([]byte, error) {
 		result = map[string]any{"voicebanks": e.voicebankList(), "renderers": e.synth.Renderers()}
 	case "models":
 		result = map[string]any{"models": e.models(), "retired_models": synth.RetiredModelIDs()}
+	case "languages":
+		result = map[string]any{"languages": synth.Languages()}
 	case "renderers":
 		result = e.synth.Renderers()
 	case "reloadRenderers":

@@ -7,10 +7,6 @@ import (
 
 type japanesePhonemizer struct{}
 
-func init() {
-	Register(japanesePhonemizer{})
-}
-
 func (japanesePhonemizer) ID() string       { return linguistics.PhonemizerJapanese }
 func (japanesePhonemizer) Language() string { return linguistics.LanguageJapanese }
 

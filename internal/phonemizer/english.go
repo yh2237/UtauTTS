@@ -9,14 +9,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
-func init() {
-	// 最初に登録したen-arpasingを英語の既定とする。
-	Register(englishARPAsingPhonemizer{})
-	Register(englishSyllablePhonemizer{id: linguistics.PhonemizerEnglishDelta, symbols: deltaEnglishSymbols, spacedStart: true})
-	Register(englishSyllablePhonemizer{id: linguistics.PhonemizerEnglishVCCV, symbols: vccvEnglishSymbols, spacedStart: false})
-	Register(englishCVPhonemizer{})
-}
-
 var deltaEnglishSymbols = map[string][]string{
 	"aa": {"A", "Q"}, "ae": {"{"}, "ah": {"V", "@"}, "ao": {"O", "Q"}, "ax": {"@", "V"},
 	"aw": {"aU", "au"}, "ay": {"aI", "ai"}, "eh": {"E", "e"}, "er": {"3"},

@@ -33,13 +33,40 @@ type ProviderConfig struct {
 // ProviderFactoryは言語に対応するProviderを作る。
 type ProviderFactory func(cfg ProviderConfig) (Provider, error)
 
+const (
+	KokoroWeightsFile        = "kokoro-v1_0.pth"
+	KokoroChineseWeightsFile = "kokoro-zh/kokoro-v1_1-zh.pth"
+)
+
+type ProviderSpec struct {
+	ID, Language, Name, Weights, SharedVoice string
+}
+
 var (
 	providerMu       sync.RWMutex
 	providerRegistry = map[string]ProviderFactory{}
+	providers        []ProviderSpec
 )
 
+func Languages() []string {
+	providerMu.RLock()
+	defer providerMu.RUnlock()
+	languages := make([]string, len(providers))
+	for i, p := range providers {
+		languages[i] = p.Language
+	}
+	return languages
+}
+
+func Providers() []ProviderSpec {
+	providerMu.RLock()
+	defer providerMu.RUnlock()
+	return append([]ProviderSpec(nil), providers...)
+}
+
 // RegisterProviderは言語に対応する参照TTSファクトリを登録する。
-func RegisterProvider(language string, factory ProviderFactory) {
+func RegisterProvider(spec ProviderSpec, factory ProviderFactory) {
+	language := spec.Language
 	if strings.TrimSpace(language) == "" {
 		panic("refspeech: empty provider language")
 	}
@@ -53,6 +80,8 @@ func RegisterProvider(language string, factory ProviderFactory) {
 		panic(fmt.Sprintf("refspeech: provider already registered for language %q", normalized))
 	}
 	providerRegistry[normalized] = factory
+	spec.Language = normalized
+	providers = append(providers, spec)
 }
 
 // SupportsProviderLanguageは指定言語の参照TTSが登録されているかを返す。
@@ -82,7 +111,7 @@ func NewProvider(language string, cfg ProviderConfig) (Provider, error) {
 }
 
 func init() {
-	RegisterProvider(linguistics.LanguageEnglish, func(cfg ProviderConfig) (Provider, error) {
+	RegisterProvider(ProviderSpec{ID: kokoroEnglish, Language: linguistics.LanguageEnglish, Name: "Kokoro-82M", Weights: KokoroWeightsFile}, func(cfg ProviderConfig) (Provider, error) {
 		var lexicon *Lexicon
 		if cfg.LoadLexicon != nil {
 			var err error
@@ -93,13 +122,13 @@ func init() {
 		}
 		return NewKokoroProvider(cfg.Service, lexicon, cfg.Dictionary), nil
 	})
-	RegisterProvider(linguistics.LanguageChinese, func(cfg ProviderConfig) (Provider, error) {
+	RegisterProvider(ProviderSpec{ID: kokoroChinese, Language: linguistics.LanguageChinese, Name: "Kokoro-82M v1.1-zh", Weights: KokoroChineseWeightsFile}, func(cfg ProviderConfig) (Provider, error) {
 		return NewKokoroChineseProvider(cfg.Service), nil
 	})
-	RegisterProvider(linguistics.LanguageSpanish, func(cfg ProviderConfig) (Provider, error) {
+	RegisterProvider(ProviderSpec{ID: kokoroSpanish, Language: linguistics.LanguageSpanish, Name: "Kokoro-82M", Weights: KokoroWeightsFile, SharedVoice: "ef_dora.pt"}, func(cfg ProviderConfig) (Provider, error) {
 		return NewKokoroSyllableProvider(cfg.Service, linguistics.LanguageSpanish), nil
 	})
-	RegisterProvider(linguistics.LanguagePortuguese, func(cfg ProviderConfig) (Provider, error) {
+	RegisterProvider(ProviderSpec{ID: kokoroPortuguese, Language: linguistics.LanguagePortuguese, Name: "Kokoro-82M", Weights: KokoroWeightsFile, SharedVoice: "pf_dora.pt"}, func(cfg ProviderConfig) (Provider, error) {
 		return NewKokoroSyllableProvider(cfg.Service, linguistics.LanguagePortuguese), nil
 	})
 }

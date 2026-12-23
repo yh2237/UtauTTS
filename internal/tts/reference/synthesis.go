@@ -27,17 +27,17 @@ import (
 func ReferenceModels(dir string) refspeech.Models {
 	shared := map[string]string{}
 	have := referenceFiles(dir)
-	for id, name := range sharedReferenceVoices {
-		if have(name) {
-			shared[id] = filepath.Join(dir, name)
+	for _, spec := range refspeech.Providers() {
+		if spec.SharedVoice != "" && have(spec.SharedVoice) {
+			shared[spec.ID] = filepath.Join(dir, spec.SharedVoice)
 		}
 	}
 	models := refspeech.Models{
 		SharedVoices:  shared,
-		KokoroWeights: filepath.Join(dir, "kokoro-v1_0.pth"),
+		KokoroWeights: filepath.Join(dir, refspeech.KokoroWeightsFile),
 		KokoroConfig:  filepath.Join(dir, "config.json"),
 		KokoroVoice:   filepath.Join(dir, "af_heart.pt"),
-		ZhWeights:     filepath.Join(dir, "kokoro-zh", "kokoro-v1_1-zh.pth"),
+		ZhWeights:     filepath.Join(dir, refspeech.KokoroChineseWeightsFile),
 		ZhConfig:      filepath.Join(dir, "kokoro-zh", "config.json"),
 		ZhVoice:       filepath.Join(dir, "kokoro-zh", "zf_001.pt"),
 		WavLM:         filepath.Join(dir, "wavlm", "wavlm-base-plus.safetensors"),
@@ -570,6 +570,8 @@ func referenceAudio(speech refspeech.Speech, durations []float64, unitGain map[i
 type method struct{}
 
 func init() { tts.RegisterMethod(tts.MethodReferenceMatching, method{}) }
+
+func (method) Languages() []string { return refspeech.Languages() }
 
 func (method) Synthesize(cfg tts.Config, utterance linguistics.Utterance) (*tts.Result, error) {
 	return synthesizeReference(cfg, cfg.Voicebank, utterance)

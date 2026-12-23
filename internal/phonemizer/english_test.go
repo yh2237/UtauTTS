@@ -40,26 +40,12 @@ func containsString(values []string, expected string) bool {
 	return false
 }
 
-func TestRegistryCapabilities(t *testing.T) {
-	for _, lang := range []string{linguistics.LanguageJapanese, linguistics.LanguageEnglish} {
-		if !SupportsLanguage(lang) {
-			t.Fatalf("SupportsLanguage(%q) = false, want true", lang)
-		}
-	}
-	for _, lang := range []string{linguistics.LanguageChinese, linguistics.LanguageSpanish, linguistics.LanguagePortuguese} {
-		if SupportsLanguage(lang) {
-			t.Fatalf("SupportsLanguage(%q) = true, want false", lang)
-		}
+func TestLanguages(t *testing.T) {
+	if got := Languages(); !slices.Equal(got, []string{linguistics.LanguageJapanese, linguistics.LanguageEnglish}) {
+		t.Fatalf("Languages() = %v", got)
 	}
 	if _, ok := Lookup(linguistics.PhonemizerChinese); ok {
 		t.Fatal("zh-cvvc must not be registered as a waveform phonemizer")
-	}
-	ja, ok := DefaultForLanguage("ja")
-	if !ok || ja.ID() != linguistics.PhonemizerJapanese {
-		t.Fatalf("ja default = %#v, %v", ja, ok)
-	}
-	if hints, err := ja.Aliases(linguistics.Utterance{}, voicebank.PresampConfig{}); err != nil || hints != nil {
-		t.Fatalf("ja aliases = %#v, %v", hints, err)
 	}
 }
 

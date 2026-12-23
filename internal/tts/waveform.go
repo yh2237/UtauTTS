@@ -18,6 +18,8 @@ type waveformMethod struct{}
 
 func init() { RegisterMethod(MethodWaveformSynthesis, waveformMethod{}) }
 
+func (waveformMethod) Languages() []string { return phonemizer.Languages() }
+
 type waveformPlan struct {
 	plan         *plan.Plan
 	profile      languageProfile
