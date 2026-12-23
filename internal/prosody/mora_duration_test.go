@@ -131,3 +131,19 @@ func TestLoadMoraDurationModelSupportsWrapper(t *testing.T) {
 		t.Fatalf("wrapper parse: %+v, %v", parsed, err)
 	}
 }
+
+func BenchmarkMoraDurationPredict(b *testing.B) {
+	model := testDurationModel(&testing.T{})
+	morae := make([]DurationMora, 100)
+	for i := range morae {
+		morae[i] = DurationMora{Text: "あ", Vowel: "a", AccentType: "heiban"}
+	}
+	input := DurationInput{Morae: morae}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		if out := model.Predict(input); len(out) != len(morae) {
+			b.Fatalf("len(out) = %d", len(out))
+		}
+	}
+}

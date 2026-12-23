@@ -62,3 +62,44 @@ func TestUnitPitchIsNilWithoutPIT(t *testing.T) {
 		t.Fatal("nil envelope changed the pitch")
 	}
 }
+
+func TestPitchBaseTrackMatchesF0AtTime(t *testing.T) {
+	phones := make([]RenderPhone, 50)
+	pitches := make([]float64, 50)
+	factors := make([]float64, 50)
+	for i := range phones {
+		phones[i] = RenderPhone{NoteStartMS: float64(i * 80), DurationMS: 80}
+		pitches[i] = 180 + float64(i%7)*15
+		factors[i] = 0.9 + float64(i%5)*0.05
+	}
+	track := PitchBaseTrack(phones, pitches, factors, 220, -20, 5, 850)
+	for frame, got := range track.Hz {
+		want := F0AtTime(phones, pitches, factors, 220, -20+float64(frame)*5)
+		if math.Abs(got-want) > 1e-12 {
+			t.Fatalf("frame %d: got %g, want %g", frame, got, want)
+		}
+	}
+}
+
+func TestUnitPitchHandlesOverlappingSpans(t *testing.T) {
+	synthesisPlan := &plan.Plan{Units: []plan.Unit{
+		{Role: "mora", NoteStartMS: 200, DurationMS: 100, PitchFactor: 1.5},
+		{Role: "mora", NoteStartMS: 0, DurationMS: 400, PitchFactor: 2},
+		{Role: "mora", NoteStartMS: 350, DurationMS: 100, PitchFactor: 0.5},
+	}}
+	unitPitch := NewUnitPitch(synthesisPlan, true)
+	for ms := -20.0; ms <= 480; ms += 5 {
+		left, right := ms-unitPitchRampMS/2, ms+unitPitchRampMS/2
+		wantCents := 0.0
+		for _, u := range synthesisPlan.Units {
+			if overlap := math.Min(right, u.NoteStartMS+u.DurationMS) - math.Max(left, u.NoteStartMS); overlap > 0 {
+				wantCents += 1200 * math.Log2(u.PitchFactor) * overlap / unitPitchRampMS
+			}
+		}
+		want := math.Pow(2, wantCents/1200)
+		got := unitPitch.FactorAt(ms)
+		if math.Abs(got-want) > 1e-12 {
+			t.Fatalf("ms=%v: got %g, want %g", ms, got, want)
+		}
+	}
+}

@@ -28,15 +28,7 @@ func ApplyTonePitch(synthesisPlan *plan.Plan, factors []float64, reference float
 	}
 }
 
-// F0AtTimeは時刻に対応する目標F0を返す。原音ピッチへ係数を掛け、境界の間は対数線形でつなぐ。
-func F0AtTime(phones []RenderPhone, pitches, factors []float64, reference, timeMS float64) float64 {
-	if len(phones) == 0 || len(pitches) == 0 || len(factors) == 0 {
-		return reference
-	}
-	index := 0
-	for index+1 < len(phones) && phones[index+1].NoteStartMS <= timeMS {
-		index++
-	}
+func f0AtIndex(phones []RenderPhone, pitches, factors []float64, reference, timeMS float64, index int) float64 {
 	if index >= len(pitches) {
 		index = len(pitches) - 1
 	}
@@ -59,29 +51,51 @@ func F0AtTime(phones []RenderPhone, pitches, factors []float64, reference, timeM
 	return value
 }
 
-// PitchBaseTrackは、PITと編集画面の音程の曲線を掛ける前の目標F0を返す。
+func F0AtTime(phones []RenderPhone, pitches, factors []float64, reference, timeMS float64) float64 {
+	if len(phones) == 0 || len(pitches) == 0 || len(factors) == 0 {
+		return reference
+	}
+	index := 0
+	for index+1 < len(phones) && phones[index+1].NoteStartMS <= timeMS {
+		index++
+	}
+	return f0AtIndex(phones, pitches, factors, reference, timeMS, index)
+}
+
 func PitchBaseTrack(phones []RenderPhone, pitches, factors []float64, reference, startMS, frameMS float64, frames int) F0Track {
 	hz := make([]float64, max(0, frames))
+	if len(phones) == 0 || len(pitches) == 0 || len(factors) == 0 {
+		for frame := range hz {
+			hz[frame] = reference
+		}
+		return F0Track{StartMS: startMS, FrameMS: frameMS, Hz: hz}
+	}
+	index := 0
 	for frame := range hz {
-		hz[frame] = F0AtTime(phones, pitches, factors, reference, startMS+float64(frame)*frameMS)
+		timeMS := startMS + float64(frame)*frameMS
+		if frameMS >= 0 {
+			for index+1 < len(phones) && phones[index+1].NoteStartMS <= timeMS {
+				index++
+			}
+			hz[frame] = f0AtIndex(phones, pitches, factors, reference, timeMS, index)
+		} else {
+			hz[frame] = F0AtTime(phones, pitches, factors, reference, timeMS)
+		}
 	}
 	return F0Track{StartMS: startMS, FrameMS: frameMS, Hz: hz}
 }
 
-// unitPitchRampMSは、PITの違う区間の境目をなめらかにつなぐ長さ。参照照合と同じ。
 const unitPitchRampMS = 20.0
 
 type unitPitchSpan struct {
 	startMS, endMS, cents float64
 }
 
-// UnitPitchは、拡張編集のPIT（pitch_factor）を時刻ごとの倍率にしたもの。
-// 編集画面と参照照合に合わせ、モーラの原音の区間だけ一定の高さにする。遷移と語尾の原音のPITは使わない。
 type UnitPitch struct {
-	spans []unitPitchSpan
+	spans        []unitPitchSpan
+	prefixMaxEnd []float64
 }
 
-// NewUnitPitchは、PITがどこにもなければnilを返す。
 func NewUnitPitch(synthesisPlan *plan.Plan, applyPitch bool) *UnitPitch {
 	if synthesisPlan == nil {
 		return nil
@@ -97,17 +111,34 @@ func NewUnitPitch(synthesisPlan *plan.Plan, applyPitch bool) *UnitPitch {
 	if len(spans) == 0 {
 		return nil
 	}
-	return &UnitPitch{spans: spans}
+	sort.Slice(spans, func(i, j int) bool {
+		return spans[i].startMS < spans[j].startMS
+	})
+	prefixMaxEnd := make([]float64, len(spans))
+	maxEnd := spans[0].endMS
+	for i, span := range spans {
+		if span.endMS > maxEnd {
+			maxEnd = span.endMS
+		}
+		prefixMaxEnd[i] = maxEnd
+	}
+	return &UnitPitch{spans: spans, prefixMaxEnd: prefixMaxEnd}
 }
 
-// FactorAtは、区間ごとの値をunitPitchRampMSの幅で平均した倍率を返す。境目の前後は直線でつながる。
 func (p *UnitPitch) FactorAt(timeMS float64) float64 {
-	if p == nil {
+	if p == nil || len(p.spans) == 0 {
 		return 1
 	}
 	left, right := timeMS-unitPitchRampMS/2, timeMS+unitPitchRampMS/2
+	limit := sort.Search(len(p.spans), func(i int) bool {
+		return p.spans[i].startMS >= right
+	})
 	cents := 0.0
-	for _, span := range p.spans {
+	for i := limit - 1; i >= 0; i-- {
+		if p.prefixMaxEnd[i] <= left {
+			break
+		}
+		span := p.spans[i]
 		if overlap := math.Min(right, span.endMS) - math.Max(left, span.startMS); overlap > 0 {
 			cents += span.cents * overlap / unitPitchRampMS
 		}

@@ -9,7 +9,7 @@ import (
 	"golang.org/x/text/encoding/japanese"
 	"golang.org/x/text/transform"
 
-	"github.com/yh2237/audiodsp/wav"
+	"github.com/yh2237/UtauTTS/internal/wavfile"
 )
 
 const (
@@ -33,14 +33,14 @@ func WriteExo(path string, wavPaths []string, frameRate int) error {
 	clips := make([]clip, 0, len(wavPaths))
 	totalFrames := 0
 	for _, wavPath := range wavPaths {
-		pcm, err := wav.ReadFile(wavPath)
+		header, err := wavfile.ReadHeader(wavPath)
 		if err != nil {
 			return fmt.Errorf("read %s: %w", wavPath, err)
 		}
-		if pcm.SampleRate <= 0 || pcm.Channels <= 0 {
+		if header.SampleRate <= 0 || header.Channels <= 0 {
 			return fmt.Errorf("read %s: invalid WAV metadata", wavPath)
 		}
-		frames := int(float64(len(pcm.Data)/pcm.Channels) * float64(frameRate) / float64(pcm.SampleRate))
+		frames := int(float64(header.Frames) * float64(frameRate) / float64(header.SampleRate))
 		if frames <= 0 {
 			frames = 1
 		}

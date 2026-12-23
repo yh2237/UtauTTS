@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yh2237/audiodsp/wav"
+	"github.com/yh2237/UtauTTS/internal/wavfile"
 )
 
 const (
@@ -224,8 +224,8 @@ func lookupResamplerCache(cacheDir, key string) (string, bool) {
 }
 
 func usableCacheWAV(path string) bool {
-	pcm, err := wav.ReadFile(path)
-	return err == nil && pcm != nil && pcm.SampleRate > 0 && pcm.Channels > 0 && len(pcm.Data) > 0
+	header, err := wavfile.ReadHeader(path)
+	return err == nil && header.SampleRate > 0 && header.Channels > 0 && header.Frames > 0
 }
 
 // storeResamplerCacheは一時出力WAVをキャッシュディレクトリへ原子的配置する。
@@ -335,19 +335,29 @@ func maybePruneResamplerCache(cacheDir string) {
 		return
 	}
 	type item struct {
+		name    string
 		path    string
 		modTime time.Time
 	}
 	files := make([]item, 0, len(entries))
+	sidecarsByBase := make(map[string][]string)
 	for _, entry := range entries {
-		if entry.IsDir() || filepath.Ext(entry.Name()) != ".wav" {
+		if entry.IsDir() {
 			continue
 		}
-		info, infoErr := entry.Info()
-		if infoErr != nil {
+		name := entry.Name()
+		if filepath.Ext(name) == ".wav" {
+			info, infoErr := entry.Info()
+			if infoErr != nil {
+				continue
+			}
+			files = append(files, item{name: name, path: filepath.Join(cacheDir, name), modTime: info.ModTime()})
 			continue
 		}
-		files = append(files, item{path: filepath.Join(cacheDir, entry.Name()), modTime: info.ModTime()})
+		if idx := strings.Index(name, ".wav."); idx >= 0 {
+			base := name[:idx+4]
+			sidecarsByBase[base] = append(sidecarsByBase[base], filepath.Join(cacheDir, name))
+		}
 	}
 	if len(files) <= maxCachedResamplerFiles {
 		return
@@ -362,8 +372,8 @@ func maybePruneResamplerCache(cacheDir string) {
 		if cachePinned[files[i].path] > 0 {
 			continue
 		}
-		for _, suffix := range sidecarSuffixes(files[i].path) {
-			_ = os.Remove(files[i].path + suffix)
+		for _, sidecar := range sidecarsByBase[files[i].name] {
+			_ = os.Remove(sidecar)
 		}
 		_ = os.Remove(files[i].path)
 		removeCount--

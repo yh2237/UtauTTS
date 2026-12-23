@@ -2,7 +2,6 @@ package worldrender
 
 import "github.com/yh2237/UtauTTS/internal/sourceaudio"
 
-// AnalyzeFileF0は、WAVファイルのF0をフレームごとに返す。enginePathが空ならruntimeから探す。
 func AnalyzeFileF0(enginePath, audioPath string, frameMS float64) ([]float64, error) {
 	if enginePath == "" {
 		var err error
@@ -19,6 +18,5 @@ func AnalyzeFileF0(enginePath, audioPath string, frameMS float64) ([]float64, er
 	if err != nil {
 		return nil, err
 	}
-	f0, _, _, _, err := world.Analyze(samples, pcm.SampleRate, frameMS, 0)
-	return f0, err
+	return world.F0(samples, pcm.SampleRate, frameMS)
 }

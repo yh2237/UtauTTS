@@ -6,8 +6,22 @@ import (
 	"sync"
 )
 
-// tcnForwardはdilation付き残差TCNを順伝播する。sameGroupが非nilなら参照元を同じgroupに限定する。
+func flattenLayerWeights(layer SequencePitchLayer) []float64 {
+	hidden := len(layer.Bias)
+	weights := make([]float64, 0, hidden*hidden*3)
+	for _, output := range layer.Weights {
+		for _, kernels := range output[:hidden] {
+			weights = append(weights, kernels[0], kernels[1], kernels[2])
+		}
+	}
+	return weights
+}
+
 func tcnForward(state [][]float64, layers []SequencePitchLayer, sameGroup func(source, position int) bool) [][]float64 {
+	return tcnForwardWithWeights(state, layers, nil, sameGroup)
+}
+
+func tcnForwardWithWeights(state [][]float64, layers []SequencePitchLayer, preflattened [][]float64, sameGroup func(source, position int) bool) [][]float64 {
 	if len(state) == 0 {
 		return state
 	}
@@ -16,14 +30,13 @@ func tcnForward(state [][]float64, layers []SequencePitchLayer, sameGroup func(s
 			return accelerated
 		}
 	}
-	for _, layer := range layers {
+	for layerIndex, layer := range layers {
 		hidden := len(layer.Bias)
-		// [output][input][kernel]を連続に並べる。加算順は入力、カーネルの順のまま。
-		weights := make([]float64, 0, hidden*hidden*3)
-		for _, output := range layer.Weights {
-			for _, kernels := range output[:hidden] {
-				weights = append(weights, kernels[0], kernels[1], kernels[2])
-			}
+		var weights []float64
+		if layerIndex < len(preflattened) && len(preflattened[layerIndex]) == hidden*hidden*3 {
+			weights = preflattened[layerIndex]
+		} else {
+			weights = flattenLayerWeights(layer)
 		}
 		next := make([][]float64, len(state))
 		values := make([]float64, len(state)*hidden)

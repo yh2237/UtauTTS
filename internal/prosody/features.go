@@ -130,16 +130,6 @@ func indexedFeatureVectors(morae []linguistics.Mora, frames []FeatureFrame, inde
 	return result
 }
 
-func addIndexedFeature(state []float64, weights [][]float64, index map[string]int, name string, value float64) {
-	column, ok := index[name]
-	if !ok || value == 0 {
-		return
-	}
-	for output := range state {
-		state[output] += weights[output][column] * value
-	}
-}
-
 func addCategorical(features map[string]float64, prefix string, mora linguistics.Mora) {
 	if mora.Pause {
 		features[prefix+"=<PAUSE>"] = 1

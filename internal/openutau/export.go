@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"sort"
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -397,17 +398,43 @@ func projectPitch(utterance UtauTTSUtterance, curve *FrameCurve) ([]prosody.Mora
 		}
 	}
 
-	moraOffsetAt := func(ms float64) float64 {
+	type moraOffsetSpan struct {
+		endMS  float64
+		offset float64
+	}
+	moraSpans := make([]moraOffsetSpan, 0, len(utterance.AnalysisCache.Morae))
+	monotonic := true
+	for index, mora := range utterance.AnalysisCache.Morae {
+		if mora.Pause {
+			continue
+		}
 		offset := 0.0
-		for index, mora := range utterance.AnalysisCache.Morae {
-			if mora.Pause {
-				continue
+		if index < len(utterance.AutomaticPitchPoints) {
+			offset = utterance.AutomaticPitchPoints[index]
+		}
+		endMS := timings[index].StartMS + timings[index].DurationMS
+		if len(moraSpans) > 0 && endMS < moraSpans[len(moraSpans)-1].endMS {
+			monotonic = false
+		}
+		moraSpans = append(moraSpans, moraOffsetSpan{endMS: endMS, offset: offset})
+	}
+	moraOffsetAt := func(ms float64) float64 {
+		if len(moraSpans) == 0 {
+			return 0
+		}
+		if monotonic {
+			idx := sort.Search(len(moraSpans), func(i int) bool {
+				return moraSpans[i].endMS > ms
+			})
+			if idx < len(moraSpans) {
+				return moraSpans[idx].offset
 			}
-			offset = 0
-			if index < len(utterance.AutomaticPitchPoints) {
-				offset = utterance.AutomaticPitchPoints[index]
-			}
-			if timings[index].StartMS+timings[index].DurationMS > ms {
+			return moraSpans[len(moraSpans)-1].offset
+		}
+		offset := 0.0
+		for _, span := range moraSpans {
+			offset = span.offset
+			if span.endMS > ms {
 				break
 			}
 		}

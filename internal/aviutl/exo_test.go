@@ -82,3 +82,24 @@ func TestWriteExoRejectsEmptyListAndBadRate(t *testing.T) {
 		t.Fatal("excessive frame rate was accepted")
 	}
 }
+
+func BenchmarkWriteExo(b *testing.B) {
+	dir := b.TempDir()
+	data := make([]int16, 48000*10)
+	paths := make([]string, 10)
+	for i := range paths {
+		p := filepath.Join(dir, fmt.Sprintf("%03d.wav", i))
+		if err := wavfile.Write(p, &wav.PCM{SampleRate: 48000, Channels: 1, Data: data}); err != nil {
+			b.Fatal(err)
+		}
+		paths[i] = p
+	}
+	out := filepath.Join(dir, "out.exo")
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		if err := WriteExo(out, paths, 60); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
