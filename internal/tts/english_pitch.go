@@ -2,6 +2,8 @@ package tts
 
 import (
 	"math"
+	"path/filepath"
+	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
@@ -23,13 +25,17 @@ type englishPhone struct {
 	startMS, endMS float64
 }
 
-func englishPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, question bool) *render.PitchCurve {
+func englishPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, question bool) (*render.PitchCurve, error) {
 	if cfg.NoDefaultPitch || cfg.IntonationStrength <= 0 {
-		return nil
+		return nil, nil
 	}
-	model, err := speechtiming.DefaultEnglishProsody()
+	path := cfg.ProsodyModelPath
+	if !strings.EqualFold(filepath.Ext(path), ".safetensors") {
+		path = ""
+	}
+	model, err := speechtiming.DefaultEnglishProsodyFromFile(path)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	cents := make([]float64, int(math.Ceil(durationMS/10))+1)
 	written := make([]bool, len(cents))
@@ -84,13 +90,13 @@ func englishPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.M
 		}
 	}
 	if last < 0 {
-		return nil
+		return nil, nil
 	}
 	factor := cfg.IntonationStrength / settings.Number("intonation_strength")
 	for t := range cents {
 		cents[t] = cents[t]*factor + englishPitchOffsetCents*min(1, factor)
 	}
-	return &render.PitchCurve{FrameMS: 10, Cents: cents}
+	return &render.PitchCurve{FrameMS: 10, Cents: cents}, nil
 }
 
 func englishSentenceEnd(m linguistics.Mora) bool {

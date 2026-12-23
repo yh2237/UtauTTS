@@ -1,16 +1,17 @@
 package speechtiming
 
 import (
-	_ "embed"
 	"fmt"
 	"math"
 	"slices"
 	"strings"
-	"sync"
+
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 )
 
-//go:embed english-prosody-v5.safetensors
-var embeddedEnglishProsody []byte
+var DefaultEnglishProsodyFromFile = modelstore.Loader("english-prosody-v5", "prosody", "en", LoadEnglishProsody)
+
+func DefaultEnglishProsody() (*EnglishProsody, error) { return DefaultEnglishProsodyFromFile("") }
 
 const (
 	englishHidden    = 64
@@ -24,10 +25,6 @@ const (
 	englishPitchLimit     = 750.0
 	englishFinalLevel     = -250.0
 )
-
-var DefaultEnglishProsody = sync.OnceValues(func() (*EnglishProsody, error) {
-	return LoadEnglishProsody(embeddedEnglishProsody)
-})
 
 type EnglishToken struct {
 	Phone    string

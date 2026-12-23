@@ -74,6 +74,8 @@ type Config struct {
 	ReleaseSet              bool
 	LeadingPreutteranceMS   float64
 	ProsodyModelPath        string
+	AcousticModelPath       string
+	TimingModelPath         string
 	ProsodyModel            *prosody.Model
 	NoDefaultPitch          bool
 	ManualPitchPath         string

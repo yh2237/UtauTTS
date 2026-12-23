@@ -207,4 +207,12 @@ func TestEnglishPitchModelCanBeTurnedOff(t *testing.T) {
 			t.Fatalf("model %q: pitch curve = %v", id, preview.FramePitchCurve)
 		}
 	}
+	path := filepath.Join(t.TempDir(), "missing.safetensors")
+	_, err := service.PredictProsodyContext(t.Context(), Request{
+		Text: "Hello world.", ModelPath: path, Language: "en", Method: tts.MethodWaveformSynthesis, IntonationStrength: 4, ApplyPitch: true,
+	})
+	if err == nil || !strings.Contains(err.Error(), path) {
+		t.Fatalf("explicit model was ignored: %v", err)
+	}
+
 }

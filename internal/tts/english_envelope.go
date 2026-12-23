@@ -23,7 +23,7 @@ var englishAdaptationTexts = []string{
 }
 
 func (englishProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error) {
-	model, err := acousticmodel.English()
+	model, err := acousticmodel.EnglishFromFile(cfg.AcousticModelPath)
 	if err != nil {
 		return nil, err
 	}

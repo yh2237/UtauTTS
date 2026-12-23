@@ -3,7 +3,6 @@
 package speechtiming
 
 import (
-	_ "embed"
 	"fmt"
 	"math"
 	"runtime"
@@ -11,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 	"github.com/yh2237/UtauTTS/internal/safetensors"
 )
 
@@ -22,25 +22,9 @@ type Predictor interface {
 	Mels() int
 }
 
-//go:embed speech-timing-target-v1.safetensors
-var embeddedTarget []byte
+var DefaultTargetFromFile = modelstore.Loader("speech-timing-target-v1", "timing", "ja", LoadTCN)
 
-type modelCache struct {
-	once  sync.Once
-	model *TCN
-	err   error
-}
-
-func (c *modelCache) load(data []byte) (*TCN, error) {
-	c.once.Do(func() { c.model, c.err = LoadTCN(data) })
-	return c.model, c.err
-}
-
-var (
-	japaneseTarget modelCache
-)
-
-func DefaultTarget() (*TCN, error) { return japaneseTarget.load(embeddedTarget) }
+func DefaultTarget() (*TCN, error) { return DefaultTargetFromFile("") }
 
 type tensor struct {
 	shape []int

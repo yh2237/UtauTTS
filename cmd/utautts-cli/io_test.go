@@ -22,6 +22,11 @@ func runCLI(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 func synthesisArgs(t *testing.T) []string {
 	t.Helper()
 	root := t.TempDir()
+	const timing = "speech-timing-target-v1.safetensors"
+	data, err := os.ReadFile(filepath.Join("..", "..", "models", timing))
+	if err != nil {
+		t.Fatal(err)
+	}
 	var audio bytes.Buffer
 	samples := make([]int16, 8000)
 	for i := range samples {
@@ -32,6 +37,7 @@ func synthesisArgs(t *testing.T) []string {
 	}
 	for name, data := range map[string][]byte{
 		"a.wav":   audio.Bytes(),
+		timing:    data,
 		"oto.ini": []byte("a.wav=あ,0,40,0,60,30\n"),
 		// doctorが探すWORLDのライブラリ。合成はテスト用の描画で行う。
 		filepath.Join("runtime", runtimepath.LibraryName("utautts-world-engine")): []byte("fixture"),

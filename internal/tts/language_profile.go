@@ -2,6 +2,8 @@ package tts
 
 import (
 	"fmt"
+	"path/filepath"
+	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
@@ -23,7 +25,7 @@ type languageProfile interface {
 	PhoneLengthsMS(cfg Config, morae []linguistics.Mora) [][]float64
 	PhoneLevelsDB(cfg Config, morae []linguistics.Mora) []float64
 	AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) []prosody.Prediction
-	DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, question bool) *render.PitchCurve
+	DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, question bool) (*render.PitchCurve, error)
 	ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, durationMS float64, question bool) *render.PitchCurve
 	EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error)
 	TimingTarget(cfg Config) (render.TimingTarget, error)
@@ -70,8 +72,8 @@ func (defaultWaveformProfile) AdjustPredictions(_ Config, _ *prosody.Model, _ []
 	return predictions
 }
 
-func (defaultWaveformProfile) DefaultPitchCurve(_ Config, _ []linguistics.Mora, _ []prosody.MoraTiming, _ float64, _ bool) *render.PitchCurve {
-	return nil
+func (defaultWaveformProfile) DefaultPitchCurve(_ Config, _ []linguistics.Mora, _ []prosody.MoraTiming, _ float64, _ bool) (*render.PitchCurve, error) {
+	return nil, nil
 }
 
 func (defaultWaveformProfile) ApplyBoundaryTone(_ Config, curve *render.PitchCurve, _ float64, _ bool) *render.PitchCurve {
@@ -104,6 +106,9 @@ func predictMorae(cfg Config, profile languageProfile, model *prosody.Model, mor
 }
 
 func resolveProsodyModelForProfile(cfg Config, profile languageProfile) (*prosody.Model, error) {
+	if cfg.ProsodyModel == nil && strings.EqualFold(filepath.Ext(cfg.ProsodyModelPath), ".safetensors") {
+		return nil, nil
+	}
 	model, err := resolveProsodyModel(cfg)
 	if err != nil || model == nil || model.SupportsLanguage(profile.Language()) {
 		return model, err

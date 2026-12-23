@@ -212,7 +212,11 @@ func (waveformMethod) PredictProsody(cfg Config, utterance linguistics.Utterance
 			}
 		}
 		if result.FramePitchCurve == nil {
-			result.FramePitchCurve = profile.DefaultPitchCurve(cfg, morae, timings, totalDurationMS, finalPhraseIsQuestion(cfg.Text))
+			curve, err := profile.DefaultPitchCurve(cfg, morae, timings, totalDurationMS, finalPhraseIsQuestion(cfg.Text))
+			if err != nil {
+				return nil, err
+			}
+			result.FramePitchCurve = curve
 		}
 		if result.FramePitchCurve != nil && cfg.PitchCurve == nil {
 			// 合成と同じく、自動輪郭へ境界音調を加える。

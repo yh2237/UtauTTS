@@ -412,7 +412,11 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 	if requireVoicebank && request.VoicebankID == "" && request.VoicebankPath == "" {
 		return tts.Config{}, nil, fmt.Errorf("voicebank_id is required")
 	}
+	language := linguistics.NormalizeLanguage(request.Language)
 	modelPath := strings.TrimSpace(request.ModelPath)
+	if modelPath == "" && request.ModelID == "" {
+		modelPath = s.catalog.DefaultTensorPath("prosody", language)
+	}
 	if modelPath == "" {
 		var err error
 		modelPath, err = s.ResolveModel(request.ModelID)
@@ -443,6 +447,8 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		ReleaseMS:               request.ReleaseMS,
 		ReleaseSet:              request.ReleaseSet,
 		ProsodyModelPath:        modelPath,
+		AcousticModelPath:       s.catalog.DefaultTensorPath("acoustic", language),
+		TimingModelPath:         s.catalog.DefaultTensorPath("timing", language),
 		NoDefaultPitch:          strings.TrimSpace(request.ModelID) == "none",
 		ManualPitchPath:         request.ManualPitchPath,
 		ManualPitch:             request.ManualPitch,
@@ -522,11 +528,11 @@ func (s *Service) ProvideReferenceInference(reads []reference.ReferenceRead, fea
 	return reference.ProvideReferenceInference(s.referenceDir(), reads, features, prefetched)
 }
 
+func Languages() []tts.Language { return tts.Languages() }
+
 func (s *Service) ReferenceProviders() []reference.ReferenceProviderInfo {
 	return reference.ReferenceProviders(s.referenceDir())
 }
-
-func Languages() []tts.Language { return tts.Languages() }
 
 // referenceDirは、抑揚モデルのあるフォルダのうち、参照照合のモデルを置いたフォルダを返す。
 func (s *Service) referenceDir() string {

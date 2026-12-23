@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 )
 
 func TestModelUsesIdentityStoredInsideModel(t *testing.T) {
@@ -95,7 +97,7 @@ func TestPackagedDirectoriesTakePrecedenceOverWorkspaceDirectories(t *testing.T)
 	if err := os.WriteFile(filepath.Join(workspace, "go.mod"), []byte("module test\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	models := defaultModelDirectories(filepath.Join(packaged, "tools", "utautts-cli.exe"), workspace)
+	models := modelstore.Directories(filepath.Join(packaged, "tools", "utautts-cli.exe"), workspace)
 	if len(models) != 1 || filepath.Clean(models[0]) != filepath.Join(packaged, "models") {
 		t.Fatalf("model directories = %#v", models)
 	}

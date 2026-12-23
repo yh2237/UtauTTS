@@ -43,8 +43,8 @@ func (japaneseProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae
 	return applyJapaneseContextDuration(cfg, morae, features, predictions, finalPhraseIsQuestion(cfg.Text))
 }
 
-func (japaneseProfile) DefaultPitchCurve(_ Config, _ []linguistics.Mora, _ []prosody.MoraTiming, _ float64, _ bool) *render.PitchCurve {
-	return nil
+func (japaneseProfile) DefaultPitchCurve(_ Config, _ []linguistics.Mora, _ []prosody.MoraTiming, _ float64, _ bool) (*render.PitchCurve, error) {
+	return nil, nil
 }
 
 func (japaneseProfile) ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, durationMS float64, question bool) *render.PitchCurve {

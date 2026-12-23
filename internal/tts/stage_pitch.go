@@ -39,7 +39,11 @@ func resolveSynthesisPitch(cfg Config, profile languageProfile, loadedProsody *p
 			}
 		}
 		if pitchCurve == nil {
-			pitchCurve = profile.DefaultPitchCurve(cfg, morae, curveTimings, curveDurationMS, finalPhraseIsQuestion(cfg.Text))
+			curve, err := profile.DefaultPitchCurve(cfg, morae, curveTimings, curveDurationMS, finalPhraseIsQuestion(cfg.Text))
+			if err != nil {
+				return synthesisPitch{}, err
+			}
+			pitchCurve = curve
 		}
 	}
 	unified.applyEnergy(f0Head, synthesisPlan)

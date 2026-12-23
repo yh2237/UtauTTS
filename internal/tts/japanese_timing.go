@@ -14,7 +14,7 @@ func (japaneseProfile) TimingTarget(cfg Config) (render.TimingTarget, error) {
 	if !cfg.TimingWarp {
 		return nil, nil
 	}
-	model, err := speechtiming.DefaultTarget()
+	model, err := speechtiming.DefaultTargetFromFile(cfg.TimingModelPath)
 	if err != nil {
 		return nil, fmt.Errorf("load timing warp model: %w", err)
 	}

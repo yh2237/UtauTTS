@@ -1,19 +1,17 @@
 package acousticmodel
 
 import (
-	_ "embed"
 	"fmt"
 	"strings"
-	"sync"
 
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 	"github.com/yh2237/UtauTTS/internal/safetensors"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 )
 
-//go:embed english-acoustic-v1.safetensors
-var englishWeights []byte
+var EnglishFromFile = modelstore.Loader("english-acoustic-v1", "acoustic", "en", load)
 
-var English = sync.OnceValues(func() (*Model, error) { return load(englishWeights) })
+func English() (*Model, error) { return EnglishFromFile("") }
 
 const (
 	frameMS       = 10.0

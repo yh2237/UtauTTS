@@ -61,9 +61,9 @@ func (englishProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae 
 	return englishRulePredictions(cfg, morae, predictions)
 }
 
-func (englishProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, question bool) *render.PitchCurve {
+func (englishProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, question bool) (*render.PitchCurve, error) {
 	if len(morae) == 0 || len(timings) != len(morae) || durationMS <= 0 {
-		return nil
+		return nil, nil
 	}
 	return englishPitchCurve(cfg, morae, timings, durationMS, question)
 }

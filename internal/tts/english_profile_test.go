@@ -53,7 +53,10 @@ func TestEnglishProfilePitchCurveQuestionVsDeclarative(t *testing.T) {
 				timings[i] = prosody.MoraTiming{StartMS: cursor}
 			}
 		}
-		curve := englishProfile{}.DefaultPitchCurve(cfg, u.Morae, timings, cursor, question)
+		curve, err := englishProfile{}.DefaultPitchCurve(cfg, u.Morae, timings, cursor, question)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if curve == nil {
 			t.Fatal("expected non-nil pitch curve")
 		}

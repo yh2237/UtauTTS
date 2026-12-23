@@ -8,14 +8,17 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 	"github.com/yh2237/UtauTTS/internal/prosody"
+	"github.com/yh2237/UtauTTS/internal/safetensors"
 )
 
 type Model struct {
+	Kind             string `json:"kind"`
 	ID               string `json:"id"`
 	DisplayName      string `json:"display_name"`
 	Description      string `json:"description,omitempty"`
@@ -31,22 +34,23 @@ type Model struct {
 }
 
 type Catalog struct {
+	files    []Model
 	Problems []string `json:"problems,omitempty"`
 	Models   []Model
 }
 
 const EnglishProsodyID = "english-prosody-v5"
 
-var builtinModels = []Model{{
-	ID: EnglishProsodyID, DisplayName: "English Prosody v5", Language: "en",
-	Mode: "builtin", FrameContour: true,
-}}
-
 // DiscoverWithDefaultsは明示ディレクトリを優先し、同梱の既定ディレクトリも探索する。
 func DiscoverWithDefaults(modelDirectories []string) *Catalog {
 	directories := append(append([]string(nil), modelDirectories...), DefaultModelDirectories()...)
 	models, err := DiscoverModels(directories)
-	catalog := &Catalog{Models: append(models, builtinModels...)}
+	catalog := &Catalog{files: models}
+	for _, m := range models {
+		if m.Kind == "prosody" {
+			catalog.Models = append(catalog.Models, m)
+		}
+	}
 	if err != nil {
 		catalog.Problems = append(catalog.Problems, err.Error())
 	}
@@ -57,7 +61,7 @@ func DiscoverModels(directories []string) ([]Model, error) {
 	seenIDs, seenPaths := map[string]string{}, map[string]bool{}
 	var result []Model
 	var problems []error
-	for _, directory := range uniqueDirectories(directories) {
+	for _, directory := range modelstore.Unique(directories) {
 		entries, err := os.ReadDir(directory)
 		if err != nil {
 			if !os.IsNotExist(err) {
@@ -66,11 +70,12 @@ func DiscoverModels(directories []string) ([]Model, error) {
 			continue
 		}
 		for _, entry := range entries {
-			if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".json") {
+			ext := strings.ToLower(filepath.Ext(entry.Name()))
+			if entry.IsDir() || (ext != ".json" && ext != ".safetensors") {
 				continue
 			}
 			path, err := filepath.Abs(filepath.Join(directory, entry.Name()))
-			if err != nil || seenPaths[pathKey(path)] {
+			if err != nil || seenPaths[modelstore.PathKey(path)] {
 				continue
 			}
 			data, err := os.ReadFile(path)
@@ -78,44 +83,64 @@ func DiscoverModels(directories []string) ([]Model, error) {
 				problems = append(problems, fmt.Errorf("read model %q: %w", path, err))
 				continue
 			}
-			// 抑揚モデル以外のJSON（マニフェスト等）を除外するため、まず先頭の必須キーを確認する。
-			if !strings.Contains(string(data[:min(len(data), 4096)]), `"display_name"`) {
-				var identity struct {
-					ID          string `json:"id"`
-					DisplayName string `json:"display_name"`
-				}
-				if err := json.Unmarshal(data, &identity); err != nil {
-					problems = append(problems, fmt.Errorf("decode model %q: %w", path, err))
+			var item Model
+			if ext == ".safetensors" {
+				fields, err := safetensors.ReadMetadata(path)
+				if err != nil {
+					problems = append(problems, fmt.Errorf("load model %q: %w", path, err))
 					continue
 				}
-				if strings.TrimSpace(identity.ID) == "" || strings.TrimSpace(identity.DisplayName) == "" {
+				priority, _ := strconv.Atoi(fields["default_priority"])
+				item = Model{ID: fields["id"], DisplayName: fields["display_name"], Language: fields["language"], Kind: fields["kind"], DefaultPriority: priority, Mode: "safetensors", FrameContour: fields["kind"] == "prosody"}
+				if item.Language == "" || (item.Kind != "prosody" && item.Kind != "acoustic" && item.Kind != "timing") {
 					continue
 				}
+			} else {
+				// 抑揚モデル以外のJSON（マニフェスト等）を除外するため、まず先頭の必須キーを確認する。
+				if !strings.Contains(string(data[:min(len(data), 4096)]), `"display_name"`) {
+					var identity struct {
+						ID          string `json:"id"`
+						DisplayName string `json:"display_name"`
+					}
+					if err := json.Unmarshal(data, &identity); err != nil {
+						problems = append(problems, fmt.Errorf("decode model %q: %w", path, err))
+						continue
+					}
+					if strings.TrimSpace(identity.ID) == "" || strings.TrimSpace(identity.DisplayName) == "" {
+						continue
+					}
+				}
+				loaded, err := prosody.LoadModel(path)
+				if err != nil {
+					problems = append(problems, fmt.Errorf("load model %q: %w", path, err))
+					continue
+				}
+				id := strings.TrimSpace(loaded.ID)
+				name := strings.TrimSpace(loaded.DisplayName)
+				if id == "" || name == "" {
+					continue
+				}
+				item = Model{Kind: "prosody",
+					ID: id, DisplayName: name, Description: loaded.Description, Path: path,
+					Language: loaded.Language,
+					Version:  loaded.Version, FeatureVersion: loaded.FeatureVersion, Mode: loaded.Mode,
+					DefaultPriority:  loaded.DefaultPriority,
+					RequiresFeatures: loaded.RequiresExternalFeatures(), FrameContour: loaded.HasFrameContour(),
+				}
 			}
-			loaded, err := prosody.LoadModel(path)
-			if err != nil {
-				problems = append(problems, fmt.Errorf("load model %q: %w", path, err))
+			id := item.ID
+			if id == "" || item.DisplayName == "" {
 				continue
 			}
-			id := strings.TrimSpace(loaded.ID)
-			name := strings.TrimSpace(loaded.DisplayName)
-			if id == "" || name == "" {
-				continue
-			}
+			item.Path = path
+			item.SHA256 = fmt.Sprintf("%x", sha256.Sum256(data))
 			key := strings.ToLower(id)
 			if previous, exists := seenIDs[key]; exists {
 				problems = append(problems, fmt.Errorf("duplicate model id %q in %q and %q", id, previous, path))
 				continue
 			}
-			seenIDs[key], seenPaths[pathKey(path)] = path, true
-			result = append(result, Model{
-				ID: id, DisplayName: name, Description: loaded.Description, Path: path,
-				Language: loaded.Language,
-				Version:  loaded.Version, FeatureVersion: loaded.FeatureVersion, Mode: loaded.Mode,
-				SHA256:           fmt.Sprintf("%x", sha256.Sum256(data)),
-				DefaultPriority:  loaded.DefaultPriority,
-				RequiresFeatures: loaded.RequiresExternalFeatures(), FrameContour: loaded.HasFrameContour(),
-			})
+			seenIDs[key], seenPaths[modelstore.PathKey(path)] = path, true
+			result = append(result, item)
 		}
 	}
 	sort.Slice(result, func(i, j int) bool {
@@ -136,77 +161,15 @@ func (catalog *Catalog) Model(id string) (Model, bool) {
 	return Model{}, false
 }
 
-func DefaultModelDirectories() []string {
-	var executable, current string
-	if path, err := os.Executable(); err == nil {
-		executable = path
-	}
-	if path, err := os.Getwd(); err == nil {
-		current = path
-	}
-	return defaultModelDirectories(executable, current)
-}
+func DefaultModelDirectories() []string { return modelstore.DefaultModelDirectories() }
 
-func defaultModelDirectories(executable, current string) []string {
-	var directories []string
-	if executable != "" {
-		root := filepath.Dir(executable)
-		if strings.EqualFold(filepath.Base(root), "tools") || strings.EqualFold(filepath.Base(root), "app") {
-			root = filepath.Dir(root)
-		}
-		if packaged := filepath.Join(root, "models"); isDirectory(packaged) {
-			directories = append(directories, packaged)
+func (catalog *Catalog) DefaultTensorPath(kind, language string) string {
+	if catalog != nil {
+		for _, m := range catalog.files {
+			if m.Mode == "safetensors" && m.Kind == kind && m.Language == language {
+				return m.Path
+			}
 		}
 	}
-	if current != "" && len(directories) == 0 {
-		directories = append(directories, filepath.Join(workspaceRoot(current), "models"))
-	}
-	return uniqueDirectories(directories)
-}
-
-func isDirectory(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
-}
-
-func workspaceRoot(start string) string {
-	current := filepath.Clean(start)
-	for {
-		if info, err := os.Stat(filepath.Join(current, "go.mod")); err == nil && !info.IsDir() {
-			return current
-		}
-		parent := filepath.Dir(current)
-		if parent == current {
-			return start
-		}
-		current = parent
-	}
-}
-
-func uniqueDirectories(values []string) []string {
-	seen := map[string]bool{}
-	result := make([]string, 0, len(values))
-	for _, value := range values {
-		if value == "" {
-			continue
-		}
-		absolute, err := filepath.Abs(value)
-		if err != nil {
-			continue
-		}
-		key := pathKey(absolute)
-		if !seen[key] {
-			seen[key] = true
-			result = append(result, absolute)
-		}
-	}
-	return result
-}
-
-func pathKey(path string) string {
-	cleaned := filepath.Clean(path)
-	if runtime.GOOS == "windows" {
-		return strings.ToLower(cleaned)
-	}
-	return cleaned
+	return ""
 }
