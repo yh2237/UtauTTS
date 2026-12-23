@@ -84,16 +84,16 @@ func TestWorldEnvelopeWeight(t *testing.T) {
 }
 
 func TestWorldUnitAmplitudeGainRestoresNeutralDefaults(t *testing.T) {
-	if got := worldUnitAmplitudeGain(Unit{}); math.Abs(got-1) > 1e-9 {
+	if got := (Unit{}).AmplitudeGain(); math.Abs(got-1) > 1e-9 {
 		t.Fatalf("neutral gain = %f, want 1", got)
 	}
-	if got := worldUnitAmplitudeGain(Unit{Volume: 0, VolumeSet: true}); got != 0 {
+	if got := (Unit{Volume: 0, VolumeSet: true}).AmplitudeGain(); got != 0 {
 		t.Fatalf("explicit zero gain = %f, want 0", got)
 	}
-	if got := worldUnitAmplitudeGain(Unit{Volume: 50, EnergyFactor: .8}); math.Abs(got-.4) > 1e-9 {
+	if got := (Unit{Volume: 50, EnergyFactor: .8}).AmplitudeGain(); math.Abs(got-.4) > 1e-9 {
 		t.Fatalf("combined gain = %f, want .4", got)
 	}
-	if got := worldUnitAmplitudeGain(Unit{Volume: 50, EnergyFactor: .8, LegacyMix: true}); math.Abs(got-.4) > 1e-9 {
+	if got := (Unit{Volume: 50, EnergyFactor: .8, LegacyMix: true}).AmplitudeGain(); math.Abs(got-.4) > 1e-9 {
 		t.Fatalf("legacy combined gain = %f, want .4", got)
 	}
 }

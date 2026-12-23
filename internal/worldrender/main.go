@@ -14,6 +14,7 @@ type phraseInput struct {
 	Units           []Unit       `json:"units"`
 	Flags           []FrameFlags `json:"flags,omitempty"`
 	timingWarp      *timingWarp
+	levels          []PhoneLevel
 }
 
 func newPhraseInput(enginePath string, phrase Phrase) phraseInput {
@@ -21,6 +22,7 @@ func newPhraseInput(enginePath string, phrase Phrase) phraseInput {
 		WorldEnginePath: enginePath, SampleRate: phrase.SampleRate,
 		F0Curve: phrase.F0Curve, Units: phrase.Units, Flags: phrase.Flags,
 		timingWarp: timingWarpFromJob(phrase.TimingWarp),
+		levels:     phrase.Levels,
 	}
 }
 

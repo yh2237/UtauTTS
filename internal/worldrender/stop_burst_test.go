@@ -46,7 +46,7 @@ func TestMixProtectedStopBurstAddsOnlyProtectedWindow(t *testing.T) {
 	sourceSamples[800] = 1
 	source := protectedStopSource{sampleRate: 16000, samples: sourceSamples, transient: highPass(sourceSamples, 16000, 280)}
 	wave := make([]float64, 1600)
-	gain := mixProtectedStopBurst(wave, source, 42, 42, 8, 10, 100)
+	gain := mixProtectedStopBurst(wave, source, 42, 42, 8, 10, 100, 1)
 	if gain < .7 {
 		t.Fatalf("localized burst gain = %f", gain)
 	}

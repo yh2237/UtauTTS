@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 type cachedWorldUnit struct {
 	features worldFeatures
 	duration float64
+	gain     float64
 }
 
 type preparedWorldUnit struct {
@@ -163,6 +165,7 @@ func (p *worldPhrasePipeline) synthesize() error {
 
 func (p *worldPhrasePipeline) bursts() error {
 	p.stopBursts = mixProtectedStopBursts(p.input, p.prepared, p.wave, p.input.SampleRate)
+	levelPhones(p.wave, p.input.SampleRate, p.input.levels)
 	applyWorldPostWaveFlags(p.input.Flags, p.input.SampleRate, p.wave)
 	return nil
 }
@@ -280,17 +283,14 @@ func prepareWorldUnits(ctx context.Context, engine worldEngine, input phraseInpu
 		} else if sampleRate != input.SampleRate {
 			err = fmt.Errorf("WORLD unit sample rate is %d, expected %d", sampleRate, input.SampleRate)
 		}
-		var features worldFeatures
-		var duration float64
+		var entry cachedWorldUnit
 		if err == nil {
-			features, duration, err = analyzeWorldUnit(engine, job.item, samples, sampleRate)
+			entry, err = analyzeWorldUnit(engine, job.item, samples, sampleRate)
 			if err != nil {
 				err = fmt.Errorf("analyze WORLD unit %q: %w", job.item.Source, err)
 			}
 		}
-		results[jobIndex] = worldAnalysisResult{
-			entry: cachedWorldUnit{features: features, duration: duration}, err: err,
-		}
+		results[jobIndex] = worldAnalysisResult{entry: entry, err: err}
 	})
 	for jobIndex, result := range results {
 		if result.err != nil {
@@ -315,11 +315,18 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 	dirty := make([]bool, frames)
 	mixUnits := make([]worldMixUnit, len(input.Units))
 	panned := false
+	common := 0.0
+	if len(input.levels) > 0 {
+		common = medianWorldGain(prepared)
+	}
 	for index, item := range input.Units {
 		mapping, ok := worldSpeechAnchors(item, prepared[index].cached.duration)
 		left, right := pan.Gains(item.Pan)
-		mixUnits[index] = worldMixUnit{speech: mapping, retimed: ok, gain: worldUnitAmplitudeGain(item),
+		mixUnits[index] = worldMixUnit{speech: mapping, retimed: ok, gain: item.AmplitudeGain(),
 			left2: left * left, right2: right * right}
+		if common > 0 && prepared[index].cached.gain > 0 {
+			mixUnits[index].gain *= common / prepared[index].cached.gain
+		}
 		panned = panned || item.Pan != 0
 	}
 	if panned {
@@ -515,9 +522,8 @@ func worldFrameUnits(input phraseInput) ([]int, []int) {
 	return offsets, units
 }
 
-// WORLDのパワースペクトルへ波形版と同じ音量係数を適用する。
 // LegacyMixでもEnergyFactorを掛け、波形版・停止バーストの音量と揃える。
-func worldUnitAmplitudeGain(item Unit) float64 {
+func (item Unit) AmplitudeGain() float64 {
 	volume := item.Volume
 	if (!item.VolumeSet && volume <= 0) || volume < 0 ||
 		math.IsNaN(volume) || math.IsInf(volume, 0) {
@@ -577,23 +583,32 @@ func parallelWorldWork(tasks, workers int, work func(int)) {
 	group.Wait()
 }
 
-func analyzeWorldUnit(engine worldEngine, item Unit, samples []float64, sampleRate int) (worldFeatures, float64, error) {
+func medianWorldGain(prepared []preparedWorldUnit) float64 {
+	gains := make([]float64, len(prepared))
+	for i := range prepared {
+		gains[i] = prepared[i].cached.gain
+	}
+	slices.Sort(gains)
+	return gains[len(gains)/2]
+}
+
+func analyzeWorldUnit(engine worldEngine, item Unit, samples []float64, sampleRate int) (cachedWorldUnit, error) {
 	if err := validateWorldSampleRate(sampleRate); err != nil {
-		return worldFeatures{}, 0, err
+		return cachedWorldUnit{}, err
 	}
 	hopSize := int(math.Round(worldFramePeriodMS * float64(sampleRate) / 1000))
 	if hopSize <= 0 {
-		return worldFeatures{}, 0, fmt.Errorf("WORLD unit sample rate %d is too low", sampleRate)
+		return cachedWorldUnit{}, fmt.Errorf("WORLD unit sample rate %d is too low", sampleRate)
 	}
 	if len(samples) > maxWorldInt32 {
-		return worldFeatures{}, 0, fmt.Errorf("WORLD unit sample count is out of range: %d", len(samples))
+		return cachedWorldUnit{}, fmt.Errorf("WORLD unit sample count is out of range: %d", len(samples))
 	}
 	fullFrames := len(samples)/hopSize + 1
 	startFrame := int(sourceFrameBaseMS(item.OffsetMS) / worldFramePeriodMS)
 	endMS := SourceEndMS(float64(len(samples))*1000/float64(sampleRate), item.OffsetMS, item.CutoffMS)
 	endFrame := min(fullFrames, int(math.Ceil(endMS/worldFramePeriodMS)))
 	if endFrame <= startFrame || endFrame-startFrame < 2 {
-		return worldFeatures{}, 0, fmt.Errorf("usable source region is too short")
+		return cachedWorldUnit{}, fmt.Errorf("usable source region is too short")
 	}
 	trimStart := max(0, startFrame-2)
 	trimEnd := min(fullFrames, endFrame+2)
@@ -612,20 +627,20 @@ func analyzeWorldUnit(engine worldEngine, item Unit, samples []float64, sampleRa
 	}
 	features, err := engine.Analyze(trimmed, sampleRate, inputF0)
 	if err != nil {
-		return worldFeatures{}, 0, err
+		return cachedWorldUnit{}, err
 	}
 
 	left := startFrame - trimStart
 	length := endFrame - startFrame
 	features, err = sliceWorldFeatures(features, left, length)
 	if err != nil {
-		return worldFeatures{}, 0, err
+		return cachedWorldUnit{}, err
 	}
 	gain := worldAutoGain(trimmed, samples, features.F0)
 	for index := range features.Spectrum {
 		features.Spectrum[index] *= gain * gain
 	}
-	return features, float64(length) * worldFramePeriodMS, nil
+	return cachedWorldUnit{features: features, duration: float64(length) * worldFramePeriodMS, gain: gain}, nil
 }
 
 func sliceWorldFeatures(features worldFeatures, start, length int) (worldFeatures, error) {

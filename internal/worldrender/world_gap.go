@@ -263,7 +263,7 @@ func worldVoicedUnitAt(input phraseInput, prepared []preparedWorldUnit, frame in
 		if voiced <= 71 {
 			continue
 		}
-		weight *= worldUnitAmplitudeGain(item) * worldUnitAmplitudeGain(item)
+		weight *= item.AmplitudeGain() * item.AmplitudeGain()
 		if weight > bestWeight {
 			best, bestWeight = index, weight
 		}

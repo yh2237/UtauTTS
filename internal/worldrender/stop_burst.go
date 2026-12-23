@@ -16,6 +16,10 @@ func mixProtectedStopBursts(input phraseInput, prepared []preparedWorldUnit, wav
 	if sampleRate <= 0 || len(wave) == 0 {
 		return result
 	}
+	scale := 1.0
+	if len(input.levels) > 0 {
+		scale = medianWorldGain(prepared)
+	}
 	sources := make(map[string]protectedStopSource)
 	for index, item := range input.Units {
 		if item.Speech == nil || !item.Speech.ProtectStop || index >= len(prepared) {
@@ -36,7 +40,7 @@ func mixProtectedStopBursts(input phraseInput, prepared []preparedWorldUnit, wav
 			if isWhisperDuring(input.Flags, targetStartMS, preMS+postMS) {
 				return 0
 			}
-			return mixProtectedStopBurst(wave, source, sourceStartMS, targetStartMS, preMS, postMS, volume)
+			return mixProtectedStopBurst(wave, source, sourceStartMS, targetStartMS, preMS, postMS, volume, scale)
 		}
 		if len(item.Speech.Anchors) > 0 {
 			anchors, ok := worldSpeechAnchors(item, prepared[index].cached.duration)
@@ -151,14 +155,14 @@ func highPass(samples []float64, sampleRate int, cutoffHz float64) []float64 {
 	return result
 }
 
-func mixProtectedStopBurst(wave []float64, source protectedStopSource, sourceStartMS, targetStartMS, preMS, postMS, volume float64) float64 {
+func mixProtectedStopBurst(wave []float64, source protectedStopSource, sourceStartMS, targetStartMS, preMS, postMS, volume, scale float64) float64 {
 	if source.sampleRate <= 0 || len(source.samples) == 0 || len(source.transient) != len(source.samples) || preMS < 0 || postMS <= 0 {
 		return 0
 	}
 	if volume < 0 {
 		volume = 100
 	}
-	volumeGain := math.Min(1.25, math.Max(0.25, volume/100))
+	volumeGain := math.Min(1.25, math.Max(0.25, volume/100)) * scale
 	durationMS := preMS + postMS
 	sourceDurationMS := float64(len(source.samples)) * 1000 / float64(source.sampleRate)
 	if sourceStartMS < 0 {

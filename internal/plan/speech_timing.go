@@ -7,4 +7,5 @@ type PhoneTiming struct {
 	Role       string  `json:"role"`
 	StartMS    float64 `json:"start_ms"`
 	DurationMS float64 `json:"duration_ms"`
+	LevelDB    float64 `json:"level_db,omitempty"`
 }

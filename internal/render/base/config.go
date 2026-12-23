@@ -51,6 +51,7 @@ type Config struct {
 	LeadingPreutteranceMS float64
 	IntonationStrength    float64
 	ApplyPitch            bool
+	LevelSourcePitch      bool
 	World                 WorldOptions
 	PitchCurve            *PitchCurve
 	// 伸縮補正は日本語のモーラだけに適用する。

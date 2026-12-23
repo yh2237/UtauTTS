@@ -12,6 +12,8 @@ func (japaneseProfile) Language() string { return linguistics.LanguageJapanese }
 
 func (japaneseProfile) SupportsStretchAdapt() bool { return true }
 
+func (japaneseProfile) LevelsSourcePitch() bool { return false }
+
 func (japaneseProfile) PhoneTiming(_ Config, morae []linguistics.Mora, singleCV bool) ([][]float64, string) {
 	if !singleCV {
 		return nil, ""
@@ -21,6 +23,8 @@ func (japaneseProfile) PhoneTiming(_ Config, morae []linguistics.Mora, singleCV 
 }
 
 func (japaneseProfile) PhoneLengthsMS(Config, []linguistics.Mora) [][]float64 { return nil }
+
+func (japaneseProfile) PhoneLevelsDB(Config, []linguistics.Mora) []float64 { return nil }
 
 func (japaneseProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) []prosody.Prediction {
 	if model != nil && model.HasMoraDuration() {

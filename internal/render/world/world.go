@@ -68,6 +68,7 @@ func (Renderer) Render(timing *base.WorldPhrase, cfg base.WorldConfig) (*base.Wo
 		F0Curve:    timing.F0.Hz,
 		TimingWarp: timing.TimingWarp,
 		Flags:      buildWorldFrameFlags(timing),
+		Levels:     timing.Levels,
 	}
 	units := worldUnitBuilder{
 		timing:            timing,

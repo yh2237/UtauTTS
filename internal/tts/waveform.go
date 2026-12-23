@@ -72,6 +72,7 @@ func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*
 		LeadingPreutteranceMS: cfg.LeadingPreutteranceMS,
 		IntonationStrength:    pitch.RendererStrength,
 		ApplyPitch:            pitch.Apply,
+		LevelSourcePitch:      pitch.Apply && profile.LevelsSourcePitch(),
 		World:                 cfg.World,
 		PitchCurve:            pitch.Curve,
 		StretchAdapt:          stretchAdapt,

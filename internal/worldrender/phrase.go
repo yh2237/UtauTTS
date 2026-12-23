@@ -34,6 +34,8 @@ type Phrase struct {
 	TimingWarp *TimingWarp
 	// Flagsはフレーム単位のWORLD声質フラグ。空なら無加工。
 	Flags []FrameFlags
+
+	Levels []PhoneLevel
 }
 
 type FlagID int

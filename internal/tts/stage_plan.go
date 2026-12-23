@@ -55,6 +55,11 @@ func buildSynthesisPlan(cfg Config, profile languageProfile, bank *voicebank.Ban
 	if err != nil {
 		return nil, false, fmt.Errorf("build synthesis plan: %w", err)
 	}
+	if levels := profile.PhoneLevelsDB(cfg, morae); len(levels) == len(synthesisPlan.PhoneTimings) {
+		for i, level := range levels {
+			synthesisPlan.PhoneTimings[i].LevelDB = level
+		}
+	}
 	if err := plan.ApplyUnitOverrides(synthesisPlan.Units, cfg.UnitOverrides); err != nil {
 		return nil, false, fmt.Errorf("apply unit overrides: %w", err)
 	}

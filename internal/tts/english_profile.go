@@ -16,6 +16,8 @@ func (englishProfile) Language() string { return linguistics.LanguageEnglish }
 
 func (englishProfile) SupportsStretchAdapt() bool { return false }
 
+func (englishProfile) LevelsSourcePitch() bool { return true }
+
 func (englishProfile) PhoneTiming(_ Config, _ []linguistics.Mora, _ bool) ([][]float64, string) {
 	return nil, ""
 }
@@ -34,6 +36,11 @@ func (englishProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) [][]f
 		}
 	}
 	return lengths
+}
+
+func (englishProfile) PhoneLevelsDB(cfg Config, morae []linguistics.Mora) []float64 {
+	function, _ := mapEnglishWordFunctionFlags(cfg.Text, morae)
+	return englishPhoneLevelsDB(morae, function)
 }
 
 func (englishProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame) []prosody.Prediction {

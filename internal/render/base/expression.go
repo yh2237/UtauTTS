@@ -80,11 +80,19 @@ func prepareWorld(p *plan.Plan, cfg Config) (*WorldPhrase, error) {
 	if err != nil {
 		return nil, err
 	}
-	pitch := common.preparePitch(p, cfg, pitches)
-	pitch.reference = MedianFloat(NonzeroFloats(pitches))
-	if pitch.reference <= 0 {
-		pitch.reference = 220
+	reference := MedianFloat(NonzeroFloats(pitches))
+	if reference <= 0 {
+		reference = 220
 	}
+	sourcePitches := pitches
+	if cfg.LevelSourcePitch {
+		pitches = make([]float64, len(sourcePitches))
+		for i := range pitches {
+			pitches[i] = reference
+		}
+	}
+	pitch := common.preparePitch(p, cfg, pitches)
+	pitch.reference = reference
 	ApplyTonePitch(p, pitch.factors, pitch.reference)
 	phrase := &WorldPhrase{RenderPhrase: common, Processing: processing, SampleRate: rate, Cache: &cache}
 	for i := range common.Phones {
@@ -93,13 +101,14 @@ func prepareWorld(p *plan.Plan, cfg Config) (*WorldPhrase, error) {
 			continue
 		}
 		phone.Volume = phoneVolume(u, 100, p.CVVCTransitionGain)
-		u.SourceF0Hz = pitches[i]
+		u.SourceF0Hz = sourcePitches[i]
 		hz := pitches[i]
 		if hz <= 0 {
 			hz = pitch.reference
 		}
 		u.TargetF0Hz = hz * pitch.factors[i] * pitch.edits.FactorAt(phone.NoteStartMS+phone.DurationMS/2) * PitchCurveFactorAt(cfg.PitchCurve, phone.NoteStartMS)
 	}
+	phrase.Levels = phoneLevels(p, common)
 	phrase.prepareTracks(p, cfg, pitch)
 	planner := worldPlanner{plan: p, timing: phrase, cfg: cfg}
 	planner.prepare()
@@ -108,7 +117,7 @@ func prepareWorld(p *plan.Plan, cfg Config) (*WorldPhrase, error) {
 
 func (r *RenderPhrase) preparePitch(p *plan.Plan, cfg Config, pitches []float64) phrasePitch {
 	factors := IdentityFactors(len(r.Phones))
-	if cfg.ApplyPitch {
+	if cfg.ApplyPitch && !cfg.LevelSourcePitch {
 		factors = AnalyzeIntonationFromPitches(p, r.Phones, pitches, cfg.IntonationStrength)
 	}
 	for i := range r.Phones {
