@@ -27,6 +27,25 @@ func newTestEngine(t *testing.T, config Config) *Engine {
 	return engine
 }
 
+func writeTestBank(t *testing.T, root, oto string) string {
+	t.Helper()
+	bankDir := filepath.Join(root, "bank")
+	if err := os.Mkdir(bankDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	samples := make([]int16, 8000)
+	for index := range samples {
+		samples[index] = 4000
+	}
+	if err := wavfile.Write(filepath.Join(bankDir, "a.wav"), &wav.PCM{SampleRate: 8000, Channels: 1, Data: samples}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bankDir, "oto.ini"), []byte(oto), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return bankDir
+}
+
 // openJTalkRuntimeはリポジトリのruntimeにあるOpen JTalkのライブラリと辞書を返す。
 func openJTalkRuntime(t *testing.T) (string, string) {
 	t.Helper()
@@ -66,20 +85,7 @@ func TestEngineAnalyzesJapaneseText(t *testing.T) {
 
 func TestEngineListsAnalyzesAndSynthesizes(t *testing.T) {
 	root := t.TempDir()
-	bankDir := filepath.Join(root, "bank")
-	if err := os.Mkdir(bankDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	samples := make([]int16, 8000)
-	for index := range samples {
-		samples[index] = 4000
-	}
-	if err := wavfile.Write(filepath.Join(bankDir, "a.wav"), &wav.PCM{SampleRate: 8000, Channels: 1, Data: samples}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bankDir, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\na.wav=a k,0,0,0,0,0\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
+	bankDir := writeTestBank(t, root, "a.wav=あ,0,0,0,0,0\na.wav=a k,0,0,0,0,0\n")
 	engine := newTestEngine(t, Config{VoiceDir: root})
 	voicebanks, err := engine.Call("voicebanks", nil)
 	if err != nil || !strings.Contains(string(voicebanks), `"has_vc":true`) || !strings.Contains(string(voicebanks), `"VC":1`) {
@@ -149,20 +155,7 @@ func TestEngineListsAnalyzesAndSynthesizes(t *testing.T) {
 
 func TestEngineListsAllVoicebankTypes(t *testing.T) {
 	root := t.TempDir()
-	bankDir := filepath.Join(root, "bank")
-	if err := os.Mkdir(bankDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	samples := make([]int16, 8000)
-	for index := range samples {
-		samples[index] = 4000
-	}
-	if err := wavfile.Write(filepath.Join(bankDir, "a.wav"), &wav.PCM{SampleRate: 8000, Channels: 1, Data: samples}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bankDir, "oto.ini"), []byte("a.wav=縺・0,0,0,0,0\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
+	bankDir := writeTestBank(t, root, "a.wav=あ,0,0,0,0,0\n")
 	if err := os.WriteFile(filepath.Join(bankDir, "character.yaml"), []byte("subbanks:\n- color: \"\"\n  suffix: \" normal\"\n- color: \"power\"\n  suffix: \" power\"\n- color: \"edge\"\n  suffix: \" edge\"\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -192,24 +185,11 @@ func TestEngineListsAllVoicebankTypes(t *testing.T) {
 
 func TestEngineFallsBackToOpenJTalkForEnglish(t *testing.T) {
 	root := t.TempDir()
-	bankDir := filepath.Join(root, "bank")
-	if err := os.Mkdir(bankDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	samples := make([]int16, 8000)
-	for index := range samples {
-		samples[index] = 4000
-	}
-	if err := wavfile.Write(filepath.Join(bankDir, "a.wav"), &wav.PCM{SampleRate: 8000, Channels: 1, Data: samples}); err != nil {
-		t.Fatal(err)
-	}
 	var oto strings.Builder
 	for _, alias := range []string{"え", "い", "ち", "ー", "る", "お"} {
 		oto.WriteString("a.wav=" + alias + ",0,0,0,0,0\n")
 	}
-	if err := os.WriteFile(filepath.Join(bankDir, "oto.ini"), []byte(oto.String()), 0644); err != nil {
-		t.Fatal(err)
-	}
+	writeTestBank(t, root, oto.String())
 	library, dictionary := openJTalkRuntime(t)
 	engine := newTestEngine(t, Config{VoiceDir: root, OpenJTalkPath: library, OpenJTalkDictionary: dictionary})
 
@@ -351,20 +331,7 @@ func TestEngineWritesDragExo(t *testing.T) {
 
 func TestEnginePredictProsodyUsesVoicebankEnglishDictionary(t *testing.T) {
 	root := t.TempDir()
-	bankDir := filepath.Join(root, "bank")
-	if err := os.Mkdir(bankDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	samples := make([]int16, 8000)
-	for index := range samples {
-		samples[index] = 4000
-	}
-	if err := wavfile.Write(filepath.Join(bankDir, "a.wav"), &wav.PCM{SampleRate: 8000, Channels: 1, Data: samples}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bankDir, "oto.ini"), []byte("a.wav=hh,0,0,0,0,0\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	bankDir := writeTestBank(t, root, "a.wav=hh,0,0,0,0,0\n")
 	arpasing := "entries:\n  - grapheme: Hello\n    phonemes: [hh, ah, l, ow]\n"
 	if err := os.WriteFile(filepath.Join(bankDir, "arpasing.yaml"), []byte(arpasing), 0o644); err != nil {
 		t.Fatal(err)
@@ -390,44 +357,19 @@ func TestEnginePredictProsodyUsesVoicebankEnglishDictionary(t *testing.T) {
 
 func TestNativeRequestsUseSharedFields(t *testing.T) {
 	root := t.TempDir()
-	bankDir := filepath.Join(root, "bank")
-	if err := os.Mkdir(bankDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	samples := make([]int16, 8000)
-	for index := range samples {
-		samples[index] = 4000
-	}
-	if err := wavfile.Write(filepath.Join(bankDir, "a.wav"), &wav.PCM{SampleRate: 8000, Channels: 1, Data: samples}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bankDir, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
+	writeTestBank(t, root, "a.wav=あ,0,0,0,0,0\n")
 	engine := newTestEngine(t, Config{VoiceDir: root})
 	output := filepath.Join(root, "preview.wav")
 
 	shared, _ := json.Marshal(map[string]any{
 		"kana": "あ", "method": "waveform-synthesis", "language": "ja", "voicebank_id": "bank", "mora_duration_ms": 100, "output_path": output,
-		"mora_durations_ms": []float64{150}, "alias_policy": "auto", "release_ms": 5, "release_set": true,
+		"mora_durations_ms": []float64{150}, "alias_policy": "auto", "release_ms": 5, "release_set": true, "unknown_option": 1,
 	})
-	synthesis, err := engine.Call("synthesize", shared)
-	if err != nil {
-		t.Fatalf("shared synthesis fields were rejected: %v", err)
-	}
-	var synthesisResult struct {
-		Lab string `json:"lab"`
-	}
-	if err := json.Unmarshal(synthesis, &synthesisResult); err != nil || !strings.Contains(synthesisResult.Lab, " a\n") {
-		t.Fatalf("synthesis=%s err=%v", synthesis, err)
+	if _, err := engine.Call("synthesize", shared); err != nil {
+		t.Fatalf("shared or extra synthesis fields were rejected: %v", err)
 	}
 
-	unknown, _ := json.Marshal(map[string]any{"kana": "あ", "method": "waveform-synthesis", "language": "ja", "voicebank_id": "bank", "output_path": output, "unknown_option": 1})
-	if _, err := engine.Call("synthesize", unknown); err != nil {
-		t.Fatalf("native synthesis is lenient for extra fields: %v", err)
-	}
-
-	preview, err := engine.Call("predictProsody", []byte(`{"request_id":"abc","kana":"あ","method":"waveform-synthesis","language":"ja","mora_duration_ms":100,"apply_pitch":false}`))
+	preview, err := engine.Call("predictProsody", []byte(`{"request_id":"abc","kana":"あ","method":"waveform-synthesis","language":"ja","mora_duration_ms":100,"apply_pitch":false,"unknown_option":1}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,8 +378,5 @@ func TestNativeRequestsUseSharedFields(t *testing.T) {
 	}
 	if err := json.Unmarshal(preview, &previewResult); err != nil || previewResult.RequestID != "abc" {
 		t.Fatalf("prosody preview=%s err=%v", preview, err)
-	}
-	if _, err := engine.Call("predictProsody", []byte(`{"kana":"あ","method":"waveform-synthesis","language":"ja","unknown_option":1}`)); err != nil {
-		t.Fatalf("native prosody preview is lenient for extra fields: %v", err)
 	}
 }

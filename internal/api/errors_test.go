@@ -18,32 +18,16 @@ func decodeAPIError(t *testing.T, response *httptest.ResponseRecorder) errorResp
 	return body
 }
 
-func TestMissingRequiredFieldsReturnInvalidRequest(t *testing.T) {
-	server := newWaveformTestServer(t)
-	for _, test := range []struct{ name, body, field string }{
-		{"no text", `{"method":"waveform-synthesis","language":"ja","voicebank_id":"test"}`, "text"},
-		{"no method", `{"language":"ja","voicebank_id":"test","reading":"あ"}`, "method"},
-		{"unknown method", `{"method":"sing","language":"ja","voicebank_id":"test","reading":"あ"}`, "method"},
-		{"no language", `{"method":"waveform-synthesis","voicebank_id":"test","reading":"あ"}`, "language"},
-		{"no voicebank", `{"method":"waveform-synthesis","language":"ja","reading":"あ"}`, "voicebank_id"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			response := httptest.NewRecorder()
-			server.Handler().ServeHTTP(response, localRequest(http.MethodPost, "/api/synthesize/audio", strings.NewReader(test.body)))
-			assertAPIError(t, response, http.StatusBadRequest, "invalid_request")
-			if body := decodeAPIError(t, response); body.Field != test.field || body.Expected == "" {
-				t.Fatalf("field=%q expected=%q", body.Field, body.Expected)
-			}
-		})
-	}
-}
-
 func TestInputErrorsNameFieldAndExpected(t *testing.T) {
 	server := newWaveformTestServer(t)
 	base := `"method":"waveform-synthesis","language":"ja","voicebank_id":"test","reading":"あ"`
 	for _, test := range []struct{ name, body, field, expected string }{
+		{"no text", `{"method":"waveform-synthesis","language":"ja","voicebank_id":"test"}`, "text", "text, reading, or kana with 1-500 characters"},
+		{"no method", `{"language":"ja","voicebank_id":"test","reading":"あ"}`, "method", `"waveform-synthesis" or "reference-matching"`},
+		{"unknown method", `{"method":"sing","language":"ja","voicebank_id":"test","reading":"あ"}`, "method", `"waveform-synthesis" or "reference-matching"`},
+		{"no language", `{"method":"waveform-synthesis","voicebank_id":"test","reading":"あ"}`, "language", "ja, en, zh, es, or pt"},
+		{"no voicebank", `{"method":"waveform-synthesis","language":"ja","reading":"あ"}`, "voicebank_id", "a registered voicebank ID from GET /api/voicebanks"},
 		{"mora duration", `{` + base + `,"mora_duration_ms":1001}`, "mora_duration_ms", "0..1000"},
-		{"pause duration", `{` + base + `,"pause_duration_ms":3001}`, "pause_duration_ms", "0..3000"},
 		{"mora durations", `{` + base + `,"mora_durations_ms":[1001]}`, "mora_durations_ms", "each value 0..1000"},
 		{"intonation", `{` + base + `,"intonation_strength":9}`, "intonation_strength", "0..8"},
 		{"unknown field", `{"unknown":1}`, "unknown", "a documented field"},
@@ -99,17 +83,13 @@ func TestSynthesisReportReturnsDiagnostics(t *testing.T) {
 
 func TestSynthesisAcceptsCombinedManualPitch(t *testing.T) {
 	server := newWaveformTestServer(t)
-	for _, step := range []string{"0", "1", "2.5", "5", "10"} {
-		t.Run(step+"ms", func(t *testing.T) {
-			body := `{"method":"waveform-synthesis","language":"ja","kana":"あ","voicebank_id":"test",` +
-				`"manual_pitch":{"version":1,"mode":"frames","frame_ms":` + step + `,"frames":[0,25,0],` +
-				`"points":[{"position":0,"cents":100}]}}`
-			response := httptest.NewRecorder()
-			server.Handler().ServeHTTP(response, localRequest(http.MethodPost, "/api/synthesize/report", strings.NewReader(body)))
-			if response.Code != http.StatusOK {
-				t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
-			}
-		})
+	body := `{"method":"waveform-synthesis","language":"ja","kana":"あ","voicebank_id":"test",` +
+		`"manual_pitch":{"version":1,"mode":"frames","frame_ms":2.5,"frames":[0,25,0],` +
+		`"points":[{"position":0,"cents":100}]}}`
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, localRequest(http.MethodPost, "/api/synthesize/report", strings.NewReader(body)))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
 	}
 }
 

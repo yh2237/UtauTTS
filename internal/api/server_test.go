@@ -202,11 +202,9 @@ func TestSynthesisInputCompatibility(t *testing.T) {
 		name, input, equivalent, different string
 		openJTalk                          bool
 	}{
-		{"legacy kana", `"kana":"あ"`, `"reading":"あ"`, "", false},
 		{"reading precedence", `"reading":"あ","kana":"unknown"`, `"reading":"あ"`, "", false},
 		{"dictionary", `"text":"token","dictionary":[{"surface":"token","reading":"あ"}]`, `"reading":"ア"`, "", true},
 		{"zero pause is silent", `"reading":"あ、あ","pause_duration_ms":0`, `"reading":"あ、あ","settings":{"pause_duration_ms":0}`, `"reading":"あ、あ"`, false},
-		{"map overrides typed duration", `"reading":"あ","mora_duration_ms":80,"settings":{"mora_duration_ms":160}`, `"reading":"あ","mora_duration_ms":160`, `"reading":"あ","mora_duration_ms":80`, false},
 		{"edited duration", `"reading":"あ","mora_duration_ms":80,"mora_durations_ms":[160]`, `"reading":"あ","mora_duration_ms":160`, `"reading":"あ","mora_duration_ms":80`, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {

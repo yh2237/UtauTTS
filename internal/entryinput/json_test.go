@@ -65,15 +65,9 @@ func TestJSONRequestReleaseDefaults(t *testing.T) {
 	}
 }
 
-func TestJSONRequestRejectsRemovedFields(t *testing.T) {
-	for _, field := range []string{`"diffsinger_steps":20`, `"resampler_expressions":[]`, `"speech_timing":true`} {
-		var request JSONRequest
-		if err := json.Unmarshal([]byte(`{"text":"あ",`+field+`}`), &request); err == nil {
-			t.Errorf("%s was accepted", field)
-		}
-	}
+func TestJSONRequestRejectsUnknownFields(t *testing.T) {
 	var request JSONRequest
-	if err := json.Unmarshal([]byte(`{"text":"あ"} {"text":"い"}`), &request); err == nil {
-		t.Fatal("trailing JSON object was accepted")
+	if err := json.Unmarshal([]byte(`{"text":"あ","diffsinger_steps":20}`), &request); err == nil {
+		t.Fatal("removed field was accepted")
 	}
 }

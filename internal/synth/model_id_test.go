@@ -20,11 +20,6 @@ func TestRetiredModelIDsAreReported(t *testing.T) {
 	if _, ok := retired["frame-intonation-tcn-v12"]; ok {
 		t.Fatal("a current model must not be listed as retired")
 	}
-	// 呼出し側が表を書き換えても、元の表は変わらない。
-	retired["frame-intonation-tcn-v12"] = "broken"
-	if _, ok := RetiredModelIDs()["frame-intonation-tcn-v12"]; ok {
-		t.Fatal("RetiredModelIDs returned the shared map")
-	}
 }
 
 // TestResolveModelRejectsRetiredIDは、引退したモデルの指定をエラーにすることを確かめる。

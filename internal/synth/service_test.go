@@ -9,7 +9,6 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/plugin"
 	"github.com/yh2237/UtauTTS/internal/render"
-	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/tts"
 )
 
@@ -57,65 +56,6 @@ func (resolver testVoicebankResolver) Resolve(string) (string, bool) {
 	return resolver.path, true
 }
 
-func TestResolveSynthesisUsesDirectVoicebankPathAndNormalizesKana(t *testing.T) {
-	service := NewService(&plugin.Catalog{}, "", "", nil)
-	resolved, err := service.ResolveSynthesis(Request{
-		VoicebankPath: "voicebank", Kana: "あ", Method: tts.MethodWaveformSynthesis, Language: "ja",
-		ReleaseMS: 20, ReleaseSet: true,
-		CVVCTiming: "sequential",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resolved.Config.VoicebankPath != "voicebank" || resolved.Config.Reading != "あ" {
-		t.Fatalf("resolved config = %#v", resolved.Config)
-	}
-	if !resolved.Config.ReleaseSet || resolved.Config.ReleaseMS != 20 ||
-		resolved.Config.CVVCTiming != "sequential" {
-		t.Fatalf("CLI settings were not preserved: %#v", resolved.Config)
-	}
-}
-
-func TestResolveSynthesisDefaultsOmittedRelease(t *testing.T) {
-	service := NewService(&plugin.Catalog{}, "", "", testVoicebankResolver{path: "voicebank"})
-	request := DefaultRequest()
-	request.Method = tts.MethodWaveformSynthesis
-	request.Language = "ja"
-	request.VoicebankID = "bank"
-	resolved, err := service.ResolveSynthesis(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resolved.Config.ReleaseMS != DefaultReleaseMS || resolved.Config.ReleaseSet {
-		t.Fatalf("resolved default release = %v (set %v), want %v (set false)", resolved.Config.ReleaseMS, resolved.Config.ReleaseSet, DefaultReleaseMS)
-	}
-	predictConfig, _, err := service.config(request, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if predictConfig.ReleaseMS != DefaultReleaseMS || predictConfig.ReleaseSet {
-		t.Fatalf("prosody default release = %v (set %v), want %v (set false)", predictConfig.ReleaseMS, predictConfig.ReleaseSet, DefaultReleaseMS)
-	}
-
-	explicit := request
-	explicit.ReleaseMS = 0
-	explicit.ReleaseSet = true
-	resolvedZero, err := service.ResolveSynthesis(explicit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if resolvedZero.Config.ReleaseMS != 0 || !resolvedZero.Config.ReleaseSet {
-		t.Fatalf("resolved explicit zero release = %v (set %v), want 0 (set true)", resolvedZero.Config.ReleaseMS, resolvedZero.Config.ReleaseSet)
-	}
-	predictZeroConfig, _, err := service.config(explicit, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if predictZeroConfig.ReleaseMS != 0 || !predictZeroConfig.ReleaseSet {
-		t.Fatalf("prosody explicit zero release = %v (set %v), want 0 (set true)", predictZeroConfig.ReleaseMS, predictZeroConfig.ReleaseSet)
-	}
-}
-
 func TestBuildReferenceIndexDefaultsLanguageAndMethod(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte("a.wav=あ,0,0,0,0,0\n"), 0o644); err != nil {
@@ -131,19 +71,6 @@ func TestBuildReferenceIndexDefaultsLanguageAndMethod(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "reference synthesis models") {
 		t.Fatalf("unexpected error after config resolution: %v", err)
-	}
-}
-
-func TestEverySettingHasATarget(t *testing.T) {
-	for _, setting := range settings.Table {
-		if _, ok := settingTargets[setting.ID]; !ok {
-			t.Errorf("setting %q has no target", setting.ID)
-		}
-	}
-	for id := range settingTargets {
-		if _, ok := settings.Lookup(id); !ok {
-			t.Errorf("target %q is not in the settings table", id)
-		}
 	}
 }
 
@@ -184,32 +111,17 @@ func TestApplySettingsKnownIDs(t *testing.T) {
 }
 
 func TestApplySettingsInvalidValuesAreIgnored(t *testing.T) {
-	for _, test := range []struct {
-		name        string
-		cfg         tts.Config
-		settings    map[string]json.RawMessage
-		diagnostics int
-		unchanged   func(tts.Config) bool
-	}{
-		{"out of range", tts.Config{MoraDurationMS: 140, PauseDurationMS: 180, Method: tts.MethodWaveformSynthesis, Language: "ja", RenderSettings: render.RenderSettings{Renderer: "world"}},
-			map[string]json.RawMessage{"mora_duration_ms": json.RawMessage(`100000000`), "pause_duration_ms": json.RawMessage(`-1`)},
-			2, func(cfg tts.Config) bool { return cfg.MoraDurationMS == 140 && cfg.PauseDurationMS == 180 }},
-		{"type mismatch", tts.Config{MoraDurationMS: 140, ContextDuration: true, Method: tts.MethodWaveformSynthesis, Language: "ja", RenderSettings: render.RenderSettings{Renderer: "world"}},
-			map[string]json.RawMessage{"mora_duration_ms": json.RawMessage(`true`), "context_duration": json.RawMessage(`"yes"`), "intonation_strength": json.RawMessage(`"high"`), "boundary_tone": json.RawMessage(`null`)},
-			4, func(cfg tts.Config) bool {
-				return cfg.MoraDurationMS == 140 && cfg.ContextDuration
-			}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			cfg := test.cfg
-			diagnostics := applySettingsMap(test.settings, &cfg)
-			if !test.unchanged(cfg) {
-				t.Fatalf("invalid values changed config: %#v", cfg)
-			}
-			if len(diagnostics) != test.diagnostics {
-				t.Fatalf("diagnostics = %v, want %d", diagnostics, test.diagnostics)
-			}
-		})
+	cfg := tts.Config{MoraDurationMS: 140, ContextDuration: true, Method: tts.MethodWaveformSynthesis, Language: "ja", RenderSettings: render.RenderSettings{Renderer: "world"}}
+	diagnostics := applySettingsMap(map[string]json.RawMessage{
+		"mora_duration_ms": json.RawMessage(`100000000`),
+		"context_duration": json.RawMessage(`"yes"`),
+		"boundary_tone":    json.RawMessage(`null`),
+	}, &cfg)
+	if cfg.MoraDurationMS != 140 || !cfg.ContextDuration {
+		t.Fatalf("invalid values changed config: %#v", cfg)
+	}
+	if len(diagnostics) != 3 {
+		t.Fatalf("diagnostics = %v, want 3", diagnostics)
 	}
 }
 

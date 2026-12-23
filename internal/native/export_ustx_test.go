@@ -9,8 +9,6 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/yh2237/UtauTTS/internal/openutau"
-	"github.com/yh2237/UtauTTS/internal/wavfile"
-	"github.com/yh2237/audiodsp/wav"
 )
 
 func TestExportUstxKeepsSavedPitchWithoutModelResources(t *testing.T) {
@@ -57,20 +55,7 @@ func TestExportUstxKeepsSavedPitchWithoutModelResources(t *testing.T) {
 
 func TestExportUstxUsesSynthesisRequests(t *testing.T) {
 	root := t.TempDir()
-	bankDir := filepath.Join(root, "bank")
-	if err := os.Mkdir(bankDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	samples := make([]int16, 8000)
-	for index := range samples {
-		samples[index] = 4000
-	}
-	if err := wavfile.Write(filepath.Join(bankDir, "a.wav"), &wav.PCM{SampleRate: 8000, Channels: 1, Data: samples}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(bankDir, "oto.ini"), []byte("a.wav=- あ,0,0,0,0,0\na.wav=a い,0,0,0,0,0\n"), 0644); err != nil {
-		t.Fatal(err)
-	}
+	writeTestBank(t, root, "a.wav=- あ,0,0,0,0,0\na.wav=a い,0,0,0,0,0\n")
 	engine := newTestEngine(t, Config{VoiceDir: root})
 	outputPath := filepath.Join(t.TempDir(), "out.ustx")
 	synthesis := map[string]any{

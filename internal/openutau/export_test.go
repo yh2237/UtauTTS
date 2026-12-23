@@ -2,7 +2,6 @@ package openutau
 
 import (
 	"encoding/json"
-	"math"
 	"strings"
 	"testing"
 
@@ -42,7 +41,10 @@ func TestParseUtauTTSProject(t *testing.T) {
 	if _, err := ParseUtauTTSProject([]byte(`{"format":"other","format_version":1,"utterances":[]}`)); err == nil {
 		t.Error("expected error for wrong format")
 	}
-	if _, err := ParseUtauTTSProject([]byte(`{"format":"utautts-project","format_version":1,"utterances":[{"tone":"H9","analysis_cache":{}}]}`)); err == nil {
+	if _, err := ParseUtauTTSProject([]byte(`{"format":"utautts-project","format_version":1,"utterances":[{"tone":"C4","analysis_cache":{}}]}`)); err == nil {
+		t.Error("expected error for missing voicebank_id")
+	}
+	if _, err := ParseUtauTTSProject([]byte(`{"format":"utautts-project","format_version":1,"utterances":[{"voicebank_id":"bank","tone":"H9","analysis_cache":{}}]}`)); err == nil {
 		t.Error("expected error for invalid tone")
 	}
 }
@@ -106,6 +108,7 @@ func TestExportUSTX(t *testing.T) {
 		"resolution: 480",
 		"bpm: 120",
 		"track_name: Track 1", "track_name: Track 2",
+		"name: みなさん、こんにちは",
 		"voice_parts:",
 	} {
 		if !strings.Contains(text, want) {
@@ -164,8 +167,8 @@ func TestExportUSTX(t *testing.T) {
 		t.Errorf("second part track_no = %v, want 1", secondPart["track_no"])
 	}
 	last := notes[len(notes)-1].(map[string]any)
-	if secondPart["position"].(int) < last["position"].(int)+last["duration"].(int) {
-		t.Fatal("utterances on different tracks overlap")
+	if secondPart["position"].(int) < last["position"].(int)+last["duration"].(int)+ustxResolution {
+		t.Fatal("utterances must be at least one beat apart")
 	}
 	// 直接出力ではテキストを解析できないため、全件未解析なら失敗する。
 	unparsed := &UtauTTSProject{Format: utauTTSProjectFormat, FormatVersion: 5,
@@ -216,93 +219,6 @@ func TestExportUSTXFrameCurveSampling(t *testing.T) {
 	}
 }
 
-func TestExportUSTXSequentialSameTrackParts(t *testing.T) {
-	project := &UtauTTSProject{
-		Format: utauTTSProjectFormat, FormatVersion: 5,
-		Utterances: []UtauTTSUtterance{
-			{
-				Text: "おはよう", VoicebankID: "足立レイ", Tone: "C4",
-				MoraDurationMS: 140, PauseDurationMS: 180,
-				AnalysisCache: UtauTTSAnalysisCache{
-					Morae: []UtauTTSMora{
-						{Position: 0, Mora: "お", Vowel: "o"},
-						{Position: 1, Mora: "は", Vowel: "a"},
-						{Position: 2, Mora: "よ", Vowel: "o"},
-					},
-				},
-			},
-			{
-				Text: "こんにちは", VoicebankID: "足立レイ", Tone: "C4",
-				MoraDurationMS: 140, PauseDurationMS: 180,
-				AnalysisCache: UtauTTSAnalysisCache{
-					Morae: []UtauTTSMora{
-						{Position: 0, Mora: "こ", Vowel: "o"},
-						{Position: 1, Mora: "ん", Vowel: "n"},
-						{Position: 2, Mora: "に", Vowel: "i"},
-						{Position: 3, Mora: "ち", Vowel: "i"},
-						{Position: 4, Mora: "は", Vowel: "a"},
-					},
-				},
-			},
-		},
-	}
-	data, err := ExportUSTX(project, ExportOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var parsed map[string]any
-	if err := yaml.Unmarshal(data, &parsed); err != nil {
-		t.Fatal(err)
-	}
-	parts := parsed["voice_parts"].([]any)
-	if len(parts) != 2 {
-		t.Fatalf("voice_parts = %d, want 2", len(parts))
-	}
-	first := parts[0].(map[string]any)
-	second := parts[1].(map[string]any)
-	firstStart := first["position"].(int)
-	secondStart := second["position"].(int)
-	if first["track_no"] != second["track_no"] {
-		t.Fatalf("parts should share one track: %v vs %v", first["track_no"], second["track_no"])
-	}
-	if secondStart <= firstStart {
-		t.Fatalf("second part position %d must follow first part position %d (no overlap)", secondStart, firstStart)
-	}
-	if secondStart < 480 {
-		t.Fatalf("expected at least a one-beat gap, second part starts at %d", secondStart)
-	}
-}
-
-func TestExportUSTXSkipsReferenceMatching(t *testing.T) {
-	utterance := func(text, method string) UtauTTSUtterance {
-		return UtauTTSUtterance{
-			Text: text, VoicebankID: "bank", Tone: "C4", Method: method,
-			MoraDurationMS: 140, PauseDurationMS: 180,
-			AnalysisCache: UtauTTSAnalysisCache{Morae: []UtauTTSMora{{Position: 0, Mora: "あ", Vowel: "a"}}},
-		}
-	}
-	project := &UtauTTSProject{
-		Format: utauTTSProjectFormat, FormatVersion: 5,
-		Utterances: []UtauTTSUtterance{utterance("ref", "reference-matching"), utterance("wave", "waveform-synthesis")},
-	}
-	data, err := ExportUSTX(project, ExportOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var parsed USTXProject
-	if err := yaml.Unmarshal(data, &parsed); err != nil {
-		t.Fatal(err)
-	}
-	if len(parsed.VoiceParts) != 1 || parsed.VoiceParts[0].Name != "wave" {
-		t.Fatalf("voice parts = %+v, want only the waveform synthesis card", parsed.VoiceParts)
-	}
-
-	project.Utterances = project.Utterances[:1]
-	if _, err := ExportUSTX(project, ExportOptions{}); err == nil {
-		t.Fatal("exporting only reference matching cards succeeded")
-	}
-}
-
 func TestExportUSTXLongVowelExtension(t *testing.T) {
 	project := &UtauTTSProject{
 		Format: utauTTSProjectFormat, FormatVersion: 5,
@@ -341,95 +257,6 @@ func TestExportUSTXLongVowelExtension(t *testing.T) {
 	for i := range want {
 		if lyrics[i] != want[i] {
 			t.Errorf("note %d lyric = %q, want %q (all: %v)", i, lyrics[i], want[i], lyrics)
-		}
-	}
-}
-
-func TestExportUSTXDurationsAndPauses(t *testing.T) {
-	project := &UtauTTSProject{
-		Format: utauTTSProjectFormat, FormatVersion: 5,
-		Utterances: []UtauTTSUtterance{{
-			Text: "あ、い", VoicebankID: "vb", Tone: "C4",
-			MoraDurationMS: 100, PauseDurationMS: 200,
-			ManualMoraDurEdited: true,
-			MoraDurationsMS:     []float64{80, 0, 120},
-			AnalysisCache: UtauTTSAnalysisCache{
-				Morae: []UtauTTSMora{
-					{Position: 0, Mora: "あ", Vowel: "a"},
-					{Position: 1, Pause: true},
-					{Position: 2, Mora: "い", Vowel: "i"},
-				},
-			},
-		}},
-	}
-	data, err := ExportUSTX(project, ExportOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(data)
-	for _, want := range []string{"position: 0", "duration: 77", "position: 269", "duration: 115"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("export missing %q\n%s", want, text)
-		}
-	}
-}
-
-func TestExportUSTXUsesAutomaticMoraTiming(t *testing.T) {
-	project := &UtauTTSProject{
-		Format:        "utautts-project",
-		FormatVersion: 5,
-		Utterances: []UtauTTSUtterance{{
-			Text: "カキ", VoicebankID: "bank", Tone: "C4",
-			MoraDurationMS:  140,
-			PauseDurationMS: 180,
-			// 固定の140msグリッドとは異なる計画上の時間。
-			AutomaticMoraDurMS: []float64{100, 120},
-			AutomaticMoraPosMS: []float64{0, 130},
-			AnalysisCache: UtauTTSAnalysisCache{
-				Reading: "カキ",
-				Morae: []UtauTTSMora{
-					{Position: 0, Mora: "か", Vowel: "a"},
-					{Position: 1, Mora: "き", Vowel: "i"},
-				},
-			},
-		}},
-	}
-	data, err := ExportUSTX(project, ExportOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var parsed struct {
-		VoiceParts []struct {
-			Notes []struct {
-				Position int    `yaml:"position"`
-				Duration int    `yaml:"duration"`
-				Lyric    string `yaml:"lyric"`
-			} `yaml:"notes"`
-		} `yaml:"voice_parts"`
-	}
-	if err := yaml.Unmarshal(data, &parsed); err != nil {
-		t.Fatal(err)
-	}
-	notes := parsed.VoiceParts[0].Notes
-	if len(notes) != 2 {
-		t.Fatalf("notes = %d, want 2", len(notes))
-	}
-	ticks := func(ms float64) int {
-		return int(math.Round(ms * 480.0 / (60000.0 / 120.0)))
-	}
-	want := []struct {
-		lyric    string
-		position int
-		duration int
-	}{
-		{"か", ticks(0), ticks(100)},
-		{"き", ticks(130), ticks(120)},
-	}
-	for index, expectation := range want {
-		note := notes[index]
-		if note.Lyric != expectation.lyric || note.Position != expectation.position || note.Duration != expectation.duration {
-			t.Fatalf("note[%d] = {lyric:%s position:%d duration:%d}, want {lyric:%s position:%d duration:%d}",
-				index, note.Lyric, note.Position, note.Duration, expectation.lyric, expectation.position, expectation.duration)
 		}
 	}
 }

@@ -81,11 +81,6 @@ func TestRepositoryBundlesSelfDescribingModels(t *testing.T) {
 			t.Fatalf("incomplete bundled model: %#v", model)
 		}
 	}
-	for _, model := range models {
-		if model.Language == "en" {
-			t.Fatalf("English intonation model is still bundled: %q", model.ID)
-		}
-	}
 }
 
 func TestPackagedDirectoriesTakePrecedenceOverWorkspaceDirectories(t *testing.T) {

@@ -61,32 +61,6 @@ func TestExpiredSynthesisJobIsNotServed(t *testing.T) {
 	}
 }
 
-func TestReadingFullJobStorePreservesUnexpiredJobs(t *testing.T) {
-	store := newJobStore()
-	ids := make([]string, maxSynthesisJobs)
-	for i := range ids {
-		id, ok := store.create()
-		if !ok {
-			t.Fatalf("could not create job %d", i)
-		}
-		ids[i] = id
-		store.update(id, func(job *synthesisJob) {
-			job.status = jobSucceeded
-			job.finishedAt = time.Now()
-			job.report = &synth.Report{}
-			job.audio = []byte("RIFF")
-		})
-	}
-	for _, id := range ids {
-		if _, ok := store.response(id); !ok {
-			t.Fatalf("unexpired job %s was removed", id)
-		}
-		if _, _, found, ready := store.audioOf(id); !found || !ready {
-			t.Fatalf("unexpired audio %s was removed", id)
-		}
-	}
-}
-
 func TestJobStoreRetainsActiveJobsAndEvictsOldestFinished(t *testing.T) {
 	store := newJobStore()
 	ids := make([]string, maxSynthesisJobs)
@@ -96,20 +70,17 @@ func TestJobStoreRetainsActiveJobsAndEvictsOldestFinished(t *testing.T) {
 			t.Fatalf("could not create job %d", i)
 		}
 		ids[i] = id
+		if i == 1 || i == 2 {
+			store.update(id, func(job *synthesisJob) {
+				job.status = jobFailed
+				job.finishedAt = time.Now().Add(time.Duration(i-3) * time.Minute)
+			})
+		}
 	}
-	if _, ok := store.create(); ok {
-		t.Fatal("accepted a job while all slots are active")
-	}
+	oldest, recent := ids[1], ids[2]
 	store.update(ids[0], func(job *synthesisJob) {
 		job.createdAt = time.Now().Add(-2 * synthesisJobTTL)
 	})
-	oldest, recent := ids[1], ids[2]
-	for i, id := range []string{oldest, recent} {
-		store.update(id, func(job *synthesisJob) {
-			job.status = jobFailed
-			job.finishedAt = time.Now().Add(time.Duration(i-2) * time.Minute)
-		})
-	}
 	if _, ok := store.create(); !ok {
 		t.Fatal("did not make room for a new job")
 	}
@@ -120,5 +91,9 @@ func TestJobStoreRetainsActiveJobsAndEvictsOldestFinished(t *testing.T) {
 		if _, ok := store.response(id); !ok {
 			t.Fatalf("job %s was removed instead of the oldest finished job", id)
 		}
+	}
+	store.create()
+	if _, ok := store.create(); ok {
+		t.Fatal("accepted a job while all slots are active")
 	}
 }

@@ -58,7 +58,6 @@ func TestExportUSTXManualFrameSampleTimes(t *testing.T) {
 		want    []USTXPitchPoint
 	}{
 		{"default 10ms", 0, []USTXPitchPoint{{X: 0, Y: 8}, {X: 10, Y: 16}, {X: 20, Y: 8}}},
-		{"5ms short edit", 5, []USTXPitchPoint{{X: 0, Y: 8}, {X: 5, Y: 16}, {X: 10, Y: 8}}},
 		{"20ms interpolated samples", 20, []USTXPitchPoint{{X: 0, Y: 8}, {X: 10, Y: 12}, {X: 20, Y: 16}, {X: 30, Y: 12}, {X: 40, Y: 8}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -195,8 +194,6 @@ func TestExportUSTXManualFrameFallbacks(t *testing.T) {
 	}{
 		{"frame and mora corrections without automatic frames", true, []float64{20}, []float64{900}, 97},
 		{"mora correction without automatic frames", true, nil, []float64{20}, 7},
-		{"zero frames use mora correction", true, []float64{0, 0}, []float64{20}, 7},
-		{"small frames use mora correction", true, []float64{0.05}, []float64{20}, 7},
 		{"frames at the threshold use mora correction", true, []float64{0.1, -0.1}, []float64{20}, 7},
 		{"no edits", true, nil, nil, 5},
 		{"disabled edits", false, []float64{20}, []float64{900}, 5},

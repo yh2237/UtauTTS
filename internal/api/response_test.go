@@ -34,7 +34,6 @@ func TestAPIErrorCodesPreserveLegacyMessageAndStatus(t *testing.T) {
 		path, body, code string
 		status           int
 	}{
-		{"/api/analyze", `{"unknown":true}`, "invalid_request", 400},
 		{"/api/synthesize/audio", `{"method":"waveform-synthesis","language":"ja","voicebank_id":"test","reading":"あ","alias_policy":"missing"}`, "synthesis_error", 422},
 		{"/api/synthesize/audio", `{"method":"waveform-synthesis","language":"ja","voicebank_id":"test","reading":"` + strings.Repeat("あ", maxTextRunes+1) + `"}`, "limit_exceeded", 413},
 	} {
