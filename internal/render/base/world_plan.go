@@ -256,7 +256,6 @@ func timingWarpJob(synthesisPlan *plan.Plan, cfg Config, frames int) *worldrende
 	if synthesisPlan == nil || !cfg.World.TimingWarp {
 		return nil
 	}
-	japanese := isJapanesePlan(synthesisPlan)
 	transition := map[int]float64{}
 	for _, unit := range synthesisPlan.Units {
 		if unit.Role == "transition" && !unit.Silent {
@@ -270,43 +269,20 @@ func timingWarpJob(synthesisPlan *plan.Plan, cfg Config, frames int) *worldrende
 			continue
 		}
 		// 録音のない促音も閉鎖としてモデルへ渡す。それ以外の無音は空白のsilになる。
-		if unit.Silent && !(japanese && japaneseClosureMora(synthesisPlan, unit)) {
+		if unit.Silent && !japaneseClosureMora(synthesisPlan, unit) {
 			continue
 		}
-		entry := speechtiming.Mora{
+		morae = append(morae, speechtiming.Mora{
 			Text: unit.Mora, NoteStartMS: unit.NoteStartMS, DurationMS: unit.DurationMS,
 			EffectivePreutteranceMS: math.Max(unit.EffectivePreutteranceMS, transition[unit.Position]),
-		}
-		// 日本語以外はかな解析できないため、プランの音素区間を余白込みで渡す。
-		if !japanese {
-			for _, timing := range synthesisPlan.PhoneTimings {
-				if timing.Position != unit.Position {
-					continue
-				}
-				entry.Spans = append(entry.Spans, speechtiming.Span{
-					Label: timing.Symbol,
-					Start: (margin + timing.StartMS) / 1000,
-					End:   (margin + timing.StartMS + timing.DurationMS) / 1000,
-				})
-			}
-		}
-		morae = append(morae, entry)
+		})
 	}
-	var timeline speechtiming.Timeline
-	if japanese {
-		timeline = speechtimeline.PhoneTimelineWithSilentGaps(morae, margin, frames)
-	} else {
-		timeline = speechtimeline.PhoneTimeline(morae, margin, frames)
-	}
+	timeline := speechtimeline.PhoneTimelineWithSilentGaps(morae, margin, frames)
 	spans := make([]worldrender.TimingWarpSpan, 0, len(timeline.Spans))
 	for _, span := range timeline.Spans {
 		spans = append(spans, worldrender.TimingWarpSpan{Label: span.Label, Start: span.Start, End: span.End})
 	}
 	return &worldrender.TimingWarp{Strength: 1, Language: synthesisPlan.Language, Spans: spans, Starts: timeline.Starts, Ends: timeline.Ends}
-}
-
-func isJapanesePlan(synthesisPlan *plan.Plan) bool {
-	return linguistics.NormalizeLanguage(synthesisPlan.Language) == "ja"
 }
 
 func japaneseClosureMora(synthesisPlan *plan.Plan, unit plan.Unit) bool {

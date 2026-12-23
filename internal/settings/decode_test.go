@@ -37,7 +37,8 @@ func TestSettingApplicability(t *testing.T) {
 		t.Fatal("microprosody applicability is wrong")
 	}
 	timingWarp, _ := Lookup("timing_warp")
-	if !timingWarp.AppliesTo("waveform-synthesis", "world", "en") || timingWarp.AppliesTo("waveform-synthesis", "classic", "ja") {
+	if !timingWarp.AppliesTo("waveform-synthesis", "world", "ja") || timingWarp.AppliesTo("waveform-synthesis", "classic", "ja") ||
+		timingWarp.AppliesTo("waveform-synthesis", "world", "en") {
 		t.Fatal("timing_warp applicability is wrong")
 	}
 	boundaryTone, _ := Lookup("boundary_tone")

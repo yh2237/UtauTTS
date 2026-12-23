@@ -10,7 +10,6 @@ import (
 const longPauseSec = 0.15
 
 // PhoneTimelineはモーラ列からフレーズの音素区間と固定点を作る。
-// Mora.Spansは余白込みのフレーズ時刻（秒）としてそのまま使う。
 func PhoneTimeline(morae []speechtiming.Mora, marginMS float64, frames int) speechtiming.Timeline {
 	spans, starts, ends := phoneTimelineMode(morae, marginMS, frames, false)
 	return speechtiming.Timeline{Spans: spans, Starts: starts, Ends: ends}
@@ -41,30 +40,6 @@ func phoneTimelineMode(morae []speechtiming.Mora, marginMS float64, frames int, 
 	for _, mora := range morae {
 		note := (marginMS + mora.NoteStartMS) / 1000
 		end := (marginMS + mora.NoteStartMS + mora.DurationMS) / 1000
-		if len(mora.Spans) > 0 {
-			if len(starts) > 0 && note > cursor+1e-3 {
-				ends = append(ends, cursor)
-			}
-			for _, span := range mora.Spans {
-				start, stop := span.Start, span.End
-				if stop <= start {
-					continue
-				}
-				if start > cursor+1e-3 {
-					phones = append(phones, speechtiming.Span{Label: gapLabel(start - cursor), Start: cursor, End: start})
-				}
-				phones = append(phones, speechtiming.Span{Label: span.Label, Start: start, End: stop})
-				if stop > cursor {
-					cursor = stop
-				}
-			}
-			if end > cursor+1e-3 {
-				phones = append(phones, speechtiming.Span{Label: gapLabel(end - cursor), Start: cursor, End: end})
-				cursor = end
-			}
-			starts = append(starts, note)
-			continue
-		}
 		labels := moraPhones(mora.Text, previousVowel)
 		vowel := labels[len(labels)-1]
 		consonants := labels[:len(labels)-1]
@@ -88,7 +63,6 @@ func phoneTimelineMode(morae []speechtiming.Mora, marginMS float64, frames int, 
 				phones = append(phones, speechtiming.Span{Label: consonant, Start: onset + float64(index)*step, End: onset + float64(index+1)*step})
 			}
 		}
-		end = (marginMS + mora.NoteStartMS + mora.DurationMS) / 1000
 		phones = append(phones, speechtiming.Span{Label: vowel, Start: note, End: end})
 		if len(starts) > 0 && note > cursor+1e-3 {
 			ends = append(ends, cursor)

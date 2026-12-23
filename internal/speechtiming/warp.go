@@ -21,9 +21,7 @@ const (
 
 // 時刻は合成計画基準のms。
 type Mora struct {
-	Text string
-	// Spansがあればフレーズ先頭基準（秒）の音素区間としてそのまま使う。無ければTextをかなとして解析する。
-	Spans                   []Span
+	Text                    string
 	NoteStartMS             float64
 	DurationMS              float64
 	EffectivePreutteranceMS float64

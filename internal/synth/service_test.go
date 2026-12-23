@@ -235,8 +235,8 @@ func TestSettingsDiagnoseInapplicableTargets(t *testing.T) {
 		})
 	}
 	english := tts.Config{Method: tts.MethodWaveformSynthesis, Language: "en"}
-	if diagnostics := applySettingsMap(map[string]json.RawMessage{"timing_warp": json.RawMessage(`false`)}, &english); len(diagnostics) != 0 {
-		t.Fatalf("English timing_warp diagnostics = %+v", diagnostics)
+	if diagnostics := applySettingsMap(map[string]json.RawMessage{"pause_context": json.RawMessage(`false`)}, &english); len(diagnostics) != 0 {
+		t.Fatalf("English pause_context diagnostics = %+v", diagnostics)
 	}
 }
 
@@ -262,7 +262,7 @@ func TestResolveConfigClearsInapplicableSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if english.BoundaryTone || english.StretchAdapt || english.World.Microprosody || !english.PauseContext || !english.World.TimingWarp {
+	if english.BoundaryTone || english.StretchAdapt || english.World.Microprosody || english.World.TimingWarp || !english.PauseContext {
 		t.Fatalf("English defaults = %+v", english)
 	}
 }

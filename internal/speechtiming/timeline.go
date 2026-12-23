@@ -12,6 +12,3 @@ type Timeline struct {
 	Starts []float64
 	Ends   []float64
 }
-
-// PhoneTimelineはモーラ列からフレーズの音素区間と固定点を作る。
-// Mora.Spansは余白込みのフレーズ時刻（秒）としてそのまま使う。

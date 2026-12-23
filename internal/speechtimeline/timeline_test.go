@@ -57,34 +57,6 @@ func TestPhoneTimelineMarksPhraseEnds(t *testing.T) {
 	}
 }
 
-func TestPhoneTimelineUsesExplicitSpans(t *testing.T) {
-	morae := []speechtiming.Mora{{Text: "w3", NoteStartMS: 0, DurationMS: 120, EffectivePreutteranceMS: 40,
-		Spans: []speechtiming.Span{
-			{Label: "w", Start: 0.05, End: 0.08},
-			{Label: "er", Start: 0.08, End: 0.13},
-			{Label: "l", Start: 0.13, End: 0.15},
-			{Label: "d", Start: 0.15, End: 0.17},
-		}}}
-	phones, starts, ends := phoneTimeline(morae, 50, 30)
-	var labels []string
-	for _, phone := range phones {
-		labels = append(labels, phone.Label)
-	}
-	want := []string{"sil", "w", "er", "l", "d", "sil"}
-	if !reflect.DeepEqual(labels, want) {
-		t.Fatalf("labels = %v, want %v", labels, want)
-	}
-	if len(starts) != 1 || math.Abs(starts[0]-0.05) > 1e-9 {
-		t.Fatalf("starts = %v", starts)
-	}
-	if phones[1].Start != 0.05 || phones[1].End != 0.08 {
-		t.Fatalf("w span = %v..%v", phones[1].Start, phones[1].End)
-	}
-	if len(ends) != 1 || math.Abs(ends[0]-0.17) > 1e-9 {
-		t.Fatalf("ends = %v", ends)
-	}
-}
-
 func TestPhoneTimelineLabelsShortGapsAsSilence(t *testing.T) {
 	morae := []speechtiming.Mora{
 		{Text: "あ", NoteStartMS: 0, DurationMS: 120},
@@ -102,24 +74,6 @@ func TestPhoneTimelineLabelsShortGapsAsSilence(t *testing.T) {
 	}
 	if math.Abs(phones[1].Start-0.12) > 1e-9 || math.Abs(phones[1].End-0.20) > 1e-9 {
 		t.Fatalf("short pause span = %+v, want 0.12..0.20", phones[1])
-	}
-
-	explicit := []speechtiming.Mora{{Text: "w3", NoteStartMS: 0, DurationMS: 300, Spans: []speechtiming.Span{
-		{Label: "w", Start: 0.05, End: 0.10},
-		{Label: "l", Start: 0.20, End: 0.25},
-	}}}
-	phones = PhoneTimelineWithSilentGaps(explicit, 50, 35).Spans
-	want = []string{"sil", "w", "sil", "l", "sil"}
-	if len(phones) != len(want) {
-		t.Fatalf("explicit phones = %+v", phones)
-	}
-	for index, label := range want {
-		if phones[index].Label != label {
-			t.Fatalf("explicit phones[%d] = %+v, want label %q in %+v", index, phones[index], label, phones)
-		}
-	}
-	if math.Abs(phones[2].Start-0.10) > 1e-9 || math.Abs(phones[2].End-0.20) > 1e-9 {
-		t.Fatalf("explicit short gap = %+v, want 0.10..0.20", phones[2])
 	}
 }
 

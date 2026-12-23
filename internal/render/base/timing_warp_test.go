@@ -77,26 +77,3 @@ func TestTimingWarpJobLabelsPauseAndSilentSokuon(t *testing.T) {
 		t.Fatalf("starts = %v", warp.Starts)
 	}
 }
-
-func TestTimingWarpJobUsesPlanSpansForEnglish(t *testing.T) {
-	english := &plan.Plan{Language: "en", LeadingMarginMS: 50, Units: []plan.Unit{
-		{Position: 0, Role: "mora", Mora: "w3", NoteStartMS: 0, DurationMS: 120, EffectivePreutteranceMS: 40},
-	}, PhoneTimings: []plan.PhoneTiming{
-		{Position: 0, Symbol: "w", Role: "onset", StartMS: 0, DurationMS: 30},
-		{Position: 0, Symbol: "er", Role: "nucleus", StartMS: 30, DurationMS: 50},
-		{Position: 0, Symbol: "l", Role: "coda", StartMS: 80, DurationMS: 20},
-	}}
-	warp := timingWarpJob(english, Config{World: WorldOptions{TimingWarp: true}}, 15)
-	if warp == nil || warp.Language != "en" || len(warp.Spans) != 5 {
-		t.Fatalf("English warp = %+v", warp)
-	}
-	if w := warp.Spans[1]; w.Label != "w" || math.Abs(w.Start-0.05) > 1e-9 || math.Abs(w.End-0.08) > 1e-9 {
-		t.Fatalf("English w span = %+v, want 0.05..0.08", w)
-	}
-	if last := warp.Spans[3]; last.Label != "l" || math.Abs(last.End-0.15) > 1e-9 {
-		t.Fatalf("English coda span = %+v, want end 0.15", last)
-	}
-	if len(warp.Ends) != 1 || math.Abs(warp.Ends[0]-0.17) > 1e-9 {
-		t.Fatalf("English ends = %v", warp.Ends)
-	}
-}
