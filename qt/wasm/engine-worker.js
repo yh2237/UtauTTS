@@ -9,9 +9,14 @@ importScripts(...[
   "openjtalk/utautts-openjtalk.js", "world/utautts-world.js", "reference-inference.js",
 ].map(file => paths.engine(file)));
 const REFERENCE_BASE = paths.referenceBaseURL;
-// 参照照合の索引はGoが作る。作るのに時間がかかるため、Cache Storageに残して次に開いたときに戻す。
-const INDEX_DIR = "/cache/UtauTTS/reference-index/";
-const INDEX_CACHE = "utautts-reference-index-v1";
+const INDEXES = {
+  dir: "/cache/UtauTTS/reference-index/", extension: ".utsp",
+  cache: "utautts-reference-index-v1", url: "https://utautts.invalid/index/",
+};
+const VOICE_ADAPTATIONS = {
+  dir: "/cache/UtauTTS/voice-adaptation/", extension: ".json",
+  cache: "utautts-voice-adaptation-v1", url: "https://utautts.invalid/voice-adaptation/",
+};
 const DICT_PATH = "/dict";
 const MIRROR_EXTENSIONS = new Set([
   "wav", "txt", "lab", "ustx", "exo", "png", "jpg", "jpeg", "bmp", "gif",
@@ -167,34 +172,33 @@ async function mountReferenceFiles() {
   referenceInference = createReferenceInference({ baseURL: REFERENCE_BASE, virtualFs, status, requestPort: requestInferencePort });
 }
 
-async function restoreIndexes() {
+async function restoreFiles(store) {
   try {
-    const cache = await caches.open(INDEX_CACHE);
+    const cache = await caches.open(store.cache);
     for (const request of await cache.keys()) {
       const name = new URL(request.url).pathname.split("/").pop();
-      virtualFs.mountFile(INDEX_DIR + name, new Uint8Array(await (await cache.match(request)).arrayBuffer()));
+      virtualFs.mountFile(store.dir + name, new Uint8Array(await (await cache.match(request)).arrayBuffer()));
     }
   } catch (error) {
-    console.warn("reference index cache unavailable", error);
+    console.warn(store.cache + " unavailable", error);
   }
 }
 
-// storeIndexesは、この呼び出しで作った索引を残し、Goが消した索引を消す。
-async function storeIndexes(before) {
+async function storeFiles(store, before) {
   const after = virtualFs.fileVersions();
   const changed = [], removed = [];
   for (const [path, version] of after)
-    if (path.startsWith(INDEX_DIR) && path.endsWith(".utsp") && before.get(path) !== version) changed.push(path);
+    if (path.startsWith(store.dir) && path.endsWith(store.extension) && before.get(path) !== version) changed.push(path);
   for (const path of before.keys())
-    if (path.startsWith(INDEX_DIR) && (path.endsWith(".utsp") || path.endsWith(".idx")) && !after.has(path)) removed.push(path);
+    if (path.startsWith(store.dir) && !after.has(path)) removed.push(path);
   if (changed.length === 0 && removed.length === 0) return;
   try {
-    const cache = await caches.open(INDEX_CACHE);
-    const url = path => new URL(path.slice(INDEX_DIR.length), "https://utautts.invalid/index/").href;
+    const cache = await caches.open(store.cache);
+    const url = path => new URL(path.slice(store.dir.length), store.url).href;
     for (const path of changed) await cache.put(url(path), new Response(virtualFs.readFile(path).slice()));
     for (const path of removed) await cache.delete(url(path));
   } catch (error) {
-    console.warn("reference index was not stored", error);
+    console.warn(store.cache + " was not updated", error);
   }
 }
 
@@ -209,7 +213,7 @@ function mountPrebuiltIndexes() {
         const files = Array.isArray(manifest.indexes) ? manifest.indexes : [];
         for (const name of files) {
           if (typeof name !== "string" || !name.endsWith(".utsp") || name.includes("/") || name.includes("\\")) continue;
-          const guest = INDEX_DIR + name;
+          const guest = INDEXES.dir + name;
           if (virtualFs.readFile(guest)) continue;
           status("参照照合の索引をダウンロード中…");
           const fileRes = await fetch(REFERENCE_BASE + "indexes/" + encodeURIComponent(name));
@@ -257,8 +261,8 @@ async function init() {
         files: voiceManifest.files,
       } : null,
     });
-    await Promise.all([loadModels(), mountReferenceFiles()]);
-    if (referenceInference) await restoreIndexes();
+    await Promise.all([loadModels(), mountReferenceFiles(), restoreFiles(VOICE_ADAPTATIONS)]);
+    if (referenceInference) await restoreFiles(INDEXES);
   })();
   const [{ instance }] = await Promise.all([wasm, assets]);
   go.run(instance);
@@ -338,7 +342,8 @@ async function handleCall(id, method, requestJSON) {
       }
     }
   }
-  if (referenceInference) await storeIndexes(before);
+  if (method === "synthesize") await storeFiles(VOICE_ADAPTATIONS, before);
+  if (referenceInference) await storeFiles(INDEXES, before);
   const files = changedFiles(before);
   const after = virtualFs.fileVersions();
   const removed = Array.from(before.keys()).filter(path => !after.has(path));

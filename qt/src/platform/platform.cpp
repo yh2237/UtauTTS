@@ -154,6 +154,7 @@ QByteArray platformNativeConfig() {
     const QString tempDir = root.filePath(QStringLiteral("tmp"));
     QDir().mkpath(tempDir);
     config.insert("temp_dir", tempDir);
+    config.insert("cache_dir", QStandardPaths::writableLocation(QStandardPaths::CacheLocation));
 #else
     config.insert("tool_directories", QJsonArray{root.absolutePath()});
 #if defined(Q_OS_WIN)

@@ -650,7 +650,7 @@ test("shared controller does not display or play synthesis from an older revisio
   assert.equal(context.autoplayPreview, true);
 });
 
-test("Worker excludes internal cache and inference files from mirroring and stores utsp indexes", async () => {
+test("Worker excludes internal cache and inference files from mirroring and stores utsp indexes and voice adaptations", async () => {
   const vfs = createVirtualFs();
   const messages = [];
   const stored = new Map();
@@ -672,6 +672,7 @@ test("Worker excludes internal cache and inference files from mirroring and stor
       vfs.mountFile("/cache/UtauTTS/reference-index/babble/oto-babble-v1-abc/babble_000.wav", new Uint8Array([1, 2]));
       vfs.mountFile("/tmp/utautts-inference/0-f16000-abc.f32", new Uint8Array([3, 4, 5, 6]));
       vfs.mountFile("/cache/UtauTTS/reference-index/bank.utsp", new Uint8Array([9, 8, 7]));
+      vfs.mountText("/cache/UtauTTS/voice-adaptation/bank.json", "{}");
       vfs._unlink("/cache/UtauTTS/reference-index/stale.idx");
       vfs.mountText("/tmp/output.wav", "wavdata");
       return '{"ok":true,"result":{}}';
@@ -686,6 +687,7 @@ test("Worker excludes internal cache and inference files from mirroring and stor
   const result = messages.find(message => message.type === "callResult");
   assert.deepEqual(Array.from(result.files, file => file.path), ["/tmp/output.wav"]);
   assert.ok(stored.has("https://utautts.invalid/index/bank.utsp"));
+  assert.ok(stored.has("https://utautts.invalid/voice-adaptation/bank.json"));
   assert.ok(!stored.has("https://utautts.invalid/index/stale.idx"));
   assert.ok(!Array.from(stored.keys()).some(k => k.includes("babble")));
 });

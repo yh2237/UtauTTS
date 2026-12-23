@@ -27,6 +27,7 @@ type Config struct {
 	OpenJTalkDictionary string   `json:"openjtalk_dictionary"`
 	WorldEnginePath     string   `json:"world_engine_path,omitempty"`
 	TempDir             string   `json:"temp_dir,omitempty"`
+	CacheDir            string   `json:"cache_dir,omitempty"`
 	ModelDirectories    []string `json:"model_directories,omitempty"`
 	ToolDirectories     []string `json:"tool_directories,omitempty"`
 }
@@ -46,12 +47,15 @@ type Engine struct {
 }
 
 func New(config Config) (*Engine, error) {
-	if config.TempDir != "" {
-		if err := os.MkdirAll(config.TempDir, 0o755); err != nil {
-			return nil, fmt.Errorf("create temp directory: %w", err)
+	for _, directory := range []struct{ variable, path string }{{"TMPDIR", config.TempDir}, {"XDG_CACHE_HOME", config.CacheDir}} {
+		if directory.path == "" {
+			continue
 		}
-		if err := os.Setenv("TMPDIR", config.TempDir); err != nil {
-			return nil, fmt.Errorf("set TMPDIR: %w", err)
+		if err := os.MkdirAll(directory.path, 0o755); err != nil {
+			return nil, fmt.Errorf("create %s: %w", directory.variable, err)
+		}
+		if err := os.Setenv(directory.variable, directory.path); err != nil {
+			return nil, fmt.Errorf("set %s: %w", directory.variable, err)
 		}
 	}
 	config.VoiceDir = voicebank.ResolveDirectory(config.VoiceDir)
