@@ -58,8 +58,7 @@ async function capturePhone(browser, editorURL) {
     await page.waitForFunction(() => window.utauttsQtModule && window.utauttsQtModule._utauttsCallCompleted);
     await page.waitForTimeout(1500);
     await page.screenshot({ path: path.join(output, "phone-start.png") });
-    await closeStartupWindow(page);
-    await page.waitForTimeout(500);
+    await completeOnboarding(page, true);
     // LINE Seed JPに無い文字（ハングル、簡体字、ピンインの声調）が出ることを写しで確かめる。
     await page.evaluate(value => {
       window.utauttsMountFile("/tmp/utautts-open-project.utautts", new TextEncoder().encode(JSON.stringify(value)));
@@ -109,6 +108,18 @@ async function installTestCalls(page) {
       window.utauttsCallAsync(method, JSON.stringify(request || {}), id);
     });
   });
+}
+
+async function completeOnboarding(page, mobile) {
+  if (mobile) {
+    await page.mouse.click(60, page.viewportSize().height - 34);
+  } else {
+    const box = await page.locator("#qt-shadow-container .qt-window", { hasText: "UtauTTSへようこそ" }).boundingBox();
+    await page.mouse.click(box.x + box.width - 56, box.y + box.height - 28);
+    await page.waitForTimeout(200);
+    await page.mouse.click(500, 300);
+  }
+  await page.waitForTimeout(500);
 }
 
 async function closeStartupWindow(page) {
@@ -175,12 +186,12 @@ async function checkMobilePagesAndDrag(page) {
   await page.setViewportSize({ width: 390, height: 844 });
   await expectMobileLayout(page, true);
   await openMobileMenu(page, "top");
-  await page.mouse.click(140, 678);
+  await page.mouse.click(140, 766);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "mobile-settings-insets.png") });
   await page.mouse.click(364, 24);
   await openMobileMenu(page, "top");
-  await page.mouse.click(140, 722);
+  await page.mouse.click(140, 810);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "mobile-dictionary-open.png") });
   await page.mouse.click(103, 706);
@@ -188,7 +199,7 @@ async function checkMobilePagesAndDrag(page) {
   await page.screenshot({ path: path.join(output, "mobile-dictionary-insets.png") });
   await page.mouse.click(364, 24);
   await openMobileMenu(page, "bottom");
-  await page.mouse.click(140, 674);
+  await page.mouse.click(140, 718);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "mobile-license.png") });
   await page.mouse.click(364, 24);
@@ -215,7 +226,7 @@ async function checkMobileSaveAll(page) {
   const downloads = [];
   page.on("download", download => downloads.push(download.suggestedFilename()));
   await openMobileMenu(page, "top");
-  await page.mouse.click(140, 211);
+  await page.mouse.click(140, 299);
   for (let i = 0; i < 360 && downloads.length < 1; ++i) await page.waitForTimeout(500);
   if (downloads.length < 1) {
     console.error("save-all trace:", await page.evaluate(() => window.utauttsCallTrace));
@@ -230,7 +241,7 @@ async function checkMobileSaveAll(page) {
 async function checkMobilePlayAll(page) {
   const before = await page.evaluate(() => (window.utauttsPlaybackEnds || []).length);
   await openMobileMenu(page, "top");
-  await page.mouse.click(156, 396);
+  await page.mouse.click(156, 484);
   try {
     await page.waitForFunction(count => (window.utauttsPlaybackEnds || []).length >= count + 2, before, { timeout: 120000 });
   } catch (error) {
@@ -410,6 +421,7 @@ async function checkResponsiveState(page) {
         .evaluate(element => getComputedStyle(element).fontFamily);
       assert.ok(titleFont.includes("LINE Seed JP"), "Qt's shadow-root window title must use LINE Seed JP");
       console.log("Qt booted:", mode);
+      if (mode === "responsive") await completeOnboarding(page, mobile);
       await closeStartupWindow(page);
       await expectMobileLayout(page, mobile);
       if (mode === "responsive") {
