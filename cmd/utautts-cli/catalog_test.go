@@ -51,7 +51,7 @@ func TestCLIListsCatalogsWithoutSynthesisArguments(t *testing.T) {
 					t.Fatalf("voicebanks = %#v", items)
 				}
 			case "models":
-				if len(items) != 1 || items[0].(map[string]any)["id"] != "cli-test-model" || catalog["default_id"] != "none" {
+				if len(items) != 2 || items[0].(map[string]any)["id"] != "cli-test-model" || catalog["default_id"] != "none" {
 					t.Fatalf("models = %#v", catalog)
 				}
 			}

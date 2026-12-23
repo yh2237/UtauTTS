@@ -1,8 +1,10 @@
 package tts
 
 import (
+	"math"
 	"testing"
 
+	"github.com/yh2237/UtauTTS/internal/g2p/en"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 )
@@ -35,31 +37,31 @@ func TestEnglishProfileStressDuration(t *testing.T) {
 }
 
 func TestEnglishProfilePitchCurveQuestionVsDeclarative(t *testing.T) {
-	morae := []linguistics.Mora{
-		{Language: "en", WordIndex: 0, Text: "k", Consonant: "k"},
-		{Language: "en", WordIndex: 0, Text: "ae", Vowel: "ae", Stress: 1, StressKnown: true},
-		{Language: "en", WordIndex: 1, Text: "y", Consonant: "y"},
-		{Language: "en", WordIndex: 1, Text: "uw", Vowel: "uw", Stress: 0, StressKnown: true},
-		{Language: "en", WordIndex: 2, Text: "hh", Consonant: "hh"},
-		{Language: "en", WordIndex: 2, Text: "ih", Vowel: "ih", Stress: 1, StressKnown: true},
+	end := func(text string, question bool) float64 {
+		u, err := en.Parse(linguistics.PhonemizerEnglish, text, "", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg := Config{Text: text, IntonationStrength: 4}
+		timings := make([]prosody.MoraTiming, len(u.Morae))
+		cursor := 0.0
+		for i, p := range (englishProfile{}).AdjustPredictions(cfg, nil, u.Morae, nil, nil) {
+			if !u.Morae[i].Pause {
+				timings[i] = prosody.MoraTiming{StartMS: cursor, DurationMS: p.DurationFactor * 120}
+				cursor += timings[i].DurationMS
+			} else {
+				timings[i] = prosody.MoraTiming{StartMS: cursor}
+			}
+		}
+		curve := englishProfile{}.DefaultPitchCurve(cfg, u.Morae, timings, cursor, question)
+		if curve == nil {
+			t.Fatal("expected non-nil pitch curve")
+		}
+		return curve.Cents[len(curve.Cents)-1]
 	}
-	timings := []prosody.MoraTiming{
-		{StartMS: 0, DurationMS: 60},
-		{StartMS: 60, DurationMS: 120},
-		{StartMS: 180, DurationMS: 50},
-		{StartMS: 230, DurationMS: 80},
-		{StartMS: 310, DurationMS: 60},
-		{StartMS: 370, DurationMS: 160},
-	}
-	qCurve := englishProfile{}.DefaultPitchCurve(Config{Text: "Can you hear?", IntonationStrength: 1}, morae, timings, 550, true)
-	dCurve := englishProfile{}.DefaultPitchCurve(Config{Text: "Can you hear.", IntonationStrength: 1}, morae, timings, 550, false)
-	if qCurve == nil || dCurve == nil {
-		t.Fatal("expected non-nil pitch curves")
-	}
-	qEnd := qCurve.Cents[len(qCurve.Cents)-1]
-	dEnd := dCurve.Cents[len(dCurve.Cents)-1]
-	if qEnd <= dEnd+150 {
-		t.Fatalf("yes/no question end %.1fc should be much higher than declarative %.1fc", qEnd, dEnd)
+	question, statement := end("Can you hear me?", true), end("Can you hear me.", false)
+	if question <= statement+300 {
+		t.Fatalf("yes/no question end %.1fc should be much higher than declarative %.1fc", question, statement)
 	}
 }
 
@@ -78,5 +80,18 @@ func TestEnglishPreFortisClipping(t *testing.T) {
 	pCad := englishProfile{}.AdjustPredictions(Config{Text: "Cad."}, nil, cad, nil, nil)
 	if pCat[1].DurationFactor >= pCad[1].DurationFactor {
 		t.Fatalf("pre-fortis vowel %.2f should be shorter than pre-voiced vowel %.2f", pCat[1].DurationFactor, pCad[1].DurationFactor)
+	}
+}
+
+func TestEnglishPhonesPlaceSyllableOnsetsBeforeNotes(t *testing.T) {
+	phone := func(symbol, role string) linguistics.Phone { return linguistics.Phone{Symbol: symbol, Role: role} }
+	morae := []linguistics.Mora{
+		{Language: "en", Text: "k ey p", Vowel: "ey", Stress: 1, Phones: []linguistics.Phone{phone("k", "onset"), phone("ey", "nucleus"), phone("p", "coda")}},
+		{Language: "en", WordIndex: 1, Text: "k aa d", Vowel: "aa", Stress: 1, Phones: []linguistics.Phone{phone("k", "onset"), phone("aa", "nucleus"), phone("d", "coda")}},
+	}
+	phones := englishPhones(Config{Text: "Cape Cod."}, morae, []prosody.MoraTiming{{StartMS: 0, DurationMS: 220}, {StartMS: 220, DurationMS: 250}})
+	if len(phones) != 6 || phones[0].startMS >= 0 || phones[1].startMS != 0 || phones[3].startMS <= phones[2].startMS ||
+		math.Abs(phones[4].startMS-220) > 1e-6 || math.Abs(phones[5].endMS-470) > 1e-6 {
+		t.Fatalf("got %+v", phones)
 	}
 }

@@ -442,6 +442,7 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		ReleaseMS:               request.ReleaseMS,
 		ReleaseSet:              request.ReleaseSet,
 		ProsodyModelPath:        modelPath,
+		NoDefaultPitch:          strings.TrimSpace(request.ModelID) == "none",
 		ManualPitchPath:         request.ManualPitchPath,
 		ManualPitch:             request.ManualPitch,
 		PitchCurve:              request.PitchCurve,
@@ -530,6 +531,9 @@ func (s *Service) referenceDir() string {
 		return ""
 	}
 	for _, model := range s.catalog.Models {
+		if model.Path == "" {
+			continue
+		}
 		dir := filepath.Join(filepath.Dir(model.Path), reference.ReferenceDir)
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			return dir

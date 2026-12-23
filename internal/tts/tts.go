@@ -70,6 +70,7 @@ type Config struct {
 	LeadingPreutteranceMS   float64
 	ProsodyModelPath        string
 	ProsodyModel            *prosody.Model
+	NoDefaultPitch          bool
 	ManualPitchPath         string
 	ManualPitch             *prosody.ManualPitchFile
 	ProsodyFeatures         []prosody.FeatureFrame

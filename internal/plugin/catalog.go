@@ -35,11 +35,18 @@ type Catalog struct {
 	Models   []Model
 }
 
+const EnglishProsodyID = "english-prosody-v5"
+
+var builtinModels = []Model{{
+	ID: EnglishProsodyID, DisplayName: "English Prosody v5", Language: "en",
+	Mode: "builtin", FrameContour: true,
+}}
+
 // DiscoverWithDefaultsは明示ディレクトリを優先し、同梱の既定ディレクトリも探索する。
 func DiscoverWithDefaults(modelDirectories []string) *Catalog {
 	directories := append(append([]string(nil), modelDirectories...), DefaultModelDirectories()...)
 	models, err := DiscoverModels(directories)
-	catalog := &Catalog{Models: models}
+	catalog := &Catalog{Models: append(models, builtinModels...)}
 	if err != nil {
 		catalog.Problems = append(catalog.Problems, err.Error())
 	}

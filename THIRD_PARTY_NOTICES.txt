@@ -376,6 +376,12 @@ BASIC5000_0001-0600 data as the base model of frame-intonation-tcn-v12 with the 
 licenses/MFA-Japanese-NOTICE.txt). Only normalized envelope movement is used to
 retime the voicebank output; no corpus audio or predicted envelope is rendered.
 
+The english-prosody-v5 weights and the English phone durations and levels
+(embedded in the UtauTTS binaries) were trained on and fitted to relative pitch,
+phone durations and phone levels measured from LibriTTS-R (CC BY 4.0) and The LJ
+Speech Dataset 1.1 (public domain); the audio, texts and alignments are not
+bundled. See licenses/ENGLISH-PROSODY-NOTICE.txt.
+
 Reference matching uses Kokoro-82M and Kokoro-82M-v1.1-zh from models/reference,
 redistributed unmodified under the Apache License 2.0, the misaki English
 lexicon, embedded in the binaries with gzip under the Apache License 2.0, and

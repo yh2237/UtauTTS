@@ -145,7 +145,7 @@ func (s *Service) completeProject(ctx context.Context, project *openutau.UtauTTS
 
 func synthesisCurves(cfg tts.Config) []openutau.FrameCurve {
 	curves := make([]openutau.FrameCurve, 1)
-	if cfg.ProsodyModelPath == "" || !cfg.ApplyPitch || cfg.IntonationStrength <= 0 {
+	if cfg.ProsodyModelPath == "" && linguistics.NormalizeLanguage(cfg.Language) != linguistics.LanguageEnglish || !cfg.ApplyPitch || cfg.IntonationStrength <= 0 {
 		return curves
 	}
 	preview, err := tts.PredictProsody(cfg)

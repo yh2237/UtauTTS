@@ -280,3 +280,19 @@ func TestConfigUsesExplicitModelPath(t *testing.T) {
 		t.Fatalf("explicit model path was not preserved: %#v", cfg)
 	}
 }
+
+func TestEnglishPitchModelCanBeTurnedOff(t *testing.T) {
+	service := NewService(plugin.DiscoverWithDefaults(nil), "", "", nil)
+	for id, off := range map[string]bool{"": false, plugin.EnglishProsodyID: false, "none": true} {
+		preview, err := service.PredictProsodyContext(t.Context(), Request{
+			Text: "Hello world.", ModelID: id, Language: "en", Method: tts.MethodWaveformSynthesis,
+			IntonationStrength: 4, ApplyPitch: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (preview.FramePitchCurve == nil) != off {
+			t.Fatalf("model %q: pitch curve = %v", id, preview.FramePitchCurve)
+		}
+	}
+}

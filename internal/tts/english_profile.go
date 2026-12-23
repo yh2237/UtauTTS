@@ -1,7 +1,6 @@
 package tts
 
 import (
-	"math"
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/g2p/en"
@@ -48,16 +47,10 @@ func (englishProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, ti
 	if len(morae) == 0 || len(timings) != len(morae) || durationMS <= 0 {
 		return nil
 	}
-	phrases := buildEnglishProsodicPhrases(cfg.Text, morae, timings, question)
-	curve := synthesizeProsodicContour(phrases, durationMS)
-	if curve == nil {
-		return nil
-	}
-	return scaleAutomaticPitchCurve(curve, cfg.IntonationStrength)
+	return englishPitchCurve(cfg, morae, timings, durationMS, question)
 }
 
 func (englishProfile) ApplyBoundaryTone(_ Config, curve *render.PitchCurve, _ float64, _ bool) *render.PitchCurve {
-	// 英語の境界音調はDefaultPitchCurveのフレーズ単位イントネーションに含める。
 	return curve
 }
 
@@ -143,35 +136,6 @@ func isEnglishCodaMora(m linguistics.Mora) bool {
 	return len(m.Phones) == 1 && m.Phones[0].Role == "coda"
 }
 
-func englishPrecedingOnsetVoicing(morae []linguistics.Mora, index int, phoneMode bool) int {
-	if phoneMode {
-		if index <= 0 || morae[index-1].Pause || morae[index-1].Vowel != "" {
-			return 0
-		}
-		sym := strings.ToLower(morae[index-1].Text)
-		if englishVoicelessObstruents[sym] {
-			return 1
-		}
-		if englishVoicedObstruents[sym] {
-			return -1
-		}
-		return 0
-	}
-	var lastOnset string
-	for _, p := range morae[index].Phones {
-		if p.Role == "onset" {
-			lastOnset = strings.ToLower(p.Symbol)
-		}
-	}
-	if englishVoicelessObstruents[lastOnset] {
-		return 1
-	}
-	if englishVoicedObstruents[lastOnset] {
-		return -1
-	}
-	return 0
-}
-
 func englishRulePredictions(cfg Config, morae []linguistics.Mora, existing []prosody.Prediction) []prosody.Prediction {
 	preds := make([]prosody.Prediction, len(morae))
 	copy(preds, existing)
@@ -207,152 +171,4 @@ func englishRulePredictions(cfg Config, morae []linguistics.Mora, existing []pro
 		preds[i].DurationFactor *= dur / plan.DefaultMoraDurationMS
 	}
 	return preds
-}
-
-func buildEnglishProsodicPhrases(text string, morae []linguistics.Mora, timings []prosody.MoraTiming, question bool) []prosodicPhrase {
-	isFunc, wordText := mapEnglishWordFunctionFlags(text, morae)
-	words := englishTextWords(text)
-	isWhQuestion := question && len(words) > 0 && englishWhWords[words[0]]
-	isExclaim := !question && englishIsExclamation(text)
-	phoneMode := isEnglishPhoneGranularity(morae)
-
-	type rawSpan struct {
-		startIdx int
-		endIdx   int
-		isFinal  bool
-	}
-	var spans []rawSpan
-	curStart := -1
-	for i, m := range morae {
-		if m.Pause {
-			if curStart >= 0 {
-				spans = append(spans, rawSpan{startIdx: curStart, endIdx: i})
-				curStart = -1
-			}
-			continue
-		}
-		if curStart < 0 {
-			curStart = i
-		}
-	}
-	if curStart >= 0 {
-		spans = append(spans, rawSpan{startIdx: curStart, endIdx: len(morae)})
-	}
-	if len(spans) == 0 {
-		return nil
-	}
-	spans[len(spans)-1].isFinal = true
-
-	phrases := make([]prosodicPhrase, 0, len(spans))
-	for _, sp := range spans {
-		startMS := timings[sp.startIdx].StartMS
-		endMS := timings[sp.endIdx-1].StartMS + timings[sp.endIdx-1].DurationMS
-		phDur := math.Max(1.0, endMS-startMS)
-
-		var accentIndices []int
-		var microEvents []prosodicMicroEvent
-		for i := sp.startIdx; i < sp.endIdx; i++ {
-			m := morae[i]
-			if m.Pause || m.Vowel == "" {
-				continue
-			}
-			if m.Stress == 1 && (!isFunc[i] || englishWhWords[wordText[i]]) {
-				accentIndices = append(accentIndices, i)
-			}
-			switch englishPrecedingOnsetVoicing(morae, i, phoneMode) {
-			case 1:
-				microEvents = append(microEvents, prosodicMicroEvent{
-					StartMS: timings[i].StartMS, AmpCents: 28.0, DecayMS: 32.0,
-				})
-			case -1:
-				microEvents = append(microEvents, prosodicMicroEvent{
-					StartMS: timings[i].StartMS, AmpCents: -16.0, DecayMS: 32.0,
-				})
-			}
-		}
-		if len(accentIndices) == 0 {
-			for i := sp.endIdx - 1; i >= sp.startIdx; i-- {
-				if !morae[i].Pause && morae[i].Vowel != "" {
-					accentIndices = append(accentIndices, i)
-					break
-				}
-			}
-		}
-
-		accents := make([]prosodicAccent, 0, len(accentIndices))
-		nuclearIdx := -1
-		if len(accentIndices) > 0 {
-			nuclearIdx = accentIndices[len(accentIndices)-1]
-		}
-		exclaimScale := 1.0
-		if isExclaim {
-			exclaimScale = 1.15
-		}
-		resetPos := -1
-		if len(accentIndices) >= 5 && phDur > 1800 {
-			resetPos = len(accentIndices) / 2
-		}
-		for k, idx := range accentIndices {
-			t := timings[idx]
-			center := t.StartMS + t.DurationMS*0.55
-			step := k
-			if resetPos > 0 && k >= resetPos {
-				step = k - resetPos
-			}
-			amp := 125.0 * math.Pow(0.88, float64(step)) * exclaimScale
-			if idx == nuclearIdx {
-				if sp.isFinal && question && !isWhQuestion {
-					amp = -45.0
-				} else {
-					amp = math.Max(amp, 105.0*exclaimScale)
-				}
-			}
-			sigma := math.Max(75.0, math.Min(135.0, t.DurationMS*0.85))
-			accents = append(accents, prosodicAccent{CenterMS: center, AmpCents: amp, SigmaMS: sigma})
-		}
-
-		declStart := 65.0
-		if phDur > 1500 {
-			declStart = 85.0
-		}
-		declEnd := -65.0
-
-		boundStart := math.Max(startMS, endMS-260.0)
-		if nuclearIdx >= 0 {
-			nucMid := timings[nuclearIdx].StartMS + timings[nuclearIdx].DurationMS*0.5
-			if endMS-nucMid >= 90.0 && endMS-nucMid <= 420.0 {
-				boundStart = nucMid
-			}
-		}
-
-		var bKind prosodicBoundaryKind
-		var bDelta float64
-		switch {
-		case !sp.isFinal:
-			bKind = prosodicBoundaryContinuation
-			bDelta = 65.0
-		case question && !isWhQuestion:
-			bKind = prosodicBoundaryRise
-			bDelta = 230.0
-		case isExclaim:
-			bKind = prosodicBoundaryExclaim
-			bDelta = -125.0
-		default:
-			bKind = prosodicBoundaryFall
-			bDelta = -140.0
-		}
-
-		phrases = append(phrases, prosodicPhrase{
-			StartMS:        startMS,
-			EndMS:          endMS,
-			DeclStartCents: declStart,
-			DeclEndCents:   declEnd,
-			Accents:        accents,
-			MicroEvents:    microEvents,
-			BoundaryKind:   bKind,
-			BoundaryStart:  boundStart,
-			BoundaryDelta:  bDelta,
-		})
-	}
-	return phrases
 }
