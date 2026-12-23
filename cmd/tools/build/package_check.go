@@ -47,6 +47,7 @@ type packageCheck struct {
 	root       string
 	profile    string
 	layout     packageLayout
+	models     []modelFile
 	guiRoot    string
 	serverRoot string
 	workDir    string
@@ -75,6 +76,10 @@ func testReleasePackages(root, releaseRoot, profile string) error {
 	if err != nil {
 		return err
 	}
+	models, err := readModelFiles(filepath.Join(root, "models"))
+	if err != nil {
+		return err
+	}
 	work, err := os.MkdirTemp("", "utautts-package-test-")
 	if err != nil {
 		return err
@@ -87,6 +92,7 @@ func testReleasePackages(root, releaseRoot, profile string) error {
 		root:       root,
 		profile:    profile,
 		layout:     layout,
+		models:     models,
 		guiRoot:    filepath.Join(work, "gui"),
 		serverRoot: filepath.Join(work, "server"),
 		workDir:    filepath.Join(work, "work"),
@@ -252,10 +258,12 @@ func (t *packageCheck) checkPackage(pkg string, gui bool) error {
 		"runtime/utautts-world-engine" + l.lib,
 		"runtime/utautts-openjtalk-engine" + l.lib,
 		"models/README.md",
-		"models/frame-intonation-tcn-v12.json",
 		"resamplers/README.md",
 		"wavtools/README.md",
 		"utautts-server" + l.exe,
+	}
+	for _, model := range t.models {
+		required = append(required, "models/"+model.Name)
 	}
 	absent := []string{
 		"Dependencies",
@@ -333,18 +341,14 @@ func (t *packageCheck) checkPackage(pkg string, gui bool) error {
 }
 
 func (t *packageCheck) checkModelNotices(pkg string) error {
-	notices, err := loadModelNoticeFiles(filepath.Join(pkg, "models"))
+	models, err := loadModelNotices(filepath.Join(pkg, "models"))
 	if err != nil {
 		return err
 	}
-	embedded, err := loadEmbeddedModelNotices(filepath.Join(t.root, "internal"))
-	if err != nil {
-		return err
-	}
-	for _, model := range append(notices, embedded...) {
-		for _, rel := range model.notices {
+	for _, model := range models {
+		for _, rel := range model.LicenseNotices {
 			if err := samePackageFile(filepath.Join(pkg, filepath.FromSlash(rel)), filepath.Join(t.root, filepath.FromSlash(rel))); err != nil {
-				return fmt.Errorf("%s: %w", model.name, err)
+				return fmt.Errorf("%s: %w", model.Name, err)
 			}
 		}
 	}
@@ -472,6 +476,10 @@ func (t *packageCheck) runCLI() error {
 	if err != nil {
 		return err
 	}
+	model, err := defaultModel(t.models, modelKindProsody, "ja")
+	if err != nil {
+		return err
+	}
 	cli := filepath.Join(t.guiRoot, "tools", "utautts-cli"+t.layout.exe)
 	base := []string{"--voicebank", voicebank, "--text", packageSmokeText, "--method", "waveform-synthesis"}
 	for _, run := range []struct {
@@ -479,7 +487,7 @@ func (t *packageCheck) runCLI() error {
 		extra []string
 	}{
 		{"cli-smoke.wav", nil},
-		{"cli-world-pitch.wav", []string{"--prosody", "frame-intonation-tcn-v12", "--apply-pitch", "--intonation-strength", "1"}},
+		{"cli-world-pitch.wav", []string{"--prosody", model.ID, "--apply-pitch", "--intonation-strength", "1"}},
 	} {
 		out := filepath.Join(t.workDir, run.name)
 		args := append(append(append([]string{}, base...), run.extra...), "--out", out)
@@ -572,6 +580,10 @@ func (t *packageCheck) runServer() error {
 }
 
 func (t *packageCheck) exerciseServer(base string) error {
+	model, err := defaultModel(t.models, modelKindProsody, "ja")
+	if err != nil {
+		return err
+	}
 	for _, name := range []string{"models", "settings"} {
 		data, err := serverRequest(http.MethodGet, base+"/api/"+name, nil, 5*time.Second)
 		if err != nil {
@@ -603,7 +615,7 @@ func (t *packageCheck) exerciseServer(base string) error {
 	}
 	for _, body := range []map[string]any{
 		request(map[string]any{"mora_duration_ms": 120}),
-		request(map[string]any{"model_id": "frame-intonation-tcn-v12", "intonation_strength": 1, "apply_pitch": true}),
+		request(map[string]any{"model_id": model.ID, "intonation_strength": 1, "apply_pitch": true}),
 	} {
 		wav, err := serverRequest(http.MethodPost, base+"/api/synthesize/audio", body, 2*time.Minute)
 		if err != nil {

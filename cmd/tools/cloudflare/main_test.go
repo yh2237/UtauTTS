@@ -32,7 +32,7 @@ func fixture(t *testing.T) (string, string) {
 		write(name, "// host")
 	}
 	write("index.html", `<script src="./config.js"></script><script src="./asset-paths.js"></script><script src="./bootstrap.js"></script>`)
-	write("web/dist/models/manifest.json", `{"models":["model.json"]}`)
+	write("web/dist/models/manifest.json", `{"models":["model.json","model.safetensors"]}`)
 	write("web/dist/openjtalk/dict-manifest.json", `{"files":["sys.dic"]}`)
 	write("web/dist/voice/manifest.json", `{"files":{"音声/a.wav":4}}`)
 	write("web/dist/models/model.json", "{}")
@@ -90,6 +90,11 @@ func TestPackage(t *testing.T) {
 	}
 	if keys["utautts/releases/v1.2.3-abc-123-1/editor.html"].ContentType != "text/html; charset=utf-8" || keys["utautts/releases/v1.2.3-abc-123-1/app/bootstrap.js"].ContentType != "application/javascript" {
 		t.Fatalf("editor files are not uploaded with the release: %v", m.Assets)
+	}
+	for name, contentType := range map[string]string{"model.json": "application/json", "model.safetensors": "application/octet-stream"} {
+		if got := keys["utautts/releases/v1.2.3-abc-123-1/web/dist/models/"+name]; got.ContentType != contentType || got.CacheControl != "" {
+			t.Errorf("%s: %+v", name, got)
+		}
 	}
 	if m.Editor != "editor/" || m.Pointer == nil || m.Pointer.Key != "utautts/releases/current.json" || m.Pointer.CacheControl != "no-cache" {
 		t.Fatalf("release must replace the current editor pointer: %q %+v", m.Editor, m.Pointer)

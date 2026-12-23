@@ -22,8 +22,7 @@ func cmdWebGo(root string, args []string) error {
 
 	webDir := filepath.Join(root, "web")
 	distDir := filepath.Join(webDir, "dist")
-	modelsDist := filepath.Join(distDir, "models")
-	if err := os.MkdirAll(modelsDist, 0o755); err != nil {
+	if err := os.MkdirAll(distDir, 0o755); err != nil {
 		return err
 	}
 
@@ -80,34 +79,9 @@ func cmdWebGo(root string, args []string) error {
 		}
 	}
 
-	if existing, err := filepath.Glob(filepath.Join(modelsDist, "*.json")); err == nil {
-		for _, p := range existing {
-			_ = os.Remove(p)
-		}
-	}
-	modelFiles, err := filepath.Glob(filepath.Join(root, "models", "*.json"))
-	if err != nil {
+	if err := stageWebModels(filepath.Join(root, "models"), filepath.Join(distDir, "models")); err != nil {
 		return err
 	}
-	sort.Strings(modelFiles)
-	var modelNames []string
-	for _, src := range modelFiles {
-		name := filepath.Base(src)
-		if err := copyFile(src, filepath.Join(modelsDist, name)); err != nil {
-			return err
-		}
-		modelNames = append(modelNames, name)
-	}
-	manifestBytes, err := json.Marshal(struct {
-		Models []string `json:"models"`
-	}{Models: modelNames})
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(modelsDist, "manifest.json"), manifestBytes, 0o644); err != nil {
-		return err
-	}
-	fmt.Printf("Bundled models: %s\n", strings.Join(modelNames, ", "))
 
 	voiceZips, _ := filepath.Glob(filepath.Join(root, "voice", "*.zip"))
 	sort.Strings(voiceZips)
@@ -136,6 +110,24 @@ func cmdWebGo(root string, args []string) error {
 
 	fmt.Printf("Built %s\n", distDir)
 	return nil
+}
+
+func stageWebModels(modelsDir, distDir string) error {
+	if err := os.RemoveAll(distDir); err != nil {
+		return err
+	}
+	names, err := copyModelFiles(modelsDir, distDir)
+	if err != nil {
+		return err
+	}
+	manifest, err := json.Marshal(struct {
+		Models []string `json:"models"`
+	}{Models: names})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Bundled models: %s\n", strings.Join(names, ", "))
+	return os.WriteFile(filepath.Join(distDir, "manifest.json"), manifest, 0o644)
 }
 
 func cmdWebWorld(root string, args []string) error {

@@ -43,7 +43,8 @@ function mountTree(virtualFs, hostDir, guestDir) {
   };
 
   const virtualFs = installVirtualFs({ cwd: "/" });
-  virtualFs.mountFile("/models/frame-intonation-tcn-v12.json", new Uint8Array(fs.readFileSync(path.join(ROOT, "models", "frame-intonation-tcn-v12.json"))));
+  for (const name of fs.readdirSync(path.join(ROOT, "models")).filter(name => /\.(json|safetensors)$/.test(name)))
+    virtualFs.mountFile("/models/" + name, new Uint8Array(fs.readFileSync(path.join(ROOT, "models", name))));
   mountTree(virtualFs, path.join(REFERENCE_DIR, "fs"), "/models/reference");
   mountTree(virtualFs, VOICE_DIR, "/voice/" + VOICE_NAME);
 

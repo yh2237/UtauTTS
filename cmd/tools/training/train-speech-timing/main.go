@@ -34,7 +34,7 @@ func main() {
 	flag.StringVar(&c.Dataset, "dataset", "", "version-1 JSONL with id and audio_path")
 	flag.StringVar(&c.Alignments, "alignments", "", "MFA alignment directory")
 	flag.StringVar(&c.Corpus, "corpus", "", "token corpus JSONL with phone spans (language-specific vocabulary)")
-	flag.StringVar(&c.Language, "language", "ja", "training language for the model id: ja, en")
+	flag.StringVar(&c.Language, "language", "ja", "training language for the model id and metadata: ja, en")
 	flag.StringVar(&c.WorldEngine, "world-engine", "runtime/utautts-world-engine.dll", "WORLD engine DLL")
 	flag.StringVar(&c.Cache, "cache", "out/speech-timing-target/go-features.gob", "Go feature cache")
 	flag.StringVar(&c.Out, "out", filepath.Join("out", "speech-timing-target", fmt.Sprintf("go-model-%d.safetensors", stamp)), "new best inference weights path")
@@ -106,45 +106,46 @@ func totalFrames(items []utterance) int {
 	return n
 }
 
-func checkpointMetadata(score float64, step int, trainingCorpus, license string, notices []string, phones, modelID string, f0Head bool, f0Teacher bool, f0Dilations []int) map[string]string {
+func checkpointMetadata(c trainingConfig, score float64, step int, phones string) map[string]string {
+	notices := c.Notices
 	if len(notices) == 0 {
-		notices = []string{"licenses/TSUKUYOMI-CORPUS.txt", "licenses/MINNADE-JSUT-CORPUS.txt", "licenses/MFA-Japanese-NOTICE.txt"}
+		notices = noticeFlags{"licenses/TSUKUYOMI-CORPUS.txt", "licenses/MINNADE-JSUT-CORPUS.txt", "licenses/MFA-Japanese-NOTICE.txt"}
 	}
-	if f0Head {
-		modelID += "-f0"
+	language := strings.ToLower(strings.TrimSpace(c.Language))
+	if language == "" || language == "ja-jp" {
+		language = "ja"
 	}
-	if f0Teacher {
-		modelID += "-distill"
+	modelID, displayName := "speech-timing-target-v1", "Speech Timing Target v1"
+	if language != "ja" {
+		modelID, displayName = "speech-timing-target-"+language+"-v1", "Speech Timing Target "+language+" v1"
 	}
-	meta := map[string]string{"id": modelID, "format": "utautts-speech-timing-tcn-1", "phones": phones,
+	if c.F0Head {
+		modelID, displayName = modelID+"-f0", displayName+" F0"
+	}
+	if c.F0Teacher != "" {
+		modelID, displayName = modelID+"-distill", displayName+" distill"
+	}
+	meta := map[string]string{"id": modelID, "display_name": displayName, "kind": "timing", "language": language,
+		"version": "1", "default_priority": "100", "format": "utautts-speech-timing-tcn-1", "phones": phones,
 		"kernel": "5", "dilations": "1 2 4 8 1 2 4 8", "frame_ms": "10.0", "mels": "80",
-		"license": license, "training_corpus": trainingCorpus, "license_notices": strings.Join(notices, " "),
+		"license": c.License, "training_corpus": c.TrainingCorpus, "license_notices": strings.Join(notices, " "),
 		"valid_l1": fmt.Sprintf("%.4f", score), "steps": fmt.Sprint(step)}
-	if f0Head {
+	if c.F0Head {
 		meta["f0"] = "1"
 		meta["f0_context"] = fmt.Sprint(f0ContextWidth())
 		if f0PositionInput {
 			meta["f0_position"] = "1"
 		}
 		meta["f0_kernel"] = "5"
-		meta["f0_dilations"] = dilationText(f0Dilations)
+		meta["f0_dilations"] = dilationText(c.F0Dilations)
 		meta["f0_pos"] = strings.Join(posVocab, " ")
 		meta["f0_pos_group1"] = strings.Join(posGroup1Vocab, " ")
 		meta["energy"] = "1"
 	}
-	if f0Teacher {
+	if c.F0Teacher != "" {
 		meta["f0_scale"] = "100"
 	}
 	return meta
-}
-
-func modelIDForLanguage(language string) string {
-	switch strings.ToLower(strings.TrimSpace(language)) {
-	case "", "ja", "ja-jp":
-		return "speech-timing-target-v1"
-	default:
-		return "speech-timing-target-" + strings.ToLower(strings.TrimSpace(language)) + "-v1"
-	}
 }
 
 type noticeFlags []string

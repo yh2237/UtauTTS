@@ -450,22 +450,8 @@ func stageAndroidRuntimeAssets(root, assetsOut string) (string, string, error) {
 	if err := resetDirUnder(filepath.Join(root, "build"), staging); err != nil {
 		return "", "", err
 	}
-	modelFiles, err := filepath.Glob(filepath.Join(root, "models", "*.json"))
-	if err != nil {
+	if _, err := copyModelFiles(filepath.Join(root, "models"), filepath.Join(staging, "models")); err != nil {
 		return "", "", err
-	}
-	if len(modelFiles) == 0 {
-		return "", "", fmt.Errorf("no prosody model JSON was found under %s", filepath.Join(root, "models"))
-	}
-	sort.Strings(modelFiles)
-	modelDir := filepath.Join(staging, "models")
-	if err := os.MkdirAll(modelDir, 0o755); err != nil {
-		return "", "", err
-	}
-	for _, src := range modelFiles {
-		if err := copyFile(src, filepath.Join(modelDir, filepath.Base(src))); err != nil {
-			return "", "", fmt.Errorf("copying model %s: %w", filepath.Base(src), err)
-		}
 	}
 	if _, err := ensureOpenJTalkDictionary(filepath.Join(root, "build", "cache"), filepath.Join(staging, "runtime")); err != nil {
 		return "", "", err

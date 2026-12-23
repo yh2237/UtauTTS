@@ -181,27 +181,15 @@ func cmdTest(root string, args []string) error {
 
 func stageModels(root, profile string, packageDirs ...string) error {
 	sourceModels := filepath.Join(root, "models")
-	jsonModels, err := filepath.Glob(filepath.Join(sourceModels, "*.json"))
-	if err != nil {
-		return err
-	}
-	if len(jsonModels) == 0 {
-		return fmt.Errorf("no bundled prosody models found under models/; install models with `go run ./cmd/tools/build install-model`")
-	}
 	readmePath := filepath.Join(sourceModels, "README.md")
 	if !fileExists(readmePath) {
-		return fmt.Errorf("models/README.md is required when bundling prosody models")
+		return fmt.Errorf("models/README.md is required when bundling models")
 	}
 
 	for _, pkgDir := range packageDirs {
 		dstModels := filepath.Join(pkgDir, "models")
-		if err := os.MkdirAll(dstModels, 0o755); err != nil {
+		if _, err := copyModelFiles(sourceModels, dstModels); err != nil {
 			return err
-		}
-		for _, src := range jsonModels {
-			if err := copyFile(src, filepath.Join(dstModels, filepath.Base(src))); err != nil {
-				return err
-			}
 		}
 		if err := copyFile(readmePath, filepath.Join(dstModels, "README.md")); err != nil {
 			return err
@@ -219,7 +207,7 @@ func stageModels(root, profile string, packageDirs ...string) error {
 				}
 			}
 		}
-		if err := copyModelNotices(dstModels, filepath.Join(root, "internal"), pkgDir, root, false); err != nil {
+		if err := copyModelNotices(dstModels, pkgDir, root, false); err != nil {
 			return err
 		}
 	}

@@ -35,7 +35,7 @@ function testVoiceName() {
   }
   return "テスト音源";
 }
-const MODEL_PATH = "/models/frame-intonation-tcn-v12.json";
+const MODEL_DIR = path.join(ROOT, "models");
 const DICT_PATH = "/dict";
 const OUTPUT_PATH = "/out/utautts.wav";
 
@@ -94,7 +94,8 @@ function call(method, request) {
 
 (async () => {
   const virtualFs = installVirtualFs({ cwd: "/" });
-  virtualFs.mountFile(MODEL_PATH, new Uint8Array(fs.readFileSync(path.join(ROOT, "models", "frame-intonation-tcn-v12.json"))));
+  for (const name of fs.readdirSync(MODEL_DIR).filter(name => /\.(json|safetensors)$/.test(name)))
+    virtualFs.mountFile("/models/" + name, new Uint8Array(fs.readFileSync(path.join(MODEL_DIR, name))));
   console.log("voicebank files:", mountTree(virtualFs, VOICE_DIR, VOICE_PATH));
 
   await loadWorld();
@@ -110,7 +111,7 @@ function call(method, request) {
   await waitFor(() => globalThis.utauttsWasm && globalThis.utauttsWasm.call, 10000);
 
   const text = process.argv[2] || "こんにちは、今日はいい天気です。";
-  const modelID = call("models").models[0].id;
+  const modelID = call("models").models.find(model => (model.kind || "prosody") === "prosody" && model.language === "ja").id;
   const voicebankID = call("voicebanks").voicebanks[0].id;
   const base = {
     text,

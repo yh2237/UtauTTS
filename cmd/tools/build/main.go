@@ -76,9 +76,9 @@ Assets & Checks:
   licenses            Collect third-party and Qt licenses into a package directory
   collect-go-licenses Collect Go runtime and module licenses into a package directory
   verify-go-licenses  Verify a package's licenses/Go directory matches go.mod
-  model-licenses      Copy or verify model license notices from models/ and embedded safetensors
+  model-licenses      Copy or verify license notices of the models in models/
   verify-qt-sbom      Verify Qt SBOM files and reject bundled FFmpeg in a GUI package
-  install-model       Validate and install a prosody model JSON into models/
+  install-model       Validate and install a model (JSON or safetensors) into models/
   subset-icons        Regenerate qt/fonts/MaterialSymbolsOutlined-subset.ttf via fontTools
   check               Validate release metadata in internal/appinfo/appinfo.json
   check-relocations   Verify a Linux ELF binary has no COPY or TEXTREL relocations
