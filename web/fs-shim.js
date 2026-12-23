@@ -107,10 +107,6 @@ function createVirtualFs(options) {
     return rel !== null && remoteFileSizes.has(rel);
   }
 
-  function remoteChildren(rel) {
-    return rel !== null ? remoteChildMap.get(rel) : undefined;
-  }
-
   const remoteChildrenArrayCache = new Map();
   function remoteChildrenArray(rel) {
     let arr = remoteChildrenArrayCache.get(rel);
