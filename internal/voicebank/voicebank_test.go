@@ -210,7 +210,7 @@ func TestEntryValidationRejectsExtremeOtoValues(t *testing.T) {
 }
 
 func TestExplicitMainAliasKindsStayAlignedAfterSkippingEmptyNames(t *testing.T) {
-	candidates := explicitMainAliasCandidates([]string{"", "- ni"}, []string{"cv", "vcv"}, "ni")
+	candidates := explicitMainAliasCandidates([]string{"", "- ni"}, []string{"cv", "vcv"}, nil, "ni")
 	if len(candidates) != 1 || candidates[0].name != "- ni" || candidates[0].kind != AliasVCV || candidates[0].tier != 1 {
 		t.Fatalf("candidates = %+v", candidates)
 	}

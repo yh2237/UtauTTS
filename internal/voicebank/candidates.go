@@ -17,16 +17,20 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 	transitionSpecs := vcAliasCandidates(previousVowel, consonant, policy)
 	explicitCandidates := aliases != nil && len(aliases.Main) > 0
 	if explicitCandidates {
-		candidateSpecs = explicitMainAliasCandidates(aliases.Main, aliases.MainKinds, mora.Text)
-		transitionSpecs = explicitAliasCandidates(aliases.Transition, AliasVC)
+		candidateSpecs = explicitMainAliasCandidates(aliases.Main, aliases.MainKinds, aliases.MainSpans, mora.Text)
+		transitionSpecs = explicitAliasCandidates(aliases.Transition, aliases.TransitionSpans, AliasVC)
 		if policy == AliasPolicyCVOnly {
 			transitionSpecs = nil
 		}
 	}
 	var endingSpecs [][]aliasCandidate
 	if aliases != nil {
-		for _, endingAliases := range aliases.Endings {
-			endingSpecs = append(endingSpecs, explicitAliasCandidates(endingAliases, AliasOther))
+		for index, endingAliases := range aliases.Endings {
+			var spans []PhoneSpan
+			if index < len(aliases.EndingSpans) {
+				spans = aliases.EndingSpans[index]
+			}
+			endingSpecs = append(endingSpecs, explicitAliasCandidates(endingAliases, spans, AliasOther))
 		}
 	}
 	if hasAffix {
@@ -54,12 +58,8 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 		}
 	}
 	if explicitCandidates && aliases.MainFirstAvailable {
-		for _, candidate := range candidateSpecs {
-			if c.hasUsableCandidateEntries([]aliasCandidate{candidate}) {
-				candidateSpecs = []aliasCandidate{candidate}
-				break
-			}
-		}
+		candidateSpecs = c.firstUsable(candidateSpecs)
+		transitionSpecs = c.firstUsable(transitionSpecs)
 	}
 	if !explicitCandidates && previousVowel == "cl" && !c.hasUsableCandidateEntries(candidateSpecs) {
 		// 促音後は無音から始まるため、単独音がなければ語頭形を使う。
@@ -186,7 +186,7 @@ func (p *positionBuilder) validatedEntries(alias string, entries []oto.Entry) []
 func (p *positionBuilder) selection(spec aliasCandidate, kind AliasKind, validated validatedEntry) Selection {
 	c := p.context
 	return Selection{
-		Position: p.position, Mora: p.mora, Alias: spec.name, Kind: kind,
+		Position: p.position, Mora: p.mora, Alias: spec.name, Kind: kind, Span: spec.span,
 		FallbackTier: spec.tier, Entry: validated.entry,
 		TargetScore: validatedCandidateScore(spec.tier, validated.entry, validated.validation),
 		SubbankID:   c.subbank.ID, Color: c.subbank.Color, RequestedTone: c.requestedTone,
@@ -287,6 +287,15 @@ func steadyVowelEntry(entry oto.Entry, alias string) (oto.Entry, bool) {
 	return derived, true
 }
 
+func (c candidateContext) firstUsable(candidates []aliasCandidate) []aliasCandidate {
+	for index := range candidates {
+		if c.hasUsableCandidateEntries(candidates[index : index+1]) {
+			return candidates[index : index+1]
+		}
+	}
+	return candidates
+}
+
 func (c candidateContext) hasUsableCandidateEntries(candidates []aliasCandidate) bool {
 	for _, candidate := range candidates {
 		for _, entry := range c.bank.Entries[candidate.name] {
@@ -303,19 +312,27 @@ type aliasCandidate struct {
 	tier       int
 	kind       AliasKind
 	equivalent bool
+	span       PhoneSpan
 }
 
-func explicitAliasCandidates(names []string, kind AliasKind) []aliasCandidate {
+func spanAt(spans []PhoneSpan, index int) PhoneSpan {
+	if index < len(spans) {
+		return spans[index]
+	}
+	return PhoneSpan{}
+}
+
+func explicitAliasCandidates(names []string, spans []PhoneSpan, kind AliasKind) []aliasCandidate {
 	result := make([]aliasCandidate, 0, len(names))
 	for tier, name := range names {
 		if name = strings.TrimSpace(name); name != "" {
-			result = append(result, aliasCandidate{name: name, tier: tier, kind: kind})
+			result = append(result, aliasCandidate{name: name, tier: tier, kind: kind, span: spanAt(spans, tier)})
 		}
 	}
 	return uniqueCandidates(result)
 }
 
-func explicitMainAliasCandidates(names, kinds []string, fallback string) []aliasCandidate {
+func explicitMainAliasCandidates(names, kinds []string, spans []PhoneSpan, fallback string) []aliasCandidate {
 	result := make([]aliasCandidate, 0, len(names))
 	for tier, name := range names {
 		name = strings.TrimSpace(name)
@@ -336,7 +353,7 @@ func explicitMainAliasCandidates(names, kinds []string, fallback string) []alias
 		if name == fallback {
 			kind = AliasCV
 		}
-		result = append(result, aliasCandidate{name: name, tier: tier, kind: kind})
+		result = append(result, aliasCandidate{name: name, tier: tier, kind: kind, span: spanAt(spans, tier)})
 	}
 	return uniqueCandidates(result)
 }
@@ -364,9 +381,12 @@ func (c candidateContext) preferOriginalKanaCandidates(candidates []aliasCandida
 func affixCandidatesWithFallback(base []aliasCandidate, affix Affix, allowUnprefixed bool) []aliasCandidate {
 	result := make([]aliasCandidate, 0, len(base)*2)
 	for _, candidate := range base {
-		result = append(result, aliasCandidate{name: affix.Prefix + candidate.name + affix.Suffix, tier: candidate.tier, kind: candidate.kind, equivalent: candidate.equivalent})
+		affixed := candidate
+		affixed.name = affix.Prefix + candidate.name + affix.Suffix
+		result = append(result, affixed)
 		if allowUnprefixed {
-			result = append(result, aliasCandidate{name: candidate.name, tier: candidate.tier + 1, kind: candidate.kind, equivalent: candidate.equivalent})
+			candidate.tier++
+			result = append(result, candidate)
 		}
 	}
 	return uniqueCandidates(result)

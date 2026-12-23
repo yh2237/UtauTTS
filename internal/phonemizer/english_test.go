@@ -2,6 +2,7 @@ package phonemizer
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -89,7 +90,7 @@ func TestEnglishCVAliases(t *testing.T) {
 	if utterance.Morae[1].Text != "ah" || hints[1].Main[0] != "-ah" {
 		t.Fatalf("medial vowel = %#v", hints[1])
 	}
-	if utterance.Morae[2].Text != "l" || hints[2].Main[0] != "l" {
+	if utterance.Morae[2].Text != "l" || hints[2].Main[0] != "ah l" || !slices.Contains(hints[2].Main, "l") {
 		t.Fatalf("medial consonant = %#v", hints[2])
 	}
 	if got := hints[3].Endings; len(got) != 1 || got[0][0] != "ow -" || got[0][1] != "ow-" {
@@ -98,6 +99,23 @@ func TestEnglishCVAliases(t *testing.T) {
 	vowelUtterance, vowelHints := parseAndHints(t, linguistics.PhonemizerEnglishCV, "", "AA1 R", nil, voicebank.PresampConfig{})
 	if vowelUtterance.Morae[0].Text != "aa" || vowelHints[0].Main[0] != "-aa" {
 		t.Fatalf("phrase-initial vowel = %#v", vowelHints[0])
+	}
+}
+
+func TestCVClusterDoesNotCrossWordBoundary(t *testing.T) {
+	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishCV, "", "P L IY1 Z | S EH1 N D", nil, voicebank.PresampConfig{})
+	if !slices.Contains(hints[1].Main, "p l") || !slices.Contains(hints[1].Main, "l") || slices.Contains(hints[4].Main, "z s") {
+		t.Fatalf("cluster=%v word onset=%v", hints[1].Main, hints[4].Main)
+	}
+}
+
+func TestCVFinalStopReplacesStandaloneConsonant(t *testing.T) {
+	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishCV, "", "K AE1 T | K AE1 T | SP | S IH1 S", nil, voicebank.PresampConfig{})
+	if !slices.Contains(hints[2].Main, "t") || slices.Contains(hints[2].Main, "t -") || !hints[5].MainFirstAvailable || len(hints[5].Endings) != 0 || !slices.Contains(hints[5].Main, "t -") || !slices.Contains(hints[5].Main, "t") {
+		t.Fatalf("medial and terminal stops: %+v, %+v", hints[2], hints[5])
+	}
+	if len(hints[9].Endings) == 0 {
+		t.Fatal("lost sustained fricative release")
 	}
 }
 
@@ -122,8 +140,12 @@ func TestEnglishVCCVAliases(t *testing.T) {
 
 	// IH+NGとsp語末のVCCV特例も保持する。
 	_, ihNg := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "S IH1 NG", nil, voicebank.PresampConfig{})
-	if ihNg[0].Endings[0][0] != "1 ng" || ihNg[0].Endings[0][1] != "1ng" {
+	if ihNg[0].Endings[0][0] != "1 ng-" || !containsString(ihNg[0].Endings[0], "1ng") {
 		t.Fatalf("ih+ng endings = %#v", ihNg[0].Endings)
+	}
+	_, he := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "HH IY1 | HH Y UW1 JH", nil, voicebank.PresampConfig{})
+	if he[0].Main[0] != "-hhE" || he[1].Main[0] != "hhyo" {
+		t.Fatalf("h aliases=%q %q", he[0].Main, he[1].Main)
 	}
 	_, sp := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "G R AE1 S P", nil, voicebank.PresampConfig{})
 	if !containsString(sp[0].Endings[0], "@ sp") {
@@ -131,32 +153,21 @@ func TestEnglishVCCVAliases(t *testing.T) {
 	}
 }
 
-func TestEnglishVowelInitialSyllableGeneratesVVTransition(t *testing.T) {
+func TestEnglishVowelInitialSyllableUsesVowelPair(t *testing.T) {
 	for _, tc := range []struct {
-		name       string
-		phonemizer string
-		reading    string
-		previous   string
-		next       []string
-		mainFirst  string
+		name, phonemizer, reading string
+		want                      []string
 	}{
-		{"delta", linguistics.PhonemizerEnglishDelta, "M IY1 | AH0 T", "i", []string{"@", "V"}, "@"},
-		{"vccv", linguistics.PhonemizerEnglishVCCV, "M IY1 | AE1 T", "E", []string{"@"}, "@"},
+		{"delta", linguistics.PhonemizerEnglishDelta, "M IY1 | AH0 T", []string{"i @-", "i@-", "i @", "i@", "i V-", "iV-", "i V", "iV", "@", "V"}},
+		{"vccv", linguistics.PhonemizerEnglishVCCV, "M IY1 | AE1 T", []string{"E @-", "E@-", "E @", "E@", "y@", "@"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, hints := parseAndHints(t, tc.phonemizer, "", tc.reading, nil, voicebank.PresampConfig{})
-			if len(hints) != 2 || hints[1].Main[0] != tc.mainFirst {
+			if len(hints) != 2 || !reflect.DeepEqual(hints[1].Main, tc.want) || len(hints[1].Transition) != 0 {
 				t.Fatalf("hints=%#v", hints)
 			}
-			transition := hints[1].Transition
-			// 母音始まりはVCではなくVV候補になる。
-			for _, next := range tc.next {
-				if !containsString(transition, tc.previous+" "+next) {
-					t.Fatalf("missing VV %q: %#v", tc.previous+" "+next, transition)
-				}
-				if !containsString(transition, tc.previous+next) {
-					t.Fatalf("missing compact VV %q: %#v", tc.previous+next, transition)
-				}
+			if first, last := hints[1].MainSpans[0], hints[1].MainSpans[len(tc.want)-1]; first.First != -1 || last.First != 0 {
+				t.Fatalf("spans=%v", hints[1].MainSpans)
 			}
 		})
 	}
@@ -169,14 +180,6 @@ func TestEnglishOnsetSyllableKeepsVCTransition(t *testing.T) {
 	}
 	if got := hints[1].Transition; len(got) != 1 || got[0] != "i t" {
 		t.Fatalf("onset must keep VC transition: %#v", got)
-	}
-}
-
-func TestEnglishVowelTransitionPrefersDashThenFallback(t *testing.T) {
-	got := combineEnglishVowelTransitionAliases([]string{"i"}, []string{"@"}, " ")
-	want := []string{"i @-", "i@-", "i @", "i@"}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("dash release must lead then fall back: %#v", got)
 	}
 }
 
@@ -193,13 +196,13 @@ func TestEnglishCVVCKeepsFinalConsonant(t *testing.T) {
 
 func TestEnglishCVVCSplitsFinalCluster(t *testing.T) {
 	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "", "T EH1 K S T", nil, voicebank.PresampConfig{})
-	if len(hints) != 1 || len(hints[0].Endings) != 2 {
+	if len(hints) != 1 || len(hints[0].Endings) != 4 {
 		t.Fatalf("hints=%#v", hints)
 	}
-	if hints[0].Endings[0][0] != "E k" || hints[0].Endings[1][0] != "k st-" {
+	if hints[0].Endings[0][0] != "E k" || hints[0].Endings[1][0] != "k st-" || hints[0].Endings[2][0] != "s t-" {
 		t.Fatalf("endings=%#v", hints[0].Endings)
 	}
-	for _, alias := range []string{"k st", "kst", "st-", "st"} {
+	for _, alias := range []string{"k st", "kst", "k s-"} {
 		if !containsString(hints[0].Endings[1], alias) {
 			t.Fatalf("missing fallback %q: %#v", alias, hints[0].Endings[1])
 		}
@@ -208,11 +211,11 @@ func TestEnglishCVVCSplitsFinalCluster(t *testing.T) {
 
 func TestEnglishFinalClusterCanUseLastConsonantAlone(t *testing.T) {
 	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "world", "", nil, voicebank.PresampConfig{})
-	if len(hints) != 1 || len(hints[0].Endings) != 2 {
+	if len(hints) != 1 || len(hints[0].Endings) != 3 {
 		t.Fatalf("hints=%#v", hints)
 	}
-	if !containsString(hints[0].Endings[1], "d") {
-		t.Fatalf("d fallback missing: %#v", hints[0].Endings[1])
+	if !containsString(hints[0].Endings[2], "d") {
+		t.Fatalf("d fallback missing: %#v", hints[0].Endings[2])
 	}
 }
 
@@ -221,11 +224,10 @@ func TestEnglishSyllabificationSplitsIllegalOnset(t *testing.T) {
 	if len(hints) != 2 || utterance.Morae[1].Consonant != "l" {
 		t.Fatalf("morae=%#v hints=%#v", utterance.Morae, hints)
 	}
-	if len(hints[0].Endings) != 2 || hints[0].Endings[0][0] != "{ t" || hints[0].Endings[1][0] != "t l-" {
+	if len(hints[0].Endings) != 2 || hints[0].Endings[0][0] != "{ t" || hints[0].Endings[1][0] != "t l" {
 		t.Fatalf("bridge=%#v", hints[0].Endings)
 	}
-	// 語境界のCCは解放マーカー付きを優先し、非マーカー形も候補に残す。
-	for _, alias := range []string{"tl-", "t l", "tl"} {
+	for _, alias := range []string{"tl", "t l-", "tl-"} {
 		if !containsString(hints[0].Endings[1], alias) {
 			t.Fatalf("missing bridge fallback %q: %#v", alias, hints[0].Endings[1])
 		}
@@ -237,7 +239,7 @@ func TestEnglishSyllabificationKeepsValidThreePhoneOnset(t *testing.T) {
 	if len(hints) != 2 || utterance.Morae[1].Consonant != "s t r" {
 		t.Fatalf("morae=%#v", utterance.Morae)
 	}
-	if hints[0].Endings[0][0] != "E k" || hints[0].Endings[1][0] != "k str-" {
+	if hints[0].Endings[0][0] != "E k" || hints[0].Endings[1][0] != "k str" {
 		t.Fatalf("bridge=%#v", hints[0].Endings)
 	}
 	if !containsString(hints[1].Main, "rV") || !containsString(hints[1].Transition, "str") {

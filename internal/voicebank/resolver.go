@@ -18,6 +18,7 @@ type Selection struct {
 	Transition          *Selection
 	Endings             []Selection
 	CodaPhones          []string
+	Span                PhoneSpan
 	FallbackTier        int
 	Entry               oto.Entry
 	CandidateCount      int

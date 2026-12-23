@@ -37,8 +37,8 @@ func (b *Bank) CandidateSourcePaths(morae []linguistics.Mora, cfg ResolveConfig)
 		}
 		aliases := aliasesAt(cfg.Aliases, position)
 		if aliases != nil && len(aliases.Main) > 0 {
-			collect(explicitMainAliasCandidates(aliases.Main, aliases.MainKinds, mora.Text))
-			collect(explicitAliasCandidates(aliases.Transition, AliasVC))
+			collect(explicitMainAliasCandidates(aliases.Main, aliases.MainKinds, nil, mora.Text))
+			collect(explicitAliasCandidates(aliases.Transition, nil, AliasVC))
 		} else {
 			collect(aliasCandidatesWithPolicy(mora.Text, previous, initial, policy))
 			if previous == "cl" {
@@ -52,7 +52,7 @@ func (b *Bank) CandidateSourcePaths(morae []linguistics.Mora, cfg ResolveConfig)
 		}
 		if aliases != nil {
 			for _, endingAliases := range aliases.Endings {
-				collect(explicitAliasCandidates(endingAliases, AliasOther))
+				collect(explicitAliasCandidates(endingAliases, nil, AliasOther))
 			}
 		}
 		previous, initial = mora.Vowel, false

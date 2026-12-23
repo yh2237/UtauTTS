@@ -1,5 +1,10 @@
 package voicebank
 
+type PhoneSpan struct {
+	First, Boundary, Last int
+	Release               bool `json:",omitempty"`
+}
+
 // AliasHintsは音素列から波形合成の原音選択へ渡すUTAUエイリアス候補。
 type AliasHints struct {
 	Main               []string
@@ -8,6 +13,10 @@ type AliasHints struct {
 	Endings            [][]string
 	EndingPhones       [][]string `json:",omitempty"`
 	MainFirstAvailable bool       `json:",omitempty"`
+
+	MainSpans       []PhoneSpan   `json:",omitempty"`
+	TransitionSpans []PhoneSpan   `json:",omitempty"`
+	EndingSpans     [][]PhoneSpan `json:",omitempty"`
 }
 
 // Emptyはエイリアス候補が何も設定されていないかを返す。

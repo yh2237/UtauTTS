@@ -2,6 +2,7 @@ package phonemizer
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -87,39 +88,48 @@ type englishCVPhonemizer struct{}
 func (englishCVPhonemizer) ID() string       { return linguistics.PhonemizerEnglishCV }
 func (englishCVPhonemizer) Language() string { return linguistics.LanguageEnglish }
 
-// 1音素を1 Moraとし、候補順はOpenUtauのEnglish C+V Phonemizer（Cadlaxa, MIT）に準拠する。
 func (englishCVPhonemizer) Aliases(utterance linguistics.Utterance, _ voicebank.PresampConfig) ([]voicebank.AliasHints, error) {
-	hints := make([]voicebank.AliasHints, len(utterance.Morae))
-	phraseStart := true
-	lastNonPause := -1
-	for i, mora := range utterance.Morae {
-		if mora.Pause {
-			if lastNonPause >= 0 && i > 0 && !utterance.Morae[i-1].Pause {
-				last := utterance.Morae[lastNonPause].Text
-				hints[lastNonPause].Endings = [][]string{uniqueStrings([]string{last + " -", last + "-"})}
-			}
-			phraseStart = true
+	morae := utterance.Morae
+	hints := make([]voicebank.AliasHints, len(morae))
+	for i, m := range morae {
+		if m.Pause {
 			continue
 		}
-		symbol := mora.Text
-		var candidates []string
-		if mora.Vowel != "" {
-			candidates = cvVowelAliases(symbol, phraseStart)
-		} else {
-			candidates = cvConsonantAliases(symbol, phraseStart)
+		start := i == 0 || morae[i-1].Pause
+		end := i+1 == len(morae) || morae[i+1].Pause
+		symbol := m.Text
+		candidates := cvConsonantAliases(symbol, start)
+		if m.Vowel != "" {
+			candidates = cvVowelAliases(symbol, start)
 		}
-		hints[i] = voicebank.AliasHints{
-			Main:      candidates,
-			MainKinds: repeatAliasKind("cv", len(candidates)),
+		h := &hints[i]
+		if !start && !end && m.Vowel == "" && morae[i-1].WordIndex == m.WordIndex {
+			candidates = append([]string{morae[i-1].Text + " " + symbol}, candidates...)
 		}
-		phraseStart = false
-		lastNonPause = i
-	}
-	if len(utterance.Morae) > 0 && !utterance.Morae[len(utterance.Morae)-1].Pause && lastNonPause >= 0 {
-		last := utterance.Morae[lastNonPause].Text
-		hints[lastNonPause].Endings = [][]string{uniqueStrings([]string{last + " -", last + "-"})}
+		if end {
+			tail := []string{symbol + " -", symbol + "-"}
+			if m.Vowel == "" && cvStop(symbol) {
+				if !start && morae[i-1].Vowel != "" {
+					v := morae[i-1].Vowel
+					tail = append([]string{v + " " + symbol + "-", v + symbol + " -"}, tail...)
+				}
+				candidates = append(tail, candidates...)
+			} else {
+				h.Endings = [][]string{tail}
+			}
+		}
+		h.Main = candidates
+		h.MainFirstAvailable = true
 	}
 	return hints, nil
+}
+
+func cvStop(symbol string) bool {
+	switch symbol {
+	case "p", "b", "t", "d", "k", "g", "ch", "jh", "dx", "q":
+		return true
+	}
+	return false
 }
 
 func cvVowelAliases(vowel string, phraseStart bool) []string {
@@ -148,20 +158,21 @@ func (p englishSyllablePhonemizer) Language() string { return linguistics.Langua
 func (p englishSyllablePhonemizer) Aliases(utterance linguistics.Utterance, presamp voicebank.PresampConfig) ([]voicebank.AliasHints, error) {
 	morae := utterance.Morae
 	hints := make([]voicebank.AliasHints, len(morae))
-	const separator = " "
 	var previousVowels []string
 	var prevCoda []string
 	phraseStart := true
 
+	for _, mora := range morae {
+		for _, phone := range mora.Phones {
+			if !mora.Pause && len(p.symbols[phone.Symbol]) == 0 {
+				return nil, fmt.Errorf("unsupported ARPAbet phoneme %q", phone.Symbol)
+			}
+		}
+	}
 	for i, mora := range morae {
 		if mora.Pause {
 			previousVowels, prevCoda, phraseStart = nil, nil, true
 			continue
-		}
-		for _, phone := range mora.Phones {
-			if len(p.symbols[phone.Symbol]) == 0 {
-				return nil, fmt.Errorf("unsupported ARPAbet phoneme %q", phone.Symbol)
-			}
 		}
 		onset, vowel, coda := syllablePhonesSplit(mora)
 		vowels := englishSyllableVowels(vowel, mora.StressKnown, mora.Stress, p.symbols)
@@ -169,73 +180,69 @@ func (p englishSyllablePhonemizer) Aliases(utterance linguistics.Utterance, pres
 			return nil, fmt.Errorf("unsupported ARPAbet phoneme %q", vowel)
 		}
 
-		atPhraseStart := phraseStart
-		mainOnset := onset
-		if !atPhraseStart && len(mainOnset) == 0 && len(prevCoda) > 0 {
-			mainOnset = prevCoda[len(prevCoda)-1:]
+		var main, transitions spannedAliases
+		if p.spacedStart {
+			main.merge(p.glottalAliases(previousVowels, onset, vowels))
+		} else {
+			main.merge(vccvPalatalAliases(onset, vowels))
 		}
-		main := englishMainAliases(mainOnset, vowels, p.symbols)
-		if !sameStrings(mainOnset, onset) {
-			main = append(main, englishMainAliases(onset, vowels, p.symbols)...)
+		if len(onset) == 0 {
+			if len(prevCoda) > 0 {
+				main.merge(p.mainAliases(prevCoda[len(prevCoda)-1:], vowels))
+			}
+			main.merge(englishVowelPairAliases(previousVowels, vowels))
+			if !p.spacedStart {
+				main.merge(vccvGlideAliases(previousVowels, vowels))
+			}
 		}
-		if atPhraseStart {
+		if len(prevCoda) > 0 && sameStrings(onset, []string{"y"}) {
+			main.merge(p.mainAliases([]string{prevCoda[len(prevCoda)-1], "y"}, vowels))
+		}
+		main.merge(p.mainAliases(onset, vowels))
+		if phraseStart {
 			prefix := "-"
 			if p.spacedStart {
 				prefix = "- "
 			}
-			prefixed := make([]string, 0, len(main))
-			for _, alias := range main {
-				prefixed = append(prefixed, prefix+alias)
-			}
-			main = append(prefixed, main...)
+			plain := main
+			main = plain.withPrefix(prefix)
+			main.merge(plain)
 		}
-		phraseStart = false
-
-		var transitions []string
-		if len(prevCoda) == 0 {
-			transitions = combineEnglishTransitionAliases(previousVowels, onset, vowels, p.symbols, separator)
+		if len(onset) > 0 {
+			transitions.merge(p.vowelConsonantAliases(previousVowels, onset))
 		}
 		if len(onset) > 1 {
-			transitions = append(transitions, englishOnsetClusterAliases(onset, p.symbols, separator, atPhraseStart)...)
+			transitions.merge(p.onsetClusterAliases(onset, phraseStart))
 		}
-		main = uniqueStrings(main)
+		phraseStart = false
 		hint := voicebank.AliasHints{
-			Main:       main,
-			MainKinds:  repeatAliasKind("cv", len(main)),
-			Transition: uniqueStrings(transitions),
+			Main:               main.names,
+			MainKinds:          repeatAliasKind("cv", len(main.names)),
+			MainSpans:          main.spans,
+			Transition:         transitions.names,
+			TransitionSpans:    transitions.spans,
+			MainFirstAvailable: true,
 		}
 
 		phraseEnd := i+1 == len(morae) || morae[i+1].Pause
-		if len(coda) > 0 {
-			if mora.WordEnd && phraseEnd {
-				hint.Endings = englishTerminalConsonants(vowels, coda, p.symbols, separator)
-			} else {
-				var nextOnset []string
-				if !phraseEnd {
-					nextOnset, _, _ = syllablePhonesSplit(morae[i+1])
-				}
-				hint.Endings = englishSyllableBridge(vowels, coda, nextOnset, p.symbols, separator)
-			}
-			hint.EndingPhones = [][]string{append([]string(nil), coda[:1]...)}
-			if len(hint.Endings) > 1 {
-				hint.EndingPhones = append(hint.EndingPhones, append([]string(nil), coda[1:]...))
-			}
-			if !p.spacedStart {
-				// VCCVのIH+NGは専用の韻名を使う。
-				if vowel == "ih" && coda[0] == "ng" {
-					hint.Endings[0] = append([]string{"1 ng", "1ng"}, hint.Endings[0]...)
-				}
-				if sameStrings(coda, []string{"s", "p"}) {
-					var cluster []string
-					for _, v := range vowels {
-						cluster = append(cluster, v+" sp", v+"sp")
-					}
-					hint.Endings = [][]string{cluster}
-					hint.EndingPhones = [][]string{{"s", "p"}}
-				}
-			}
-		} else if mora.WordEnd && phraseEnd {
-			hint.Endings = [][]string{englishEndingAliases(vowels, presamp)}
+		var nextOnset []string
+		if !phraseEnd {
+			nextOnset, _, _ = syllablePhonesSplit(morae[i+1])
+		}
+		var endings []spannedAliases
+		switch {
+		case len(coda) > 0:
+			endings, hint.EndingPhones = p.codaAliases(vowel, vowels, coda, nextOnset, phraseEnd)
+		case phraseEnd:
+			var release spannedAliases
+			release.add(0, 1, 0, englishEndingAliases(vowels, presamp)...)
+			endings = []spannedAliases{release}
+		case len(nextOnset) > 1:
+			endings = []spannedAliases{p.rhymeAliases(vowel, vowels, nextOnset[:1], false)}
+		}
+		for _, ending := range endings {
+			hint.Endings = append(hint.Endings, ending.names)
+			hint.EndingSpans = append(hint.EndingSpans, ending.spans)
 		}
 
 		hints[i] = hint
@@ -247,6 +254,95 @@ func (p englishSyllablePhonemizer) Aliases(utterance linguistics.Utterance, pres
 		prevCoda = coda
 	}
 	return hints, nil
+}
+
+type spannedAliases struct {
+	names []string
+	spans []voicebank.PhoneSpan
+}
+
+func (a *spannedAliases) add(first, boundary, last int, names ...string) {
+	for _, name := range names {
+		if name == "" || slices.Contains(a.names, name) {
+			continue
+		}
+		a.names = append(a.names, name)
+		a.spans = append(a.spans, voicebank.PhoneSpan{First: first, Boundary: boundary, Last: last, Release: boundary > last || strings.HasSuffix(name, "-")})
+	}
+}
+
+func (a *spannedAliases) merge(other spannedAliases) {
+	for i, name := range other.names {
+		span := other.spans[i]
+		a.add(span.First, span.Boundary, span.Last, name)
+	}
+}
+
+func (a spannedAliases) withPrefix(prefix string) spannedAliases {
+	return spannedAliases{names: prefixed(prefix, a.names), spans: append([]voicebank.PhoneSpan(nil), a.spans...)}
+}
+
+func vccvPalatalAliases(onset, vowels []string) spannedAliases {
+	var result spannedAliases
+	switch n := len(onset); {
+	case n > 0 && onset[n-1] == "hh" && len(vowels) == 1 && vowels[0] == "E":
+		result.add(-1, 0, 0, "hhE")
+	case n > 1 && onset[n-2] == "hh" && onset[n-1] == "y":
+		result.add(-2, 0, 0, prefixed("hhy", vowels)...)
+	}
+	return result
+}
+
+func vccvGlideAliases(previous, vowels []string) spannedAliases {
+	var result spannedAliases
+	for _, left := range previous {
+		glide := ""
+		switch left {
+		case "o", "O", "8":
+			glide = "w"
+		case "A", "I", "E", "Q", "i":
+			glide = "y"
+		case "3":
+			glide = "r"
+		}
+		if glide != "" && !slices.Contains(vowels, left) {
+			result.add(-1, 0, 0, prefixed(glide, vowels)...)
+		}
+	}
+	return result
+}
+
+func (p englishSyllablePhonemizer) glottalAliases(previous, onset, vowels []string) spannedAliases {
+	var result spannedAliases
+	n := len(onset)
+	if n == 0 || onset[0] != "hh" {
+		return result
+	}
+	names := combineEnglishAliases(onset, vowels, p.symbols)
+	for _, left := range previous {
+		result.add(-n-1, 0, 0, prefixed(left+" ", names)...)
+	}
+	result.add(-n, 0, 0, names...)
+	if n > 1 {
+		result.add(-n, 0, 0, prefixed("- ", names)...)
+	}
+	return result
+}
+
+func prefixed(prefix string, values []string) []string {
+	result := make([]string, len(values))
+	for i, value := range values {
+		result[i] = prefix + value
+	}
+	return result
+}
+
+func suffixed(values []string, suffix string) []string {
+	result := make([]string, len(values))
+	for i, value := range values {
+		result[i] = value + suffix
+	}
+	return result
 }
 
 func syllablePhonesSplit(mora linguistics.Mora) (onset []string, vowel string, coda []string) {
@@ -287,76 +383,144 @@ func englishEndingAliases(vowels []string, config voicebank.PresampConfig) []str
 	return uniqueStrings(result)
 }
 
-func englishTerminalConsonants(vowels, coda []string, symbols map[string][]string, separator string) [][]string {
-	cluster := combineEnglishAliases(coda, []string{""}, symbols)
-	if len(coda) == 1 {
-		var endings []string
-		for _, vowel := range vowels {
-			for _, value := range cluster {
-				endings = append(endings, vowel+separator+value+"-", vowel+value+"-")
+func (p englishSyllablePhonemizer) codaAliases(vowel string, vowels, coda, nextOnset []string, phraseEnd bool) (endings []spannedAliases, phones [][]string) {
+	endings = append(endings, p.rhymeAliases(vowel, vowels, coda, phraseEnd))
+	phones = append(phones, append([]string(nil), coda[:1]...))
+	consonants := append(append([]string(nil), coda...), nextOnset...)
+	for first := 1; first <= len(coda); first++ {
+		var cluster spannedAliases
+		for last := len(consonants); last > first; last-- {
+			cluster.merge(p.clusterAliases(consonants, first, last, phraseEnd))
+		}
+		if first > 1 {
+			for _, symbol := range p.symbols[coda[first-1]] {
+				cluster.add(first, first, first, symbol+"-", symbol)
 			}
 		}
-		// 解放マーカーが欠けても利用可能なVCを候補から消さない。
-		for _, vowel := range vowels {
-			for _, value := range cluster {
-				endings = append(endings, vowel+separator+value, vowel+value)
-			}
-		}
-		return [][]string{uniqueStrings(endings)}
-	}
-	first := combineEnglishAliases(coda[:1], []string{""}, symbols)
-	rest := combineEnglishAliases(coda[1:], []string{""}, symbols)
-	var firstAliases, restAliases []string
-	for _, vowel := range vowels {
-		for _, value := range first {
-			firstAliases = append(firstAliases, vowel+separator+value, vowel+value)
+		if len(cluster.names) > 0 {
+			endings = append(endings, cluster)
+			phones = append(phones, append([]string(nil), coda[first:]...))
 		}
 	}
-	for _, left := range first {
-		for _, right := range rest {
-			restAliases = append(restAliases,
-				left+separator+right+"-", left+right+"-",
-				left+separator+right, left+right)
-		}
-	}
-	for _, value := range rest {
-		restAliases = append(restAliases, value+"-", value)
-	}
-	return [][]string{uniqueStrings(firstAliases), uniqueStrings(restAliases)}
+	return endings, phones
 }
 
-func englishSyllableBridge(vowels, coda, nextOnset []string, symbols map[string][]string, separator string) [][]string {
-	first := combineEnglishAliases(coda[:1], []string{""}, symbols)
-	var firstAliases []string
-	for _, vowel := range vowels {
-		for _, consonant := range first {
-			firstAliases = append(firstAliases, vowel+separator+consonant, vowel+consonant)
+func (p englishSyllablePhonemizer) rhymeAliases(vowel string, vowels, coda []string, phraseEnd bool) spannedAliases {
+	var result spannedAliases
+	boundary := 1
+	if !p.spacedStart {
+		vowels = vccvRhymeVowels(vowel, coda[0], vowels)
+		if sameStrings(coda, []string{"s", "p"}) {
+			for _, left := range vowels {
+				result.add(0, 1, 2, left+" sp", left+"sp")
+			}
+		}
+		for last := len(coda); last > 1; last-- {
+			for _, left := range vowels {
+				names := prefixed(left, p.spellings(coda[:last]))
+				if phraseEnd {
+					result.add(0, 2, last, suffixed(names, "-")...)
+				}
+				result.add(0, 2, last, names...)
+			}
+		}
+		if coda[0] == "l" || coda[0] == "r" {
+			boundary = 2
 		}
 	}
-	result := [][]string{uniqueStrings(firstAliases)}
-	restPhones := append(append([]string(nil), coda[1:]...), nextOnset...)
-	if len(restPhones) == 0 {
-		return result
-	}
-	rest := combineEnglishAliases(restPhones, []string{""}, symbols)
-	var bridge []string
-	for _, left := range first {
-		for _, right := range rest {
-			// 語境界のCCは解放マーカー付きを優先し、非マーカー形は後段に残す。
-			bridge = append(bridge, left+separator+right+"-", left+right+"-", left+separator+right, left+right)
-		}
-	}
-	// 語境界の子音連続がなくても語末子音全体を選べるようにする。
-	if len(coda) > 1 && len(nextOnset) > 0 {
-		codaRest := combineEnglishAliases(coda[1:], []string{""}, symbols)
-		for _, left := range first {
-			for _, right := range codaRest {
-				bridge = append(bridge, left+separator+right, left+right, left+separator+right+"-", left+right+"-")
+	if (phraseEnd || coda[0] == "ch" || coda[0] == "jh") && len(coda) == 1 {
+		for _, left := range vowels {
+			for _, right := range p.symbols[coda[0]] {
+				result.add(0, boundary, 1, left+" "+right+"-", left+right+"-")
 			}
 		}
 	}
-	return append(result, uniqueStrings(bridge))
+	for _, left := range vowels {
+		for _, right := range p.symbols[coda[0]] {
+			result.add(0, 1, 1, left+" "+right, left+right)
+		}
+	}
+	return result
 }
+
+func vccvRhymeVowels(vowel, coda string, vowels []string) []string {
+	if vowel == "ih" && coda == "ng" {
+		return append([]string{"1"}, vowels...)
+	}
+	symbol := ""
+	switch vowel + " " + coda {
+	case "ae m", "ae n":
+		symbol = "&"
+	case "ae ng", "eh r":
+		symbol = "A"
+	case "aa ng", "ao ng", "aa l":
+		symbol = "9"
+	case "ao r", "ow l":
+		symbol = "0"
+	case "ih r":
+		symbol = "E"
+	case "uh r":
+		symbol = "o"
+	default:
+		return vowels
+	}
+	return append(append([]string(nil), vowels...), symbol)
+}
+
+func (p englishSyllablePhonemizer) clusterAliases(consonants []string, first, last int, phraseEnd bool) spannedAliases {
+	whole := p.spellings(consonants[first-1 : last])
+	var spaced []string
+	for _, left := range p.spellings(consonants[first-1 : first]) {
+		spaced = append(spaced, prefixed(left+" ", p.spellings(consonants[first:last]))...)
+	}
+	if consonants[first-1] == "ng" && velarStop(consonants[first]) {
+		spaced = append(spaced, prefixed("n ", p.spellings(consonants[first:last]))...)
+	}
+	names := append(spaced, whole...)
+	var result spannedAliases
+	if phraseEnd {
+		result.add(first, first+1, last, suffixed(names, "-")...)
+	}
+	result.add(first, first+1, last, names...)
+	result.add(first, first+1, last, suffixed(names, "-")...)
+	return result
+}
+
+func (p englishSyllablePhonemizer) spellings(consonants []string) []string {
+	type spelling struct{ text, last string }
+	result := []spelling{{}}
+	for i, consonant := range consonants {
+		symbols := p.symbols[consonant]
+		if consonant == "ng" && i+1 < len(consonants) && velarStop(consonants[i+1]) {
+			symbols = append(append([]string(nil), symbols...), "n")
+		}
+		var next []spelling
+		for _, left := range result {
+			for _, symbol := range symbols {
+				if left.last == "" || !p.isSymbol(left.last+symbol) {
+					next = append(next, spelling{left.text + symbol, symbol})
+				}
+			}
+		}
+		result = next
+	}
+	texts := make([]string, len(result))
+	for i, item := range result {
+		texts[i] = item.text
+	}
+	return texts
+}
+
+func (p englishSyllablePhonemizer) isSymbol(value string) bool {
+	for _, symbols := range p.symbols {
+		if slices.Contains(symbols, value) {
+			return true
+		}
+	}
+	return false
+}
+
+func velarStop(consonant string) bool { return consonant == "k" || consonant == "g" }
 
 func combineEnglishAliases(onset []string, vowels []string, symbols map[string][]string) []string {
 	aliases := []string{""}
@@ -376,67 +540,48 @@ func combineEnglishAliases(onset []string, vowels []string, symbols map[string][
 	return aliases
 }
 
-func englishMainAliases(onset []string, vowels []string, symbols map[string][]string) []string {
-	if len(onset) == 0 {
-		return combineEnglishAliases(nil, vowels, symbols)
+func (p englishSyllablePhonemizer) mainAliases(onset, vowels []string) spannedAliases {
+	var result spannedAliases
+	for start := 0; start < max(1, len(onset)); start++ {
+		result.add(start-len(onset), 0, 0, combineEnglishAliases(onset[start:], vowels, p.symbols)...)
 	}
-	var result []string
-	for start := 0; start < len(onset); start++ {
-		result = append(result, combineEnglishAliases(onset[start:], vowels, symbols)...)
-	}
-	return uniqueStrings(result)
+	return result
 }
 
-func englishOnsetClusterAliases(onset []string, symbols map[string][]string, separator string, phraseStart bool) []string {
-	clusters := combineEnglishAliases(onset, []string{""}, symbols)
-	var result []string
-	for _, cluster := range clusters {
+func (p englishSyllablePhonemizer) onsetClusterAliases(onset []string, phraseStart bool) spannedAliases {
+	n := len(onset)
+	var result spannedAliases
+	for _, cluster := range combineEnglishAliases(onset, []string{""}, p.symbols) {
 		if phraseStart {
-			result = append(result, "- "+cluster, "-"+cluster)
+			result.add(-n, -1, -1, "- "+cluster, "-"+cluster)
 		}
-		result = append(result, cluster)
+		result.add(-n, -1, -1, cluster)
 	}
-	first := combineEnglishAliases(onset[:1], []string{""}, symbols)
-	rest := combineEnglishAliases(onset[1:], []string{""}, symbols)
-	for _, left := range first {
-		for _, right := range rest {
-			result = append(result, left+separator+right, left+right)
-		}
-	}
-	return uniqueStrings(result)
-}
-
-// 母音始まりはVCでなくVV候補にする。
-func combineEnglishTransitionAliases(previous []string, onset []string, vowels []string, symbols map[string][]string, separator string) []string {
-	if len(previous) == 0 {
-		return nil
-	}
-	if len(onset) == 0 {
-		return combineEnglishVowelTransitionAliases(previous, vowels, separator)
-	}
-	cluster := combineEnglishAliases(onset, []string{""}, symbols)
-	var result []string
-	for _, vowel := range previous {
-		for _, consonant := range cluster {
-			result = append(result, vowel+separator+consonant)
+	for _, left := range combineEnglishAliases(onset[:1], []string{""}, p.symbols) {
+		for _, right := range combineEnglishAliases(onset[1:], []string{""}, p.symbols) {
+			result.add(-n, 1-n, -1, left+" "+right, left+right)
 		}
 	}
 	return result
 }
 
-func combineEnglishVowelTransitionAliases(previous, vowels []string, separator string) []string {
-	var result []string
+func (p englishSyllablePhonemizer) vowelConsonantAliases(previous, onset []string) spannedAliases {
+	n := len(onset)
+	var result spannedAliases
+	for _, vowel := range previous {
+		result.add(-n-1, -n, -1, prefixed(vowel+" ", combineEnglishAliases(onset, []string{""}, p.symbols))...)
+	}
+	return result
+}
+
+func englishVowelPairAliases(previous, vowels []string) spannedAliases {
+	var result spannedAliases
 	for _, left := range previous {
 		for _, right := range vowels {
-			result = append(result,
-				left+separator+right+"-",
-				left+right+"-",
-				left+separator+right,
-				left+right,
-			)
+			result.add(-1, 0, 0, left+" "+right+"-", left+right+"-", left+" "+right, left+right)
 		}
 	}
-	return uniqueStrings(result)
+	return result
 }
 
 func sameStrings(left, right []string) bool {
