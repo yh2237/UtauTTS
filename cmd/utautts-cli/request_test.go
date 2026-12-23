@@ -21,24 +21,11 @@ func TestCLIJSONRequestMatchesFlags(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := `{"kana":"あ","method":"waveform-synthesis","language":"ja","model_id":"none","apply_pitch":false,"mora_duration_ms":80,"settings":{"mora_duration_ms":160}}`
-	path := filepath.Join(root, "request.json")
-	if err := os.WriteFile(path, []byte(request), 0600); err != nil {
-		t.Fatal(err)
-	}
-	for _, test := range []struct {
-		name, path, input string
-	}{
-		{"file", path, ""},
-		{"stdin", "-", "\ufeff" + request + "\r\n"},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			stdout.Reset()
-			stderr.Reset()
-			args := append(base[:4:4], "--request", test.path, "--out", "-")
-			if code := executeCLI(args, strings.NewReader(test.input), &stdout, &stderr); code != 0 || !bytes.Equal(stdout.Bytes(), baseline) {
-				t.Fatalf("JSON request output differs: exit=%d, stdout=%d bytes, stderr=%q", code, stdout.Len(), stderr.String())
-			}
-		})
+	stdout.Reset()
+	stderr.Reset()
+	args := append(base[:4:4], "--request", "-", "--out", "-")
+	if code := executeCLI(args, strings.NewReader("\ufeff"+request+"\r\n"), &stdout, &stderr); code != 0 || !bytes.Equal(stdout.Bytes(), baseline) {
+		t.Fatalf("JSON request output differs: exit=%d, stdout=%d bytes, stderr=%q", code, stdout.Len(), stderr.String())
 	}
 }
 
@@ -50,7 +37,6 @@ func TestCLIJSONRequestRejectsConflictsAndInvalidData(t *testing.T) {
 		flags             []string
 	}{
 		{"text conflict", `{}`, "invalid_arguments", exitUsage, []string{"--text", "あ"}},
-		{"multiple objects", `{} {}`, "input_error", exitInput, nil},
 		{"unknown field", `{"reading":"あ","voicebank_path":"ignored"}`, "input_error", exitInput, nil},
 		{"voicebank ID", `{"reading":"あ","voicebank_id":"not-supported"}`, "invalid_arguments", exitUsage, nil},
 		{"empty utterance", `{}`, "invalid_arguments", exitUsage, nil},

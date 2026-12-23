@@ -8,19 +8,23 @@ import (
 	"time"
 )
 
-func TestWriteReadRemove(t *testing.T) {
+func TestAcquireReadRemove(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "UtauTTS")
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := Write(target, "v1.2.3", 1234); err != nil {
+	token, err := Acquire(target, "v1.2.3", 1234)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if token == "" {
+		t.Fatal("Acquire returned an empty handoff token")
 	}
 	state, err := Read(target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.Version != "v1.2.3" || state.UpdaterPID != 1234 || state.StartedAt.IsZero() {
+	if state.Version != "v1.2.3" || state.UpdaterPID != 1234 || state.Token != token || state.StartedAt.IsZero() {
 		t.Fatalf("state = %+v", state)
 	}
 	path, err := Path(target)
@@ -35,25 +39,6 @@ func TestWriteReadRemove(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("lock still exists: %v", err)
-	}
-}
-
-func TestAcquireReturnsHandoffToken(t *testing.T) {
-	target := filepath.Join(t.TempDir(), "UtauTTS")
-	defer Remove(target)
-	token, err := Acquire(target, "v1.2.3", 5678)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if token == "" {
-		t.Fatal("Acquire returned an empty handoff token")
-	}
-	state, err := Read(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state.Token != token || state.UpdaterPID != 5678 {
-		t.Fatalf("state = %+v, token = %q", state, token)
 	}
 }
 

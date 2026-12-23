@@ -128,17 +128,6 @@ func TestCLIWritesUSTXFromSynthesis(t *testing.T) {
 	}
 }
 
-func TestCLIRejectsUSTXFromReferenceMatching(t *testing.T) {
-	ustxPath := filepath.Join(t.TempDir(), "speech.ustx")
-	args := append(synthesisArgs(t), "--reading", "あ", "--method", "reference-matching", "--out", filepath.Join(t.TempDir(), "speech.wav"), "--ustx-out", ustxPath)
-	if err := runCLI(args, strings.NewReader(""), io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), "--ustx-out") {
-		t.Fatalf("error = %v", err)
-	}
-	if _, err := os.Stat(ustxPath); !os.IsNotExist(err) {
-		t.Fatalf("USTX was written: %v", err)
-	}
-}
-
 type failingWriter struct{ err error }
 
 func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }

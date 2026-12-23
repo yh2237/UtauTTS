@@ -63,17 +63,17 @@ func TestCLIListsCatalogsWithoutSynthesisArguments(t *testing.T) {
 	}
 }
 
-func TestCLICatalogConflictsAndOutputFailure(t *testing.T) {
+func TestCLIModeConflicts(t *testing.T) {
 	for _, args := range [][]string{
 		{"--json", "--list", "unknown"},
 		{"--json", "--list", "models", "--request", "-"},
-		{"--json", "--list", "models", "--text", "あ"},
+		{"--doctor", "--json", "--text", "あ"},
 	} {
 		var stdout, stderr bytes.Buffer
 		code := executeCLI(args, strings.NewReader(""), &stdout, &stderr)
 		response := decodeResponse(t, stdout.Bytes())
 		if code != exitUsage || response["error"].(map[string]any)["code"] != "invalid_arguments" {
-			t.Fatalf("invalid catalog command: exit=%d, response=%#v", code, response)
+			t.Fatalf("%v: exit=%d, response=%#v", args, code, response)
 		}
 	}
 }

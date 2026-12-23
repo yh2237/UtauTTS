@@ -65,6 +65,7 @@ func TestCLIJSONErrors(t *testing.T) {
 		args              []string
 	}{
 		{"required flags", "invalid_arguments", "", exitUsage, []string{"--json"}},
+		{"unknown flag", "flag_parse_error", "", exitUsage, []string{"--json", "--unknown-flag"}},
 		{"stdout conflict", "invalid_arguments", "", exitUsage, append(base, "--json", "--reading", "あ", "--out", "-")},
 		{"UTF-8 input", "input_error", "\xff", exitInput, append(base, "--json", "--text-file", "-", "--out", filepath.Join(t.TempDir(), "invalid.wav"))},
 		{"synthesis failure", "synthesis_error", "", exitSynthesis, append(base, "--json", "--reading", "unknown", "--out", filepath.Join(t.TempDir(), "invalid-reading.wav"))},
@@ -90,7 +91,7 @@ func TestCLIJSONErrors(t *testing.T) {
 	}
 }
 
-func TestCLIJSONVersionAndParseErrors(t *testing.T) {
+func TestCLIJSONVersion(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := executeCLI([]string{"--json", "--version"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
 		t.Fatalf("version exit = %d", code)
@@ -99,22 +100,6 @@ func TestCLIJSONVersionAndParseErrors(t *testing.T) {
 	version, ok := response["version"].(map[string]any)
 	if response["ok"] != true || !ok || version["name"] == "" || version["version"] == "" {
 		t.Fatalf("version response = %#v", response)
-	}
-	stdout.Reset()
-	stderr.Reset()
-	if code := executeCLI([]string{"--json", "--unknown-flag"}, strings.NewReader(""), &stdout, &stderr); code != exitUsage {
-		t.Fatalf("flag error exit=%d, stdout=%q, stderr=%q", code, stdout.String(), stderr.String())
-	}
-	response = decodeResponse(t, stdout.Bytes())
-	detail, ok := response["error"].(map[string]any)
-	if response["ok"] != false || !ok || detail["code"] != "flag_parse_error" {
-		t.Fatalf("flag error response = %#v", response)
-	}
-	if hint, ok := detail["hint"].(string); !ok || hint == "" {
-		t.Fatalf("flag error has no hint: %#v", detail)
-	}
-	if stderr.Len() != 0 {
-		t.Fatalf("--json wrote to stderr: %q", stderr.String())
 	}
 }
 
@@ -126,6 +111,7 @@ func TestCLITextErrorsCarryHints(t *testing.T) {
 	}{
 		{"missing voicebank", "--voicebank is required", "--voicebank <string>", []string{"--out", "out.wav"}},
 		{"out of range", "--mora-ms must be at most 1000", "--mora-ms <number>", append(base, "--reading", "あ", "--mora-ms", "5000", "--out", "out.wav")},
+		{"USTX from reference matching", "--ustx-out supports only", "--ustx-out <string>", append(base, "--reading", "あ", "--method", "reference-matching", "--out", "out.wav", "--ustx-out", "out.ustx")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer

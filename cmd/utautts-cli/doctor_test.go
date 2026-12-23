@@ -70,12 +70,3 @@ func TestCLIDoctorKeepsChecksOnFailure(t *testing.T) {
 		t.Fatalf("unselected voicebank = %#v", checks)
 	}
 }
-
-func TestCLIDoctorRejectsOtherModes(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	code := executeCLI([]string{"--doctor", "--json", "--text", "あ"}, strings.NewReader(""), &stdout, &stderr)
-	response := decodeResponse(t, stdout.Bytes())
-	if code != exitUsage || response["error"].(map[string]any)["code"] != "invalid_arguments" {
-		t.Fatalf("conflict: exit=%d, response=%#v", code, response)
-	}
-}
