@@ -41,8 +41,3 @@ func JapanesePlan(language, phonemizer string) bool {
 	}
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(phonemizer)), LanguageJapanese)
 }
-
-// IsSyllableLanguageは音節を1モーラにして読む言語かを返す。
-func IsSyllableLanguage(language string) bool {
-	return language == LanguageSpanish || language == LanguagePortuguese
-}

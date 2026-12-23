@@ -108,15 +108,10 @@ type SpeechTimingMultiHead struct {
 	EnergyOutput *autograd.Conv1dLayer
 }
 
-// NewSpeechTimingMultiHead builds the mel trunk plus a context-only F0 trunk.
+// NewSpeechTimingMultiHeadWithF0Dilations builds the mel trunk plus a context-only F0 trunk.
 // f0Context is the width of the F0-branch continuous input (position and duration).
-func NewSpeechTimingMultiHead(phones, continuous, f0Context int, device tensor.Device, seed int64) (*SpeechTimingMultiHead, error) {
-	return NewSpeechTimingMultiHeadWithF0Dilations(phones, continuous, f0Context, SpeechTimingDilations, device, seed)
-}
-
-// NewSpeechTimingMultiHeadWithF0Dilations is NewSpeechTimingMultiHead with a custom
-// dilation schedule for the F0 trunk, which sets how much sentence context the F0
-// and energy heads see. The mel trunk keeps SpeechTimingDilations.
+// f0Dilations sets how much sentence context the F0 and energy heads see.
+// The mel trunk keeps SpeechTimingDilations.
 func NewSpeechTimingMultiHeadWithF0Dilations(phones, continuous, f0Context int, f0Dilations []int, device tensor.Device, seed int64) (*SpeechTimingMultiHead, error) {
 	if len(f0Dilations) == 0 {
 		return nil, fmt.Errorf("autograd: empty f0 dilation schedule")
