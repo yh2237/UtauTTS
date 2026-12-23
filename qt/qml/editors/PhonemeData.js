@@ -48,12 +48,7 @@ function baseMidiAt(root, timeMs) {
 }
 
 function midiToY(root, midi) {
-    return midiToContentY(root, midi) - root.rollScrollY;
-}
-
-// 縦のスクロールを含めない y。
-function midiToContentY(root, midi) {
-    return (root.highestMidi + 0.5 - midi) * root.rowHeight;
+    return (root.highestMidi + 0.5 - midi) * root.rowHeight - root.rollScrollY;
 }
 
 function yToMidi(root, y) {
@@ -92,24 +87,6 @@ function noteMidi(root, position) {
 
 function noteY(root, position) {
     return midiToY(root, noteMidi(root, position));
-}
-
-function noteGeometry(root) {
-    if (!root.visible)
-        return [];
-    const list = root.units || [];
-    const result = new Array(list.length);
-    for (let index = 0; index < list.length; ++index) {
-        const unit = list[index] || {};
-        const start = root.unitNoteStart(unit) + root.leadingMargin;
-        const left = Math.round(root.timeToX(start));
-        const right = Math.round(root.timeToX(start + Math.max(1, root.unitDuration(unit))));
-        const height = String(unit.role) === "mora" ? root.rowHeight - 2 : root.rowHeight / 2;
-        const center = midiToContentY(root, noteMidi(root, Number(unit.position)));
-        result[index] = {x: left, y: Math.round(center - height / 2),
-                         width: Math.max(2, right - left - 1), height: height};
-    }
-    return result;
 }
 
 function pronunciationSpans(root) {

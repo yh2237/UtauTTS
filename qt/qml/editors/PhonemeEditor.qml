@@ -158,17 +158,8 @@ Item {
         return PhonemeData.midiToY(root, midi);
     }
 
-    // 縦のスクロールを含めない y。
-    function midiToContentY(midi) {
-        return PhonemeData.midiToContentY(root, midi);
-    }
-
     function yToMidi(y) {
         return PhonemeData.yToMidi(root, y);
-    }
-
-    function yToCents(timeMs, y) {
-        return PhonemeData.yToCents(root, timeMs, y);
     }
 
     function snapMidi(midi, enabled) {
@@ -355,14 +346,6 @@ Item {
 
     readonly property var unitPitchSpans: PhonemeData.unitPitchSpans(root)
 
-    function moraPitchCentsAtFrame(frame) {
-        return PhonemeData.moraPitchCentsAtFrame(root, frame);
-    }
-
-    function unitPitchCentsAtFrame(frame) {
-        return PhonemeData.unitPitchCentsAtFrame(root, frame);
-    }
-
     function unitPitchCentsAtTime(time) {
         return PhonemeData.unitPitchCentsAtTime(root, time);
     }
@@ -373,11 +356,6 @@ Item {
 
     function frameAtTime(timeMs) {
         return PhonemeData.frameAtTime(root, timeMs);
-    }
-
-    // フレームが入る発音の区間の番号。発音のない所は -1。
-    function pronunciationSpanAt(index) {
-        return PhonemeData.pronunciationSpanAt(root, index);
     }
 
     function frameHasPronunciation(index) {
@@ -1031,14 +1009,6 @@ Item {
 
     function finishDrag(cancel) {
         PhonemeGestures.finishDrag(root, cancel);
-    }
-
-    function displayName(unit) {
-        if (!unit)
-            return "";
-        const alias = String(unit.alias || "");
-        const mora = String(unit.mora || "");
-        return alias.length ? alias : mora;
     }
 
     function selectedPitchText() {
