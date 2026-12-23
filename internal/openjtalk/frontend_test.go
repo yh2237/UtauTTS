@@ -19,6 +19,9 @@ func TestAnalyzeRejectsEmptyTextBeforeResolvingRuntime(t *testing.T) {
 	if _, err := Analyze("  ", Config{}); err == nil {
 		t.Fatal("empty text was accepted")
 	}
+	if _, err := Analyze("\xf0", Config{}); err == nil {
+		t.Fatal("invalid UTF-8 only text was accepted")
+	}
 }
 
 func TestResolveEngineRejectsMissingExplicitPath(t *testing.T) {

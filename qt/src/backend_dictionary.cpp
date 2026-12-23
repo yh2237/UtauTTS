@@ -8,7 +8,7 @@
 #include <QSaveFile>
 #include <QSettings>
 
-void Backend::setDictionaryEntries(const QVariantList &entries) {
+bool Backend::setDictionaryEntries(const QVariantList &entries) {
     QVariantList normalized;
     for (const QVariant &value : entries) {
         const QVariantMap entry = value.toMap();
@@ -19,7 +19,7 @@ void Backend::setDictionaryEntries(const QVariantList &entries) {
         }
     }
     if (m_dictionaryEntries == normalized) {
-        return;
+        return false;
     }
     m_dictionaryEntries = normalized;
     auto settingsPtr = createPortableSettings();
@@ -28,6 +28,7 @@ void Backend::setDictionaryEntries(const QVariantList &entries) {
     settings.sync();
     reportSettingsStatus(settings);
     emit dictionaryChanged();
+    return true;
 }
 namespace {
 // 表記と読みの2列の CSV（RFC 4180 の引用符）。

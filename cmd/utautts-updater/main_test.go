@@ -2,6 +2,8 @@ package main
 
 import (
 	"archive/zip"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -376,5 +378,75 @@ func TestRunPreserveFailureDoesNotReplaceInstall(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join(target, "app", "utautts-gui.exe"))
 	if err != nil || string(content) != "old-gui" {
 		t.Fatalf("current install changed after preservation failure: %q, %v", content, err)
+	}
+}
+
+func TestNormalizeStageRejectsEscapingSymlinkAfterUnwrap(t *testing.T) {
+	if !symlinksSupported(t) {
+		t.Skip("symlinks are not supported")
+	}
+	zipPath := makeSymlinkZip(t,
+		map[string]string{
+			"UtauTTS/utautts.exe":         "exe",
+			"UtauTTS/app/utautts-gui.exe": "gui",
+		},
+		map[string]string{
+			"UtauTTS/escape": "../outside",
+		},
+	)
+	stage := filepath.Join(t.TempDir(), "stage")
+	if err := extractZip(zipPath, stage); err != nil {
+		t.Fatalf("extractZip failed unexpectedly: %v", err)
+	}
+	if err := normalizeStage(stage); err == nil {
+		t.Fatal("expected normalizeStage to reject escaping symlink after unwrap")
+	}
+}
+
+func TestRunCleansStageAndDownloadedZipOnFailure(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("not a valid zip"))
+	}))
+	defer server.Close()
+
+	root := t.TempDir()
+	target := filepath.Join(root, "UtauTTS")
+	writeTestFile(t, filepath.Join(target, "app", "utautts-gui.exe"), "old-gui")
+	version := "test-cleanup-failure"
+	expectedZip := filepath.Join(os.TempDir(), "utautts-update-"+sanitizeToken(version)+".zip")
+	_ = os.Remove(expectedZip)
+
+	if err := run(target, server.URL, "", false, 0, version, nil, false); err == nil {
+		t.Fatal("expected error for corrupt zip")
+	}
+	if _, err := os.Stat(target + ".stage"); !os.IsNotExist(err) {
+		t.Fatalf("stage directory was left behind: %v", err)
+	}
+	if _, err := os.Stat(expectedZip); !os.IsNotExist(err) {
+		t.Fatalf("downloaded temp zip was left behind: %v", err)
+	}
+}
+
+func TestDownloadRemovesPartialFileOnError(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "1024")
+		_, _ = w.Write([]byte("partial"))
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
+		if hijacker, ok := w.(http.Hijacker); ok {
+			if conn, _, err := hijacker.Hijack(); err == nil {
+				_ = conn.Close()
+			}
+		}
+	}))
+	defer server.Close()
+
+	dest := filepath.Join(t.TempDir(), "partial.zip")
+	if err := download(server.URL, dest); err == nil {
+		t.Fatal("expected download error on truncated body")
+	}
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Fatalf("partial download was left behind: %v", err)
 	}
 }

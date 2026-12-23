@@ -34,7 +34,7 @@ func AnalyzeContext(ctx context.Context, text string, cfg Config) (*Analysis, er
 	}
 	ctx, cancel := context.WithTimeout(ctx, helperTimeout)
 	defer cancel()
-	text = strings.TrimSpace(text)
+	text = strings.TrimSpace(strings.ToValidUTF8(text, ""))
 	if text == "" {
 		return nil, fmt.Errorf("Open JTalk input is empty")
 	}

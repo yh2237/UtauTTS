@@ -3,6 +3,7 @@ package prosody
 import (
 	"math"
 	"strings"
+	"sync"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/speechtiming"
@@ -65,7 +66,52 @@ type FramePitchModel struct {
 	RenderP99Cents    float64              `json:"render_p99_cents,omitempty"`
 	RenderMaxCents    float64              `json:"render_max_cents,omitempty"`
 
-	validated bool
+	validated           bool
+	cacheOnce           sync.Once
+	featureIndex        map[string]int
+	flatWeights         [][]float64
+	colMoraProgress     int
+	colMoraProgress2    int
+	colFramePosition    int
+	colFrameFromEnd     int
+	colFinalDistance    int
+	colQuestionDistance int
+}
+
+func (m *FramePitchModel) ensureCache() {
+	m.cacheOnce.Do(func() {
+		idx := make(map[string]int, len(m.FeatureNames))
+		for i, name := range m.FeatureNames {
+			idx[name] = i
+		}
+		m.featureIndex = idx
+		lookup := func(name string) int {
+			if col, ok := idx[name]; ok {
+				return col
+			}
+			return -1
+		}
+		m.colMoraProgress = lookup("mora_progress")
+		m.colMoraProgress2 = lookup("mora_progress2")
+		m.colFramePosition = lookup("frame_position")
+		m.colFrameFromEnd = lookup("frame_from_end")
+		m.colFinalDistance = lookup("final_distance")
+		m.colQuestionDistance = lookup("question_distance")
+
+		m.flatWeights = make([][]float64, len(m.Layers))
+		for i, layer := range m.Layers {
+			m.flatWeights[i] = flattenLayerWeights(layer)
+		}
+	})
+}
+
+func addColumnFeature(state []float64, weights [][]float64, column int, value float64) {
+	if column < 0 || value == 0 {
+		return
+	}
+	for output := range state {
+		state[output] += weights[output][column] * value
+	}
 }
 
 type MoraTiming struct {
@@ -153,14 +199,11 @@ func (m *Model) PredictFrameContour(morae []linguistics.Mora, frames []FeatureFr
 		return nil
 	}
 	count := max(2, int(math.Ceil(durationMS/model.FrameMS))+1)
-	featureIndex := make(map[string]int, len(model.FeatureNames))
-	for index, name := range model.FeatureNames {
-		featureIndex[name] = index
-	}
+	model.ensureCache()
+	featureIndex := model.featureIndex
 	baseFeatures := indexedFeatureVectors(morae, frames, featureIndex)
 	hidden := len(model.InputBias)
 	state := make([][]float64, count)
-	// TCNと同様、10msフレームごとの小さな確保を一つにまとめる。
 	stateValues := make([]float64, count*hidden)
 	speech := make([]bool, count)
 	moraIndex := 0
@@ -179,20 +222,20 @@ func (m *Model) PredictFrameContour(morae []linguistics.Mora, frames []FeatureFr
 				state[frameIndex][output] += model.InputWeights[output][feature.column] * feature.value
 			}
 		}
-		addIndexedFeature(state[frameIndex], model.InputWeights, featureIndex, "mora_progress", progress)
-		addIndexedFeature(state[frameIndex], model.InputWeights, featureIndex, "mora_progress2", progress*progress)
-		addIndexedFeature(state[frameIndex], model.InputWeights, featureIndex, "frame_position", framePosition)
-		addIndexedFeature(state[frameIndex], model.InputWeights, featureIndex, "frame_from_end", 1-framePosition)
-		addIndexedFeature(state[frameIndex], model.InputWeights, featureIndex, "final_distance", 1-framePosition)
+		addColumnFeature(state[frameIndex], model.InputWeights, model.colMoraProgress, progress)
+		addColumnFeature(state[frameIndex], model.InputWeights, model.colMoraProgress2, progress*progress)
+		addColumnFeature(state[frameIndex], model.InputWeights, model.colFramePosition, framePosition)
+		addColumnFeature(state[frameIndex], model.InputWeights, model.colFrameFromEnd, 1-framePosition)
+		addColumnFeature(state[frameIndex], model.InputWeights, model.colFinalDistance, 1-framePosition)
 		if question {
-			addIndexedFeature(state[frameIndex], model.InputWeights, featureIndex, "question_distance", 1-framePosition)
+			addColumnFeature(state[frameIndex], model.InputWeights, model.colQuestionDistance, 1-framePosition)
 		}
 		for output := range state[frameIndex] {
 			state[frameIndex][output] = math.Tanh(state[frameIndex][output])
 		}
 		speech[frameIndex] = !morae[moraIndex].Pause
 	}
-	state = tcnForward(state, model.Layers, nil)
+	state = tcnForwardWithWeights(state, model.Layers, model.flatWeights, nil)
 	values := make([]float64, count)
 	var voiced []float64
 	for position := range state {

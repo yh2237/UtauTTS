@@ -151,3 +151,24 @@ func TestHandcraftedScorePenalizesSpectralTiltDelta(t *testing.T) {
 		t.Fatalf("tilt penalty exceeded bound: %f", HandcraftedScore(small)-HandcraftedScore(large))
 	}
 }
+
+func BenchmarkPairRepeated(b *testing.B) {
+	path := filepath.Join(b.TempDir(), "tone.wav")
+	const sampleRate = 16000
+	data := make([]int16, sampleRate/2)
+	for index := range data {
+		data[index] = int16(8000 * math.Sin(2*math.Pi*220*float64(index)/sampleRate))
+	}
+	if err := wavfile.Write(path, &wav.PCM{SampleRate: sampleRate, Channels: 1, Data: data}); err != nil {
+		b.Fatal(err)
+	}
+	extractor := NewExtractor()
+	left := oto.Entry{Filename: path, Offset: 20, Fixed: 60, Preutterance: 30, Overlap: 10}
+	right := oto.Entry{Filename: path, Offset: 180, Fixed: 60, Preutterance: 30, Overlap: 10}
+	_ = extractor.Pair(left, right)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		_ = extractor.Pair(left, right)
+	}
+}

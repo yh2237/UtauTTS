@@ -246,3 +246,32 @@ func Remove(target string) error {
 	}
 	return errors.Join(failures...)
 }
+
+func Release(target, token string) error {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return nil
+	}
+	paths, err := Paths(target)
+	if err != nil {
+		return err
+	}
+	var failures []error
+	for _, path := range paths {
+		state, readErr := readPath(path)
+		if readErr != nil {
+			if os.IsNotExist(readErr) {
+				continue
+			}
+			failures = append(failures, fmt.Errorf("read update lock %s: %w", path, readErr))
+			continue
+		}
+		if state.Token != token {
+			continue
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			failures = append(failures, fmt.Errorf("remove update lock %s: %w", path, err))
+		}
+	}
+	return errors.Join(failures...)
+}

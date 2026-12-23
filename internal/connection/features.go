@@ -39,13 +39,24 @@ type PairFeatures struct {
 	CurrentVCV bool `json:"current_vcv,omitempty"`
 }
 
+const maxCachedPairs = 1 << 14
+
+type pairKey struct {
+	previous oto.Entry
+	current  oto.Entry
+}
+
 type Extractor struct {
-	mutex sync.Mutex
-	cache map[oto.Entry]Boundary
+	mutex     sync.Mutex
+	cache     map[oto.Entry]Boundary
+	pairCache map[pairKey]PairFeatures
 }
 
 func NewExtractor() *Extractor {
-	return &Extractor{cache: map[oto.Entry]Boundary{}}
+	return &Extractor{
+		cache:     map[oto.Entry]Boundary{},
+		pairCache: map[pairKey]PairFeatures{},
+	}
 }
 
 func (e *Extractor) Boundary(entry oto.Entry) Boundary {
@@ -63,8 +74,26 @@ func (e *Extractor) Boundary(entry oto.Entry) Boundary {
 }
 
 func (e *Extractor) Pair(previous, current oto.Entry) PairFeatures {
+	key := pairKey{previous: previous, current: current}
+	e.mutex.Lock()
+	if cached, ok := e.pairCache[key]; ok {
+		e.mutex.Unlock()
+		return cached
+	}
+	e.mutex.Unlock()
+
 	left, right := e.Boundary(previous), e.Boundary(current)
-	return pairFeatures(previous, current, left, right)
+	features := pairFeatures(previous, current, left, right)
+
+	e.mutex.Lock()
+	if e.pairCache == nil {
+		e.pairCache = make(map[pairKey]PairFeatures)
+	} else if len(e.pairCache) >= maxCachedPairs {
+		clear(e.pairCache)
+	}
+	e.pairCache[key] = features
+	e.mutex.Unlock()
+	return features
 }
 
 func pairFeatures(previous, current oto.Entry, left, right Boundary) PairFeatures {

@@ -124,7 +124,6 @@ func KanaVowel(r rune, fallback string) string {
 	}
 }
 
-// ConsonantOfは仮名モーラの子音表記を返す。
 func ConsonantOf(value string) string {
 	if value == "" || value == "ー" {
 		return ""
@@ -148,7 +147,7 @@ var japaneseMoraConsonants = map[string]string{
 	"ぎゃ": "gy", "ぎゅ": "gy", "ぎょ": "gy",
 	"さ": "s", "す": "s", "せ": "s", "そ": "s",
 	"し": "sh", "しゃ": "sh", "しゅ": "sh", "しょ": "sh",
-	"ざ": "z", "ず": "z", "ぜ": "z", "ぞ": "z",
+	"ざ": "z", "ず": "z", "づ": "z", "ぜ": "z", "ぞ": "z",
 	"じ": "j", "じゃ": "j", "じゅ": "j", "じょ": "j",
 	"た": "t", "て": "t", "と": "t",
 	"ち": "ch", "ちゃ": "ch", "ちゅ": "ch", "ちょ": "ch",

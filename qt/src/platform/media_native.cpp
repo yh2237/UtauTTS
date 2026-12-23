@@ -3,6 +3,7 @@
 #include <QAudioDevice>
 #include <QAudioOutput>
 #include <QMediaPlayer>
+#include <QPointer>
 
 
 // マルチメディアの初期化は起動を遅らせるので、QAudioOutput は再生に使うときに作る。
@@ -63,10 +64,9 @@ void MediaOutput::setDevice(const QVariant &value) {
 }
 void *MediaOutput::nativeHandle() const { return m_impl->get(const_cast<MediaOutput *>(this)); }
 
-// QMediaPlayer も、初めて音を扱うときに作る。それまでは止まっている状態を返す。
 struct MediaPlayer::Impl {
     std::unique_ptr<QMediaPlayer> player;
-    QObject *audioOutputObject = nullptr;
+    QPointer<QObject> audioOutputObject;
 
     QMediaPlayer *get(MediaPlayer *owner) {
         if (player)
@@ -84,7 +84,7 @@ struct MediaPlayer::Impl {
                          [owner](QMediaPlayer::Error error, const QString &message) {
                              emit owner->errorOccurred(static_cast<int>(error), message);
                          });
-        if (auto *output = qobject_cast<MediaOutput *>(audioOutputObject))
+        if (auto *output = qobject_cast<MediaOutput *>(audioOutputObject.data()))
             player->setAudioOutput(static_cast<QAudioOutput *>(output->nativeHandle()));
         return player.get();
     }
@@ -99,12 +99,14 @@ void MediaPlayer::setSource(const QUrl &value) {
     m_impl->get(this)->setSource(value);
     emit sourceChanged();
 }
-QObject *MediaPlayer::audioOutput() const { return m_impl->audioOutputObject; }
+QObject *MediaPlayer::audioOutput() const { return m_impl->audioOutputObject.data(); }
 void MediaPlayer::setAudioOutput(QObject *value) {
     m_impl->audioOutputObject = value;
     if (m_impl->player) {
         if (auto *output = qobject_cast<MediaOutput *>(value))
             m_impl->player->setAudioOutput(static_cast<QAudioOutput *>(output->nativeHandle()));
+        else
+            m_impl->player->setAudioOutput(nullptr);
     }
     emit audioOutputChanged();
 }

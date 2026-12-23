@@ -89,14 +89,38 @@ func TestSimpleMoraTokens(t *testing.T) {
 			t.Fatalf("mora %d has no tokens", i)
 		}
 	}
-	// 末尾の境界記号は最後のモーラに入る。
 	last := tokens[len(tokens)-1]
 	if last[len(last)-1] != len(timing.Durations)-1 {
 		t.Fatalf("last mora does not end with the final boundary token: %v", last)
 	}
 }
 
-// TestSimpleMoraTokensMismatchは、数が合わないときに空を返し、誤った割り当てをしないことを確かめる。
+func TestChineseLeadingAndConsecutivePunctuationAlignment(t *testing.T) {
+	for _, text := range []string{"「你好」", "你好，。今天！"} {
+		utterance, err := zh.Parse(text, "", nil)
+		if err != nil {
+			t.Fatalf("%q: %v", text, err)
+		}
+		pieces, err := NewKokoroChineseProvider(nil).Pieces(utterance)
+		if err != nil {
+			t.Fatalf("%q: %v", text, err)
+		}
+		if len(pieces) != len(utterance.Morae) {
+			t.Fatalf("%q: %d pieces for %d morae (reading %q)", text, len(pieces), len(utterance.Morae), utterance.EffectiveReading())
+		}
+		timing := Timing{Durations: make([]int, len(pieces)+2), PieceTokens: make([][2]int, len(pieces))}
+		for i := range timing.PieceTokens {
+			timing.PieceTokens[i] = [2]int{i + 1, i + 2}
+		}
+		tokens := simpleMoraTokens(pieces, timing, utterance.Morae)
+		for i := range utterance.Morae {
+			if len(tokens[i]) == 0 {
+				t.Fatalf("%q: mora %d has no tokens", text, i)
+			}
+		}
+	}
+}
+
 func TestSimpleMoraTokensMismatch(t *testing.T) {
 	pieces := []Piece{{Symbols: "a", Part: 0}}
 	morae := []linguistics.Mora{{Text: "a"}, {Text: "i"}}

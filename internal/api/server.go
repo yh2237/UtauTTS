@@ -77,6 +77,8 @@ type Server struct {
 	batchWaiting     atomic.Int64
 	queueTimeout     time.Duration
 	jobs             *jobStore
+	closeMu          sync.Mutex
+	closed           bool
 	jobsWG           sync.WaitGroup
 	jobCtx           context.Context
 	jobCancel        context.CancelFunc
@@ -127,7 +129,6 @@ func New(config Config) (*Server, error) {
 	return srv, nil
 }
 
-// concurrencyLimitは、設定値が正ならそれを、そうでなければ既定値を使う。
 func concurrencyLimit(configured, fallback int) int {
 	if configured > 0 {
 		return configured
@@ -136,6 +137,13 @@ func concurrencyLimit(configured, fallback int) int {
 }
 
 func (s *Server) Close() error {
+	s.closeMu.Lock()
+	if s.closed {
+		s.closeMu.Unlock()
+		return nil
+	}
+	s.closed = true
+	s.closeMu.Unlock()
 	if s.jobCancel != nil {
 		s.jobCancel()
 	}

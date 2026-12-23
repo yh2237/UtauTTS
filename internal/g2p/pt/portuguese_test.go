@@ -71,3 +71,15 @@ func TestPortugueseMoraeAreSyllables(t *testing.T) {
 		t.Fatalf("morae=%+v", got.Morae)
 	}
 }
+
+func TestPortugueseNegativePercent(t *testing.T) {
+	if got := Normalize("-5%"); got != "menos cinco por cento" {
+		t.Fatalf("Normalize(\"-5%%\") = %q, want %q", got, "menos cinco por cento")
+	}
+	if got := Normalize("-12,5%"); got != "menos doze vírgula cinco por cento" {
+		t.Fatalf("Normalize(\"-12,5%%\") = %q", got)
+	}
+	if _, err := Parse("-5%", "", nil); err != nil {
+		t.Fatalf("Parse(\"-5%%\") failed: %v", err)
+	}
+}

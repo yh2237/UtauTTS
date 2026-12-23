@@ -25,6 +25,7 @@ ListFrame {
     property bool sortDescending: false
     property string emptyText: ""
     property var order: []
+    property bool _refreshPending: false
     readonly property bool listModel: !!root.model && typeof root.model.get === "function"
     property int revision: 0
     signal cellEdited(int row, int column, string text)
@@ -65,11 +66,24 @@ ListFrame {
             root.selectedRow = -1;
     }
 
-    // 並べ替えや絞り込みで行が動くと一覧が作り直されるので、スクロール位置を戻す。
     function refreshOrder() {
+        root._refreshPending = false;
         const contentY = list.contentY;
         root.rebuildOrder();
         list.contentY = Math.max(0, Math.min(contentY, list.contentHeight - list.height));
+    }
+
+    function scheduleRefreshOrder() {
+        if (root._refreshPending)
+            return;
+        root._refreshPending = true;
+        Qt.callLater(root.flushRefreshOrder);
+    }
+
+    function flushRefreshOrder() {
+        if (!root._refreshPending)
+            return;
+        root.refreshOrder();
     }
 
     function sortBy(column) {
@@ -83,6 +97,7 @@ ListFrame {
     }
 
     function viewIndexOf(row) {
+        root.flushRefreshOrder();
         return root.order.indexOf(row);
     }
 
@@ -118,11 +133,11 @@ ListFrame {
     Connections {
         target: root.listModel ? root.model : null
         ignoreUnknownSignals: true
-        function onCountChanged() { root.refreshOrder(); }
+        function onCountChanged() { root.scheduleRefreshOrder(); }
         function onDataChanged() {
             root.revision += 1;
             if (root.sortColumn >= 0 || root.filter)
-                root.refreshOrder();
+                root.scheduleRefreshOrder();
         }
     }
 

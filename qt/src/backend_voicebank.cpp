@@ -218,14 +218,19 @@ void Backend::installVoicebankArchives(const QVariantList &archives) {
         });
     auto index = std::make_shared<int>(0);
     auto step = std::make_shared<std::function<void(const QVariantMap &)>>();
-    *step = [this, paths, index, step, completed](const QVariantMap &previous) {
+    std::weak_ptr<std::function<void(const QVariantMap &)>> weakStep = step;
+    *step = [this, paths, index, weakStep, completed](const QVariantMap &previous) {
         if (previous.contains("_error") || *index >= paths.size()) {
             (*completed)(previous);
             return;
         }
         const QString path = paths.at((*index)++);
+        auto keepAlive = weakStep.lock();
         callAsync("installVoicebank", QVariantMap{{"zip_path", path}},
-                  [step](const QVariantMap &result) { (*step)(result); });
+                  [keepAlive](const QVariantMap &result) {
+                      if (keepAlive)
+                          (*keepAlive)(result);
+                  });
     };
     (*step)(QVariantMap{});
 }

@@ -742,8 +742,10 @@ TestCase {
         const time = editor.xToTime(editor.horizontalOffset + x - left);
         const touch = touchEvent(editor);
         touch.press(0, editor, x - 30, y).press(1, editor, x + 30, y).commit();
-        for (let step = 1; step <= 8; ++step)
+        for (let step = 1; step <= 8; ++step) {
+            wait(16);
             touch.move(0, editor, x - 30 - step * 8, y).move(1, editor, x + 30 + step * 8, y).commit();
+        }
         touch.release(0, editor, x - 94, y).release(1, editor, x + 94, y).commit();
         verify(editor.zoomFactor > 1.5);
         fuzzyCompare(editor.xToTime(editor.horizontalOffset + x - left), time, 5);
@@ -759,8 +761,10 @@ TestCase {
         const before = editor.rowHeight;
         const touch = touchEvent(editor);
         touch.press(0, editor, x, y - 20).press(1, editor, x, y + 20).commit();
-        for (let step = 1; step <= 8; ++step)
+        for (let step = 1; step <= 8; ++step) {
+            wait(16);
             touch.move(0, editor, x, y - 20 - step * 6).move(1, editor, x, y + 20 + step * 6).commit();
+        }
         touch.release(0, editor, x, y - 68).release(1, editor, x, y + 68).commit();
         verify(editor.rowHeight > before);
     }
@@ -772,8 +776,10 @@ TestCase {
         const before = editor.rowHeight;
         const touch = touchEvent(editor);
         touch.press(0, editor, x, y - 20).press(1, editor, x + 4, y + 20).commit();
-        for (let step = 1; step <= 8; ++step)
+        for (let step = 1; step <= 8; ++step) {
+            wait(16);
             touch.move(0, editor, x, y - 20 - step * 6).move(1, editor, x + 4, y + 20 + step * 6).commit();
+        }
         touch.release(0, editor, x, y - 68).release(1, editor, x + 4, y + 68).commit();
         verify(editor.rowHeight > before);
         compare(editor.zoomFactor, 1);
@@ -790,6 +796,7 @@ TestCase {
         for (let step = 1; step <= 8; ++step) {
             const dx = from.x + (to.x - from.x) * step / 8;
             const dy = from.y + (to.y - from.y) * step / 8;
+            wait(16);
             touch.move(0, editor, x - dx, y - dy).move(1, editor, x + dx, y + dy).commit();
         }
         touch.release(0, editor, x - to.x, y - to.y).release(1, editor, x + to.x, y + to.y).commit();

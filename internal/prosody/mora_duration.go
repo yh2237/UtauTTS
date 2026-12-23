@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -265,6 +266,8 @@ func durationSpecial(mora DurationMora) bool {
 	return mora.Vowel == "n" || mora.Vowel == "cl" || mora.Text == "ー" || mora.Text == "っ" || mora.Text == "ッ"
 }
 
+var durationAccentKinds = [...]string{"heiban", "before", "nucleus", "after"}
+
 func appendDurationOneHot(dst []float32, vocabulary []string, value string) []float32 {
 	index := 0
 	for i, candidate := range vocabulary {
@@ -273,17 +276,27 @@ func appendDurationOneHot(dst []float32, vocabulary []string, value string) []fl
 			break
 		}
 	}
+	n := len(vocabulary)
 	offset := len(dst)
-	dst = append(dst, make([]float32, len(vocabulary))...)
+	dst = slices.Grow(dst, n)[:offset+n]
+	clear(dst[offset:])
 	dst[offset+index] = 1
 	return dst
 }
 
 func BuildDurationFeatures(vocabulary DurationVocabulary, input DurationInput, index int) []float32 {
 	features := make([]float32, 0, DurationFeatureDimension(vocabulary))
+	return buildDurationFeaturesInto(features, vocabulary, input, index)
+}
+
+func buildDurationFeaturesInto(features []float32, vocabulary DurationVocabulary, input DurationInput, index int) []float32 {
+	features = features[:0]
+	dim := DurationFeatureDimension(vocabulary)
 	morae := input.Morae
 	if index < 0 || index >= len(morae) {
-		return append(features, make([]float32, DurationFeatureDimension(vocabulary))...)
+		features = slices.Grow(features, dim)[:dim]
+		clear(features)
+		return features
 	}
 	current := morae[index]
 	position := 0.0
@@ -368,7 +381,7 @@ func DurationInputFromMorae(morae []linguistics.Mora, features []FeatureFrame, q
 			item.AccentPosition = frame["accent_position"]
 			item.AccentFromEnd = frame["accent_from_end"]
 			item.AccentNucleusPosition = frame["accent_nucleus_position"]
-			for _, kind := range []string{"heiban", "before", "nucleus", "after"} {
+			for _, kind := range durationAccentKinds {
 				if frame["accent_type="+kind] >= 0.5 {
 					item.AccentType = kind
 					break
@@ -389,8 +402,9 @@ func (m *MoraDurationModel) Predict(input DurationInput) []float64 {
 	hidden := m.Hidden
 	kernel := m.Kernel
 	h := make([]float64, n*hidden)
+	features := make([]float32, 0, inputDim)
 	for t := 0; t < n; t++ {
-		features := BuildDurationFeatures(m.Vocabulary, input, t)
+		features = buildDurationFeaturesInto(features, m.Vocabulary, input, t)
 		if len(features) != inputDim {
 			return nil
 		}
@@ -406,10 +420,10 @@ func (m *MoraDurationModel) Predict(input DurationInput) []float64 {
 			h[base+out] = gelu64(sum)
 		}
 	}
+	next := make([]float64, n*hidden)
+	row := make([]float64, hidden)
 	for _, block := range m.Blocks {
-		next := make([]float64, n*hidden)
 		for t := 0; t < n; t++ {
-			row := make([]float64, hidden)
 			for out := 0; out < hidden; out++ {
 				sum := block.Bias[out]
 				for in := 0; in < hidden; in++ {
@@ -440,7 +454,7 @@ func (m *MoraDurationModel) Predict(input DurationInput) []float64 {
 				next[t*hidden+out] = h[t*hidden+out] + gelu64(normalized)
 			}
 		}
-		h = next
+		h, next = next, h
 	}
 	logits := make([]float64, n)
 	for t := 0; t < n; t++ {

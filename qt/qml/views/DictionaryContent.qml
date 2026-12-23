@@ -137,8 +137,8 @@ ColumnLayout {
                 reading: String(entry.reading || "").trim()
             });
         }
-        content.backend.setDictionaryEntries(entries);
-        if (content.hostWindow)
+        const changed = content.backend.setDictionaryEntries(entries);
+        if (changed && content.hostWindow)
             content.hostWindow.reanalyzeAll();
         if (closeAfter)
             content.closeRequested();
