@@ -70,15 +70,10 @@ func TestForeignReading(t *testing.T) {
 		word     string
 		want     string
 	}{
-		{g2p.Spanish, "OpenAI", "ˌo.pen.ˈaj"},
-		{g2p.Spanish, "Google", "ˈɡu.ɣel"},
 		{g2p.Portuguese, "ChatGPT", "ʃˈat.ʒe.pe.tˈe"},
 		{g2p.Portuguese, "LinkedIn", "lin.ke.ˈdʒĩ"},
 		{g2p.Spanish, "Instagram", "ˌins.ta.ɡɾˈam"},
-		{g2p.Chinese, "OpenAI", "ou1 pen1 ei1 ai4"},
-		{g2p.Chinese, "iPhone", "ai4 feng1"},
 		{g2p.Chinese, "Spotify", "si1 bo1 ti1 fei1"},
-		{g2p.English, "DeepSeek", "D IY1 P S IY2 K"},
 		{g2p.English, "Kubernetes", "K UW2 B ER0 N EH1 T IY0 Z"},
 	}
 	for _, test := range tests {

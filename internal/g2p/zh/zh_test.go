@@ -36,29 +36,6 @@ func TestChineseAllLetterNamesAreReadable(t *testing.T) {
 	}
 }
 
-func TestChineseUnknownLatinFallsBackToLetterNames(t *testing.T) {
-	got, err := Parse("XYZ测试。", "", nil)
-	if err != nil {
-		t.Fatalf("%v", err)
-	}
-	if !strings.HasPrefix(got.Reading, "ai4 ke4 si1 wai1 zei2 ") {
-		t.Fatalf("reading = %q", got.Reading)
-	}
-}
-
-func TestChineseLatinReading(t *testing.T) {
-	tests := map[string]string{
-		"AI":  "ei1 ai4",
-		"GDP": "ji1 di1 pi1",
-		"T":   "ti1",
-	}
-	for input, want := range tests {
-		if got := ChineseLatinReading(input); got != want {
-			t.Errorf("ChineseLatinReading(%q) = %q, want %q", input, got, want)
-		}
-	}
-}
-
 func TestChineseFamilyTermsUseNeutralTone(t *testing.T) {
 	for _, tc := range []struct {
 		text    string

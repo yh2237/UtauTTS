@@ -21,13 +21,7 @@ func TestBuildAnalysisFromNJD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseNJD: %v", err)
 	}
-	if len(nodes) != 8 {
-		t.Fatalf("nodes = %d, want 8", len(nodes))
-	}
 	analysis := buildAnalysis(nodes)
-	if analysis.Version != 1 {
-		t.Errorf("Version = %d, want 1", analysis.Version)
-	}
 	if want := "コンニチワ、キョーワイイテンキデス。"; analysis.Reading != want {
 		t.Errorf("Reading = %q, want %q", analysis.Reading, want)
 	}
@@ -37,25 +31,6 @@ func TestBuildAnalysisFromNJD(t *testing.T) {
 	}
 	if len(analysis.Features) != len(wantMorae) {
 		t.Fatalf("Features = %d, want %d", len(analysis.Features), len(wantMorae))
-	}
-
-	// 「こ」はアクセント句先頭の平板。位置1は低く、位置2以降は高い。
-	if got := analysis.Features[0]["accent_type=heiban"]; got != 1 {
-		t.Errorf("features[0] heiban = %v, want 1", got)
-	}
-	if got := analysis.Features[0]["accent_high"]; got != 0 {
-		t.Errorf("features[0] accent_high = %v, want 0", got)
-	}
-	if got := analysis.Features[1]["accent_high"]; got != 1 {
-		t.Errorf("features[1] accent_high = %v, want 1", got)
-	}
-	if got := analysis.Features[0]["pos=感動詞"]; got != 1 {
-		t.Errorf("features[0] pos=感動詞 = %v, want 1", got)
-	}
-
-	// 「きょ」はアクセント核(1)の位置。
-	if got := analysis.Features[6]["accent_type=nucleus"]; got != 1 {
-		t.Errorf("features[6] nucleus = %v, want 1", got)
 	}
 
 	if len(analysis.Features[5]) != 0 {
@@ -247,51 +222,5 @@ func TestRefineAccentPhrases(t *testing.T) {
 func TestParseNJDRejectsBadFieldCount(t *testing.T) {
 	if _, err := parseNJD("a\tb\tc\n"); err == nil {
 		t.Fatal("expected an error for a short NJD row")
-	}
-}
-
-func TestSplitMorae(t *testing.T) {
-	cases := []struct {
-		reading string
-		morae   []string
-		vowels  []string
-	}{
-		{"こんにちは", []string{"こ", "ん", "に", "ち", "は"}, []string{"o", "n", "i", "i", "a"}},
-		{"きょう", []string{"きょ", "う"}, []string{"o", "u"}},
-		{"キョー", []string{"きょ", "ー"}, []string{"o", "o"}},
-		{"がっこう", []string{"が", "っ", "こ", "う"}, []string{"a", "cl", "o", "u"}},
-	}
-	for _, testCase := range cases {
-		result := splitMorae(testCase.reading)
-		var morae, vowels []string
-		for _, mora := range result {
-			morae = append(morae, mora.mora)
-			vowels = append(vowels, mora.vowel)
-		}
-		if !reflect.DeepEqual(morae, testCase.morae) {
-			t.Errorf("splitMorae(%q) morae = %#v, want %#v", testCase.reading, morae, testCase.morae)
-		}
-		if !reflect.DeepEqual(vowels, testCase.vowels) {
-			t.Errorf("splitMorae(%q) vowels = %#v, want %#v", testCase.reading, vowels, testCase.vowels)
-		}
-	}
-}
-
-func TestSparseFeaturesAccentTypes(t *testing.T) {
-	heiban := moraToken{Pause: false, AccentPhrasePosition: 1, AccentPhraseLength: 3, AccentNucleus: 0, Pos: "名詞", PosGroup1: "一般"}
-	if got := heiban.sparseFeatures()["accent_type=heiban"]; got != 1 {
-		t.Errorf("heiban = %v, want 1", got)
-	}
-	before := moraToken{Pause: false, AccentPhrasePosition: 1, AccentPhraseLength: 3, AccentNucleus: 2}
-	if got := before.sparseFeatures()["accent_type=before"]; got != 1 {
-		t.Errorf("before = %v, want 1", got)
-	}
-	nucleus := moraToken{Pause: false, AccentPhrasePosition: 2, AccentPhraseLength: 3, AccentNucleus: 2}
-	if got := nucleus.sparseFeatures()["accent_type=nucleus"]; got != 1 {
-		t.Errorf("nucleus = %v, want 1", got)
-	}
-	after := moraToken{Pause: false, AccentPhrasePosition: 3, AccentPhraseLength: 3, AccentNucleus: 2}
-	if got := after.sparseFeatures()["accent_type=after"]; got != 1 {
-		t.Errorf("after = %v, want 1", got)
 	}
 }

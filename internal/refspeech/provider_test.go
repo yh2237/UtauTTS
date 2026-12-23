@@ -52,22 +52,21 @@ func TestProviderAlignMoraTokens(t *testing.T) {
 		Reading: "a b",
 		Morae:   []linguistics.Mora{{Text: "a", WordIndex: 0}, {Text: "b", WordIndex: 1}},
 	}
-	for _, language := range []string{"en", "EN-us", "es", "es-ES", "pt", "pt-BR", "zh"} {
-		provider, err := NewProvider(language, ProviderConfig{})
+	for _, test := range []struct {
+		language string
+		want     [][]int
+	}{
+		{"en", [][]int{{1, 2}, {3, 4}}},
+		{"es", [][]int{{1, 2}, {3, 4}}},
+		{"pt", [][]int{{1, 2}, {3, 4}}},
+		{"zh", [][]int{nil, nil}},
+	} {
+		provider, err := NewProvider(test.language, ProviderConfig{})
 		if err != nil {
-			t.Fatalf("%s: %v", language, err)
+			t.Fatalf("%s: %v", test.language, err)
 		}
-		var want [][]int
-		switch linguistics.NormalizeLanguage(language) {
-		case linguistics.LanguageEnglish:
-			want = englishMoraTokens(pieces, timing, utterance.EffectiveReading(), utterance.Morae)
-		case linguistics.LanguageSpanish, linguistics.LanguagePortuguese:
-			want = partMoraTokens(pieces, timing, utterance.Morae)
-		default:
-			want = simpleMoraTokens(pieces, timing, utterance.Morae)
-		}
-		if got := provider.AlignMoraTokens(pieces, timing, utterance); !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: got %v, want %v", language, got, want)
+		if got := provider.AlignMoraTokens(pieces, timing, utterance); !reflect.DeepEqual(got, test.want) {
+			t.Errorf("%s: got %v, want %v", test.language, got, test.want)
 		}
 	}
 }

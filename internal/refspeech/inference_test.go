@@ -54,6 +54,12 @@ func TestExternalReadAsksThenUsesProvidedResult(t *testing.T) {
 	if err := engine.ProvideRead(job.Key, durations, []float32{100, 110}, []float32{0.1, 0.2}); err != nil {
 		t.Fatal(err)
 	}
+	engine.readsMu.Lock()
+	pending := len(engine.pending)
+	engine.readsMu.Unlock()
+	if pending != 0 {
+		t.Fatalf("pending reads = %d, want 0", pending)
+	}
 	reference, err := engine.Read(kokoroSpanish, pieces, 1)
 	if err != nil || !reflect.DeepEqual(reference.Audio, []float32{0.1, 0.2}) {
 		t.Fatalf("reference=%+v err=%v", reference, err)
@@ -61,33 +67,6 @@ func TestExternalReadAsksThenUsesProvidedResult(t *testing.T) {
 	prosody, err = engine.ReadProsody(kokoroSpanish, pieces, 1)
 	if err != nil || prosody.Audio != nil {
 		t.Fatalf("ReadProsody returned cached audio: %+v err=%v", prosody, err)
-	}
-}
-
-func TestExternalProvideReadClearsPendingAfterAudioUpgrade(t *testing.T) {
-	engine := externalTestEngine(t)
-	pieces := []Piece{{Symbols: "ab"}}
-	_, err := engine.ReadProsody(kokoroSpanish, pieces, 1)
-	var need *NeedInference
-	if !errors.As(err, &need) || len(need.Jobs) != 1 {
-		t.Fatalf("err=%v", err)
-	}
-	job := need.Jobs[0]
-	durations := []int{1, 2, 3, 2}
-	if err := engine.ProvideRead(job.Key, durations, []float32{100, 110}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := engine.Read(kokoroSpanish, pieces, 1); !errors.As(err, &need) {
-		t.Fatalf("expected an audio request, got %v", err)
-	}
-	if err := engine.ProvideRead(job.Key, durations, []float32{100, 110}, []float32{0.1, 0.2}); err != nil {
-		t.Fatal(err)
-	}
-	engine.readsMu.Lock()
-	pending := len(engine.pending)
-	engine.readsMu.Unlock()
-	if pending != 0 {
-		t.Fatalf("pending reads = %d, want 0", pending)
 	}
 }
 

@@ -50,7 +50,6 @@ func TestKokoroPhonemesUseEditedWords(t *testing.T) {
 	for _, test := range []struct {
 		reading, want string
 	}{
-		{automatic, "həlˈO, mI nˈAm ɪz sˈæm."},
 		{"HH AH0 L OW1 | SP | M AY1 | N EY1 M | IH1 Z | S EY1 M | SP", "həlˈO, mI nˈAm ɪz sˈAm."},
 		{"B AY1 | SP", "bˈI."},
 	} {

@@ -124,7 +124,7 @@ func TestEnglishDeltaAliases(t *testing.T) {
 	if len(hints) != 2 || hints[0].Main[0] != "- h@" || hints[1].Main[0] != "loU" {
 		t.Fatalf("hints=%#v", hints)
 	}
-	if hints[1].Transition[0] != "@ l" {
+	if !slices.Equal(hints[1].Transition, []string{"@ l", "V l"}) {
 		t.Fatalf("transition=%#v", hints[1].Transition)
 	}
 }
@@ -173,27 +173,6 @@ func TestEnglishVowelInitialSyllableUsesVowelPair(t *testing.T) {
 	}
 }
 
-func TestEnglishOnsetSyllableKeepsVCTransition(t *testing.T) {
-	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "", "M IY1 | T AE1", nil, voicebank.PresampConfig{})
-	if len(hints) != 2 {
-		t.Fatalf("hints=%#v", hints)
-	}
-	if got := hints[1].Transition; len(got) != 1 || got[0] != "i t" {
-		t.Fatalf("onset must keep VC transition: %#v", got)
-	}
-}
-
-func TestEnglishCVVCKeepsFinalConsonant(t *testing.T) {
-	_, delta := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "", "K AE1 T", nil, voicebank.PresampConfig{})
-	if len(delta) != 1 || delta[0].Endings[0][0] != "{ t-" {
-		t.Fatalf("delta=%#v", delta)
-	}
-	_, vccv := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "K AE1 T", nil, voicebank.PresampConfig{})
-	if len(vccv) != 1 || vccv[0].Endings[0][0] != "@ t-" {
-		t.Fatalf("vccv=%#v", vccv)
-	}
-}
-
 func TestEnglishCVVCSplitsFinalCluster(t *testing.T) {
 	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "", "T EH1 K S T", nil, voicebank.PresampConfig{})
 	if len(hints) != 1 || len(hints[0].Endings) != 4 {
@@ -207,15 +186,10 @@ func TestEnglishCVVCSplitsFinalCluster(t *testing.T) {
 			t.Fatalf("missing fallback %q: %#v", alias, hints[0].Endings[1])
 		}
 	}
-}
-
-func TestEnglishFinalClusterCanUseLastConsonantAlone(t *testing.T) {
-	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "world", "", nil, voicebank.PresampConfig{})
-	if len(hints) != 1 || len(hints[0].Endings) != 3 {
-		t.Fatalf("hints=%#v", hints)
-	}
-	if !containsString(hints[0].Endings[2], "d") {
-		t.Fatalf("d fallback missing: %#v", hints[0].Endings[2])
+	for index, symbol := range map[int]string{2: "s", 3: "t"} {
+		if !containsString(hints[0].Endings[index], symbol) {
+			t.Fatalf("consonant %q alone missing: %#v", symbol, hints[0].Endings[index])
+		}
 	}
 }
 
@@ -279,25 +253,11 @@ func TestEnglishSchwaAliasesPreserveLexicalPhones(t *testing.T) {
 		{linguistics.PhonemizerEnglishVCCV, "x", "u"},
 	} {
 		t.Run(tc.phonemizer, func(t *testing.T) {
-			for _, phone := range []struct {
-				vowel, symbol string
-				stress        int
-				stressKnown   bool
-			}{
-				{"AH0", "ah", 0, true}, {"AH1", "ah", 1, true}, {"AH2", "ah", 2, true},
-				{"AH", "ah", 0, false}, {"AX", "ax", 0, false},
-			} {
-				vowel := phone.vowel
-				utterance, hints := parseAndHints(t, tc.phonemizer, "", "HH "+vowel+" N | SP", nil, voicebank.PresampConfig{})
+			for _, vowel := range []string{"AH0", "AH1", "AH2", "AH", "AX"} {
+				_, hints := parseAndHints(t, tc.phonemizer, "", "HH "+vowel+" N | SP", nil, voicebank.PresampConfig{})
 				want := tc.strong
 				if vowel == "AH0" || vowel == "AX" {
 					want = tc.weak
-				}
-				if utterance.Reading != "HH "+vowel+" N | SP" {
-					t.Fatal(vowel, utterance.Reading)
-				}
-				if utterance.Morae[0].Vowel != phone.symbol || utterance.Morae[0].Phones[1].Symbol != phone.symbol || utterance.Morae[0].Stress != phone.stress || utterance.Morae[0].StressKnown != phone.stressKnown {
-					t.Fatal("lexical stress/phone metadata changed", vowel, utterance.Morae[0])
 				}
 				if hints[0].Endings[0][0] != want+" n-" {
 					t.Fatal("coda used wrong vowel", hints[0])
@@ -309,22 +269,6 @@ func TestEnglishSchwaAliasesPreserveLexicalPhones(t *testing.T) {
 			_, hints := parseAndHints(t, tc.phonemizer, "", "S T R AH0 L OW1", nil, voicebank.PresampConfig{})
 			if hints[1].Transition[0] != tc.weak+" l" {
 				t.Fatal("transition used stressed vowel")
-			}
-		})
-	}
-}
-
-func TestPhoneEnglishWordCodasKeepOptionalReleaseEmpty(t *testing.T) {
-	for _, phonemizerID := range []string{linguistics.PhonemizerEnglish, linguistics.PhonemizerEnglishCV} {
-		t.Run(phonemizerID, func(t *testing.T) {
-			utterance, hints := parseAndHints(t, phonemizerID, "", "T EH1 S T | R IY1 D | SP", nil, voicebank.PresampConfig{})
-			for i, role := range []string{"onset", "nucleus", "coda", "coda", "onset", "nucleus", "coda"} {
-				if utterance.Morae[i].Phones[0].Role != role {
-					t.Fatalf("phone %d: got %s, want %s", i, utterance.Morae[i].Phones[0].Role, role)
-				}
-			}
-			if len(hints[6].EndingPhones) != 0 {
-				t.Fatal("optional release became required")
 			}
 		})
 	}

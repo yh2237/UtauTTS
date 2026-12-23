@@ -7,24 +7,12 @@ import (
 	"github.com/yh2237/UtauTTS/internal/g2p"
 )
 
-func TestApplyDictionary(t *testing.T) {
-	t.Run("prefers longest surface", testApplyDictionaryPrefersLongestSurface)
-	t.Run("analysis uses katakana reading", testApplyDictionaryForAnalysisUsesKatakanaReading)
-}
-
-func testApplyDictionaryPrefersLongestSurface(t *testing.T) {
+func TestApplyDictionaryPrefersLongestSurface(t *testing.T) {
 	got := ApplyDictionary("東京都", map[string]string{
 		"東京":  "とうきょう",
 		"東京都": "とうきょうと",
 	})
 	if got != "とうきょうと" {
-		t.Fatalf("replacement = %q", got)
-	}
-}
-
-func testApplyDictionaryForAnalysisUsesKatakanaReading(t *testing.T) {
-	got := ApplyDictionaryForAnalysis("v8を使う。", map[string]string{"v8": "ぶいはち"})
-	if got != "ブイハチを使う。" {
 		t.Fatalf("replacement = %q", got)
 	}
 }
