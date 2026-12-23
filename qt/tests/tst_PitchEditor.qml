@@ -53,46 +53,35 @@ TestCase {
                "the first mora label extends outside the viewport");
     }
 
-    function test_timingBoundaryStillDragsHorizontally() {
-        mouseDrag(editor, editor.pointX(1), 20, 15, 0);
-        verify(editor.moraPositions[1] > 120);
+    function test_boundaryDrag_data() {
+        return [
+            {tag: "moves following", modifiers: Qt.NoModifier, following: true},
+            {tag: "shift moves only the boundary", modifiers: Qt.ShiftModifier, following: false}
+        ];
+    }
+
+    function test_boundaryDrag(data) {
+        mouseDrag(editor, editor.pointX(1), 20, 15, 0, Qt.LeftButton, data.modifiers);
+        const moved = editor.moraPositions[1] - 120;
+        verify(moved > 0);
+        compare(editor.moraPositions[2], data.following ? 240 + moved : 240);
         compare(editor.points[1], 0);
         compare(timingEdits.count, 1);
         compare(edits.count, 0);
     }
 
-    function test_boundaryDragMovesFollowingByDefault() {
-        mouseDrag(editor, editor.pointX(1), 20, 15, 0);
-        verify(editor.moraPositions[1] > 120);
-        compare(editor.moraPositions[2] - editor.moraPositions[1], 120);
-        verify(editor.moraPositions[2] > 240);
-        compare(timingEdits.count, 1);
-    }
-
-    function test_shiftBoundaryDragMovesOnlyBoundary() {
-        mouseDrag(editor, editor.pointX(1), 20, 15, 0, Qt.LeftButton, Qt.ShiftModifier);
-        verify(editor.moraPositions[1] > 120);
-        compare(editor.moraPositions[2], 240);
-        compare(timingEdits.count, 1);
+    function useMorae(count) {
+        const indices = Array.from({length: count}, (_, index) => index);
+        editor.morae = indices.map(() => ({mora: "か", pause: false}));
+        editor.points = indices.map(() => 0);
+        editor.autoPoints = editor.points;
+        editor.moraDurations = indices.map(() => 120);
+        editor.moraPositions = indices.map(index => index * 120);
+        waitForRendering(editor);
     }
 
     function test_backgroundStillPans() {
-        const morae = [];
-        const points = [];
-        const durations = [];
-        const positions = [];
-        for (let i = 0; i < 20; ++i) {
-            morae.push({mora: "か", pause: false});
-            points.push(0);
-            durations.push(120);
-            positions.push(i * 120);
-        }
-        editor.morae = morae;
-        editor.points = points;
-        editor.autoPoints = points;
-        editor.moraDurations = durations;
-        editor.moraPositions = positions;
-        waitForRendering(editor);
+        useMorae(20);
         mouseDrag(editor, 250, 20, -70, 0);
         verify(editor.horizontalOffset > 0);
         compare(edits.count, 0);
@@ -133,19 +122,7 @@ TestCase {
     }
 
     function test_longCanvasStaysViewportSized() {
-        const morae = [], points = [], durations = [], positions = [];
-        for (let i = 0; i < 500; ++i) {
-            morae.push({mora: "か", pause: false});
-            points.push(0);
-            durations.push(120);
-            positions.push(i * 120);
-        }
-        editor.morae = morae;
-        editor.points = points;
-        editor.autoPoints = points;
-        editor.moraDurations = durations;
-        editor.moraPositions = positions;
-        waitForRendering(editor);
+        useMorae(500);
         const canvas = findChild(editor, "pitchCanvas");
         verify(canvas !== null);
         compare(canvas.width, editor.width);

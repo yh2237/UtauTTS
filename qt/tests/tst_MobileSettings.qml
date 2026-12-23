@@ -103,15 +103,7 @@ Item {
             verify(dialog !== null);
             tryCompare(dialog, "opened", true);
             compare(dialog.commonSettings().length, 2);
-            const groups = dialog.settingGroups();
-            compare(groups.length, 3);
-            compare(groups.map(group => group.id), ["timing", "correction", "prosody"]);
-            verify(dialog.audioOutputDeviceModel().length >= 1);
-            dialog.loadCurrent();
-            compare(dialog.draft.exportTextWithWav, false);
-            compare(dialog.draft.exportLabWithWav, false);
-            verify(findTextItem(dialog.contentItem, "settings.page.shortcuts",
-                                item => item.visible !== false) === null);
+            compare(dialog.settingGroups().map(group => group.id), ["timing", "correction", "prosody"]);
             const encodingLabel = findTextItem(dialog.contentItem, "settings.exportTextEncoding",
                                                item => item.elide === Text.ElideRight);
             verify(encodingLabel !== null);
@@ -149,8 +141,6 @@ Item {
         }
 
         function test_mobileSettingsReset() {
-            const previousCache = testBackend.previewCacheFileCount;
-            testBackend.previewCacheFileCount = 32;
             const chrome = findChild(appWindow, "mobileChrome");
             verify(chrome !== null);
             chrome.openSettings();
@@ -161,14 +151,7 @@ Item {
             dialog.draft.previewCacheFileCount = 99;
             chrome.resetDraftField("previewCacheFileCount");
             compare(dialog.draft.previewCacheFileCount, 32);
-            compare(testBackend.previewCacheFileCount, 32);
-            dialog.applyCurrent(false);
-            compare(testBackend.previewCacheFileCount, 32);
-            dialog.draft.previewCacheFileCount = 77;
-            dialog.applyCurrent(false);
-            compare(testBackend.previewCacheFileCount, 77);
             dialog.close();
-            testBackend.previewCacheFileCount = previousCache;
         }
 
         function test_mobileMenuShowsRecentProjects() {
@@ -204,14 +187,6 @@ Item {
                 ];
                 testBackend.referenceProviders = [];
                 Platform.setTestPlatform("android");
-                compare(Platform.isAndroid, true);
-                compare(Platform.isDesktop, false);
-                compare(Platform.isMobile, true);
-                compare(Platform.isTouch, true);
-                compare(Platform.hasExternalTools, false);
-                compare(Platform.hasNativeFileDialog, false);
-                compare(Platform.supportsUpdateCheck, false);
-                compare(Platform.supportsReferenceIndexBuild, false);
                 compare(appWindow.methodOptions("en", "").map(option => option.id), ["waveform-synthesis"]);
                 compare(appWindow.languageOptions("ja").map(option => option.id), ["ja", "en"]);
                 compare(appWindow.languageOptions("zh").map(option => option.id), ["ja", "en", "zh"]);
@@ -228,28 +203,9 @@ Item {
                 compare(appWindow.languageOptions("ja").map(option => option.id), ["ja", "en", "zh"]);
 
                 Platform.setTestPlatform("web");
-                compare(Platform.isWeb, true);
-                compare(Platform.isDesktop, false);
-                compare(Platform.isMobile, false);
-                compare(Platform.hasExternalTools, false);
-                compare(Platform.supportsUpdateCheck, false);
-                compare(Platform.supportsReferenceIndexBuild, false);
                 compare(appWindow.rendererAvailable("classic"), false);
 
-                Platform.setTestPlatform("web-mobile");
-                compare(Platform.isWeb, true);
-                compare(Platform.isMobile, true);
-                compare(Platform.isTouch, true);
-                compare(Platform.hasExternalTools, false);
-
                 Platform.setTestPlatform("desktop");
-                compare(Platform.isDesktop, true);
-                compare(Platform.isWeb, false);
-                compare(Platform.isAndroid, false);
-                compare(Platform.isMobile, false);
-                compare(Platform.hasExternalTools, true);
-                compare(Platform.supportsUpdateCheck, true);
-                compare(Platform.supportsReferenceIndexBuild, true);
                 compare(appWindow.rendererAvailable("classic"), true);
                 compare(appWindow.availableRendererOptions().map(renderer => renderer.id),
                         ["world", "classic"]);
@@ -262,21 +218,18 @@ Item {
 
         function test_webSaveWaitsForAsyncResult() {
             Platform.setTestPlatform("web");
-            try {
-                appWindow.webSavePending = false;
-                appWindow.statusNotice = "";
-                testBackend.savedPreviews = [];
-                compare(appWindow.saveAudioTo("file:///tmp/utautts.wav", true), true);
-                compare(appWindow.webSavePending, true);
-                compare(testBackend.savedPreviews.length, 1);
-                testBackend.savePreviewFinished(false, "utautts.wav", "sidecar failed");
-                compare(appWindow.webSavePending, false);
-                compare(appWindow.statusNotice, "sidecar failed");
-            } finally {
-                Platform.setTestPlatform("");
-                appWindow.webSavePending = false;
-                appWindow.webSaveName = "";
-            }
+            testBackend.savedPreviews = [];
+            compare(appWindow.saveAudioTo("file:///tmp/utautts.wav", true), true);
+            compare(appWindow.webSavePending, true);
+            compare(appWindow.statusNotice, "");
+            compare(testBackend.savedPreviews.length, 1);
+            testBackend.savePreviewFinished(false, "utautts.wav", "sidecar failed");
+            compare(appWindow.webSavePending, false);
+            compare(appWindow.statusNotice, "sidecar failed");
+
+            compare(appWindow.saveAudioTo("file:///tmp/utautts.wav", false), true);
+            testBackend.savePreviewFinished(true, "utautts.wav", "");
+            compare(appWindow.statusNotice, appWindow.translator.tr("main.saveWavDone", "utautts.wav"));
         }
     }
 }

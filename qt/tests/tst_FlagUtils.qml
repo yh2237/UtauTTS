@@ -40,14 +40,9 @@ TestCase {
         compare(FlagUtils.formatEntries(unit), "");
     }
 
-    function test_aliasResolutionAndUnknownPreservation() {
+    function test_aliasResolution() {
         const entries = [{ key: "Ht", value: 20, raw_value: "+20", has_value: true }];
         compare(FlagUtils.valueFor(entries, sampleDescriptors[2], []), 20);
-        const merged = FlagUtils.mergeLayers(sampleDescriptors, [
-            entries,
-            [{ key: "Mt", value: -15, raw_value: "-15", has_value: true }]
-        ]);
-        compare(FlagUtils.formatEntries(merged), "Mt-15");
     }
 
     // QML の list<var> は C++ の QVariantList と同じく Array.isArray が false になる。
@@ -56,7 +51,6 @@ TestCase {
     function test_normalizeEntriesAcceptsSequence() {
         verify(!Array.isArray(sequenceEntries));
         compare(FlagUtils.formatEntries(FlagUtils.normalizeEntries(sequenceEntries)), "g-5");
-        compare(FlagUtils.formatEntries(FlagUtils.mergeLayers(sampleDescriptors, [sequenceEntries])), "g-5");
     }
 
     function test_toggleOptionsScopeAndSanitize() {

@@ -116,42 +116,6 @@ test("remote FS directory discovery and exclusive checks do not download WAVs", 
   } finally { global.XMLHttpRequest = previous; }
 });
 
-test("remote FS reads synchronously when Window XHR rejects responseType arraybuffer", () => {
-  const previous = global.XMLHttpRequest;
-  const requested = [];
-  let overrideMime = "";
-  const payload = [0, 1, 127, 128, 255, 10, 13];
-  global.XMLHttpRequest = class {
-    open(method, url, async) {
-      requested.push({ method, url, async });
-    }
-    set responseType(value) {
-      throw new Error("InvalidAccessError");
-    }
-    overrideMimeType(value) {
-      overrideMime = value;
-    }
-    send() {
-      this.status = 200;
-      this.responseText = String.fromCharCode(...payload);
-    }
-  };
-  try {
-    const vfs = createVirtualFs({ remote: {
-      prefix: "/voice", baseURL: "https://example.test/voice/",
-      files: { "音源/a.wav": payload.length },
-    } });
-    assert.equal(vfs._stat("/voice/音源/a.wav").size, payload.length);
-    assert.deepEqual(Array.from(vfs.readFile("/voice/音源/a.wav")), payload);
-    assert.deepEqual(requested, [{
-      method: "GET",
-      url: "https://example.test/voice/" + encodeURIComponent("音源") + "/a.wav",
-      async: false,
-    }]);
-    assert.equal(overrideMime, "text/plain; charset=x-user-defined");
-  } finally { global.XMLHttpRequest = previous; }
-});
-
 test("remote FS prefetch is bounded, deduplicated and leaves failures retryable", async () => {
   const originalFetch = global.fetch;
   const originalXHR = global.XMLHttpRequest;
@@ -437,10 +401,8 @@ function sharedState(items) {
       setProperty(i, key, value) { items[i][key] = value; } },
     prosodyPreviewTimer: { restart() {} },
     player: { stop() {} },
-    // Qt.callLaterは実行せず、呼ばれた関数だけを記録する。
-    Qt: { callLater(callback) { context.deferredCallLater.push(callback); } },
+    Qt: { callLater() {} },
   };
-  context.deferredCallLater = [];
   context.selectedIndex = 0;
   context.appBackend = { busy: false, error: "", predictProsody() {} };
   context.pendingProsodyInFlight = false;
@@ -460,16 +422,19 @@ function sharedState(items) {
   return context;
 }
 
-test("synthesis settings stay in the draft until Apply or OK", () => {
+test("settings stay in the draft until applied, write only changed fields and reset from backend defaults", () => {
   const settings = vm.runInNewContext(source("qt/qml/SettingsIO.js")
-    .replace(/^\uFEFF?\.pragma library\s*/, "") + "\n({ loadCurrent, applySettings })");
+    .replace(/^\uFEFF?\.pragma library\s*/, "") + "\n({ loadCurrent, applySettings, reset })");
   const saved = { intonation_strength: 4 };
   const writes = [];
   const backend = {
+    previewCacheFileCount: 64, defaultModelId: "none", exportDirectory: "/exports",
+    defaultExportDirectory: "/documents/UtauTTS", models: [{ id: "frame-intonation-tcn-v12" }],
     settingDefinitions: [
       { id: "intonation_strength", default: 2 },
       { id: "boundary_tone", default: true },
       { id: "alias_policy", default: "auto" },
+      { id: "pause_duration_ms", default: 180 },
       { id: "" },
       null,
     ],
@@ -478,37 +443,45 @@ test("synthesis settings stay in the draft until Apply or OK", () => {
       writes.push([id, value]);
       saved[id] = value;
     },
+    setPreviewCacheFileCount(value) {
+      writes.push(["previewCacheFileCount", value]);
+      backend.previewCacheFileCount = value;
+    },
+    defaultSettingValue: field => ({ previewCacheFileCount: 32, defaultModelId: "frame-intonation-tcn-v12" })[field],
   };
-  for (const setter of [
-    "setSynthesisDefaults", "setDarkMode", "setLanguage", "setFfmpegPath",
-    "setAudioOutputDeviceId", "setCloseLogOnSuccess", "setUpdateCheckEnabled",
-    "setPreReleaseUpdateCheckEnabled", "setPreviewCacheFileCount",
-    "setAutoPreviewEnabled", "setExtendedDetailsVisible", "setTachieVisible",
-    "setDefaultVoicebank",
-    "setExportTextEncoding", "setExportDirectory", "setExportOverwrite", "setShortcutSequences",
-  ]) {
-    backend[setter] = () => {};
-  }
   const draft = {};
   const valid = { voicebank: value => value, model: value => value };
-  const initial = { intonation_strength: 4, boundary_tone: true, alias_policy: "auto" };
+  const initial = { intonation_strength: 4, boundary_tone: true, alias_policy: "auto", pause_duration_ms: 180 };
   const edited = { intonation_strength: 0, boundary_tone: false, alias_policy: "cv-only" };
+  const editDraft = () => {
+    draft.previewCacheFileCount = 40;
+    draft.synthesisSettings = { ...draft.synthesisSettings, ...edited };
+  };
 
   settings.loadCurrent(draft, backend, valid);
   assert.deepEqual({ ...draft.synthesisSettings }, initial);
-  draft.synthesisSettings = { ...draft.synthesisSettings, ...edited };
-  assert.deepEqual(saved, { intonation_strength: 4 });
-  settings.loadCurrent(draft, backend, valid);
-  assert.deepEqual({ ...draft.synthesisSettings }, initial);
-  assert.deepEqual(writes, []);
-  assert.deepEqual(saved, { intonation_strength: 4 });
-
-  draft.synthesisSettings = { ...draft.synthesisSettings, ...edited };
   settings.applySettings(draft, backend);
-  assert.deepEqual(writes, Object.entries(edited));
-  assert.deepEqual(saved, edited);
+  assert.deepEqual(writes, [], "unchanged settings must not be written");
+  editDraft();
   settings.loadCurrent(draft, backend, valid);
-  assert.deepEqual({ ...draft.synthesisSettings }, edited);
+  assert.deepEqual({ ...draft.synthesisSettings }, initial);
+  assert.equal(draft.previewCacheFileCount, 64);
+  assert.deepEqual(writes, [], "discarded edits must not be written");
+
+  editDraft();
+  settings.applySettings(draft, backend);
+  const expected = [["previewCacheFileCount", 40], ...Object.entries(edited)];
+  assert.deepEqual(writes, expected);
+  settings.applySettings(draft, backend);
+  assert.deepEqual(writes, expected, "applying twice must not rewrite fields");
+  settings.loadCurrent(draft, backend, valid);
+  assert.deepEqual({ ...draft.synthesisSettings }, { ...initial, ...edited });
+
+  for (const field of ["previewCacheFileCount", "defaultModelId", "exportDirectory"])
+    settings.reset(draft, field, backend);
+  assert.equal(draft.previewCacheFileCount, 32);
+  assert.equal(draft.defaultModelId, "frame-intonation-tcn-v12");
+  assert.equal(draft.exportDirectory, "/documents/UtauTTS");
 });
 
 test("synthesis requests preserve both pitch layers and the frame sample interval", () => {
@@ -912,8 +885,7 @@ test("Worker loads MT WORLD with and without legacy .worker.js", async () => {
 async function runSyncEngine(options = {}) {
   const paths = createUtauTTSAssetPaths("https://example.test/app/index.html");
   const engineBase = paths.engineBaseURL;
-  const voiceManifest = options.voiceManifest
-    || { files: { "音源/oto.ini": 3, "音源/a.wav": 2, "音源/Rei.bmp": 2 } };
+  const voiceManifest = { files: { "音源/oto.ini": 3, "音源/a.wav": 4, "音源/Rei.bmp": 2 } };
   const remotePayloads = new Map(Object.entries(options.remotePayloads || {}).map(([relative, bytes]) => [
     engineBase + "voice/" + relative.split("/").map(encodeURIComponent).join("/"),
     bytes,
@@ -1034,15 +1006,15 @@ async function runSyncEngine(options = {}) {
   vm.runInContext(source("qt/wasm/engine-loader.js"), context);
   await context.utauttsEngineReady;
   return {
-    context, paths, engineBase, fetched, warnings, errors,
+    context, engineBase, fetched, warnings, errors,
     remoteRequests, remoteMimeTypes, dictDirs, dictFiles,
     openJTalkOptions, worldOptions, goInstances, goRuns,
   };
 }
 
-test("sync engine loader mounts bundled voicebank from its remote manifest", async () => {
+test("sync engine loader mounts bundled voicebank although Window XHR rejects responseType arraybuffer", async () => {
   const engine = await runSyncEngine({ remotePayloads: {
-    "音源/a.wav": [7, 8],
+    "音源/a.wav": [0, 127, 128, 255],
     "音源/Rei.bmp": [66, 77],
   } });
   const { context, engineBase, fetched, warnings, errors } = engine;
@@ -1055,9 +1027,9 @@ test("sync engine loader mounts bundled voicebank from its remote manifest", asy
   assert.deepEqual(Array.from(context.utauttsFs._readdir("/voice")), ["音源"]);
   assert.deepEqual(Array.from(context.utauttsFs._readdir("/voice/音源")),
     ["oto.ini", "a.wav", "Rei.bmp"]);
-  assert.equal(context.utauttsFs._stat("/voice/音源/a.wav").size, 2);
+  assert.equal(context.utauttsFs._stat("/voice/音源/a.wav").size, 4);
   assert.deepEqual(Array.from(engine.remoteRequests), []);
-  assert.deepEqual(Array.from(context.utauttsFs.readFile("/voice/音源/a.wav")), [7, 8]);
+  assert.deepEqual(Array.from(context.utauttsFs.readFile("/voice/音源/a.wav")), [0, 127, 128, 255]);
   assert.deepEqual(Array.from(engine.remoteRequests), [
     engineBase + "voice/" + encodeURIComponent("音源") + "/a.wav",
   ]);
@@ -1089,126 +1061,16 @@ test("sync engine loader mounts bundled voicebank from its remote manifest", asy
 test("sync engine loader warns and continues when voice manifest is unavailable", async () => {
   for (const voiceManifestFailure of ["network", "http"]) {
     const engine = await runSyncEngine({ voiceManifestFailure });
-    const { context, engineBase, warnings, errors, fetched } = engine;
+    const { context, warnings, errors } = engine;
     assert.equal(context.utauttsAsyncMode, false);
     assert.equal(warnings.length, 1);
     assert.match(String(warnings[0][0]), /bundled voice manifest unavailable/);
-    assert.equal(warnings[0].length, 2);
     assert.equal(errors.length, 0);
     assert.equal(context.utauttsFs.exists("/voice"), false);
-    assert.equal(context.utauttsFs.exists("/voice/音源/a.wav"), false);
     assert.equal(context.utauttsFs.readFile("/models/frame-intonation-tcn-v12.json").length, 3);
     assert.equal(context.utauttsOpenJTalk.ready, true);
     assert.equal(context.utauttsWorld.module.world, true);
-    assert.ok(fetched.includes(engineBase + "models/frame-intonation-tcn-v12.json"));
   }
-});
-
-
-test("settings draft writes only changed fields and resets from backend defaults", () => {
-  const settings = vm.runInNewContext(source("qt/qml/SettingsIO.js")
-    .replace(/^\uFEFF?\.pragma library\s*/, "")
-    + "\n({ loadCurrent, applySettings, reset, shortcutConflict })");
-  const defaults = {
-    darkMode: false, language: "auto", closeLogOnSuccess: true,
-    updateCheckEnabled: true, preReleaseUpdateCheckEnabled: false,
-    previewCacheFileCount: 32, autoPreviewEnabled: true,
-    extendedDetailsVisible: false, tachieVisible: true,
-    ffmpegPath: "", audioOutputDeviceId: "",
-    defaultVoicebankId: "", defaultModelId: "frame-intonation-tcn-v12",
-    defaultTone: "", defaultAliasPolicy: "auto", defaultRenderer: "",
-    defaultResampler: "", defaultWavtool: "", defaultFlagEntries: "[]",
-    exportTextEncoding: "utf-8", exportDirectory: "/documents/UtauTTS",
-    exportOverwrite: false, exportTextWithWav: false, exportLabWithWav: false,
-    synthesizeShortcut: "Ctrl+Enter", saveProjectShortcut: "Ctrl+S",
-    reloadVoicebanksShortcut: "Ctrl+O", addUtteranceShortcut: "Ctrl+D",
-    removeUtteranceShortcut: "Delete", undoShortcut: "Ctrl+Z",
-    redoShortcut: "Ctrl+Y", exportShortcut: "Ctrl+E",
-    exportAllShortcut: "Ctrl+Shift+E"
-  };
-  const state = {
-    ...defaults,
-    defaultVoicebankId: "rei",
-    defaultRenderer: "world",
-    exportDirectory: "/documents/UtauTTS",
-    models: [{ id: "frame-intonation-tcn-v12" }],
-    voicebanks: [],
-    settingDefinitions: [
-      { id: "intonation_strength", default: 4 },
-      { id: "boundary_tone", default: true }
-    ],
-    synthesisSettings: { intonation_strength: 4, boundary_tone: false },
-    defaultExportDirectory: "/documents/UtauTTS",
-    synthesisSetting(id, fallback) {
-      return Object.prototype.hasOwnProperty.call(state.synthesisSettings, id)
-        ? state.synthesisSettings[id] : fallback;
-    }
-  };
-  for (const name of ["setSynthesisDefaults", "setRendererDefaults", "setDarkMode",
-    "setLanguage", "setFfmpegPath", "setAudioOutputDeviceId", "setCloseLogOnSuccess",
-    "setUpdateCheckEnabled", "setPreReleaseUpdateCheckEnabled",
-    "setPreviewCacheFileCount", "setAutoPreviewEnabled", "setExtendedDetailsVisible",
-    "setTachieVisible", "setDefaultVoicebank", "setExportSettings",
-    "setExportDirectory", "setExportOverwrite", "setShortcutSequences",
-    "setSynthesisSetting"]) {
-    state[name] = (...args) => { writes.push([name, ...args]); };
-  }
-  const writes = [];
-  const backend = new Proxy(state, {
-    get(target, prop) {
-      if (prop in target) return target[prop];
-      return (...args) => { writes.push([String(prop), ...args]); };
-    }
-  });
-  backend.defaultSettingValue = field => defaults[field];
-  const draft = {};
-  const valid = { voicebank: value => value, model: value => value };
-
-  settings.loadCurrent(draft, backend, valid);
-  settings.applySettings(draft, backend);
-  assert.deepEqual(writes, [], "unchanged settings must not be written");
-  draft.previewCacheFileCount = 40;
-  draft.synthesisSettings = { ...draft.synthesisSettings, boundary_tone: true };
-  settings.applySettings(draft, backend);
-  assert.deepEqual(writes, [
-    ["setPreviewCacheFileCount", 40],
-    ["setSynthesisSetting", "boundary_tone", true]
-  ]);
-  writes.length = 0;
-  settings.applySettings(draft, backend);
-  assert.deepEqual(writes, [], "applying twice must not rewrite fields");
-  settings.reset(draft, "previewCacheFileCount", backend);
-  settings.reset(draft, "defaultModelId", backend);
-  settings.reset(draft, "exportDirectory", backend);
-  assert.equal(draft.previewCacheFileCount, 32);
-  assert.equal(draft.defaultModelId, "frame-intonation-tcn-v12");
-  assert.equal(draft.exportDirectory, "/documents/UtauTTS");
-});
-
-test("Web single save waits for sidecar completion before reporting success", () => {
-  const flow = vm.runInNewContext(source("qt/qml/SynthesisFlow.js")
-    .replace(/^\uFEFF?\.pragma library\s*/, "")
-    + "\n({ saveAudioTo, handleSavePreviewFinished })");
-  const notices = [];
-  const host = {
-    appBackend: { savePreview: () => true, error: "" },
-    translator: { tr: key => key },
-    projectFileName: value => value,
-    displayPath: value => value,
-    webSavePending: false,
-    webSaveName: "",
-    showStatusNotice: message => notices.push(message)
-  };
-  const ctx = { window: host, platform: { isWeb: true } };
-  assert.equal(flow.saveAudioTo(ctx, "/tmp/utautts.wav", true), true);
-  assert.equal(host.webSavePending, true);
-  assert.deepEqual(notices, []);
-  flow.handleSavePreviewFinished(ctx, false, "utautts.wav", "sidecar failed");
-  assert.equal(host.webSavePending, false);
-  assert.deepEqual(notices, ["sidecar failed"]);
-  assert.equal(flow.saveAudioTo(ctx, "/tmp/utautts.wav", false), true);
-  flow.handleSavePreviewFinished(ctx, true, "utautts.wav", "");
-  assert.deepEqual(notices.slice(1), ["main.saveWavDone"]);
 });
 
 test("Web batch archive keeps the export active until the archive result arrives", () => {

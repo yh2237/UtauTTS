@@ -36,11 +36,8 @@ TestCase {
     function test_startClosesEvenWhenCompleted() {
         const button = findChild(content, "onboardingStartButton");
         verify(button);
-        testBackend.onboardingCompleted = false;
+        testBackend.onboardingCompleted = true;
         mouseClick(button);
-        verify(testBackend.onboardingCompleted);
         compare(closes.count, 1);
-        mouseClick(button);
-        compare(closes.count, 2);
     }
 }

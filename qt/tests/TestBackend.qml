@@ -116,52 +116,15 @@ QtObject {
     property int rendererReloads: 0
     function openToolDirectory(name) { openedToolDirectories = openedToolDirectories.concat([name]); return true; }
     function reloadRenderers() { ++rendererReloads; metadataChanged(); }
-    function setTachieVisible(value) { tachieVisible = value; }
     function setOnboardingCompleted(value) { onboardingCompleted = value; }
     property bool nativeAboutResult: false
     function showNativeAboutDialog() { return nativeAboutResult; }
-    function setDarkMode(value) { darkMode = value; }
-    function setLanguage(value) { language = value; }
-    function setFfmpegPath(value) { ffmpegPath = value; }
-    function setAudioOutputDeviceId(value) { audioOutputDeviceId = value; }
-    function setCloseLogOnSuccess(value) { closeLogOnSuccess = value; }
-    function setUpdateCheckEnabled(value) { updateCheckEnabled = value; }
-    function setPreReleaseUpdateCheckEnabled(value) { preReleaseUpdateCheckEnabled = value; }
     function setPreviewCacheFileCount(value) { previewCacheFileCount = value; }
     function setAutoPreviewEnabled(value) { autoPreviewEnabled = value; }
-    function setExtendedDetailsVisible(value) { extendedDetailsVisible = value; }
-    function setDefaultVoicebank(value) { defaultVoicebankId = value; }
-    function setExportTextEncoding(value) { exportTextEncoding = value; }
-    function setExportDirectory(value) { exportDirectory = value; }
-    function setExportOverwrite(value) { exportOverwrite = value; }
     function setExportSettings(writeText, writeLab, encoding) {
         exportTextWithWav = writeText;
         exportLabWithWav = writeLab;
         exportTextEncoding = encoding;
-    }
-    function setSynthesisDefaults(modelId, tone, aliasPolicy) {
-        defaultModelId = modelId;
-        defaultTone = tone;
-        defaultAliasPolicy = aliasPolicy;
-    }
-    function setRendererDefaults(renderer, resampler, wavtool, flags) {
-        defaultRenderer = renderer;
-        defaultResampler = resampler;
-        defaultWavtool = wavtool;
-        defaultFlagEntries = flags;
-    }
-    function setShortcutSequences(synthesize, saveProject, reloadVoicebanks, addUtterance,
-                                 removeUtterance, undo, redo, exportShortcut,
-                                 exportAllShortcut) {
-        synthesizeShortcut = synthesize;
-        saveProjectShortcut = saveProject;
-        reloadVoicebanksShortcut = reloadVoicebanks;
-        addUtteranceShortcut = addUtterance;
-        removeUtteranceShortcut = removeUtterance;
-        undoShortcut = undo;
-        redoShortcut = redo;
-        this.exportShortcut = exportShortcut;
-        this.exportAllShortcut = exportAllShortcut;
     }
     function synthesisSetting(id, fallback) {
         return Object.prototype.hasOwnProperty.call(synthesisSettings, id)
@@ -172,7 +135,6 @@ QtObject {
         next[String(id)] = value;
         synthesisSettings = next;
     }
-    function refreshReferenceIndexes() {}
     function audioOutputDeviceKey(id) { return String(id || ""); }
 
     property var savedPreviews: []
@@ -181,45 +143,9 @@ QtObject {
                                                 withSidecars: withSidecars === true }]);
         return true;
     }
-    property var batchArchiveFiles: []
-    function beginBatchArchive(fileName) {
-        batchArchiveFiles = [];
-        return true;
-    }
-    function addPreviewToBatchArchive(fileName, withSidecars) {
-        batchArchiveFiles = batchArchiveFiles.concat([{ name: String(fileName || ""),
-                                                         withSidecars: withSidecars === true }]);
-        return true;
-    }
-    function finishBatchArchive() { return true; }
-    function cancelBatchArchive() { batchArchiveFiles = []; }
-    function rememberRecentProject(source) {
-        const path = String(source || "");
-        if (path.length && recentProjects.indexOf(path) < 0)
-            recentProjects = [path].concat(recentProjects);
-    }
     function clearRecentProjects() { recentProjects = []; }
 
-    function defaultSettingValue(field) {
-        const values = {
-            darkMode: false, language: "auto", closeLogOnSuccess: true,
-            updateCheckEnabled: true, preReleaseUpdateCheckEnabled: false,
-            previewCacheFileCount: 32, autoPreviewEnabled: true,
-            extendedDetailsVisible: false, tachieVisible: true,
-            ffmpegPath: "", audioOutputDeviceId: "",
-            defaultVoicebankId: "", defaultModelId: "frame-intonation-tcn-v12",
-            defaultTone: "", defaultAliasPolicy: "auto", defaultRenderer: "",
-            defaultResampler: "", defaultWavtool: "", defaultFlagEntries: "[]",
-            exportTextEncoding: "utf-8", exportDirectory: defaultExportDirectory,
-            exportOverwrite: false, exportTextWithWav: false, exportLabWithWav: false,
-            synthesizeShortcut: "Ctrl+Enter", saveProjectShortcut: "Ctrl+S",
-            reloadVoicebanksShortcut: "Ctrl+O", addUtteranceShortcut: "Ctrl+D",
-            removeUtteranceShortcut: "Delete", undoShortcut: "Ctrl+Z",
-            redoShortcut: "Ctrl+Y", exportShortcut: "Ctrl+E",
-            exportAllShortcut: "Ctrl+Shift+E"
-        };
-        return values[field];
-    }
+    function defaultSettingValue(field) { return field === "previewCacheFileCount" ? 32 : undefined; }
 
     function languageCodes() { return ["ja"]; }
     function languageDisplayName(code) { return code; }
@@ -232,11 +158,8 @@ QtObject {
         });
     }
     function clearError() { error = ""; }
-    function cancelReferenceIndex(jobId) {}
     function analyzeSpeech() {}
     function predictProsody() {}
     property var synthesisRequests: []
     function synthesize(request) { synthesisRequests = synthesisRequests.concat([request]); }
-    function localFileUrl(path) { return path; }
-    function localFilePath(url) { return String(url || "").replace(/^file:\/\/\/([A-Za-z]:)/, "$1").replace(/^file:\/\//, ""); }
 }

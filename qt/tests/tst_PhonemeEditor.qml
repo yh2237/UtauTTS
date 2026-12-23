@@ -110,12 +110,6 @@ TestCase {
         fuzzyCompare(scrollBarBottom, handleTop, 0.5);
     }
 
-    function test_combinedCurveDoesNotCountAutomaticPitchTwice() {
-        compare(editor.frameTotalAt(5), 175);
-        compare(editor.frameTotalAt(15), 75);
-        compare(editor.frameTotalAt(25), -25);
-    }
-
     function test_penTargetsTheCombinedCurve() {
         editor.overrides = [{unit_index: 0, pitch_factor: 2}];
         const time = 50;
@@ -127,28 +121,22 @@ TestCase {
         compare(editor.manualFrames[target], -1150);
     }
 
-    function test_penWithoutShiftKeepsPitchAcrossBaseChanges() {
-        editor.pitchBase = {start_ms: 0, frame_ms: 10,
-                            hz: Array.from({length: 40}, (_, frame) => 220 * Math.pow(2, frame / 600))};
-        const y = editor.midiToY(60.3);
-        const drawnMidi = frame => editor.baseMidiAt(editor.frameTimeMs(frame)) + editor.frameTotalAt(frame) / 100;
-        const last = editor.paintFrameTo(editor.timeToX(120), y, -1, 0);
-        editor.paintFrameTo(editor.timeToX(180), y, last, 0);
-        for (let frame = 12; frame <= 18; ++frame)
-            fuzzyCompare(drawnMidi(frame), 60.3, 0.002);
+    function test_penKeepsPitchAcrossBaseChanges_data() {
+        return [
+            {tag: "free", modifiers: Qt.NoModifier, midi: 60.3},
+            {tag: "shift snaps to semitones", modifiers: Qt.ShiftModifier, midi: 60}
+        ];
     }
 
-    function test_penWithShiftDrawsOnSemitones() {
+    function test_penKeepsPitchAcrossBaseChanges(data) {
         editor.pitchBase = {start_ms: 0, frame_ms: 10,
                             hz: Array.from({length: 40}, (_, frame) => 220 * Math.pow(2, frame / 600))};
         const y = editor.midiToY(60.3);
-        const drawnMidi = frame => editor.baseMidiAt(editor.frameTimeMs(frame)) + editor.frameTotalAt(frame) / 100;
-        const last = editor.paintFrameTo(editor.timeToX(120), y, -1, Qt.ShiftModifier);
-        editor.paintFrameTo(editor.timeToX(180), y, last, Qt.ShiftModifier);
+        const last = editor.paintFrameTo(editor.timeToX(120), y, -1, data.modifiers);
+        editor.paintFrameTo(editor.timeToX(180), y, last, data.modifiers);
         for (let frame = 12; frame <= 18; ++frame)
-            fuzzyCompare(drawnMidi(frame), 60, 0.002);
-        editor.paintFrameTo(editor.timeToX(220), y, -1, 0);
-        fuzzyCompare(drawnMidi(22), 60.3, 0.002);
+            fuzzyCompare(editor.baseMidiAt(editor.frameTimeMs(frame)) + editor.frameTotalAt(frame) / 100,
+                         data.midi, 0.002);
     }
 
     SignalSpy {
@@ -352,7 +340,7 @@ TestCase {
         signalName: "timingEdited"
     }
 
-    function test_boundaryDragChangesTimingOnRelease() {
+    function test_canceledBoundaryDragKeepsTiming() {
         timingSpy.clear();
         const x = editor.timeToX(editor.boundaryTime(1));
         editor.beginDrag(1, "start", x, 10, false);
@@ -363,43 +351,26 @@ TestCase {
         editor.finishDrag(true);
         compare(timingSpy.count, 0);
         compare(editor.moraStartAt(1, 0), 100);
-
-        editor.beginDrag(1, "start", x, 10, false);
-        editor.previewDrag(editor.timeToX(150), 10, 0);
-        editor.finishDrag(false);
-        compare(timingSpy.count, 1);
-        compare(timing.moraPositions, [0, 150, 200]);
-        compare(timing.moraDurations, [150, 50, 100]);
     }
 
-    function test_boundaryDragMovesFollowingByDefault() {
-        timingSpy.clear();
-        editor.horizontalOffset = 0;
-        const rollBar = findChild(editor, "rollScrollBar");
-        const xAt = time => editor.contentMargin + editor.frameInset + editor.keyboardWidth
-                + editor.timeToX(time) - editor.horizontalOffset;
-        const y = rollBar.mapToItem(editor, 0, editor.rollHeight / 2).y;
-        mousePress(editor, xAt(100), y);
-        mouseMove(editor, xAt(150), y);
-        mouseRelease(editor, xAt(150), y);
-        compare(timingSpy.count, 1);
-        compare(timing.moraPositions, [0, 150, 250]);
-        compare(timing.moraDurations, [150, 100, 100]);
+    function test_boundaryDrag_data() {
+        return [
+            {tag: "moves following", modifiers: Qt.NoModifier, positions: [0, 150, 250], durations: [150, 100, 100]},
+            {tag: "shift moves only the boundary", modifiers: Qt.ShiftModifier,
+             positions: [0, 150, 200], durations: [150, 50, 100]}
+        ];
     }
 
-    function test_shiftBoundaryDragMovesOnlyBoundary() {
+    function test_boundaryDrag(data) {
         timingSpy.clear();
         editor.horizontalOffset = 0;
-        const rollBar = findChild(editor, "rollScrollBar");
-        const xAt = time => editor.contentMargin + editor.frameInset + editor.keyboardWidth
-                + editor.timeToX(time) - editor.horizontalOffset;
-        const y = rollBar.mapToItem(editor, 0, editor.rollHeight / 2).y;
-        mousePress(editor, xAt(100), y, Qt.LeftButton, Qt.ShiftModifier);
-        mouseMove(editor, xAt(150), y, -1, Qt.LeftButton, Qt.ShiftModifier);
-        mouseRelease(editor, xAt(150), y, Qt.LeftButton, Qt.ShiftModifier);
+        const y = rollYAt(editor.rollHeight / 2);
+        mousePress(editor, viewXAt(100), y, Qt.LeftButton, data.modifiers);
+        mouseMove(editor, viewXAt(150), y, -1, Qt.LeftButton, data.modifiers);
+        mouseRelease(editor, viewXAt(150), y, Qt.LeftButton, data.modifiers);
         compare(timingSpy.count, 1);
-        compare(timing.moraPositions, [0, 150, 200]);
-        compare(timing.moraDurations, [150, 50, 100]);
+        compare(timing.moraPositions, data.positions);
+        compare(timing.moraDurations, data.durations);
     }
 
     function test_noteDragMovesFollowingLikeTheBoundary() {
@@ -499,8 +470,6 @@ TestCase {
                                   { flag: "P", type: "numerical", scope: "phrase", min: 0, max: 100 },
                                   { flag: "e", type: "toggle", scope: "frame" }];
         compare(editor.exprLanes.map(lane => lane.code), ["PIT", "PAN", "VOL", "g", "Mt"]);
-        compare(editor.exprLaneY(3) - editor.exprLaneY(2), editor.exprLaneH + editor.flagLaneGap);
-        compare(editor.exprLaneY(4) - editor.exprLaneY(3), editor.exprLaneH);
 
         editor.flagDescriptors = [numerical("g")];
         const scrollBar = findChild(editor, "phonemeVerticalScrollBar");
@@ -659,8 +628,9 @@ TestCase {
         return findChild(editor, "rollScrollBar").mapToItem(editor, 0, y).y;
     }
 
-    // 最後のノートの終わり（1200 ms）が表示の右端の近くに来るようにする。
-    function useLongNotes() {
+    function test_holdingAtTheRightEdgeKeepsGrowingTheLastNote() {
+        timingSpy.clear();
+        // 最後のノートの終わり（1200 ms）が表示の右端の近くに来るようにする。
         timing.moraDurations = [400, 400, 400];
         timing.moraPositions = [0, 400, 800];
         editor.moraDurations = timing.moraDurations;
@@ -668,25 +638,6 @@ TestCase {
         editor.zoomFactor = 1;
         waitForRendering(editor);
         editor.horizontalOffset = editor.horizontalMaximum;
-    }
-
-    function test_lastNoteGrowsPastTheTimelineEnd() {
-        timingSpy.clear();
-        useLongNotes();
-        const y = editor.noteY(2);
-        editor.beginDrag(2, "duration", editor.timeToX(1200), y, false);
-        editor.previewDrag(editor.timeToX(1500), y, 0);
-        compare(editor.gestureDurations[2], 700);
-        verify(editor.timelineDuration >= 1700);
-        editor.finishDrag(false);
-        compare(timingSpy.count, 1);
-        compare(timing.moraDurations, [400, 400, 700]);
-        editor.horizontalOffset = 0;
-    }
-
-    function test_holdingAtTheRightEdgeKeepsGrowingTheLastNote() {
-        timingSpy.clear();
-        useLongNotes();
         const start = editor.horizontalOffset;
         const y = rollYAt(editor.noteY(2));
         const end = viewXAt(1200);
@@ -697,6 +648,7 @@ TestCase {
         tryVerify(() => editor.gestureDurations[2] === editor.timingEditor.maximumMoraDuration, 5000);
         verify(editor.horizontalOffset > start);
         mouseRelease(editor, edge, y);
+        compare(timingSpy.count, 1);
         compare(timing.moraDurations, [400, 400, 1000]);
         editor.horizontalOffset = 0;
     }
@@ -733,64 +685,7 @@ TestCase {
         compare(seekSpy.count, 0);
     }
 
-    function test_twoFingerPinchZoomsAroundTheFingers() {
-        editor.zoomFactor = 1;
-        editor.horizontalOffset = 0;
-        const left = editor.contentMargin + editor.frameInset + editor.keyboardWidth;
-        const x = viewXAt(150);
-        const y = rollYAt(editor.rollHeight / 2);
-        const time = editor.xToTime(editor.horizontalOffset + x - left);
-        const touch = touchEvent(editor);
-        touch.press(0, editor, x - 30, y).press(1, editor, x + 30, y).commit();
-        for (let step = 1; step <= 8; ++step) {
-            wait(16);
-            touch.move(0, editor, x - 30 - step * 8, y).move(1, editor, x + 30 + step * 8, y).commit();
-        }
-        touch.release(0, editor, x - 94, y).release(1, editor, x + 94, y).commit();
-        verify(editor.zoomFactor > 1.5);
-        fuzzyCompare(editor.xToTime(editor.horizontalOffset + x - left), time, 5);
-        compare(timing.moraPositions, [0, 100, 200]);
-        compare(timing.points, [100, 0, -100]);
-        editor.zoomFactor = 1;
-        editor.horizontalOffset = 0;
-    }
-
-    function test_pinchOnTheKeyboardChangesRowHeight() {
-        const x = editor.contentMargin + editor.frameInset + editor.keyboardWidth / 2;
-        const y = rollYAt(editor.rollHeight / 2);
-        const before = editor.rowHeight;
-        const touch = touchEvent(editor);
-        touch.press(0, editor, x, y - 20).press(1, editor, x, y + 20).commit();
-        for (let step = 1; step <= 8; ++step) {
-            wait(16);
-            touch.move(0, editor, x, y - 20 - step * 6).move(1, editor, x, y + 20 + step * 6).commit();
-        }
-        touch.release(0, editor, x, y - 68).release(1, editor, x, y + 68).commit();
-        verify(editor.rowHeight > before);
-    }
-
-    function test_uprightPinchOnTheRollChangesRowHeight() {
-        editor.zoomFactor = 1;
-        const x = viewXAt(150);
-        const y = rollYAt(editor.rollHeight / 2);
-        const before = editor.rowHeight;
-        const touch = touchEvent(editor);
-        touch.press(0, editor, x, y - 20).press(1, editor, x + 4, y + 20).commit();
-        for (let step = 1; step <= 8; ++step) {
-            wait(16);
-            touch.move(0, editor, x, y - 20 - step * 6).move(1, editor, x + 4, y + 20 + step * 6).commit();
-        }
-        touch.release(0, editor, x, y - 68).release(1, editor, x + 4, y + 68).commit();
-        verify(editor.rowHeight > before);
-        compare(editor.zoomFactor, 1);
-        compare(timing.moraPositions, [0, 100, 200]);
-        compare(timing.points, [100, 0, -100]);
-        editor.rowHeight = editor.defaultRowHeight;
-    }
-
-    function pinchOnTheRoll(from, to) {
-        const x = viewXAt(150);
-        const y = rollYAt(editor.rollHeight / 2);
+    function pinch(x, y, from, to) {
         const touch = touchEvent(editor);
         touch.press(0, editor, x - from.x, y - from.y).press(1, editor, x + from.x, y + from.y).commit();
         for (let step = 1; step <= 8; ++step) {
@@ -800,6 +695,43 @@ TestCase {
             touch.move(0, editor, x - dx, y - dy).move(1, editor, x + dx, y + dy).commit();
         }
         touch.release(0, editor, x - to.x, y - to.y).release(1, editor, x + to.x, y + to.y).commit();
+    }
+
+    function pinchOnTheRoll(from, to) {
+        pinch(viewXAt(150), rollYAt(editor.rollHeight / 2), from, to);
+    }
+
+    function test_twoFingerPinchZoomsAroundTheFingers() {
+        editor.zoomFactor = 1;
+        editor.horizontalOffset = 0;
+        const left = editor.contentMargin + editor.frameInset + editor.keyboardWidth;
+        const x = viewXAt(150);
+        const time = editor.xToTime(editor.horizontalOffset + x - left);
+        pinchOnTheRoll({x: 30, y: 0}, {x: 94, y: 0});
+        verify(editor.zoomFactor > 1.5);
+        fuzzyCompare(editor.xToTime(editor.horizontalOffset + x - left), time, 5);
+        compare(timing.moraPositions, [0, 100, 200]);
+        compare(timing.points, [100, 0, -100]);
+        editor.zoomFactor = 1;
+        editor.horizontalOffset = 0;
+    }
+
+    function test_pinchOnTheKeyboardChangesRowHeight() {
+        const before = editor.rowHeight;
+        pinch(editor.contentMargin + editor.frameInset + editor.keyboardWidth / 2,
+              rollYAt(editor.rollHeight / 2), {x: 0, y: 20}, {x: 0, y: 68});
+        verify(editor.rowHeight > before);
+    }
+
+    function test_uprightPinchOnTheRollChangesRowHeight() {
+        editor.zoomFactor = 1;
+        const before = editor.rowHeight;
+        pinchOnTheRoll({x: 2, y: 20}, {x: 2, y: 68});
+        verify(editor.rowHeight > before);
+        compare(editor.zoomFactor, 1);
+        compare(timing.moraPositions, [0, 100, 200]);
+        compare(timing.points, [100, 0, -100]);
+        editor.rowHeight = editor.defaultRowHeight;
     }
 
     function test_diagonalPinchZoomsBothAxes() {

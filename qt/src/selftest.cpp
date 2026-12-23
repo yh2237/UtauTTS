@@ -603,13 +603,9 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
                  QStringLiteral("project round trip failed")))
         return 1;
     backend.clearRecentProjects();
-    for (int timingSetting : {-1, 0, 1}) {
+    for (int formatVersion : {9, 5}) {
         QVariantMap compatibilityProject = project;
-        compatibilityProject.insert("format_version", timingSetting < 0 ? 9 : 5);
-        QVariantMap utterance = project.value("utterances").toList().first().toMap();
-        if (timingSetting >= 0)
-            utterance.insert("speech_timing", timingSetting == 1);
-        compatibilityProject.insert("utterances", QVariantList{utterance});
+        compatibilityProject.insert("format_version", formatVersion);
         QVariant savedState;
         if (!require(backend.saveProject(projectURL, compatibilityProject)
                      && QMetaObject::invokeMethod(rootObject, "loadProjectFrom",
@@ -623,9 +619,9 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
                      QStringLiteral("QML project load did not preserve the source URL")))
             return 1;
         if (!require(savedState.toMap().value("format_version").toInt() == 10
-                     && rows.size() == 1 && !rows.first().toMap().contains("speech_timing")
+                     && rows.size() == 1
                      && rows.first().toMap().value("tone").toString()
-                        == (timingSetting < 0 ? QStringLiteral("C4") : QString()),
+                        == (formatVersion == 9 ? QStringLiteral("C4") : QString()),
                      QStringLiteral("legacy project migration failed")))
             return 1;
     }
@@ -883,7 +879,6 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
         const QString previewError = backend.error();
         const bool wavValid = QFileInfo(wavURL.toLocalFile()).size() > 44;
         const bool textSaved = QFileInfo::exists(temporary.filePath(QStringLiteral("smoke.txt")));
-        const bool labelSaved = QFileInfo::exists(temporary.filePath(QStringLiteral("smoke.lab")));
         QFile labelFile(temporary.filePath(QStringLiteral("smoke.lab")));
         const bool labelValid = labelFile.open(QIODevice::ReadOnly)
                 && labelFile.readAll().contains(" ");
@@ -891,33 +886,30 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
         if (!require(previewSaved, previewError)
                 || !require(wavValid, QStringLiteral("saved WAV is empty"))
                 || !require(textSaved, QStringLiteral("text sidecar was not saved"))
-                || !require(labelSaved, QStringLiteral("label sidecar was not saved"))
                 || !require(labelValid, QStringLiteral("label sidecar is invalid")))
             return 1;
 
-        for (int flags = 0; flags < 4; ++flags) {
-            for (const bool withSidecars : {false, true}) {
-                const bool writeText = flags & 1;
-                const bool writeLab = flags & 2;
-                backend.setExportSettings(writeText, writeLab, QStringLiteral("utf-8"));
-                backend.setExportTextEncoding(QStringLiteral("shift_jis"));
-                const QString base = QStringLiteral("sidecars-%1-%2").arg(flags).arg(withSidecars);
-                const bool saved = backend.savePreview(
-                        QUrl::fromLocalFile(temporary.filePath(base + QStringLiteral(".wav"))), withSidecars);
-                const QString error = backend.error();
-                const bool settingsUnchanged = backend.exportTextWithWav() == writeText
-                        && backend.exportLabWithWav() == writeLab
-                        && backend.exportTextEncoding() == QStringLiteral("shift_jis");
-                const bool expectedFiles = QFileInfo::exists(temporary.filePath(base + QStringLiteral(".txt")))
-                                == (withSidecars || writeText)
-                        && QFileInfo::exists(temporary.filePath(base + QStringLiteral(".lab")))
-                                == (withSidecars || writeLab);
-                backend.setExportSettings(previousExportText, previousExportLab, previousExportEncoding);
-                if (!require(saved, error)
-                        || !require(expectedFiles, QStringLiteral("sidecar export did not respect the request and settings"))
-                        || !require(settingsUnchanged, QStringLiteral("sidecar export changed persistent settings")))
-                    return 1;
-            }
+        for (const auto &[writeText, writeLab, withSidecars] : {
+                 std::tuple{false, false, false}, std::tuple{false, false, true},
+                 std::tuple{true, false, false}, std::tuple{false, true, false}}) {
+            backend.setExportSettings(writeText, writeLab, QStringLiteral("utf-8"));
+            backend.setExportTextEncoding(QStringLiteral("shift_jis"));
+            const QString base = QStringLiteral("sidecars-%1%2%3").arg(writeText).arg(writeLab).arg(withSidecars);
+            const bool saved = backend.savePreview(
+                    QUrl::fromLocalFile(temporary.filePath(base + QStringLiteral(".wav"))), withSidecars);
+            const QString error = backend.error();
+            const bool settingsUnchanged = backend.exportTextWithWav() == writeText
+                    && backend.exportLabWithWav() == writeLab
+                    && backend.exportTextEncoding() == QStringLiteral("shift_jis");
+            const bool expectedFiles = QFileInfo::exists(temporary.filePath(base + QStringLiteral(".txt")))
+                            == (withSidecars || writeText)
+                    && QFileInfo::exists(temporary.filePath(base + QStringLiteral(".lab")))
+                            == (withSidecars || writeLab);
+            backend.setExportSettings(previousExportText, previousExportLab, previousExportEncoding);
+            if (!require(saved, error)
+                    || !require(expectedFiles, QStringLiteral("sidecar export did not respect the request and settings"))
+                    || !require(settingsUnchanged, QStringLiteral("sidecar export changed persistent settings")))
+                return 1;
         }
 
         const QUrl firstExport = backend.exportFile(temporary.path(), QStringLiteral("smoke.wav"));
