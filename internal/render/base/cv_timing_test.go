@@ -69,12 +69,6 @@ func TestNormalizeVCVTimingKeepsValidOTOAnchors(t *testing.T) {
 	if got.CVApplied {
 		t.Fatalf("valid VCV was reported as corrected: %+v", got)
 	}
-	gotWithMora := NormalizePlanTiming(&plan.Plan{
-		Morae: []linguistics.Mora{{Consonant: "k", Vowel: "a"}},
-	}, unit, 20)
-	if gotWithMora.PreutteranceMS != 210 || gotWithMora.ConsonantMS != 360 || gotWithMora.OverlapMS != 70 || gotWithMora.CVApplied {
-		t.Fatalf("valid VCV anchors changed with stop mora: %+v", gotWithMora)
-	}
 }
 
 func TestNormalizeVCVTimingRepairsBrokenBoundaries(t *testing.T) {

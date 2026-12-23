@@ -145,7 +145,7 @@ func NormalizePlanTiming(synthesisPlan *plan.Plan, unit plan.Unit, releaseMS flo
 		return normalizeSingleCVTiming(synthesisPlan, unit, timing, releaseMS)
 	}
 	if strings.EqualFold(strings.TrimSpace(unit.AliasKind), "VCV") {
-		return normalizeVCVTiming(unit, timing, releaseMS)
+		timing = normalizeVCVTiming(unit, timing, releaseMS)
 	}
 	timing.OverlapMS = OnsetOverlapMS(SingleCVOnset(synthesisPlan, unit), timing.PreutteranceMS, timing.OverlapMS)
 	return timing
@@ -183,6 +183,7 @@ func preservedVCVTiming(unit plan.Unit) EffectiveTiming {
 	}
 }
 
+// 正常なotoの境界は動かさない。
 func normalizeVCVTiming(unit plan.Unit, timing EffectiveTiming, releaseMS float64) EffectiveTiming {
 	if !brokenVCVTiming(unit) {
 		return preservedVCVTiming(unit)
