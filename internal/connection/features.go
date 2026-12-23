@@ -39,6 +39,8 @@ type PairFeatures struct {
 	CurrentVCV bool `json:"current_vcv,omitempty"`
 }
 
+const maxCachedPairs = 1 << 14
+
 type pairKey struct {
 	previous oto.Entry
 	current  oto.Entry
@@ -86,6 +88,8 @@ func (e *Extractor) Pair(previous, current oto.Entry) PairFeatures {
 	e.mutex.Lock()
 	if e.pairCache == nil {
 		e.pairCache = make(map[pairKey]PairFeatures)
+	} else if len(e.pairCache) >= maxCachedPairs {
+		clear(e.pairCache)
 	}
 	e.pairCache[key] = features
 	e.mutex.Unlock()
