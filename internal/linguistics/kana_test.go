@@ -6,6 +6,12 @@ import (
 )
 
 func TestParseKana(t *testing.T) {
+	if got := ConsonantOf("づ"); got != "z" {
+		t.Fatalf("ConsonantOf(づ) = %q, want z", got)
+	}
+	if got := ConsonantOf("ヅ"); got != "z" {
+		t.Fatalf("ConsonantOf(ヅ) = %q, want z", got)
+	}
 	got, err := ParseKana("コンニチハ、きょう。")
 	if err != nil {
 		t.Fatal(err)

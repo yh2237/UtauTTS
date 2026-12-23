@@ -1,5 +1,4 @@
-// NJDノードをTSVで返す。特徴量への変換はGo側で行う。
-
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -48,6 +47,57 @@ void append_escaped_field(std::string& out, const char* value) {
   out += '\t';
 }
 
+std::string sanitize_utf8(const char* text) {
+  std::string clean;
+  if (text == nullptr) {
+    return clean;
+  }
+  const unsigned char* data = reinterpret_cast<const unsigned char*>(text);
+  const std::size_t len = std::strlen(text);
+  clean.reserve(len);
+  std::size_t i = 0;
+  while (i < len) {
+    const unsigned char c = data[i];
+    if (c < 0x80) {
+      clean.push_back(static_cast<char>(c));
+      ++i;
+      continue;
+    }
+    std::size_t width = 0;
+    if ((c & 0xE0) == 0xC0 && c >= 0xC2) {
+      width = 2;
+    } else if ((c & 0xF0) == 0xE0) {
+      width = 3;
+    } else if ((c & 0xF8) == 0xF0 && c <= 0xF4) {
+      width = 4;
+    }
+    if (width == 0 || i + width > len) {
+      ++i;
+      continue;
+    }
+    bool valid = true;
+    for (std::size_t j = 1; j < width; ++j) {
+      if ((data[i + j] & 0xC0) != 0x80) {
+        valid = false;
+        break;
+      }
+    }
+    if (valid) {
+      if (width == 3 && c == 0xE0 && data[i + 1] < 0xA0) valid = false;
+      if (width == 3 && c == 0xED && data[i + 1] >= 0xA0) valid = false;
+      if (width == 4 && c == 0xF0 && data[i + 1] < 0x90) valid = false;
+      if (width == 4 && c == 0xF4 && data[i + 1] >= 0x90) valid = false;
+    }
+    if (!valid) {
+      ++i;
+      continue;
+    }
+    clean.append(text + i, width);
+    i += width;
+  }
+  return clean;
+}
+
 }  // namespace
 
 extern "C" {
@@ -83,9 +133,9 @@ int UtauTTSOpenJTalkRun(const char* text, char* output, int output_capacity) {
     set_error("invalid Open JTalk buffers");
     return 0;
   }
-  // text2mecabは半角を全角へ広げるので、出力は入力の3倍まで。
-  std::vector<char> buffer(std::strlen(text) * 3 + 1);
-  text2mecab(buffer.data(), text);
+  const std::string sanitized = sanitize_utf8(text);
+  std::vector<char> buffer(sanitized.size() * 3 + 1);
+  text2mecab(buffer.data(), sanitized.c_str());
   if (!Mecab_analysis(&g_mecab, buffer.data())) {
     set_error("MeCab analysis failed");
     return 0;

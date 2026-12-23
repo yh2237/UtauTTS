@@ -22,7 +22,6 @@ var ptTens = []string{"", "", "vinte", "trinta", "quarenta", "cinquenta", "sesse
 var ptHundreds = []string{"", "cento", "duzentos", "trezentos", "quatrocentos", "quinhentos",
 	"seiscentos", "setecentos", "oitocentos", "novecentos"}
 
-// Normalizeは、ポルトガル語（ブラジル）の数字・通貨・割合を語にする。
 func Normalize(text string) string {
 	text = ptCurrencyPattern.ReplaceAllStringFunc(text, func(match string) string {
 		parts := ptCurrencyPattern.FindStringSubmatch(match)
@@ -51,10 +50,15 @@ func ptNumberTokenWords(token string) string {
 }
 
 func ptPercentWords(token string) string {
+	negative := strings.HasPrefix(token, "-")
+	token = strings.TrimPrefix(token, "-")
 	integer, fraction, decimal := splitPtNumber(token)
 	words := ptNumberWords(integer)
 	if decimal && fraction != "" {
 		words += " vírgula " + ptFractionWords(fraction)
+	}
+	if negative {
+		words = "menos " + words
 	}
 	return words + " por cento"
 }
@@ -144,12 +148,15 @@ func ptFractionWords(fraction string) string {
 }
 
 func ptNumberWords(digits string) string {
+	if strings.HasPrefix(digits, "-") {
+		return "menos " + ptNumberWords(strings.TrimPrefix(digits, "-"))
+	}
 	digits = strings.TrimLeft(digits, "0")
 	if digits == "" {
 		return "zero"
 	}
 	value, err := strconv.ParseInt(digits, 10, 64)
-	if err != nil || value > 999999999999 {
+	if err != nil || value < 0 || value > 999999999999 {
 		return ptDigitWords(digits)
 	}
 	return ptBelowBillion(value)
