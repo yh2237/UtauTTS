@@ -36,41 +36,13 @@ func HTS(synthesisPlan *plan.Plan, moraDurationsMS []float64, audioDurationMS fl
 	if len(moraDurationsMS) != len(morae) {
 		return "", fmt.Errorf("mora durations: got %d values for %d morae", len(moraDurationsMS), len(morae))
 	}
-	mainUnits := make(map[int]plan.Unit, len(synthesisPlan.Units))
-	for _, unit := range synthesisPlan.Units {
-		if unit.Role == "mora" || unit.Role == "" {
-			mainUnits[unit.Position] = unit
-		}
-	}
-
-	anchors := make([]anchor, 0, len(morae)*2+1)
-	cursor := 0.0
-	for position, mora := range morae {
-		duration := math.Max(0, moraDurationsMS[position])
-		noteStart := cursor + synthesisPlan.LeadingMarginMS
-		if mora.Pause {
-			anchors = append(anchors, anchor{startMS: noteStart, phone: "pau"})
-			cursor += duration
-			continue
-		}
-		unit, ok := mainUnits[position]
-		if !ok {
-			return "", fmt.Errorf("mora unit missing at position %d", position)
-		}
-		if mora.Vowel == "n" || mora.Vowel == "cl" {
-			phone := mora.Vowel
-			if phone == "n" {
-				phone = "N"
-			}
-			anchors = append(anchors, anchor{startMS: noteStart, phone: phone})
-		} else {
-			if mora.Consonant != "" {
-				preutterance := math.Max(0, unit.EffectivePreutteranceMS)
-				anchors = append(anchors, anchor{startMS: math.Max(0, noteStart-preutterance), phone: mora.Consonant})
-			}
-			anchors = append(anchors, anchor{startMS: noteStart, phone: mora.Vowel})
-		}
-		cursor += duration
+	var anchors []anchor
+	var cursor float64
+	var err error
+	if synthesisPlan.PhoneAligned() {
+		anchors, cursor = phoneAnchors(synthesisPlan)
+	} else if anchors, cursor, err = moraAnchors(synthesisPlan, morae, moraDurationsMS); err != nil {
+		return "", err
 	}
 	if len(anchors) == 0 {
 		return "", fmt.Errorf("reading contains no label phones")
@@ -105,6 +77,62 @@ func HTS(synthesisPlan *plan.Plan, moraDurationsMS []float64, audioDurationMS fl
 		return "", fmt.Errorf("label contains no positive-duration phones")
 	}
 	return builder.String(), nil
+}
+
+func phoneAnchors(synthesisPlan *plan.Plan) ([]anchor, float64) {
+	var anchors []anchor
+	end := 0.0
+	for _, phone := range synthesisPlan.PhoneTimings {
+		anchors = append(anchors, anchor{startMS: phone.StartMS + synthesisPlan.LeadingMarginMS, phone: phone.Symbol})
+		end = math.Max(end, phone.StartMS+phone.DurationMS)
+	}
+	for position, timing := range synthesisPlan.MoraTimings {
+		if synthesisPlan.Morae[position].Pause {
+			anchors = append(anchors, anchor{startMS: timing.StartMS + synthesisPlan.LeadingMarginMS, phone: "pau"})
+			end = math.Max(end, timing.StartMS+timing.DurationMS)
+		}
+	}
+	return anchors, end
+}
+
+func moraAnchors(synthesisPlan *plan.Plan, morae []linguistics.Mora, moraDurationsMS []float64) ([]anchor, float64, error) {
+	mainUnits := make(map[int]plan.Unit, len(synthesisPlan.Units))
+	for _, unit := range synthesisPlan.Units {
+		if unit.Role == "mora" || unit.Role == "" {
+			mainUnits[unit.Position] = unit
+		}
+	}
+
+	anchors := make([]anchor, 0, len(morae)*2+1)
+	cursor := 0.0
+	for position, mora := range morae {
+		duration := math.Max(0, moraDurationsMS[position])
+		noteStart := cursor + synthesisPlan.LeadingMarginMS
+		if mora.Pause {
+			anchors = append(anchors, anchor{startMS: noteStart, phone: "pau"})
+			cursor += duration
+			continue
+		}
+		unit, ok := mainUnits[position]
+		if !ok {
+			return nil, 0, fmt.Errorf("mora unit missing at position %d", position)
+		}
+		if mora.Vowel == "n" || mora.Vowel == "cl" {
+			phone := mora.Vowel
+			if phone == "n" {
+				phone = "N"
+			}
+			anchors = append(anchors, anchor{startMS: noteStart, phone: phone})
+		} else {
+			if mora.Consonant != "" {
+				preutterance := math.Max(0, unit.EffectivePreutteranceMS)
+				anchors = append(anchors, anchor{startMS: math.Max(0, noteStart-preutterance), phone: mora.Consonant})
+			}
+			anchors = append(anchors, anchor{startMS: noteStart, phone: mora.Vowel})
+		}
+		cursor += duration
+	}
+	return anchors, cursor, nil
 }
 
 func clamp(value, minimum, maximum float64) float64 {

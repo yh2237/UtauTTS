@@ -14,14 +14,18 @@ func OpenUtauPhoneTimingsWithCoda(units []plan.Unit, cvvcTiming string, protectC
 		if unit.Silent {
 			continue
 		}
-		if first < 0 && unit.Role != "transition" {
+		if first < 0 && (unit.Role != "transition" || index+1 < len(units) && units[index+1].Join != nil) {
 			first = index
 		}
 		autoPreutter := unit.PreutteranceMS
 		autoOverlap := unit.OverlapMS
 		adjacent := false
 		codaLimited := false
-		if previous >= 0 {
+		if join := unit.Join; join != nil && previous >= 0 {
+			adjacent = true
+			autoPreutter = math.Min(autoPreutter, unit.NoteStartMS-join.AtMS+join.WidthMS/2)
+			autoOverlap = join.WidthMS
+		} else if previous >= 0 {
 			previousUnit := units[previous]
 			const adjacentGapEpsilonMS = 1e-3
 			gapMS := unit.NoteStartMS - (previousUnit.NoteStartMS + previousUnit.DurationMS)

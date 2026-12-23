@@ -36,6 +36,9 @@ type SpeechProfile struct {
 	ReleaseTransientDurationMS float64 `json:"release_transient_duration_ms,omitempty"`
 	CodaBurstMS                float64 `json:"coda_burst_ms,omitempty"`
 	CodaBurstConfidence        float64 `json:"coda_burst_confidence,omitempty"`
+	PreutteranceRiseDB         float64 `json:"-"`
+	ClosureStartMS             float64 `json:"-"`
+	ClosureEndMS               float64 `json:"-"`
 	F0Hz                       float64 `json:"f0_hz"`
 	RMSDB                      float64 `json:"rms_db"`
 	VoicedRatio                float64 `json:"voiced_ratio"`
@@ -51,7 +54,7 @@ func (b *Bank) ClearSpeechProfiles() {
 }
 
 func (b *Bank) CalibrateSpeech(entry oto.Entry) SpeechProfile {
-	result := SpeechProfile{Version: 3, OriginalFixedMS: entry.Fixed, SuggestedFixedMS: entry.Fixed, Reason: "source-unavailable"}
+	result := SpeechProfile{Version: 4, OriginalFixedMS: entry.Fixed, SuggestedFixedMS: entry.Fixed, Reason: "source-unavailable"}
 	info, err := os.Stat(entry.Filename)
 	if err != nil {
 		return result
@@ -84,7 +87,6 @@ func measureSpeechProfile(wave []float64, rate int, entry oto.Entry, result Spee
 	}
 	result.TrimmedLengthMS = float64(len(wave)) * 1000 / float64(rate)
 	result.VowelTailMS = math.Max(0, result.TrimmedLengthMS-math.Max(0, entry.Fixed))
-	// 解析時だけ8kHz付近まで間引く。
 	stride := max(1, rate/8000)
 	samples := make([]float64, 0, len(wave)/stride)
 	for i := 0; i+stride <= len(wave); i += stride {
@@ -95,12 +97,17 @@ func measureSpeechProfile(wave []float64, rate int, entry oto.Entry, result Spee
 		samples = append(samples, sum/float64(stride))
 	}
 	sampleRate := rate / stride
-	result.ActivityStartMS, result.ActivityEndMS, result.ActivityConfidence = measureSpeechActivity(samples, sampleRate)
+	result.ActivityStartMS, result.ActivityEndMS, result.ActivityConfidence = measureSpeechActivity(samples, sampleRate, false)
+	if result.ActivityConfidence == 0 && stride > 1 {
+		result.ActivityStartMS, result.ActivityEndMS, result.ActivityConfidence = measureSpeechActivity(wave, rate, true)
+	}
 	result.TransientMS, result.TransientDurationMS, result.TransientConfidence = measureSpeechTransient(samples, sampleRate, entry.Preutterance)
 	if entry.Fixed > entry.Preutterance+20 {
 		result.ReleaseTransientMS, result.ReleaseTransientDurationMS, result.ReleaseTransientConfidence = measureSpeechTransient(samples, sampleRate, entry.Fixed)
 	}
 	result.CodaBurstMS, result.CodaBurstConfidence = measureCodaBurst(samples, sampleRate, entry.Preutterance)
+	result.PreutteranceRiseDB = measurePreutteranceRise(wave, rate, entry.Preutterance)
+	result.ClosureStartMS, result.ClosureEndMS = measureClosure(wave, rate, entry.Preutterance)
 	frame := max(16, sampleRate*40/1000)
 	hop := max(1, sampleRate*5/1000)
 	left := int(math.Max(entry.Preutterance, entry.Fixed-25) * float64(sampleRate) / 1000)
@@ -175,7 +182,7 @@ func measureSpeechProfile(wave []float64, rate int, entry oto.Entry, result Spee
 	return result
 }
 
-func measureSpeechActivity(samples []float64, sampleRate int) (float64, float64, float64) {
+func measureSpeechActivity(samples []float64, sampleRate int, fullBand bool) (float64, float64, float64) {
 	if sampleRate <= 0 || len(samples) < sampleRate/50 {
 		return 0, 0, 0
 	}
@@ -193,6 +200,14 @@ func measureSpeechActivity(samples []float64, sampleRate int) (float64, float64,
 	noise := sorted[max(0, len(sorted)/10)]
 	peak := sorted[len(sorted)-1]
 	threshold := math.Min(-38, noise+10)
+	if fullBand {
+		last := len(levels) - 1
+		noise = min(noise, max(levels[0], levels[1]), max(levels[last-1], levels[last]))
+		if peak < -55 || peak-noise < 8 {
+			return 0, 0, 0
+		}
+		threshold = math.Max(-65, math.Min(noise+6, peak-6))
+	}
 	if peak-threshold < 6 {
 		return 0, 0, 0
 	}
@@ -311,6 +326,77 @@ func measureCodaBurst(samples []float64, sampleRate int, preMS float64) (float64
 		}
 	}
 	return burstMS, confidence
+}
+
+func measurePreutteranceRise(wave []float64, rate int, preMS float64) float64 {
+	window, hop := max(1, rate/200), max(1, rate/1000)
+	strongest := func(fromMS, toMS float64) float64 {
+		peak := 1e-12
+		for start := max(1, int((preMS+fromMS)*float64(rate)/1000)); start+window <= min(len(wave), int((preMS+toMS)*float64(rate)/1000)); start += hop {
+			sum := 0.0
+			for i := start; i < start+window; i++ {
+				delta := wave[i] - wave[i-1]
+				sum += delta * delta
+			}
+			peak = math.Max(peak, sum/float64(window))
+		}
+		return peak
+	}
+	return 10 * math.Log10(strongest(-8, 22)/strongest(-35, -8))
+}
+
+func measureClosure(wave []float64, rate int, preMS float64) (float64, float64) {
+	const windowMS = 5
+	pre := int(preMS)
+	last := int(float64(len(wave))*1000/float64(rate)) - windowMS
+	levels := make([]float64, min(max(0, last), max(0, pre+130)))
+	for ms := max(0, pre-130); ms < len(levels); ms++ {
+		first, end := max(1, ms*rate/1000), min(len(wave), (ms+windowMS)*rate/1000)
+		sum := 0.0
+		for i := first; i < end; i++ {
+			delta := wave[i] - wave[i-1]
+			sum += delta * delta
+		}
+		levels[ms] = sum / float64(max(1, end-first))
+	}
+	loudest := 0.0
+	for from := max(0, pre-130); from+20 <= min(len(levels), pre-20); from++ {
+		sum := 0.0
+		for _, v := range levels[from : from+20] {
+			sum += v
+		}
+		loudest = max(loudest, sum/20)
+	}
+	if loudest <= 0 {
+		return 0, 0
+	}
+	threshold := loudest * math.Pow(10, -1.4)
+	start, end := max(0, pre-100), len(levels)
+	quiet := func(ms int) bool {
+		for i := ms; i < min(end, ms+4); i++ {
+			if levels[i] < threshold {
+				return true
+			}
+		}
+		return false
+	}
+	for from := start; from < min(end, pre+30); from++ {
+		if levels[from] >= threshold {
+			continue
+		}
+		to := from
+		for to < end && quiet(to) {
+			to++
+		}
+		if to-from >= 15 && to >= pre-45 {
+			if to >= end-5 {
+				return float64(from), 0
+			}
+			return float64(from), float64(to)
+		}
+		from = to
+	}
+	return 0, 0
 }
 
 func (profile *SpeechProfile) OnsetMS(preutterance float64) float64 {

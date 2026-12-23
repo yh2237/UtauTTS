@@ -133,6 +133,29 @@ func TestBuildAddsCVVCTransitionWithoutChangingMoraTimeline(t *testing.T) {
 	}
 }
 
+func TestBuildPlacesEnglishVCAtConsonantStart(t *testing.T) {
+	morae := []linguistics.Mora{
+		{Text: "dh ah", Vowel: "ah", Language: linguistics.LanguageEnglish},
+		{Text: "s aa", Vowel: "aa", Language: linguistics.LanguageEnglish},
+	}
+	transition := &voicebank.Selection{
+		Position: 1, Mora: morae[1], Alias: "@ s", Kind: voicebank.AliasVC,
+		Entry: oto.Entry{Filename: "@s.wav", Preutterance: 250, Overlap: 80},
+	}
+	selections := []voicebank.Selection{
+		{Position: 0, Mora: morae[0], Alias: "D@", Kind: voicebank.AliasCV, Entry: oto.Entry{Filename: "dh.wav"}},
+		{Position: 1, Mora: morae[1], Alias: "sA", Kind: voicebank.AliasCV, Entry: oto.Entry{Filename: "sA.wav", Preutterance: 40}, Transition: transition},
+	}
+	got, err := Build(&voicebank.Bank{Root: "bank"}, "", morae, selections, Config{MoraDurationMS: 120})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, vc, main := got.Units[0], got.Units[1], got.Units[2]
+	if before.DurationMS != 80 || vc.NoteStartMS != 80 || vc.DurationMS != 40 || main.NoteStartMS != 120 || got.DurationMS != 240 {
+		t.Fatalf("units=%#v duration=%v", got.Units, got.DurationMS)
+	}
+}
+
 func TestBuildPlacesEndingInsideLastMora(t *testing.T) {
 	mora := linguistics.Mora{Text: "hao", Vowel: "ao"}
 	ending := &voicebank.Selection{

@@ -30,6 +30,7 @@ type WorldPhrase struct {
 
 type WorldPhone struct {
 	GapRepair, Legato                                 bool
+	NeverFaster                                       bool
 	SkipMS, FadeOutMS, RequiredLengthMS, EnergyFactor float64
 	Speech                                            *worldrender.SpeechTiming
 }
@@ -64,8 +65,12 @@ func (b worldPlanner) prepare() {
 		phone := &b.timing.Phones[i]
 		proc := &b.timing.Processing[i]
 		proc.EnergyFactor = unit.EnergyFactor
+		proc.NeverFaster = synthesisPlan.PhoneAligned()
 		singleCVUnit := synthesisPlan.SingleCV && unit.Role == "mora"
 		vcvUnit := unit.Role == "mora" && IsVCVUnit(*unit)
+		if synthesisPlan.Phonemizer == linguistics.PhonemizerEnglishCV || synthesisPlan.Phonemizer == linguistics.PhonemizerEnglish {
+			b.shapeWordEnd(i, phone)
+		}
 		proc.prepareWorldRange(phone, singleCVUnit)
 		proc.FadeOutMS = phone.Envelope[4].XMS - phone.Envelope[3].XMS
 		codaRelease := worldCodaReleaseEligible(synthesisPlan, *unit)
@@ -183,7 +188,95 @@ func (b worldPlanner) speechTiming(i int, phone *RenderPhone, strategy worldSpee
 			speech.SourceTransientDurationMS = unit.SpeechProfile.ReleaseTransientDurationMS
 		}
 	}
+	if len(unit.SpeechSourceAnchorsMS) > 0 {
+		speech = b.closureTiming(i, phone)
+	}
+	if speech == nil {
+		speech = b.consonantTiming(i, phone)
+	}
+	if speech == nil {
+		speech = b.diphthongTiming(i, phone)
+	}
 	return speech
+}
+
+func (b worldPlanner) closureTiming(i int, phone *RenderPhone) *worldrender.SpeechTiming {
+	unit := b.plan.Units[i]
+	note := b.timing.Processing[i].SkipMS + phone.NoteStartMS + b.timing.LeadingMS - phone.PositionMS
+	anchors := make([]worldrender.SpeechAnchor, len(unit.SpeechSourceAnchorsMS))
+	for k, source := range unit.SpeechSourceAnchorsMS {
+		anchors[k] = worldrender.SpeechAnchor{SourceMS: source, TargetMS: note + unit.SpeechTargetAnchorsMS[k]}
+	}
+	if before := -anchors[0].TargetMS; before > 0 {
+		anchors[0] = worldrender.SpeechAnchor{SourceMS: before}
+	}
+	if anchors[1].TargetMS <= anchors[0].TargetMS {
+		return nil
+	}
+	return &worldrender.SpeechTiming{UnitIndex: i, SourceOnsetMS: phone.Input.PreutteranceMS, TargetOnsetMS: note, Anchors: anchors}
+}
+
+func (b worldPlanner) consonantTiming(i int, phone *RenderPhone) *worldrender.SpeechTiming {
+	p := b.plan
+	u := p.Units[i]
+	profile := u.SpeechProfile
+	if u.Role != "mora" || profile == nil || profile.ActivityConfidence < 0.6 || SpeechStop(p, u) || (p.Phonemizer != linguistics.PhonemizerEnglishCV && p.Phonemizer != linguistics.PhonemizerEnglish) {
+		return nil
+	}
+	if u.Position < 0 || u.Position >= len(p.Morae) || p.Morae[u.Position].Vowel != "" || len(phone.Envelope) != 5 {
+		return nil
+	}
+	skip := b.timing.Processing[i].SkipMS
+	pre := phone.Placement.Preutter
+	length := phone.Envelope[4].XMS - phone.Envelope[0].XMS
+	body := length - pre
+	if pre < 1 || body < 20 {
+		return nil
+	}
+	onset := phone.Input.PreutteranceMS
+	start := onset - pre
+	if p.Phonemizer == linguistics.PhonemizerEnglishCV {
+		start = math.Max(start, profile.ActivityStartMS-4)
+		onset = math.Max(onset, start+pre)
+	}
+	available := profile.ActivityEndMS - onset
+	if start < 0 || available < 20 || available < body*0.6 {
+		return nil
+	}
+	span := math.Min(available, body*1.35)
+	if math.Abs(start-skip) < 3 && math.Abs(span-body) < 3 {
+		return nil
+	}
+	return &worldrender.SpeechTiming{UnitIndex: i, SourceOnsetMS: onset, TargetOnsetMS: skip + pre, Anchors: []worldrender.SpeechAnchor{
+		{TargetMS: skip, SourceMS: start},
+		{TargetMS: skip + pre, SourceMS: onset},
+		{TargetMS: skip + length, SourceMS: onset + span},
+	}}
+}
+
+func (b worldPlanner) diphthongTiming(i int, phone *RenderPhone) *worldrender.SpeechTiming {
+	p := b.plan
+	u := p.Units[i]
+	if p.Phonemizer != linguistics.PhonemizerEnglishCV || u.Role != "mora" || u.CutoffMS >= 0 || u.Position < 0 || u.Position >= len(p.Morae) || len(phone.Envelope) != 5 {
+		return nil
+	}
+	switch p.Morae[u.Position].Vowel {
+	case "aw", "ay", "ey", "ow", "oy":
+	default:
+		return nil
+	}
+	skip := b.timing.Processing[i].SkipMS
+	onset := skip + phone.Placement.Preutter
+	end := skip + phone.Envelope[4].XMS - phone.Envelope[0].XMS
+	if -u.CutoffMS <= end+5 || end < onset+30 {
+		return nil
+	}
+	anchors := []worldrender.SpeechAnchor{{TargetMS: skip, SourceMS: skip}}
+	if onset > skip {
+		anchors = append(anchors, worldrender.SpeechAnchor{TargetMS: onset, SourceMS: onset})
+	}
+	anchors = append(anchors, worldrender.SpeechAnchor{TargetMS: end, SourceMS: -u.CutoffMS})
+	return &worldrender.SpeechTiming{UnitIndex: i, SourceOnsetMS: onset, TargetOnsetMS: onset, Anchors: anchors}
 }
 
 func legacyJapaneseContinuousMix(synthesisPlan *plan.Plan) bool {
@@ -316,4 +409,36 @@ func applySpeechResults(synthesisPlan *plan.Plan, speechResults []worldrender.Sp
 		}
 	}
 	return nil
+}
+
+func (b worldPlanner) shapeWordEnd(i int, phone *RenderPhone) {
+	p := b.plan
+	u := p.Units[i]
+	if u.Position < 0 || u.Position >= len(p.Morae) || len(phone.Envelope) != 5 {
+		return
+	}
+	e := phone.Envelope
+	if i+1 == len(p.Units) || p.Units[i+1].Position > u.Position+1 {
+		fade := math.Min(85, (e[4].XMS-e[0].XMS)*.55)
+		e[3].XMS = math.Max(e[2].XMS, math.Min(e[3].XMS, e[4].XMS-fade))
+		return
+	}
+	v := p.Units[i+1]
+	if v.Silent || v.Position < 0 || v.Position >= len(p.Morae) || p.Morae[u.Position].WordIndex == p.Morae[v.Position].WordIndex || SpeechStop(p, u) || SpeechStop(p, v) {
+		return
+	}
+	next := &b.timing.Phones[i+1]
+	if len(next.Envelope) != 5 {
+		return
+	}
+	start := next.PositionMS - phone.NoteStartMS - b.timing.LeadingMS
+	if start > phone.DurationMS+1 {
+		return
+	}
+	end := math.Min(start+38, phone.DurationMS+20)
+	if end <= e[4].XMS {
+		return
+	}
+	e[4].XMS = end
+	e[3].XMS = math.Max(e[2].XMS, math.Min(e[3].XMS, start-8))
 }

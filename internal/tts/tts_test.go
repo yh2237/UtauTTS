@@ -25,6 +25,24 @@ func TestMoraTimings(t *testing.T) {
 	t.Run("ignores coda and transition units", testMoraTimingsIgnoreCodaAndTransitionUnits)
 	t.Run("includes missing pauses", testMoraTimingsIncludePausesMissingFromPlanUnits)
 	t.Run("distributes trailing pauses", testMoraTimingsDistributeConsecutiveTrailingPauses)
+	t.Run("keeps the length of split morae", testMoraTimingsKeepSplitMoraLength)
+}
+
+func testMoraTimingsKeepSplitMoraLength(t *testing.T) {
+	morae := []linguistics.Mora{{Text: "d ih d"}, {Text: "y uw"}}
+	p := &plan.Plan{DurationMS: 300, Units: []plan.Unit{
+		{Position: 0, Role: "mora", NoteStartMS: 0, DurationMS: 80},
+		{Position: 0, Role: "ending", NoteStartMS: 80, DurationMS: 60},
+		{Position: 1, Role: "transition", NoteStartMS: 140, DurationMS: 40},
+		{Position: 1, Role: "mora", NoteStartMS: 180, DurationMS: 120},
+	}, PhoneTimings: []plan.PhoneTiming{
+		{Position: 0, StartMS: 0, DurationMS: 40}, {Position: 0, StartMS: 40, DurationMS: 90}, {Position: 0, StartMS: 130, DurationMS: 50},
+		{Position: 1, StartMS: 180, DurationMS: 30}, {Position: 1, StartMS: 210, DurationMS: 90},
+	}}
+	want := []prosody.MoraTiming{{StartMS: 0, DurationMS: 180}, {StartMS: 180, DurationMS: 120}}
+	if got := moraTimings(morae, p); !reflect.DeepEqual(got, want) {
+		t.Fatalf("timings=%v want=%v", got, want)
+	}
 }
 
 func testMoraTimingsIgnoreCodaAndTransitionUnits(t *testing.T) {

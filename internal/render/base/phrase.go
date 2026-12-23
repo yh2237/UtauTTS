@@ -83,7 +83,11 @@ type timingRules interface {
 func preparePhrase(p *plan.Plan, cfg Config, rules timingRules) *RenderPhrase {
 	phones := make([]RenderPhone, len(p.Units))
 	units := append([]plan.Unit(nil), p.Units...)
-	for i, u := range p.Units {
+	formatProfile := FormatProfileFor(p)
+	for i := range units {
+		units[i].NoteStartMS += units[i].ClosureMS
+		units[i].DurationMS -= units[i].ClosureMS
+		u := units[i]
 		t := NormalizePlanTiming(p, u, cfg.ReleaseMS)
 		phones[i] = RenderPhone{
 			Alias: u.Alias, Path: u.Source, Silent: u.Silent,
@@ -91,15 +95,18 @@ func preparePhrase(p *plan.Plan, cfg Config, rules timingRules) *RenderPhrase {
 			Input:       u.InputTiming(),
 			NoteStartMS: u.NoteStartMS, DurationMS: u.DurationMS, Timing: t,
 		}
-		if u.Silent || u.Role != "mora" {
+		if u.Silent {
 			continue
 		}
 		adjusted := &units[i]
-		if p.SingleCV || IsVCVUnit(u) {
+		if u.Role == "mora" && (p.SingleCV || IsVCVUnit(u)) {
 			adjusted.PreutteranceMS = t.PreutteranceMS
 			adjusted.OverlapMS = t.OverlapMS
 		}
-		rules.adjustCV(p, i, adjusted)
+		formatProfile.ApplyUnitOverlap(p, adjusted)
+		if u.Role == "mora" {
+			rules.adjustCV(p, i, adjusted)
+		}
 	}
 	placements, start := OpenUtauPhoneTimingsWithCoda(units, p.CVVCTiming, true)
 	leading := LimitLeadingPreutterance(math.Max(0, -start), cfg.LeadingPreutteranceMS)
@@ -112,7 +119,7 @@ func preparePhrase(p *plan.Plan, cfg Config, rules timingRules) *RenderPhrase {
 		t := rules.resolveTiming(p, i, phone, cfg)
 		if !u.Silent {
 			t.PreutteranceMS, t.OverlapMS = placement.Preutter, placement.Overlap
-			phone.Envelope = OpenUtauEnvelopeFromTiming(*u, placement)
+			phone.Envelope = OpenUtauEnvelopeFromTiming(units[i], placement)
 			if p.CVVCPreBoundaryFade && u.Role == "transition" {
 				phone.Envelope = CVVCPreBoundaryEnvelope(phone.Envelope, placement)
 			}

@@ -87,6 +87,7 @@ func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
 		unit := &units[targets[i]]
 		if override.OffsetMS != nil || override.CutoffMS != nil || override.ConsonantMS != nil || override.PreutteranceMS != nil || override.OverlapMS != nil {
 			unit.preserveTiming()
+			unit.SpeechSourceAnchorsMS, unit.SpeechTargetAnchorsMS = nil, nil
 		}
 		if override.OffsetMS != nil {
 			unit.OffsetMS = *override.OffsetMS
@@ -104,6 +105,7 @@ func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
 		if override.OverlapMS != nil {
 			unit.PlacementOverride = true
 			unit.OverlapMS = *override.OverlapMS
+			unit.Join = nil
 		}
 		if override.PitchFactor != nil {
 			unit.PitchFactor = *override.PitchFactor

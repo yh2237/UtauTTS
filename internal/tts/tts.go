@@ -279,6 +279,7 @@ func Synthesize(cfg Config) (*Result, error) {
 	if len(utterance.Morae) == 0 {
 		return nil, fmt.Errorf("no pronounceable morae in the input")
 	}
+	cfg.Phonemizer = utterance.Phonemizer
 	if err := applyAliasProfileForLanguage(bank, &cfg, utterance.Language); err != nil {
 		return nil, err
 	}
@@ -397,6 +398,9 @@ func synthesisContextError(ctx context.Context) error {
 }
 
 func moraTimings(morae []linguistics.Mora, synthesisPlan *plan.Plan) []prosody.MoraTiming {
+	if synthesisPlan.MoraTimings != nil {
+		return synthesisPlan.MoraTimings
+	}
 	byPosition := make(map[int]plan.Unit, len(synthesisPlan.Units))
 	for _, unit := range synthesisPlan.Units {
 		if unit.Role == "transition" || unit.Role == "ending" {
@@ -404,13 +408,21 @@ func moraTimings(morae []linguistics.Mora, synthesisPlan *plan.Plan) []prosody.M
 		}
 		byPosition[unit.Position] = unit
 	}
+	phoneTotals := make(map[int]float64, len(byPosition))
+	for _, phone := range synthesisPlan.PhoneTimings {
+		phoneTotals[phone.Position] += phone.DurationMS
+	}
 	timings := make([]prosody.MoraTiming, len(morae))
 	cursor := 0.0
 	for position := 0; position < len(morae); {
 		if unit, ok := byPosition[position]; ok {
 			cursor = unit.NoteStartMS
-			timings[position] = prosody.MoraTiming{StartMS: cursor, DurationMS: unit.DurationMS}
-			cursor += unit.DurationMS
+			duration := unit.DurationMS
+			if total := phoneTotals[position]; total > duration+0.01 {
+				duration = total
+			}
+			timings[position] = prosody.MoraTiming{StartMS: cursor, DurationMS: duration}
+			cursor += duration
 			position++
 			continue
 		}

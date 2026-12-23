@@ -37,6 +37,8 @@ type Config struct {
 	MetadataOnly       bool
 	// 日本語の全モーラで原音プロファイルを取得する。
 	StretchAdapt bool
+
+	PhoneLengthsMS [][]float64
 }
 
 type Plan struct {
@@ -62,7 +64,11 @@ type Plan struct {
 	DurationMS           float64            `json:"duration_ms"`
 	Units                []Unit             `json:"units"`
 	Morae                []linguistics.Mora `json:"linguistic_units,omitempty"`
+
+	MoraTimings []prosody.MoraTiming `json:"-"`
 }
+
+func (p *Plan) PhoneAligned() bool { return p.MoraTimings != nil }
 
 // Cloneはレンダラー用の独立したコピーを返す。診断結果を選択計画へ戻さない。
 func Clone(source *Plan) *Plan {
@@ -78,6 +84,10 @@ func Clone(source *Plan) *Plan {
 		if source.Units[index].SourceFixedMS != nil {
 			fixed := *source.Units[index].SourceFixedMS
 			result.Units[index].SourceFixedMS = &fixed
+		}
+		if source.Units[index].Join != nil {
+			join := *source.Units[index].Join
+			result.Units[index].Join = &join
 		}
 		result.Units[index].CodaPhones = append([]string(nil), source.Units[index].CodaPhones...)
 		result.Units[index].CVTimingWarnings = append([]string(nil), source.Units[index].CVTimingWarnings...)
@@ -150,7 +160,9 @@ type Unit struct {
 	OtoPath                 string                         `json:"oto_path"`
 	OtoLine                 int                            `json:"oto_line"`
 	NoteStartMS             float64                        `json:"note_start_ms"`
+	ClosureMS               float64                        `json:"closure_ms,omitempty"`
 	DurationMS              float64                        `json:"duration_ms"`
+	Join                    *Join                          `json:"join,omitempty"`
 	OffsetMS                float64                        `json:"offset_ms"`
 	ConsonantMS             float64                        `json:"consonant_ms"`
 	CutoffMS                float64                        `json:"cutoff_ms"`
@@ -222,33 +234,23 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 		SelectionMode: "viterbi", AliasPolicy: string(aliasPolicy), JoinCostMode: "handcrafted",
 		PhoneTimingSource: cfg.PhoneWeightsSource,
 	}
+	if cfg.PhoneLengthsMS != nil {
+		if err := cfg.placeOnPhones(bank, result, byPosition); err != nil {
+			return nil, err
+		}
+		return result, ValidatePlanDuration(result)
+	}
 	cursor := 0.0
 	for position, mora := range morae {
-		prediction := prosody.Prediction{PitchFactor: 1, EnergyFactor: 1}
-		if position < len(cfg.Predictions) {
-			prediction = cfg.Predictions[position]
-			if !finite(prediction.PitchFactor) || prediction.PitchFactor <= 0 {
-				prediction.PitchFactor = 1
-			}
-			if !finite(prediction.EnergyFactor) || prediction.EnergyFactor <= 0 {
-				prediction.EnergyFactor = 1
-			}
-		}
+		prediction := cfg.predictionAt(position)
+		duration := cfg.durationAt(morae, position)
 		if mora.Pause {
-			duration, manuallySet := ConfiguredMoraDuration(position, cfg.MoraDurationsMS)
-			if !manuallySet {
-				duration = PredictedDuration(cfg.PauseDurationMS*pauseContextFactor(morae, position, cfg), prediction)
-			}
 			cursor += duration
 			continue
 		}
 		selection, ok := byPosition[position]
 		if !ok {
 			return nil, fmt.Errorf("selection missing for mora %q at position %d", mora.Text, position)
-		}
-		duration, manuallySet := ConfiguredMoraDuration(position, cfg.MoraDurationsMS)
-		if !manuallySet {
-			duration = PredictedDuration(DurationFor(mora, cfg.MoraDurationMS), prediction)
 		}
 		phoneCursor := cursor
 		phoneSpans, err := phoneSpansForMora(mora, duration, cfg.PhoneWeights, position)
@@ -261,8 +263,15 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 		}
 		if selection.Transition != nil {
 			transition := selection.Transition
-			transitionDuration := cvvcTransitionDuration(transition.Entry, selection.Entry, duration)
-			result.Units = append(result.Units, unitFromSelection(transition, position, cursor, transitionDuration, prediction, "transition"))
+			transitionStart, transitionDuration := cursor, cvvcTransitionDuration(transition.Entry, selection.Entry, duration)
+			if mora.Language == linguistics.LanguageEnglish && position > 0 && !morae[position-1].Pause && len(result.Units) > 0 {
+				if previous := &result.Units[len(result.Units)-1]; previous.DurationMS >= 24 {
+					transitionDuration = min(max(12, selection.Entry.Preutterance), previous.DurationMS/2)
+					previous.DurationMS -= transitionDuration
+					transitionStart -= transitionDuration
+				}
+			}
+			result.Units = append(result.Units, unitFromSelection(transition, position, transitionStart, transitionDuration, prediction, "transition"))
 		}
 		mainUnit := unitFromSelection(&selection, position, cursor, duration, prediction, "mora")
 		if mora.Vowel == "" {
@@ -277,6 +286,9 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 			applyPhoneTimingAnchor(&mainUnit, mora, phoneSpans)
 		}
 		mainUnit.TransitionJoinScore = selection.TransitionJoinScore
+		if position > 0 && !morae[position-1].Pause && len(selection.Endings) == 0 {
+			mainUnit.ClosureMS = standaloneStopClosureMS(mora, &mainUnit)
+		}
 
 		advance := duration
 		if len(selection.Endings) > 0 {
@@ -295,7 +307,7 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 				endingStart = cursor + duration - internalEnding
 				advance = duration + appendTotal
 			} else {
-				if splitMain && duration-totalEnding >= 60 {
+				if splitMain && (duration-totalEnding >= 60 || isEnglishCodaUnit(mora)) {
 					mainUnit.DurationMS = duration - totalEnding
 				}
 				endingStart = cursor + duration - totalEnding
@@ -325,6 +337,31 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 	return result, nil
 }
 
+func (cfg Config) predictionAt(position int) prosody.Prediction {
+	prediction := prosody.Prediction{PitchFactor: 1, EnergyFactor: 1}
+	if position < len(cfg.Predictions) {
+		prediction = cfg.Predictions[position]
+		if !finite(prediction.PitchFactor) || prediction.PitchFactor <= 0 {
+			prediction.PitchFactor = 1
+		}
+		if !finite(prediction.EnergyFactor) || prediction.EnergyFactor <= 0 {
+			prediction.EnergyFactor = 1
+		}
+	}
+	return prediction
+}
+
+func (cfg Config) durationAt(morae []linguistics.Mora, position int) float64 {
+	if duration, manuallySet := ConfiguredMoraDuration(position, cfg.MoraDurationsMS); manuallySet {
+		return duration
+	}
+	base := DurationFor(morae[position], cfg.MoraDurationMS)
+	if morae[position].Pause {
+		base = cfg.PauseDurationMS * pauseContextFactor(morae, position, cfg)
+	}
+	return PredictedDuration(base, cfg.predictionAt(position))
+}
+
 const MaxPlanDurationMS = 600000
 
 // ValidatePlanDurationは、合成計画の長さと各原音の配置が上限に収まるか確かめる。
@@ -347,7 +384,11 @@ func ValidatePlanDuration(p *Plan) error {
 		return fmt.Errorf("synthesis duration is outside the supported range: %v ms", p.DurationMS)
 	}
 	for _, unit := range p.Units {
-		if math.IsNaN(unit.NoteStartMS) || math.IsInf(unit.NoteStartMS, 0) || unit.NoteStartMS < 0 || unit.NoteStartMS > MaxPlanDurationMS {
+		earliest := 0.0
+		if unit.Role == "transition" {
+			earliest = -MaxPlanDurationMS
+		}
+		if math.IsNaN(unit.NoteStartMS) || math.IsInf(unit.NoteStartMS, 0) || unit.NoteStartMS < earliest || unit.NoteStartMS > MaxPlanDurationMS {
 			return fmt.Errorf("unit at position %d starts outside the supported range: %v ms", unit.Position, unit.NoteStartMS)
 		}
 		if math.IsNaN(unit.DurationMS) || math.IsInf(unit.DurationMS, 0) || unit.DurationMS < 0 || unit.DurationMS > MaxPlanDurationMS {
@@ -459,6 +500,33 @@ func unitFromSelection(selection *voicebank.Selection, position int, noteStart, 
 	return unit
 }
 
+func standaloneStopClosureMS(mora linguistics.Mora, unit *Unit) float64 {
+	if mora.Language != linguistics.LanguageEnglish || mora.Vowel != "" || len(mora.Phones) != 1 || !englishStop(mora.Text) {
+		return 0
+	}
+	if parts := strings.Fields(unit.Alias); len(parts) == 0 || !strings.HasPrefix(parts[0], mora.Text) {
+		return 0
+	}
+	release := unit.ConsonantMS
+	if unit.CutoffMS < 0 {
+		release = -unit.CutoffMS
+	}
+	release = math.Min(90, release-unit.PreutteranceMS)
+	return math.Max(0, math.Min(unit.DurationMS*.55, unit.DurationMS-release))
+}
+
+func englishStop(symbol string) bool {
+	switch symbol {
+	case "p", "b", "t", "d", "k", "g", "ch", "jh", "dx":
+		return true
+	}
+	return false
+}
+
+func isEnglishCodaUnit(mora linguistics.Mora) bool {
+	return mora.Language == linguistics.LanguageEnglish && mora.Vowel == "" && len(mora.Phones) == 1 && mora.Phones[0].Role == "coda"
+}
+
 func endingLayoutForSelection(mora linguistics.Mora, moraDuration float64, endings []voicebank.Selection, phraseFinal bool) (durations []float64, splitMain bool, appendTotal float64) {
 	if len(endings) == 0 {
 		return nil, false, 0
@@ -489,6 +557,10 @@ func endingLayoutForSelection(mora linguistics.Mora, moraDuration float64, endin
 		return durations, true, 0
 	}
 	if mora.Language == linguistics.LanguageEnglish && mora.Vowel == "" {
+		if phraseFinal && len(endings) == 1 && isEnglishCodaUnit(mora) {
+			durations[0] = moraDuration * .6
+			return durations, true, 0
+		}
 		dur := 140.0
 		for i := range durations {
 			durations[i] = dur

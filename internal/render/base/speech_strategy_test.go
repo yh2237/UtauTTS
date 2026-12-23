@@ -55,3 +55,14 @@ func TestResolveWorldSpeechStrategy(t *testing.T) {
 		})
 	}
 }
+
+func TestDiphthongTimingWithoutPreutterance(t *testing.T) {
+	p := &plan.Plan{Phonemizer: linguistics.PhonemizerEnglishCV, Morae: []linguistics.Mora{{Vowel: "ow"}}, Units: []plan.Unit{{Role: "mora", CutoffMS: -500}}}
+	builder := worldPlanner{plan: p, timing: &WorldPhrase{Processing: make([]WorldPhone, 1)}}
+	envelope := make([]EnvelopePoint, 5)
+	envelope[4].XMS = 120
+	speech := builder.diphthongTiming(0, &RenderPhone{Envelope: envelope})
+	if speech == nil || len(speech.Anchors) != 2 || speech.Anchors[0].TargetMS >= speech.Anchors[1].TargetMS {
+		t.Fatalf("timing = %+v", speech)
+	}
+}

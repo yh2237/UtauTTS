@@ -115,6 +115,7 @@ func (waveformMethod) PredictProsody(cfg Config, utterance linguistics.Utterance
 		return nil, fmt.Errorf("load prosody model: %w", err)
 	}
 
+	cfg.Phonemizer = utterance.Phonemizer
 	prosodyFeatures, predictions, err := resolveProsodyComputation(cfg, profile, loadedProsody, morae, reading)
 	if err != nil {
 		return nil, err

@@ -3,6 +3,7 @@ package base
 import (
 	"math"
 
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 )
 
@@ -67,6 +68,18 @@ func (classicTiming) resolveTiming(p *plan.Plan, i int, phone *RenderPhone, _ Co
 type worldTiming []WorldPhone
 
 func (phones worldTiming) adjustCV(p *plan.Plan, i int, adjusted *plan.Unit) {
+	if p.Phonemizer == linguistics.PhonemizerEnglishCV && !SpeechStop(p, *adjusted) {
+		profile := adjusted.SpeechProfile
+		if profile != nil && profile.ActivityConfidence >= 0.6 && profile.ActivityStartMS > 6 && adjusted.PreutteranceMS > 8 {
+			pre := math.Max(8, adjusted.PreutteranceMS-profile.ActivityStartMS+6)
+			adjusted.OverlapMS *= pre / adjusted.PreutteranceMS
+			adjusted.PreutteranceMS = pre
+		}
+	}
+	if p.Phonemizer == linguistics.PhonemizerEnglishCV && followsObstruent(p, i) {
+		adjusted.PreutteranceMS *= .5
+		adjusted.OverlapMS *= .5
+	}
 	if !p.SingleCV {
 		return
 	}
@@ -77,6 +90,17 @@ func (phones worldTiming) adjustCV(p *plan.Plan, i int, adjusted *plan.Unit) {
 		adjusted.PreutteranceMS = math.Min(60, adjusted.PreutteranceMS)
 		adjusted.OverlapMS = adjusted.PreutteranceMS
 	}
+}
+
+func followsObstruent(p *plan.Plan, i int) bool {
+	if i == 0 || p.Units[i-1].Silent || p.Units[i-1].Position+1 != p.Units[i].Position || p.Units[i].Position >= len(p.Morae) || p.Morae[p.Units[i].Position].Vowel == "" {
+		return false
+	}
+	switch p.Morae[p.Units[i-1].Position].Text {
+	case "p", "b", "t", "d", "k", "g", "ch", "jh", "dx", "s", "sh", "f", "th", "hh":
+		return true
+	}
+	return false
 }
 
 func (worldTiming) resolveTiming(p *plan.Plan, i int, phone *RenderPhone, cfg Config) EffectiveTiming {

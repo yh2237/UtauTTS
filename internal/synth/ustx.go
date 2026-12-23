@@ -176,7 +176,7 @@ func projectFromPlan(cfg tts.Config, p *plan.Plan) *openutau.UtauTTSProject {
 	durationsMS := make([]float64, count)
 	positionsMS := make([]float64, count)
 	for _, unit := range p.Units {
-		if unit.Silent || unit.Role == "transition" || unit.Position < 0 || unit.Position >= count {
+		if unit.Silent || unit.Role == "transition" || unit.Role == "ending" || unit.Position < 0 || unit.Position >= count {
 			continue
 		}
 		factor := unit.PitchFactor
@@ -203,6 +203,9 @@ func projectFromPlan(cfg tts.Config, p *plan.Plan) *openutau.UtauTTSProject {
 func planMorae(p *plan.Plan) []openutau.UtauTTSMora {
 	if morae, err := linguistics.ParseKana(p.Reading); err == nil && len(morae) > 0 {
 		return projectMorae(morae)
+	}
+	if len(p.Morae) > 0 {
+		return projectMorae(p.Morae)
 	}
 	// 解析できなければ計画のユニットから戻す。母音は分からない。
 	var fallback []openutau.UtauTTSMora

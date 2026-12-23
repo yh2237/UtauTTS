@@ -86,3 +86,21 @@ func TestMeasureCodaBurst(t *testing.T) {
 		t.Fatalf("burst without release = %.1f", burst)
 	}
 }
+
+func TestHighFrequencySpeechActivity(t *testing.T) {
+	const rate = 48000
+	wave := make([]float64, rate/10)
+	for i := range wave {
+		wave[i] = 0.0001 * math.Sin(2*math.Pi*8000*float64(i)/rate)
+	}
+	if p := measureSpeechProfile(wave, rate, oto.Entry{}, SpeechProfile{}); p.ActivityConfidence != 0 {
+		t.Fatalf("noise detected: %+v", p)
+	}
+	for i := rate / 100; i < len(wave); i++ {
+		wave[i] *= 100
+	}
+	p := measureSpeechProfile(wave, rate, oto.Entry{}, SpeechProfile{})
+	if p.ActivityConfidence <= 0 || p.ActivityStartMS < 4 || p.ActivityStartMS > 12 || p.ActivityEndMS < 95 {
+		t.Fatalf("missed frication: %+v", p)
+	}
+}

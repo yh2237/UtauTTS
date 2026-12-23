@@ -33,21 +33,24 @@ func (cfg Config) attachProfile(bank *voicebank.Bank, selection *voicebank.Selec
 	if cfg.MetadataOnly || unit.Silent {
 		return
 	}
-	if unit.Role == "ending" {
-		if !containsStopPhone(unit.CodaPhones) {
-			return
-		}
-	} else {
-		if mora.Vowel == "" || mora.Vowel == "cl" {
-			return
-		}
-		vcv := unit.AliasKind == string(voicebank.AliasVCV) || voicebank.IsContextVCVAlias(unit.Alias)
-		if !singleCV && !vcv && !stopPhone(mora.Consonant) && !(cfg.StretchAdapt && japaneseSpeechMora(mora)) {
-			return
-		}
+	if needsSpeechProfile(cfg, unit, mora, singleCV) {
+		profile := bank.CalibrateSpeech(selection.Entry)
+		unit.SpeechProfile = &profile
 	}
-	profile := bank.CalibrateSpeech(selection.Entry)
-	unit.SpeechProfile = &profile
+}
+
+func needsSpeechProfile(cfg Config, unit *Unit, mora linguistics.Mora, singleCV bool) bool {
+	if mora.Language == linguistics.LanguageEnglish && mora.Vowel == "" && len(mora.Phones) == 1 && !mora.Pause {
+		return true
+	}
+	if unit.Role == "ending" {
+		return containsStopPhone(unit.CodaPhones)
+	}
+	if mora.Vowel == "" || mora.Vowel == "cl" {
+		return false
+	}
+	vcv := unit.AliasKind == string(voicebank.AliasVCV) || voicebank.IsContextVCVAlias(unit.Alias)
+	return singleCV || vcv || stopPhone(mora.Consonant) || (cfg.StretchAdapt && japaneseSpeechMora(mora))
 }
 
 func containsStopPhone(phones []string) bool {

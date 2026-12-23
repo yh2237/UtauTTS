@@ -3,9 +3,10 @@ package tts
 import (
 	"math"
 	"strings"
-	"unicode"
 
+	"github.com/yh2237/UtauTTS/internal/g2p/en"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
 )
@@ -18,6 +19,22 @@ func (englishProfile) SupportsStretchAdapt() bool { return false }
 
 func (englishProfile) PhoneTiming(_ Config, _ []linguistics.Mora, _ bool) ([][]float64, string) {
 	return nil, ""
+}
+
+func (englishProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) [][]float64 {
+	if isEnglishPhoneGranularity(morae) {
+		return nil
+	}
+	function, _ := mapEnglishWordFunctionFlags(cfg.Text, morae)
+	lengths := englishPhoneLengthsMS(morae, function)
+	if cfg.MoraDurationMS > 0 {
+		for _, values := range lengths {
+			for k := range values {
+				values[k] *= cfg.MoraDurationMS / plan.DefaultMoraDurationMS
+			}
+		}
+	}
+	return lengths
 }
 
 func (englishProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame) []prosody.Prediction {
@@ -65,15 +82,6 @@ var englishWhWords = map[string]bool{
 	"where": true, "when": true, "why": true, "how": true,
 }
 
-var englishTenseOrDiphthongVowels = map[string]bool{
-	"aa": true, "ae": true, "ao": true, "aw": true, "ay": true,
-	"er": true, "ey": true, "iy": true, "ow": true, "oy": true, "uw": true,
-}
-
-var englishReducedVowels = map[string]bool{
-	"ah": true, "ax": true, "ih": true,
-}
-
 var englishVoicelessObstruents = map[string]bool{
 	"p": true, "t": true, "k": true, "f": true, "th": true, "s": true, "sh": true, "ch": true, "hh": true,
 }
@@ -82,28 +90,13 @@ var englishVoicedObstruents = map[string]bool{
 	"b": true, "d": true, "g": true, "v": true, "dh": true, "z": true, "zh": true, "jh": true,
 }
 
-var englishVoicedCodas = map[string]bool{
-	"b": true, "d": true, "g": true, "v": true, "dh": true, "z": true, "zh": true, "jh": true,
-	"m": true, "n": true, "ng": true, "l": true, "r": true,
-}
-
 func englishTextWords(text string) []string {
 	var words []string
-	var buf strings.Builder
-	flush := func() {
-		if buf.Len() > 0 {
-			words = append(words, strings.ToLower(buf.String()))
-			buf.Reset()
+	for _, word := range en.Words(text) {
+		if word != "<pause>" {
+			words = append(words, strings.ToLower(word))
 		}
 	}
-	for _, r := range text {
-		if unicode.IsLetter(r) || r == '\'' {
-			buf.WriteRune(r)
-		} else {
-			flush()
-		}
-	}
-	flush()
 	return words
 }
 
@@ -150,50 +143,6 @@ func isEnglishCodaMora(m linguistics.Mora) bool {
 	return len(m.Phones) == 1 && m.Phones[0].Role == "coda"
 }
 
-func englishCodaCount(m linguistics.Mora) int {
-	count := 0
-	for _, p := range m.Phones {
-		if p.Role == "coda" {
-			count++
-		}
-	}
-	return count
-}
-
-func englishFollowingCodaVoicing(morae []linguistics.Mora, index int, phoneMode bool) int {
-	if phoneMode {
-		if index+1 >= len(morae) || morae[index+1].Pause {
-			return 0
-		}
-		next := morae[index+1]
-		if next.Vowel != "" || !isEnglishCodaMora(next) {
-			return 0
-		}
-		sym := strings.ToLower(next.Text)
-		if englishVoicelessObstruents[sym] {
-			return -1
-		}
-		if englishVoicedCodas[sym] {
-			return 1
-		}
-		return 0
-	}
-	for _, p := range morae[index].Phones {
-		if p.Role != "coda" {
-			continue
-		}
-		sym := strings.ToLower(p.Symbol)
-		if englishVoicelessObstruents[sym] {
-			return -1
-		}
-		if englishVoicedCodas[sym] {
-			return 1
-		}
-		return 0
-	}
-	return 0
-}
-
 func englishPrecedingOnsetVoicing(morae []linguistics.Mora, index int, phoneMode bool) int {
 	if phoneMode {
 		if index <= 0 || morae[index-1].Pause || morae[index-1].Vowel != "" {
@@ -223,144 +172,39 @@ func englishPrecedingOnsetVoicing(morae []linguistics.Mora, index int, phoneMode
 	return 0
 }
 
-func isPhraseFinalSpeech(morae []linguistics.Mora, index int) bool {
-	for j := index + 1; j < len(morae); j++ {
-		if morae[j].Pause {
-			return true
-		}
-		if morae[j].Vowel != "" {
-			return false
-		}
-	}
-	return true
-}
-
 func englishRulePredictions(cfg Config, morae []linguistics.Mora, existing []prosody.Prediction) []prosody.Prediction {
 	preds := make([]prosody.Prediction, len(morae))
+	copy(preds, existing)
 	for i := range preds {
-		if i < len(existing) {
-			preds[i] = existing[i]
-		}
 		if preds[i].DurationFactor <= 0 {
 			preds[i].DurationFactor = 1
 		}
-		if preds[i].PitchFactor <= 0 {
-			preds[i].PitchFactor = 1
-		}
-		if preds[i].EnergyFactor <= 0 {
-			preds[i].EnergyFactor = 1
-		}
+	}
+	if cfg.ProsodyPitchOnly {
+		return preds
 	}
 
 	isFunc, _ := mapEnglishWordFunctionFlags(cfg.Text, morae)
 	phoneMode := isEnglishPhoneGranularity(morae)
+	var syllables []float64
+	if !phoneMode {
+		syllables = englishSyllableDurationsMS(morae, englishPhoneLengthsMS(morae, isFunc))
+	}
 
 	for i, m := range morae {
 		if m.Pause {
 			continue
 		}
-		finalInPhrase := isPhraseFinalSpeech(morae, i)
-		dur := 1.0
-		energy := 1.0
-
+		var dur float64
 		if phoneMode {
-			if m.Vowel != "" {
-				v := strings.ToLower(m.Vowel)
-				switch {
-				case isFunc[i] && !finalInPhrase:
-					dur = 0.85
-					if englishReducedVowels[v] {
-						dur = 0.78
-					}
-					energy = 0.90
-				case m.Stress == 1:
-					dur = 1.32
-					if englishTenseOrDiphthongVowels[v] {
-						dur = 1.46
-					}
-					energy = 1.10
-				case m.Stress == 2:
-					dur = 1.12
-					if englishTenseOrDiphthongVowels[v] {
-						dur = 1.22
-					}
-					energy = 1.02
-				default:
-					dur = 0.88
-					if englishReducedVowels[v] {
-						dur = 0.80
-					}
-					energy = 0.92
-				}
-				switch englishFollowingCodaVoicing(morae, i, true) {
-				case -1:
-					dur *= 0.88
-				case 1:
-					dur *= 1.08
-				}
-				if finalInPhrase {
-					dur *= 1.24
-				}
-			} else {
-				coda := isEnglishCodaMora(m)
-				switch {
-				case coda:
-					dur = 1.20
-					if finalInPhrase {
-						dur = 1.38
-						energy = 0.94
-					}
-				case isFunc[i]:
-					dur = 1.00
-					energy = 0.92
-				default:
-					dur = 1.05
-					if i+1 < len(morae) && !morae[i+1].Pause && morae[i+1].Vowel != "" && morae[i+1].Stress == 1 && !isFunc[i+1] {
-						dur = 1.15
-						energy = 1.04
-					}
-				}
-			}
+			dur = englishPhoneDurationMS(morae, i, isFunc[i])
 		} else {
-			v := strings.ToLower(m.Vowel)
-			codas := englishCodaCount(m)
-			switch {
-			case isFunc[i] && !finalInPhrase:
-				dur = 1.00
-				energy = 0.90
-			case m.Stress == 1:
-				dur = 1.60
-				if englishTenseOrDiphthongVowels[v] {
-					dur = 1.75
-				}
-				energy = 1.10
-			case m.Stress == 2:
-				dur = 1.38
-				energy = 1.02
-			default:
-				dur = 1.12
-				energy = 0.92
-			}
-			switch englishFollowingCodaVoicing(morae, i, false) {
-			case -1:
-				dur *= 0.92
-			case 1:
-				dur *= 1.06
-			}
-			if codas > 0 {
-				dur += 0.22 * float64(codas)
-			}
-			if finalInPhrase {
-				dur *= 1.22
-			}
+			dur = max(60, syllables[i])
 		}
-
-		if cfg.ProsodyPitchOnly {
-			dur = 1.0
-			energy = 1.0
+		if m.DurationScale > 0 {
+			dur /= m.DurationScale
 		}
-		preds[i].DurationFactor *= math.Max(0.75, math.Min(2.40, dur))
-		preds[i].EnergyFactor *= math.Max(0.85, math.Min(1.20, energy))
+		preds[i].DurationFactor *= dur / plan.DefaultMoraDurationMS
 	}
 	return preds
 }

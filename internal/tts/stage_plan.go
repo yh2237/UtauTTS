@@ -50,6 +50,7 @@ func buildSynthesisPlan(cfg Config, profile languageProfile, bank *voicebank.Ban
 		Color:                cfg.Color,
 		MetadataOnly:         cfg.Renderer == render.RendererClassic,
 		StretchAdapt:         stretchAdapt,
+		PhoneLengthsMS:       profile.PhoneLengthsMS(cfg, morae),
 	})
 	if err != nil {
 		return nil, false, fmt.Errorf("build synthesis plan: %w", err)

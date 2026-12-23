@@ -40,7 +40,7 @@ func synthesisUnits(synthesisPlan *plan.Plan) []map[string]any {
 	}
 	units := make([]map[string]any, 0, len(synthesisPlan.Units))
 	for index, unit := range synthesisPlan.Units {
-		renderStart := unit.NoteStartMS - math.Max(0, unit.EffectivePreutteranceMS) + synthesisPlan.LeadingMarginMS
+		renderStart := unit.NoteStartMS + unit.ClosureMS - math.Max(0, unit.EffectivePreutteranceMS) + synthesisPlan.LeadingMarginMS
 		units = append(units, map[string]any{
 			"unit_index":                index,
 			"position":                  unit.Position,

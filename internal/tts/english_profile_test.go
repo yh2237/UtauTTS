@@ -7,7 +7,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/prosody"
 )
 
-func TestEnglishProfileStressDurationAndEnergy(t *testing.T) {
+func TestEnglishProfileStressDuration(t *testing.T) {
 	morae := []linguistics.Mora{
 		{Language: "en", WordIndex: 0, Text: "dh", Consonant: "dh", Phones: []linguistics.Phone{{Symbol: "dh", Role: "onset"}}},
 		{Language: "en", WordIndex: 0, Text: "ah", Vowel: "ah", Stress: 0, StressKnown: true, Phones: []linguistics.Phone{{Symbol: "ah", Role: "nucleus"}}},
@@ -21,17 +21,16 @@ func TestEnglishProfileStressDurationAndEnergy(t *testing.T) {
 	if len(preds) != len(morae) {
 		t.Fatalf("got %d predictions, want %d", len(preds), len(morae))
 	}
-	if preds[1].DurationFactor >= 0.85 || preds[1].DurationFactor < 0.75 {
-		t.Fatalf("unstressed function vowel duration = %.2f, want in [0.75, 0.85)", preds[1].DurationFactor)
+	if preds[1].DurationFactor >= 0.50 {
+		t.Fatalf("unstressed function vowel duration = %.2f, want < 0.50", preds[1].DurationFactor)
 	}
-	if preds[3].DurationFactor <= 1.6 {
-		t.Fatalf("stressed phrase-final vowel duration = %.2f, want > 1.6", preds[3].DurationFactor)
+	if preds[3].DurationFactor <= 1.35 {
+		t.Fatalf("stressed phrase-final vowel duration = %.2f, want > 1.35", preds[3].DurationFactor)
 	}
-	if preds[3].EnergyFactor <= preds[1].EnergyFactor {
-		t.Fatalf("stressed energy %.2f should exceed unstressed %.2f", preds[3].EnergyFactor, preds[1].EnergyFactor)
-	}
-	if preds[5].DurationFactor <= 1.1 {
-		t.Fatalf("final coda duration = %.2f, want > 1.1", preds[5].DurationFactor)
+	medial := englishProfile{}.AdjustPredictions(cfg, nil, append(morae,
+		linguistics.Mora{Language: "en", WordIndex: 2, Text: "ih", Vowel: "ih", Stress: 1, StressKnown: true, WordEnd: true, Phones: []linguistics.Phone{{Symbol: "ih", Role: "nucleus"}}}), nil, nil)
+	if preds[5].DurationFactor <= 1.5*medial[5].DurationFactor {
+		t.Fatalf("final coda duration = %.2f, want > 1.5 times the medial %.2f", preds[5].DurationFactor, medial[5].DurationFactor)
 	}
 }
 

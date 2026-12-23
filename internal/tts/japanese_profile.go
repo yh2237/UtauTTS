@@ -20,6 +20,8 @@ func (japaneseProfile) PhoneTiming(_ Config, morae []linguistics.Mora, singleCV 
 	return languagePhoneWeights(morae), "language-phone-v1"
 }
 
+func (japaneseProfile) PhoneLengthsMS(Config, []linguistics.Mora) [][]float64 { return nil }
+
 func (japaneseProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) []prosody.Prediction {
 	if model != nil && model.HasMoraDuration() {
 		return predictions

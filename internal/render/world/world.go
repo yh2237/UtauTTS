@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -136,6 +137,13 @@ func (b worldUnitBuilder) build(i int) (worldrender.Unit, error) {
 	proc := &b.timing.Processing[i]
 	envelopePoints := phone.Envelope
 	requiredLength := base.RoundRequiredLengthMS(proc.RequiredLengthMS)
+	if proc.NeverFaster {
+		duration, err := b.sourceDurationMS(phone)
+		if err != nil {
+			return worldrender.Unit{}, err
+		}
+		requiredLength = max(requiredLength, duration)
+	}
 	originalSource := phone.Path
 	source, frqPath := originalSource, findFRQPath(originalSource)
 	if normalized, ok := b.normalizedSources[phone.Path]; ok {
@@ -158,13 +166,18 @@ func (b worldUnitBuilder) build(i int) (worldrender.Unit, error) {
 		Volume: phone.Volume, VolumeSet: true, EnergyFactor: proc.EnergyFactor,
 		Pan: float64(phone.Pan), Envelope: envelopePoints,
 	}
-	if speech != nil && proc.Legato {
+	if speech != nil && (proc.Legato || len(speech.Anchors) > 0) {
 		duration, err := b.sourceDurationMS(phone)
 		if err != nil {
 			return worldrender.Unit{}, err
 		}
 		adjusted := *speech
-		adjusted.Anchors = singleCVLegatoAnchors(speech.SourceOnsetMS, speech.TargetOnsetMS, requiredLength, duration)
+		if proc.Legato {
+			adjusted.Anchors = singleCVLegatoAnchors(speech.SourceOnsetMS, speech.TargetOnsetMS, requiredLength, duration)
+		} else if last := len(speech.Anchors) - 1; speech.Anchors[last].SourceMS > duration {
+			adjusted.Anchors = slices.Clone(speech.Anchors)
+			adjusted.Anchors[last].SourceMS = duration
+		}
 		item.Speech = &adjusted
 	}
 	return item, nil
@@ -177,7 +190,7 @@ func (b worldUnitBuilder) sourceDurationMS(phone *base.RenderPhone) (float64, er
 		return 0, err
 	}
 	sourceDuration := float64(len(mono.Data)/mono.Channels) * 1000 / float64(mono.SampleRate)
-	return worldrender.SourceEndMS(sourceDuration, phone.Input.OffsetMS, phone.Input.CutoffMS) - phone.Input.OffsetMS, nil
+	return min(sourceDuration, worldrender.SourceEndMS(sourceDuration, phone.Input.OffsetMS, phone.Input.CutoffMS)) - phone.Input.OffsetMS, nil
 }
 
 func renderPhrase(cfg base.WorldConfig, phrase worldrender.Phrase, enginePath string, started *time.Time) (*base.WorldOutput, error) {
