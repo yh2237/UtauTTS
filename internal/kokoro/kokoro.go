@@ -387,20 +387,18 @@ func (m *Model) convT(x []float32, t, in, out, kernel, stride, pad, outPad, grou
 }
 
 func (m *Model) Synthesize(phonemes string, voice *Voice, speed float32, rng *torchrng.Generator) (Result, error) {
-	if speed <= 0 {
+	if rng == nil {
 		return Result{}, fmt.Errorf("kokoro: invalid synthesis arguments")
 	}
-	return m.synthesizePhonemes(phonemes, voice, speed, nil, rng)
-}
-
-// SynthesizeWithDurationsは、入力記号ごとの長さ（先頭と末尾の0を含む、600サンプル単位）を指定して合成する。
-func (m *Model) SynthesizeWithDurations(phonemes string, voice *Voice, durations []int, rng *torchrng.Generator) (Result, error) {
-	for _, d := range durations {
-		if d < 1 {
-			return Result{}, fmt.Errorf("kokoro: durations must be positive")
-		}
+	p, err := m.ReadProsody(phonemes, voice, speed)
+	if err != nil {
+		return Result{}, err
 	}
-	return m.synthesizePhonemes(phonemes, voice, 1, durations, rng)
+	audio, err := m.Decode(p, rng)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{audio, p.Durations, p.F0}, nil
 }
 
 // Prosodyは、波形を作る前までの結果（記号ごとの長さとF0）。Decodeで波形にする。
@@ -413,23 +411,18 @@ type Prosody struct {
 	style     []float32
 }
 
-// ReadProsodyは、波形を作らずに記号ごとの長さとF0を求める。durationsがnilならspeedで長さを予測する。
-func (m *Model) ReadProsody(phonemes string, voice *Voice, speed float32, durations []int) (*Prosody, error) {
+// ReadProsodyは、波形を作らずに記号ごとの長さとF0を求める。
+func (m *Model) ReadProsody(phonemes string, voice *Voice, speed float32) (*Prosody, error) {
 	if voice == nil || speed <= 0 {
 		return nil, fmt.Errorf("kokoro: invalid synthesis arguments")
 	}
-	for _, d := range durations {
-		if d < 1 {
-			return nil, fmt.Errorf("kokoro: durations must be positive")
-		}
-	}
-	ids, style, err := m.Inputs(phonemes, durations)
+	ids, style, err := m.Inputs(phonemes, nil)
 	if err != nil {
 		return nil, err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.prosody(ids, voice.data[style*256:(style+1)*256], speed, durations), nil
+	return m.prosody(ids, voice.data[style*256:(style+1)*256], speed), nil
 }
 
 // Inputsは推論の入力を返す。idsは前後に0を付けた記号の番号、styleは声の表の行。
@@ -459,37 +452,19 @@ func (m *Model) Decode(p *Prosody, rng *torchrng.Generator) ([]float32, error) {
 	return m.decode(p.asr, p.frames, p.F0, p.noise, p.style, rng), nil
 }
 
-func (m *Model) synthesizePhonemes(phonemes string, voice *Voice, speed float32, durations []int, rng *torchrng.Generator) (Result, error) {
-	if rng == nil {
-		return Result{}, fmt.Errorf("kokoro: invalid synthesis arguments")
-	}
-	p, err := m.ReadProsody(phonemes, voice, speed, durations)
-	if err != nil {
-		return Result{}, err
-	}
-	audio, err := m.Decode(p, rng)
-	if err != nil {
-		return Result{}, err
-	}
-	return Result{audio, p.Durations, p.F0}, nil
-}
-
-func (m *Model) prosody(ids []int, ref []float32, speed float32, durations []int) *Prosody {
+func (m *Model) prosody(ids []int, ref []float32, speed float32) *Prosody {
 	bert := m.albert(ids)
 	dEn := m.linear(bert, len(ids), 768, 512, "bert_encoder")
 	d := m.durationEncoder(dEn, ref[128:])
-	dur := append([]int(nil), durations...)
-	if dur == nil {
-		x := m.biLSTM(d, len(ids), 640, 256, "predictor.lstm")
-		durLogits := m.linear(x, len(ids), 512, 50, "predictor.duration_proj.linear_layer")
-		dur = make([]int, len(ids))
-		for i := range dur {
-			var sum float32
-			for _, v := range durLogits[i*50 : (i+1)*50] {
-				sum += sigmoid(v)
-			}
-			dur[i] = max(1, int(math.RoundToEven(float64(sum/speed))))
+	x := m.biLSTM(d, len(ids), 640, 256, "predictor.lstm")
+	durLogits := m.linear(x, len(ids), 512, 50, "predictor.duration_proj.linear_layer")
+	dur := make([]int, len(ids))
+	for i := range dur {
+		var sum float32
+		for _, v := range durLogits[i*50 : (i+1)*50] {
+			sum += sigmoid(v)
 		}
+		dur[i] = max(1, int(math.RoundToEven(float64(sum/speed))))
 	}
 	total := 0
 	for _, n := range dur {

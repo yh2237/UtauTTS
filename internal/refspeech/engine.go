@@ -246,7 +246,7 @@ func (e *Engine) read(id string, pieces []Piece, speed float32, withAudio bool) 
 		return Reference{}, e.readJob(set, key, phonemes.String(), speed, nil, withAudio, skeleton)
 	}
 	if entry == nil {
-		prosody, err := set.model.ReadProsody(phonemes.String(), set.voice, speed, nil)
+		prosody, err := set.model.ReadProsody(phonemes.String(), set.voice, speed)
 		if err != nil {
 			return Reference{}, err
 		}
