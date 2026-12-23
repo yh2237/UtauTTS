@@ -97,10 +97,12 @@ func Normalize(text string) string {
 
 // Wordsは英語の読みを作るときと同じ語の並びを返す。区切りは"<pause>"になる。
 func Words(text string) []string {
-	return latinWords(Normalize(text))
+	words, _ := latinWords(Normalize(text))
+	return words
 }
 
-func latinWords(text string) []string {
+func latinWords(text string) ([]string, []rune) {
+	var marks []rune
 	var result []string
 	var word strings.Builder
 	flush := func() {
@@ -116,10 +118,16 @@ func latinWords(text string) []string {
 			continue
 		}
 		flush()
-		if strings.ContainsRune(",.;:!?、。！？\n", r) && len(result) > 0 && result[len(result)-1] != "<pause>" {
+		if !strings.ContainsRune(",.;:!?、。！？\n", r) || len(result) == 0 {
+			continue
+		}
+		if result[len(result)-1] != "<pause>" {
 			result = append(result, "<pause>")
+			marks = append(marks, r)
+		} else if r == '?' || strings.ContainsRune(",;:、", marks[len(marks)-1]) {
+			marks[len(marks)-1] = r
 		}
 	}
 	flush()
-	return result
+	return result, marks
 }

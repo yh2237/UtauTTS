@@ -41,7 +41,7 @@ func Parse(phonemizer, text, reading string, dictionary map[string]string) (ling
 	if phonemizer == "" {
 		phonemizer = linguistics.PhonemizerEnglish
 	}
-	wordsText := Words(text)
+	wordsText, marks := latinWords(Normalize(text))
 	var pronunciation, automatic string
 	var parsedWords [][]string
 	if strings.TrimSpace(reading) != "" {
@@ -77,6 +77,31 @@ func Parse(phonemizer, text, reading string, dictionary map[string]string) (ling
 	}
 	if err != nil {
 		return linguistics.Utterance{}, err
+	}
+	pauses := 0
+	for _, m := range morae {
+		if m.Pause {
+			pauses++
+		}
+	}
+	if pauses == len(marks) {
+		for i := range morae {
+			if !morae[i].Pause {
+				continue
+			}
+			mark := marks[0]
+			marks = marks[1:]
+			morae[i].Language = linguistics.LanguageEnglish
+			morae[i].Text = string(mark)
+			switch mark {
+			case ',', ';', ':', '、':
+				morae[i].PauseKind = linguistics.PauseKindComma
+			case '?', '？':
+				morae[i].PauseKind = linguistics.PauseKindQuestion
+			default:
+				morae[i].PauseKind = linguistics.PauseKindPeriod
+			}
+		}
 	}
 	return linguistics.Utterance{
 		Language:   linguistics.LanguageEnglish,

@@ -42,6 +42,13 @@ func pauseContextFactor(morae []linguistics.Mora, position int, cfg Config) floa
 	factor := pauseKindFactor(kind)
 	if IsUtteranceFinalMora(morae, position) {
 		factor *= pauseContextFinalFactor
+	} else if position >= 0 && position < len(morae) && morae[position].Language == linguistics.LanguageEnglish {
+		switch kind {
+		case linguistics.PauseKindComma:
+			factor = 1
+		case linguistics.PauseKindPeriod, linguistics.PauseKindQuestion:
+			factor = 2
+		}
 	}
 	factor = 1 + (factor-1)*strength
 	return clampPauseContextFactor(factor)
