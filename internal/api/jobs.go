@@ -198,17 +198,24 @@ func (s *Server) handleCreateSynthesisJob(w http.ResponseWriter, r *http.Request
 		writeAPIError(w, jsonDecodeStatus(err), err)
 		return
 	}
-	// 入力の誤りはジョブを作らずに返す。
 	if status, err := validateSynthesisRequest(request); err != nil {
 		writeAPIError(w, status, err)
 		return
 	}
+	s.closeMu.Lock()
+	if s.closed {
+		s.closeMu.Unlock()
+		writeAPIError(w, http.StatusServiceUnavailable, fmt.Errorf("server is closing"))
+		return
+	}
 	id, ok := s.jobs.create()
 	if !ok {
+		s.closeMu.Unlock()
 		writeAPIError(w, http.StatusTooManyRequests, fmt.Errorf("at most %d synthesis jobs are kept; retry after the finished ones expire", maxSynthesisJobs))
 		return
 	}
 	s.jobsWG.Add(1)
+	s.closeMu.Unlock()
 	go func() {
 		defer s.jobsWG.Done()
 		s.runSynthesisJob(id, request)

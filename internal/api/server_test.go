@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/voicebank"
@@ -348,5 +349,39 @@ func TestVoicebankEndpointsDiscoverAndReloadDirectory(t *testing.T) {
 	}
 	if len(second.Voicebanks) != 2 || second.Voicebanks[1].ID != "beta" {
 		t.Fatalf("reloaded voicebanks = %#v", second.Voicebanks)
+	}
+}
+
+func TestCloseConcurrentWithCreateSynthesisJob(t *testing.T) {
+	server := newWaveformTestServer(t)
+	handler := server.Handler()
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 10 {
+				body := bytes.NewBufferString(`{"method":"waveform-synthesis","language":"ja","kana":"あ","voicebank_id":"test","mora_duration_ms":100}`)
+				request := localRequest(http.MethodPost, "/api/synthesize/jobs", body)
+				request.Header.Set("Content-Type", "application/json")
+				response := httptest.NewRecorder()
+				handler.ServeHTTP(response, request)
+			}
+		}()
+	}
+
+	if err := server.Close(); err != nil {
+		t.Fatalf("Close failed: %v", err)
+	}
+	wg.Wait()
+
+	body := bytes.NewBufferString(`{"method":"waveform-synthesis","language":"ja","kana":"あ","voicebank_id":"test","mora_duration_ms":100}`)
+	request := localRequest(http.MethodPost, "/api/synthesize/jobs", body)
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status after Close = %d, want 503", response.Code)
 	}
 }

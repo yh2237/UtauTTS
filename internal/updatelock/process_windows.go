@@ -3,23 +3,35 @@
 package updatelock
 
 import (
-	"fmt"
-	"os/exec"
-	"strconv"
-	"strings"
+	"syscall"
+	"unsafe"
+)
+
+const (
+	processQueryLimitedInformation = 0x1000
+	stillActive                    = 259
+)
+
+var (
+	kernel32DLL            = syscall.NewLazyDLL("kernel32.dll")
+	procOpenProcess        = kernel32DLL.NewProc("OpenProcess")
+	procGetExitCodeProcess = kernel32DLL.NewProc("GetExitCodeProcess")
 )
 
 func ProcessAlive(pid int) bool {
-	out, err := exec.Command("tasklist", "/FI", fmt.Sprintf("PID eq %d", pid), "/NH").CombinedOutput()
-	if err != nil {
+	if pid <= 0 {
 		return false
 	}
-	pidText := strconv.Itoa(pid)
-	for _, line := range strings.Split(string(out), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) >= 2 && fields[1] == pidText {
-			return true
-		}
+	handle, _, openErr := procOpenProcess.Call(processQueryLimitedInformation, 0, uintptr(uint32(pid)))
+	if handle == 0 {
+		return openErr == syscall.ERROR_ACCESS_DENIED
 	}
-	return false
+	defer syscall.CloseHandle(syscall.Handle(handle))
+
+	var exitCode uint32
+	ret, _, _ := procGetExitCodeProcess.Call(handle, uintptr(unsafe.Pointer(&exitCode)))
+	if ret == 0 {
+		return false
+	}
+	return exitCode == stillActive
 }

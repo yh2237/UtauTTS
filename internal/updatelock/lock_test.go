@@ -164,3 +164,36 @@ func TestWriteRejectsExistingLocks(t *testing.T) {
 		}
 	})
 }
+
+func TestReleaseOnlyRemovesMatchingToken(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "UtauTTS")
+	defer Remove(target)
+
+	tokenA, err := Acquire(target, "v1.2.3", 1111)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	tokenB, err := Acquire(target, "v1.2.4", 2222)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Release(target, tokenA); err != nil {
+		t.Fatal(err)
+	}
+	state, err := Read(target)
+	if err != nil {
+		t.Fatalf("lock owned by tokenB was removed: %v", err)
+	}
+	if state.Token != tokenB {
+		t.Fatalf("state.Token = %q, want %q", state.Token, tokenB)
+	}
+	if err := Release(target, tokenB); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(target); !os.IsNotExist(err) {
+		t.Fatalf("lock still exists after Release: %v", err)
+	}
+}

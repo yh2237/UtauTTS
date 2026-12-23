@@ -105,8 +105,14 @@ func main() {
 			logf("update failed: %v", err)
 		}
 	}
-	if !ok && lockOwned {
-		_ = updatelock.Remove(*target)
+	releaseLock := func() {
+		if !lockOwned {
+			return
+		}
+		lockOwned = false
+		if err := updatelock.Release(*target, claimedToken); err != nil {
+			logf("removing update lock failed: %v", err)
+		}
 	}
 	if !lockOwned {
 		if *pid > 0 {
@@ -114,13 +120,14 @@ func main() {
 		}
 		os.Exit(1)
 	}
-	if !ok && *pid > 0 {
-		notifyUpdateFailure(updateErr)
+	if !ok {
+		releaseLock()
+		if *pid > 0 {
+			notifyUpdateFailure(updateErr)
+		}
 	}
 	launchApp(*target)
-	if err := updatelock.Remove(*target); err != nil {
-		logf("removing update lock failed: %v", err)
-	}
+	releaseLock()
 	if !ok {
 		os.Exit(1)
 	}
@@ -165,6 +172,17 @@ func run(target, url, zipPath string, staged bool, pid int, version string, pres
 	old := target + ".old"
 
 	downloaded := !staged && zipPath == ""
+	keepStage := false
+	defer func() {
+		if !keepStage {
+			_ = os.RemoveAll(stage)
+		}
+		if (downloaded || (deleteLocalZip && keepStage)) && zipPath != "" {
+			if err := os.Remove(zipPath); err != nil && !os.IsNotExist(err) {
+				logf("removing temporary archive failed: %v", err)
+			}
+		}
+	}()
 	if staged {
 		if !packageLooksValid(stage) {
 			return fmt.Errorf("prepared stage is missing or incomplete: %s", stage)
@@ -197,13 +215,11 @@ func run(target, url, zipPath string, staged bool, pid int, version string, pres
 		logf("archive staged in %s", time.Since(started).Round(time.Millisecond))
 	}
 	if !waitForExit(pid, 5*time.Minute) {
-		_ = os.RemoveAll(stage)
 		return fmt.Errorf("parent process %d did not exit within timeout", pid)
 	}
 	started := time.Now()
 	for _, rel := range preserve {
 		if err := preservePath(target, stage, rel); err != nil {
-			_ = os.RemoveAll(stage)
 			return fmt.Errorf("preserve %s: %w", rel, err)
 		}
 	}
@@ -215,6 +231,7 @@ func run(target, url, zipPath string, staged bool, pid int, version string, pres
 	if err := replaceInstall(target, stage, old); err != nil {
 		return err
 	}
+	keepStage = true
 	logf("install replaced in %s", time.Since(started).Round(time.Millisecond))
 	if runtime.GOOS != "windows" || !fileExists(filepath.Join(target, "utautts.exe")) {
 		if err := retry(20, 500*time.Millisecond, func() error {
@@ -224,11 +241,6 @@ func run(target, url, zipPath string, staged bool, pid int, version string, pres
 		}
 	} else {
 		logf("old install cleanup deferred until launcher starts: %s", old)
-	}
-	if downloaded || deleteLocalZip {
-		if err := os.Remove(zipPath); err != nil && !os.IsNotExist(err) {
-			logf("removing temporary archive failed: %v", err)
-		}
 	}
 	logf("update applied to %s", target)
 	return nil
@@ -356,10 +368,14 @@ func download(url, dest string) error {
 	if err != nil {
 		return err
 	}
-	defer out.Close()
-	written, err := io.Copy(out, response.Body)
-	if err != nil {
-		return err
+	written, copyErr := io.Copy(out, response.Body)
+	closeErr := out.Close()
+	if copyErr != nil || closeErr != nil {
+		_ = os.Remove(dest)
+		if copyErr != nil {
+			return copyErr
+		}
+		return closeErr
 	}
 	logf("downloaded %d bytes to %s", written, dest)
 	return nil
@@ -528,7 +544,30 @@ func normalizeStage(stage string) error {
 			return err
 		}
 	}
-	return os.RemoveAll(inner)
+	if err := os.RemoveAll(inner); err != nil {
+		return err
+	}
+	return validateStageSymlinks(stage)
+}
+
+func validateStageSymlinks(stage string) error {
+	stage = filepath.Clean(stage)
+	return filepath.WalkDir(stage, func(entryPath string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.Type()&os.ModeSymlink == 0 {
+			return nil
+		}
+		target, err := os.Readlink(entryPath)
+		if err != nil {
+			return err
+		}
+		if err := validateSymlinkTarget(stage, entryPath, target); err != nil {
+			return fmt.Errorf("stage symlink %s: %w", entryPath, err)
+		}
+		return nil
+	})
 }
 
 func packageLooksValid(dir string) bool {
