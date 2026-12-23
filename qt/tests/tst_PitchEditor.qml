@@ -102,9 +102,11 @@ TestCase {
     function pinch(x, y, dx, dy) {
         const touch = touchEvent(editor);
         touch.press(0, editor, x - dx, y - dy).press(1, editor, x + dx, y + dy).commit();
-        for (let step = 1; step <= 8; ++step)
+        for (let step = 1; step <= 8; ++step) {
+            wait(16);
             touch.move(0, editor, x - dx * (1 + step / 4), y - dy * (1 + step / 4))
                  .move(1, editor, x + dx * (1 + step / 4), y + dy * (1 + step / 4)).commit();
+        }
         touch.release(0, editor, x - dx * 3, y - dy * 3).release(1, editor, x + dx * 3, y + dy * 3).commit();
     }
 
