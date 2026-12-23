@@ -96,13 +96,16 @@ func PrepareReferenceIndexStatus(dir string, bank *voicebank.Bank, tone, color, 
 // referenceRecordingsは索引に使う録音と、それを使う原音のoto.iniの範囲を返す。
 func referenceRecordings(bank *voicebank.Bank, tone, color string) []speechpool.Entry {
 	recordings := bank.ReferenceRecordings(tone, color)
-	result := make([]speechpool.Entry, len(recordings))
-	for i, recording := range recordings {
-		result[i].Path = recording.Path
-		result[i].Layer = speechpool.LayerRaw
-		for _, entry := range recording.Entries {
-			result[i].Regions = append(result[i].Regions, speechpool.Region{Offset: entry.Offset, Blank: entry.Blank})
+	result := make([]speechpool.Entry, 0, len(recordings))
+	for _, recording := range recordings {
+		if _, err := os.Stat(recording.Path); err != nil {
+			continue
 		}
+		file := speechpool.Entry{Path: recording.Path, Layer: speechpool.LayerRaw}
+		for _, entry := range recording.Entries {
+			file.Regions = append(file.Regions, speechpool.Region{Offset: entry.Offset, Blank: entry.Blank})
+		}
+		result = append(result, file)
 	}
 	return result
 }
