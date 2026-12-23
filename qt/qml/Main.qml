@@ -1340,12 +1340,13 @@ ApplicationWindow {
     function normalizeMethod(method, language) { return core.normalizeMethod(method, language); }
     function normalizeModelId(id, language) { return core.normalizeModelId(id, language); }
 
-    function methodOptions(language, selectedMethod) { return core.methodOptions(language, selectedMethod); }
+    function methodOptions() { return core.methodOptions(); }
 
-    function languageOptions(selectedLanguage) { return core.languageOptions(selectedLanguage); }
+    function languageOptions(method) { return core.languageOptions(method); }
     function referenceLanguages() { return core.referenceLanguages(); }
 
-    function phonemizerOptions(language) { return core.phonemizerOptions(language); }
+    function phonemizerOptions(language, method) { return core.phonemizerOptions(language, method); }
+    function modelOptions(language) { return core.modelOptions(language); }
 
     function resolvedPhonemizer(language, phonemizer, voicebankId) { return core.resolvedPhonemizer(language, phonemizer, voicebankId); }
 

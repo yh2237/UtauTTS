@@ -498,10 +498,9 @@ Item {
                 verify(appWindow.buildSynthesisRequest(model.get(0)).manual_pitch !== undefined);
 
                 appWindow.updateSpeechMethod("reference-matching");
-                compare(model.get(0).method, "waveform-synthesis");
-                appWindow.updateSpeechLanguage("en", "auto");
                 const switched = model.get(0);
-                compare(switched.method, "waveform-synthesis");
+                compare(switched.method, "reference-matching");
+                compare(switched.language, "en");
                 for (const key of ["moraeJson", "pointsJson", "pitchFramesJson", "moraDurationsJson",
                                    "moraPositionsJson", "autoPointsJson"])
                     compare(switched[key], "[]", key);
@@ -515,6 +514,32 @@ Item {
                 const restored = model.get(0);
                 for (const key in edited)
                     compare(restored[key], edited[key], key);
+            }
+
+            function test_modelChoicesKeepOrderAndDisableOtherLanguages() {
+                const original = testBackend.models;
+                const combo = findChild(appWindow.contentItem, "intonationModelCombo");
+                try {
+                    testBackend.models = [{id: "ja1", display_name: "Japanese", language: "ja"},
+                                          {id: "en1", display_name: "English", language: "en"}];
+                    const model = manualTimingUtterance("waveform-synthesis", "ja");
+                    tryCompare(combo, "count", 3);
+                    combo.popup.open();
+                    tryVerify(() => combo.popup.contentItem.itemAtIndex(2) !== null);
+                    verify(!combo.popup.contentItem.itemAtIndex(2).enabled);
+                    combo.popup.close();
+                    appWindow.updateSpeechLanguage("en", "auto");
+                    compare(model.get(0).method, "waveform-synthesis");
+                    compare(combo.model.map(o => o.id), ["none", "ja1", "en1"]);
+                    tryVerify(() => combo.model[2].available && !combo.model[1].available);
+                    combo.currentIndex = 0;
+                    combo.forceActiveFocus();
+                    keyClick(Qt.Key_Down);
+                    compare(combo.currentValue, "en1");
+                } finally {
+                    combo.popup.close();
+                    testBackend.models = original;
+                }
             }
 
             function test_methodChangeKeepsMoraEdits() {
@@ -536,7 +561,7 @@ Item {
                 verify(!appWindow.canUndo);
             }
 
-            function test_automaticMethodFollowsVoicebankLanguage() {
+            function test_voicebankKeepsSelectedMethod() {
                 const model = manualTimingUtterance("waveform-synthesis", "en");
                 const banks = testBackend.voicebanks;
                 const bankId = model.get(0).voicebankId;
@@ -546,7 +571,7 @@ Item {
                 appWindow.updateVoicebank("en-bank");
                 compare(model.get(0).method, "waveform-synthesis");
                 appWindow.updateVoicebank("ja-bank");
-                compare(model.get(0).method, "reference-matching");
+                compare(model.get(0).method, "waveform-synthesis");
                 appWindow.updateVoicebank("en-bank");
                 compare(model.get(0).method, "waveform-synthesis");
                 appWindow.updateSpeechMethod("reference-matching");

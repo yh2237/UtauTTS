@@ -9,6 +9,49 @@ import UtauTTS.Platform 1.0
 ScrollView {
     id: parameterScroll
 
+    component SpeechCombo: ComboBox {
+        id: control
+        signal chosen()
+        textRole: "display_name"
+        valueRole: "id"
+        delegate: MenuItem {
+            required property var modelData
+            required property int index
+            width: ListView.view.width
+            implicitHeight: Math.max(control.height, implicitContentHeight + topPadding + bottomPadding, 20)
+            leftPadding: control.leftPadding - control.popup.leftPadding
+            text: modelData.display_name
+            font: control.font
+            enabled: modelData.available
+            opacity: enabled ? 1 : 0.45
+            highlighted: enabled && control.highlightedIndex === index
+        }
+        Keys.onPressed: event => {
+            if (popup.visible || (event.key !== Qt.Key_Up && event.key !== Qt.Key_Down))
+                return;
+            event.accepted = true;
+            const step = event.key === Qt.Key_Up ? -1 : 1;
+            for (let i = currentIndex + step; i >= 0 && i < count; i += step) {
+                if (model[i].available) {
+                    currentIndex = i;
+                    chosen();
+                    break;
+                }
+            }
+        }
+        property int previousIndex: -1
+        onCurrentIndexChanged: {
+            if (model?.[currentIndex]?.available)
+                previousIndex = currentIndex;
+        }
+        onActivated: {
+            if (model[currentIndex]?.available)
+                chosen();
+            else
+                currentIndex = previousIndex;
+        }
+    }
+
     required property var window
     required property var editor
     readonly property int contentPadding: editor.mobileLayout ? 0 : Theme.spacingLarge
@@ -119,21 +162,39 @@ ScrollView {
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
             Label {
+                text: window.translator.tr("main.param.method")
+                font.pixelSize: editor.labelFontSize
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
+            SpeechCombo {
+                id: methodCombo
+                objectName: "methodCombo"
+                Layout.fillWidth: true
+                Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
+                font.pixelSize: editor.controlFontSize
+                model: window.methodOptions()
+                onChosen: window.updateSpeechMethod(currentValue)
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spacingSmall
+            Label {
                 text: window.translator.tr("main.param.language")
                 font.pixelSize: editor.labelFontSize
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
-            ComboBox {
+            SpeechCombo {
                 id: speechLanguageCombo
                 objectName: "speechLanguageCombo"
                 Layout.fillWidth: true
                 Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
                 font.pixelSize: editor.controlFontSize
-                model: window.languageOptions(editor.currentLanguage)
-                textRole: "display_name"
-                valueRole: "id"
-                onActivated: window.updateSpeechLanguage(currentValue, "auto")
+                model: window.languageOptions(editor.currentMethod)
+                onChosen: window.updateSpeechLanguage(currentValue, "auto")
             }
         }
 
@@ -397,45 +458,19 @@ ScrollView {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
-            visible: editor.referenceMatching || window.referenceLanguages().length > 0
-            Label {
-                text: window.translator.tr("main.param.method")
-                font.pixelSize: editor.labelFontSize
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-            }
-            ComboBox {
-                id: methodCombo
-                objectName: "methodCombo"
-                Layout.fillWidth: true
-                Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
-                font.pixelSize: editor.controlFontSize
-                model: window.methodOptions(editor.currentLanguage, editor.currentMethod)
-                enabled: count > 1
-                textRole: "display_name"
-                valueRole: "id"
-                onActivated: window.updateSpeechMethod(currentValue)
-            }
-        }
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Theme.spacingSmall
             Label {
                 text: window.translator.tr("main.param.phonemizer")
                 font.pixelSize: editor.labelFontSize
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
-            ComboBox {
+            SpeechCombo {
                 id: phonemizerCombo
                 Layout.fillWidth: true
                 Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
                 font.pixelSize: editor.controlFontSize
-                model: window.phonemizerOptions(editor.currentLanguage)
-                textRole: "display_name"
-                valueRole: "id"
-                onActivated: window.updateUtteranceField("phonemizer", currentValue)
+                model: window.phonemizerOptions(editor.currentLanguage, editor.currentMethod)
+                onChosen: window.updateUtteranceField("phonemizer", currentValue)
             }
         }
 
@@ -471,18 +506,14 @@ ScrollView {
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
-            ComboBox {
+            SpeechCombo {
                 id: modelCombo
+                objectName: "intonationModelCombo"
                 Layout.fillWidth: true
                 Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
                 font.pixelSize: editor.controlFontSize
-                model: [{
-                    id: "none",
-                    display_name: window.translator.tr("main.modelNone")
-                }].concat(window.modelsForLanguage(editor.currentLanguage))
-                textRole: "display_name"
-                valueRole: "id"
-                onActivated: window.updateUtteranceField("modelId", currentValue)
+                model: window.modelOptions(editor.currentLanguage)
+                onChosen: window.updateUtteranceField("modelId", currentValue)
             }
         }
 

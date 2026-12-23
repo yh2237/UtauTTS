@@ -70,12 +70,15 @@ function updateUnitFlags(ctx, targets, before, after) {
     host.scheduleAutoPreview();
 }
 
-function updateSpeechLanguage(ctx, language, phonemizer) {
+function updateSpeechLanguage(ctx, language, phonemizer, method) {
     const host = ctx.window;
     const utterances = ctx.utterances;
     if (!utterances.count)
         return;
     const item = current(ctx);
+    const nextMethod = method || host.normalizeMethod(item.method, item.language);
+    if (!host.languageOptions(nextMethod).some(option => option.id === language && option.available))
+        return;
     if (item.language === language && item.phonemizer === phonemizer)
         return;
     host.beginHistoryChange("speech:" + item.utteranceId, true);
@@ -83,7 +86,7 @@ function updateSpeechLanguage(ctx, language, phonemizer) {
     utterances.setProperty(host.selectedIndex, "language", language);
     utterances.setProperty(host.selectedIndex, "phonemizer", phonemizer);
     if (languageChanged)
-        utterances.setProperty(host.selectedIndex, "method", host.defaultMethod(language, item.voicebankId));
+        utterances.setProperty(host.selectedIndex, "method", nextMethod);
     utterances.setProperty(host.selectedIndex, "modelId", host.defaultModelIdForLanguage(language));
     utterances.setProperty(host.selectedIndex, "reading", "");
     utterances.setProperty(host.selectedIndex, "moraeJson", "[]");
@@ -111,16 +114,12 @@ function updateVoicebank(ctx, voicebankId) {
     if (!ctx.utterances.count)
         return;
     const item = current(ctx);
-    const language = item.language;
-    const automaticMethod = host.normalizeMethod(item.method, language) === host.defaultMethod(language, item.voicebankId);
     host.groupHistoryChange("voicebank:" + item.utteranceId, function() {
         updateUtteranceField(ctx, "voicebankId", voicebankId);
         const voice = host.voicebankById(voicebankId);
         ctx.utterances.setProperty(host.selectedIndex, "imagePath", voice ? voice.image_path || "" : "");
         if (voice && voice.suggested_language && !String(item.content || "").trim().length)
             updateSpeechLanguage(ctx, String(voice.suggested_language), "auto");
-        if (automaticMethod)
-            updateSpeechMethod(ctx, host.defaultMethod(item.language, voicebankId));
         if (!host.voicebankHasColor(voicebankId, item.color || "")) {
             const options = host.voicebankTypeOptions(voicebankId);
             updateUtteranceField(ctx, "color", options.length ? options[0].color : "");
@@ -134,11 +133,15 @@ function updateSpeechMethod(ctx, method) {
         return;
     const item = current(ctx);
     const language = item.language;
-    const next = host.normalizeMethod(method, language);
-    if (host.normalizeMethod(item.method, language) === next)
+    const available = host.languageOptions(method).filter(option => option.available);
+    if (!available.length || host.normalizeMethod(item.method, language) === method)
         return;
+    if (!available.some(option => option.id === language)) {
+        updateSpeechLanguage(ctx, available[0].id, "auto", method);
+        return;
+    }
     host.groupHistoryChange("speech:" + item.utteranceId, function() {
-        updateUtteranceField(ctx, "method", next);
+        updateUtteranceField(ctx, "method", method);
         updateUtteranceField(ctx, "modelId", host.defaultModelIdForLanguage(language));
     });
     host.clearSynthesisView();
@@ -851,11 +854,13 @@ function assignDefaultVoicebank(ctx, suppressDirty) {
         } else if (!item.voicebankId) {
             utterances.setProperty(i, "voicebankId", voice.id);
             utterances.setProperty(i, "imagePath", voice.image_path || "");
-            if (!String(item.content || "").trim().length && voice.suggested_language) {
+            const method = host.normalizeMethod(item.method, item.language);
+            if (!String(item.content || "").trim().length && voice.suggested_language
+                    && host.languageOptions(method).some(o => o.available && o.id === voice.suggested_language)) {
                 const language = String(voice.suggested_language);
                 utterances.setProperty(i, "language", language);
                 utterances.setProperty(i, "phonemizer", "auto");
-                utterances.setProperty(i, "method", host.defaultMethod(language, voice.id));
+                utterances.setProperty(i, "method", method);
                 utterances.setProperty(i, "modelId", host.defaultModelIdForLanguage(language));
             }
             markUtteranceDirty(ctx, i, suppressDirty !== true);

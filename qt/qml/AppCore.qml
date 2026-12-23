@@ -248,43 +248,40 @@ QtObject {
         return !methods.length || methods.indexOf(value) >= 0 ? value : methods[0];
     }
 
-    function methodOptions(language, selectedMethod) {
-        const selected = core.normalizeMethod(selectedMethod, language);
-        const options = [];
-        for (const method of core.languageMethods(language)) {
-            const available = core.methodAvailable(method, language);
-            if (!available && method !== selected)
-                continue;
+    function methodOptions() {
+        return [core.waveformMethod, core.referenceMethod].map(method => {
             const label = core.idLabel("main.method.", method);
-            const name = method === core.referenceMethod ? core.translator.tr("main.param.beta", label) : label;
-            options.push({ id: method, display_name: available ? name : core.missingLabel(name) });
-        }
-        return options;
+            return { id: method, display_name: method === core.referenceMethod
+                        ? core.translator.tr("main.param.beta", label) : label,
+                     available: core.languageOptions(method).some(option => option.available) };
+        });
     }
 
-    function languageOptions(selectedLanguage) {
-        const selected = String(selectedLanguage || "");
-        const options = [];
-        for (const id of core.languages().map(language => language.id)) {
-            const methods = core.languageMethods(id);
-            const available = methods.some(method => core.methodAvailable(method, id));
-            if (!available && id !== selected)
-                continue;
-            const label = core.idLabel("main.language.", id);
-            const name = methods.every(method => method === core.referenceMethod)
-                    ? core.translator.tr("main.param.beta", label) : label;
-            options.push({ id: id, display_name: available ? name : core.missingLabel(name) });
-        }
-        if (selected.length && !options.some(option => option.id === selected)) {
-            const label = core.idLabel("main.language.", selected);
-            options.push({ id: selected, display_name: options.length ? core.missingLabel(label) : label });
-        }
-        return options;
+    function languageOptions(method) {
+        return core.languages().filter(entry => entry.methods.indexOf(method) >= 0).map(entry => ({
+            id: entry.id, display_name: core.idLabel("main.language.", entry.id),
+            available: core.methodAvailable(method, entry.id)
+        }));
     }
 
-    function phonemizerOptions(language) {
-        return ["auto"].concat(core.languagePhonemizers(language)).map(
-                    id => ({ id: id, display_name: core.idLabel("main.phonemizer.", id) }));
+    function phonemizerOptions(language, method) {
+        const ids = ["auto"];
+        for (const entry of core.languageOptions(method)) {
+            for (const id of core.languagePhonemizers(entry.id)) {
+                if (ids.indexOf(id) < 0)
+                    ids.push(id);
+            }
+        }
+        const supported = core.languagePhonemizers(language);
+        return ids.map(id => ({ id: id, display_name: core.idLabel("main.phonemizer.", id),
+                               available: id === "auto" || supported.indexOf(id) >= 0 }));
+    }
+
+    function modelOptions(language) {
+        return [{ id: "none", display_name: core.translator.tr("main.modelNone"), available: true }]
+                .concat(Array.from(core.backend.models || []).map(model => ({
+                    id: model.id, display_name: model.display_name, available: model.language === language
+                })));
     }
 
     function resolvedPhonemizer(language, phonemizer, voicebankId) {

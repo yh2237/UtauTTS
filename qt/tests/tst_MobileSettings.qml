@@ -187,20 +187,15 @@ Item {
                 ];
                 testBackend.referenceProviders = [];
                 Platform.setTestPlatform("android");
-                compare(appWindow.methodOptions("en", "").map(option => option.id), ["waveform-synthesis"]);
-                compare(appWindow.languageOptions("ja").map(option => option.id), ["ja", "en"]);
-                compare(appWindow.languageOptions("zh").map(option => option.id), ["ja", "en", "zh"]);
-                compare(appWindow.methodOptions("en", "reference-matching").map(option => option.id),
-                        ["waveform-synthesis", "reference-matching"]);
+                verify(!appWindow.methodOptions()[1].available);
+                compare(appWindow.languageOptions(appWindow.waveformMethod).map(option => option.id), ["ja", "en"]);
                 compare(appWindow.rendererAvailable("classic"), false);
                 compare(appWindow.availableRendererOptions().map(renderer => renderer.id), ["world"]);
 
                 testBackend.referenceProviders = [{id: "kokoro-en", language: "en"}, {id: "kokoro-zh", language: "zh"}];
-                compare(appWindow.methodOptions("ja", "").map(option => option.id), ["waveform-synthesis"]);
-                compare(appWindow.methodOptions("en", "").map(option => option.id),
-                        ["waveform-synthesis", "reference-matching"]);
-                compare(appWindow.methodOptions("zh", "").map(option => option.id), ["reference-matching"]);
-                compare(appWindow.languageOptions("ja").map(option => option.id), ["ja", "en", "zh"]);
+                verify(appWindow.methodOptions()[1].available);
+                compare(appWindow.languageOptions(appWindow.referenceMethod).filter(o => o.available).map(o => o.id), ["en", "zh"]);
+                compare(appWindow.languageOptions(appWindow.waveformMethod).map(o => o.id), ["ja", "en"]);
 
                 Platform.setTestPlatform("web");
                 compare(appWindow.rendererAvailable("classic"), false);
@@ -224,10 +219,10 @@ Item {
                 testBackend.languages = originalLanguages.concat([
                     {id: "fr", methods: ["waveform-synthesis"], phonemizers: ["fr-cvvc", "fr-syllable"]}
                 ]);
-                compare(appWindow.languageOptions("").map(option => option.id), ["ja", "en", "fr"]);
-                compare(appWindow.phonemizerOptions("fr").map(option => option.display_name),
+                compare(appWindow.languageOptions(appWindow.waveformMethod).map(option => option.id), ["ja", "en", "fr"]);
+                compare(appWindow.phonemizerOptions("fr", appWindow.waveformMethod).filter(o => o.available).map(option => option.display_name),
                         ["auto", "fr-cvvc", "fr-syllable"]);
-                compare(appWindow.phonemizerOptions("en")[1].display_name, "English ARPAsing");
+                compare(appWindow.phonemizerOptions("en", appWindow.waveformMethod).filter(o => o.available)[1].display_name, "English ARPAsing");
                 compare(appWindow.resolvedPhonemizer("fr", "auto", ""), "fr-cvvc");
                 compare(appWindow.normalizeMethod("reference", "en"), "reference-matching");
                 compare(appWindow.normalizeMethod("reference-matching", "fr"), "waveform-synthesis");
@@ -235,6 +230,8 @@ Item {
 
                 testBackend.models = [{id: "ja-1", language: "ja"}, {id: "ja-2", language: "ja"},
                                       {id: "en-1", language: "en"}];
+                compare(appWindow.modelOptions("ja").map(o => o.available), [true, true, true, false]);
+                compare(appWindow.modelOptions("en").map(o => o.available), [true, false, false, true]);
                 for (const [configured, expected] of [["", ["ja-1", "en-1", "none"]],
                                                       ["ja-2", ["ja-2", "en-1", "none"]],
                                                       ["none", ["none", "none", "none"]]]) {
