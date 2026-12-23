@@ -1,11 +1,16 @@
 package safetensors
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
+	"os"
 )
+
+const maxHeaderSize = 100_000_000
 
 type Tensor struct {
 	Shape []int
@@ -13,27 +18,14 @@ type Tensor struct {
 }
 
 func Read(data []byte) (map[string]Tensor, map[string]string, error) {
-	if len(data) < 8 {
-		return nil, nil, fmt.Errorf("safetensors: short file")
+	reader := bytes.NewReader(data)
+	entries, metadata, err := readHeader(reader)
+	if err != nil {
+		return nil, nil, err
 	}
-	size := binary.LittleEndian.Uint64(data[:8])
-	if size > uint64(len(data)-8) {
-		return nil, nil, fmt.Errorf("safetensors: header size %d", size)
-	}
-	var header map[string]json.RawMessage
-	if err := json.Unmarshal(data[8:8+size], &header); err != nil {
-		return nil, nil, fmt.Errorf("safetensors: %w", err)
-	}
-	body := data[8+size:]
-	tensors := make(map[string]Tensor, len(header))
-	metadata := map[string]string{}
-	for name, raw := range header {
-		if name == "__metadata__" {
-			if err := json.Unmarshal(raw, &metadata); err != nil {
-				return nil, nil, fmt.Errorf("safetensors metadata: %w", err)
-			}
-			continue
-		}
+	body := data[len(data)-reader.Len():]
+	tensors := make(map[string]Tensor, len(entries))
+	for name, raw := range entries {
 		tensor, err := readTensor(raw, body)
 		if err != nil {
 			return nil, nil, fmt.Errorf("safetensors %s: %w", name, err)
@@ -41,6 +33,46 @@ func Read(data []byte) (map[string]Tensor, map[string]string, error) {
 		tensors[name] = tensor
 	}
 	return tensors, metadata, nil
+}
+
+// ReadMetadataは、ファイルのヘッダーだけを読んで __metadata__ を返す。
+func ReadMetadata(path string) (map[string]string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	_, metadata, err := readHeader(file)
+	return metadata, err
+}
+
+func readHeader(r io.Reader) (map[string]json.RawMessage, map[string]string, error) {
+	var size uint64
+	if err := binary.Read(r, binary.LittleEndian, &size); err != nil {
+		return nil, nil, fmt.Errorf("safetensors header size: %w", err)
+	}
+	if size > maxHeaderSize {
+		return nil, nil, fmt.Errorf("safetensors: header size %d", size)
+	}
+	data, err := io.ReadAll(io.LimitReader(r, int64(size)))
+	if err == nil && uint64(len(data)) < size {
+		err = io.ErrUnexpectedEOF
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("safetensors header: %w", err)
+	}
+	var entries map[string]json.RawMessage
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return nil, nil, fmt.Errorf("safetensors header: %w", err)
+	}
+	metadata := map[string]string{}
+	if raw, ok := entries["__metadata__"]; ok {
+		if err := json.Unmarshal(raw, &metadata); err != nil {
+			return nil, nil, fmt.Errorf("safetensors metadata: %w", err)
+		}
+		delete(entries, "__metadata__")
+	}
+	return entries, metadata, nil
 }
 
 func readTensor(raw json.RawMessage, body []byte) (Tensor, error) {
