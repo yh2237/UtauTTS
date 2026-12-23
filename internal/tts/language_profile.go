@@ -4,8 +4,10 @@ import (
 	"fmt"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
+	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
 // 波形合成での言語固有の韻律・音素長処理をまとめる。G2Pとエイリアス解決は別層が担当する。
@@ -13,6 +15,9 @@ type languageProfile interface {
 	Language() string
 	SupportsStretchAdapt() bool
 	LevelsSourcePitch() bool
+	SingleCV(selections []voicebank.Selection) bool
+	// InnerPauseFactorsは文の途中の休止の倍率を種類ごとに返す。ない種類は共通の倍率を使う。
+	InnerPauseFactors() map[string]float64
 	// 無効時はnilを返す。
 	PhoneTiming(cfg Config, morae []linguistics.Mora, singleCV bool) ([][]float64, string)
 	PhoneLengthsMS(cfg Config, morae []linguistics.Mora) [][]float64
@@ -21,6 +26,8 @@ type languageProfile interface {
 	DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, question bool) *render.PitchCurve
 	ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, durationMS float64, question bool) *render.PitchCurve
 	EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error)
+	TimingTarget(cfg Config) (render.TimingTarget, error)
+	PitchDetails(cfg Config, synthesisPlan *plan.Plan) []render.PitchDetail
 }
 
 func languageProfileFor(language string) languageProfile {
@@ -45,6 +52,12 @@ func (defaultWaveformProfile) SupportsStretchAdapt() bool { return false }
 
 func (defaultWaveformProfile) LevelsSourcePitch() bool { return false }
 
+func (defaultWaveformProfile) SingleCV(selections []voicebank.Selection) bool {
+	return voicebank.IsSingleCVSelections(selections)
+}
+
+func (defaultWaveformProfile) InnerPauseFactors() map[string]float64 { return nil }
+
 func (defaultWaveformProfile) PhoneTiming(Config, []linguistics.Mora, bool) ([][]float64, string) {
 	return nil, ""
 }
@@ -66,6 +79,10 @@ func (defaultWaveformProfile) ApplyBoundaryTone(_ Config, curve *render.PitchCur
 }
 
 func (defaultWaveformProfile) EnvelopeTarget(Config) (render.EnvelopeTarget, error) { return nil, nil }
+
+func (defaultWaveformProfile) TimingTarget(Config) (render.TimingTarget, error) { return nil, nil }
+
+func (defaultWaveformProfile) PitchDetails(Config, *plan.Plan) []render.PitchDetail { return nil }
 
 func predictMorae(cfg Config, profile languageProfile, model *prosody.Model, morae []linguistics.Mora, features []prosody.FeatureFrame) ([]prosody.Prediction, error) {
 	var predictions []prosody.Prediction

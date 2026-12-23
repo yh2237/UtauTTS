@@ -27,6 +27,22 @@ func (curve *PitchCurve) CentsAt(timeMS float64) float64 {
 	return curve.Cents[left]*(1-progress) + curve.Cents[left+1]*progress
 }
 
+// PitchDetailはStartMSから10msごとに音高へ足すセント値。StartMSはPlan基準。
+type PitchDetail struct {
+	StartMS float64
+	Cents   []float64
+}
+
+func (detail PitchDetail) applyTo(track F0Track) {
+	for index, cents := range detail.Cents {
+		timeMS := detail.StartMS + float64(index)*10
+		frame := int(math.Round((timeMS - track.StartMS) / track.FrameMS))
+		if frame >= 0 && frame < len(track.Hz) && track.Hz[frame] > 0 {
+			track.Hz[frame] *= math.Pow(2, cents/1200)
+		}
+	}
+}
+
 // F0Trackは有声判定前の目標F0。StartMSはPlan基準で負値は文頭余白を表す。0は無声。
 type F0Track struct {
 	StartMS float64   `json:"start_ms"`

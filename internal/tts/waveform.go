@@ -100,6 +100,10 @@ func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*
 		return nil, err
 	}
 	traceMark(&start, "envelopeTarget")
+	timing, err := profile.TimingTarget(cfg)
+	if err != nil {
+		return nil, err
+	}
 	rendered, err := render.RenderWithReport(synthesisPlan, render.Config{
 		RenderSettings:        cfg.RenderSettings,
 		Renderers:             cfg.Renderers,
@@ -112,11 +116,12 @@ func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*
 		IntonationStrength:    pitch.RendererStrength,
 		ApplyPitch:            pitch.Apply,
 		LevelSourcePitch:      pitch.Apply && profile.LevelsSourcePitch(),
-		World:                 cfg.World,
 		PitchCurve:            pitch.Curve,
+		PitchDetails:          profile.PitchDetails(cfg, synthesisPlan),
 		StretchAdapt:          planned.stretchAdapt,
 		StretchAdaptStrength:  cfg.StretchAdaptStrength,
 		EnvelopeTarget:        target,
+		TimingTarget:          timing,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("render: %w", err)
@@ -169,6 +174,7 @@ func (waveformMethod) PredictProsody(cfg Config, utterance linguistics.Utterance
 		MoraPositionsMS: make([]float64, len(morae)),
 		PitchPoints:     make([]float64, len(morae)),
 	}
+	pauses := pauseContext(cfg, profile)
 	cursor := 0.0
 	for index, mora := range morae {
 		duration, manuallySet := plan.ConfiguredMoraDuration(index, cfg.MoraDurationsMS)
@@ -178,9 +184,9 @@ func (waveformMethod) PredictProsody(cfg Config, utterance linguistics.Utterance
 				prediction = predictions[index]
 			}
 			if mora.Pause {
-				duration = plan.PredictedDuration(cfg.PauseDurationMS*plan.PauseContextFactor(morae, index, cfg.PauseContext, cfg.PauseContextStrength), prediction)
+				duration = plan.PredictedDuration(cfg.PauseDurationMS*pauses.Factor(morae, index), prediction)
 			} else {
-				duration = plan.PredictedDuration(plan.DurationFor(mora, cfg.MoraDurationMS), prediction)
+				duration = plan.PredictedDuration(cfg.MoraDurationMS*mora.LengthScale(), prediction)
 			}
 		}
 		duration = math.Max(0, duration)

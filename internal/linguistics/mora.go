@@ -18,6 +18,26 @@ type Mora struct {
 	DurationScale float64
 }
 
+func (m Mora) LengthScale() float64 {
+	switch {
+	case m.DurationScale > 0:
+		return m.DurationScale
+	case m.Vowel == "n":
+		return 0.9
+	case m.Text == "ー":
+		return 1.2
+	}
+	return 1
+}
+
+func (m Mora) SingleConsonant() bool {
+	return m.Vowel == "" && len(m.Phones) == 1 && m.Phones[0].Role != "nucleus"
+}
+
+func (m Mora) CodaConsonant() bool {
+	return m.SingleConsonant() && m.Phones[0].Role == "coda"
+}
+
 // Phoneはモーラや音節の内部の音素区分を表す。
 type Phone struct {
 	Symbol string

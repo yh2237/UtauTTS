@@ -7,12 +7,13 @@ type PhoneSpan struct {
 
 // AliasHintsは音素列から波形合成の原音選択へ渡すUTAUエイリアス候補。
 type AliasHints struct {
-	Main               []string
-	MainKinds          []string
-	Transition         []string
-	Endings            [][]string
-	EndingPhones       [][]string `json:",omitempty"`
-	MainFirstAvailable bool       `json:",omitempty"`
+	Main                 []string
+	MainKinds            []string
+	Transition           []string
+	TransitionBeforeNote bool `json:",omitempty"`
+	Endings              [][]string
+	EndingPhones         [][]string `json:",omitempty"`
+	MainFirstAvailable   bool       `json:",omitempty"`
 
 	MainSpans       []PhoneSpan   `json:",omitempty"`
 	TransitionSpans []PhoneSpan   `json:",omitempty"`

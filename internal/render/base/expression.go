@@ -110,8 +110,8 @@ func prepareWorld(p *plan.Plan, cfg Config) (*WorldPhrase, error) {
 	}
 	phrase.Levels = phoneLevels(p, common)
 	phrase.Envelope = cfg.EnvelopeTarget.forPlan(p)
-	phrase.prepareTracks(p, cfg, pitch)
-	planner := worldPlanner{plan: p, timing: phrase, cfg: cfg}
+	phrase.prepareTracks(cfg, pitch)
+	planner := worldPlanner{plan: p, timing: phrase, cfg: cfg, format: FormatProfileFor(p)}
 	planner.prepare()
 	return phrase, nil
 }
@@ -183,7 +183,7 @@ func (r *ClassicPhrase) prepareTracks(cfg Config, pitch phrasePitch) {
 	}
 }
 
-func (r *WorldPhrase) prepareTracks(p *plan.Plan, cfg Config, pitch phrasePitch) {
+func (r *WorldPhrase) prepareTracks(cfg Config, pitch phrasePitch) {
 	base, target := r.pitchTracks(pitch, worldrender.FramePeriodMS, func(hz, ms float64) float64 {
 		edits, curve := pitch.editFactors(ms)
 		return hz * (edits * curve)
@@ -191,8 +191,10 @@ func (r *WorldPhrase) prepareTracks(p *plan.Plan, cfg Config, pitch phrasePitch)
 	if cfg.PitchBase != nil {
 		*cfg.PitchBase = base
 	}
-	if cfg.ApplyPitch && cfg.World.Microprosody {
-		applyMicroprosody(p, target.Hz, target.StartMS, target.FrameMS)
+	if cfg.ApplyPitch {
+		for _, detail := range cfg.PitchDetails {
+			detail.applyTo(target)
+		}
 	}
 	r.F0 = target
 	if cfg.TargetF0 != nil {

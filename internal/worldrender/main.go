@@ -14,7 +14,7 @@ type phraseInput struct {
 	F0Curve         []float64    `json:"f0_curve"`
 	Units           []Unit       `json:"units"`
 	Flags           []FrameFlags `json:"flags,omitempty"`
-	timingWarp      *timingWarp
+	timingWarp      *TimingWarp
 	levels          []PhoneLevel
 	envelope        *EnvelopeTarget
 }
@@ -23,7 +23,7 @@ func newPhraseInput(enginePath string, phrase Phrase) phraseInput {
 	return phraseInput{
 		WorldEnginePath: enginePath, SampleRate: phrase.SampleRate,
 		F0Curve: phrase.F0Curve, Units: phrase.Units, Flags: phrase.Flags,
-		timingWarp: timingWarpFromJob(phrase.TimingWarp),
+		timingWarp: phrase.TimingWarp,
 		levels:     phrase.Levels,
 		envelope:   phrase.Envelope,
 	}

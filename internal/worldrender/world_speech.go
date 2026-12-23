@@ -6,10 +6,7 @@ import (
 
 type worldSpeechMap struct {
 	anchors                                                                             []SpeechAnchor
-	coda                                                                                bool
-	separateRelease                                                                     bool
 	sourceOnset, targetOnset, sourceFixed, targetFixed, sourceEnd, targetEnd, protected float64
-	releaseStart, sourceReleaseStart                                                    float64
 }
 
 func (a worldSpeechMap) targetTime(source float64) (float64, bool) {
@@ -63,47 +60,7 @@ func worldSpeechAnchors(item Unit, duration float64) (worldSpeechMap, bool) {
 	}
 	a := worldSpeechMap{sourceOnset: item.Speech.SourceOnsetMS + shift, targetOnset: item.Speech.TargetOnsetMS,
 		sourceFixed: item.ConsonantMS + shift, sourceEnd: duration, targetEnd: item.RequiredLengthMS}
-	for _, v := range []float64{a.sourceOnset, a.targetOnset, a.sourceEnd, item.OffsetMS, item.Speech.TargetFixedMS} {
-		if math.IsNaN(v) || math.IsInf(v, 0) {
-			return worldSpeechMap{}, false
-		}
-	}
-	if item.Speech.CodaRelease {
-		a.targetEnd = item.SkipMS + item.LengthMS
-		if !math.IsNaN(a.targetEnd) && !math.IsInf(a.targetEnd, 0) && a.sourceOnset >= 0 && a.targetOnset >= 0 && (a.targetOnset > 0 || a.sourceOnset == 0) && a.sourceEnd-a.sourceOnset >= 10 && a.targetEnd-a.targetOnset >= 10 {
-			a.coda = true
-			a.targetFixed = a.targetEnd
-			if item.Speech.ProtectStop {
-				a.protected = math.Min(30, math.Min(a.sourceEnd-a.sourceOnset-4, a.targetEnd-a.targetOnset-4))
-			}
-			// 解放区間は原音の速度を保ち、閉鎖・母音だけ伸縮する。
-			if item.Speech.SeparateRelease && item.Speech.ReleaseMS > 0 {
-				releaseMS := item.Speech.ReleaseMS
-				if maxLen := a.targetEnd - a.targetOnset - 4; releaseMS > maxLen {
-					releaseMS = maxLen
-				}
-				if releaseMS >= 4 && a.sourceEnd-releaseMS > a.sourceOnset {
-					sourceStart := a.sourceEnd - releaseMS
-					if item.Speech.SourceTransientMS > 0 {
-						// 測定した解放過渡を中心に、その前後を非伸縮で写す。
-						sourceStart = item.Speech.SourceTransientMS + shift - 4
-					}
-					if sourceStart < a.sourceOnset {
-						sourceStart = a.sourceOnset
-					}
-					if sourceStart > a.sourceEnd-releaseMS {
-						sourceStart = a.sourceEnd - releaseMS
-					}
-					a.separateRelease = true
-					a.releaseStart = a.targetEnd - releaseMS
-					a.sourceReleaseStart = sourceStart
-				}
-			}
-			return a, true
-		}
-		return worldSpeechMap{}, false
-	}
-	for _, v := range []float64{a.sourceOnset, a.targetOnset, a.sourceFixed, a.sourceEnd, a.targetEnd, item.OffsetMS} {
+	for _, v := range []float64{a.sourceOnset, a.targetOnset, a.sourceFixed, a.sourceEnd, a.targetEnd, item.OffsetMS, item.Speech.TargetFixedMS} {
 		if math.IsNaN(v) || math.IsInf(v, 0) {
 			return worldSpeechMap{}, false
 		}
@@ -137,31 +94,6 @@ func (a worldSpeechMap) sourceTime(t float64) float64 {
 			}
 		}
 		return a.anchors[len(a.anchors)-1].SourceMS
-	}
-	if a.coda {
-		if a.separateRelease {
-			if t < a.targetOnset {
-				if a.targetOnset <= 0 {
-					return 0
-				}
-				return t * a.sourceOnset / a.targetOnset
-			}
-			if t < a.releaseStart {
-				span := a.releaseStart - a.targetOnset
-				if span <= 0 {
-					return a.sourceOnset
-				}
-				return a.sourceOnset + (t-a.targetOnset)*(a.sourceReleaseStart-a.sourceOnset)/span
-			}
-			return math.Min(a.sourceEnd, a.sourceReleaseStart+(t-a.releaseStart))
-		}
-		if t < a.targetOnset {
-			return t * a.sourceOnset / a.targetOnset
-		}
-		if t < a.targetOnset+a.protected {
-			return a.sourceOnset + t - a.targetOnset
-		}
-		return a.sourceOnset + a.protected + (t-a.targetOnset-a.protected)*(a.sourceEnd-a.sourceOnset-a.protected)/(a.targetEnd-a.targetOnset-a.protected)
 	}
 	switch {
 	case t < a.targetOnset-a.protected:

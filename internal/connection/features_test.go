@@ -11,45 +11,6 @@ import (
 	"github.com/yh2237/audiodsp/wav"
 )
 
-func TestSpeechContextUsesRetainedRegionInsteadOfOtoOverlap(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "context.wav")
-	const rate = 16000
-	data := make([]int16, rate/2)
-	for i := range data {
-		frequency := 220.0
-		if i > rate/4 {
-			frequency = 330
-		}
-		data[i] = int16(8000 * math.Sin(2*math.Pi*frequency*float64(i)/rate))
-	}
-	if err := wavfile.Write(path, &wav.PCM{SampleRate: rate, Channels: 1, Data: data}); err != nil {
-		t.Fatal(err)
-	}
-	cache := NewExtractor()
-	previous := oto.Entry{Filename: path, Fixed: 60, Preutterance: 30}
-	current := oto.Entry{Filename: path, Offset: 180, Preutterance: 100, Overlap: 90}
-	wantEntry := current
-	wantEntry.Overlap = 20
-	want := cache.ScoreEntries(previous, wantEntry)
-	got := cache.ScoreSpeechContext(previous, current)
-	if math.Abs(got-want) > 1e-9 {
-		t.Fatalf("got %g, want %g", got, want)
-	}
-	if math.Abs(got-cache.ScoreEntries(previous, current)) < .1 {
-		t.Fatal("fixture did not distinguish retained context from legacy overlap")
-	}
-	current.Overlap = 0
-	if other := cache.ScoreSpeechContext(previous, current); math.Abs(got-other) > 1e-9 {
-		t.Fatalf("speech score depends on unused overlap: %g vs %g", got, other)
-	}
-	current.Preutterance = 10
-	wantEntry = current
-	wantEntry.Overlap = 5
-	if got, want := cache.ScoreSpeechContext(previous, current), cache.ScoreEntries(previous, wantEntry); math.Abs(got-want) > 1e-9 {
-		t.Fatalf("short context: %g vs %g", got, want)
-	}
-}
-
 func TestBoundaryClampsFrameAtStartOfWAV(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "start.wav")
 	const sampleRate = 16000

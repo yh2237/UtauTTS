@@ -4,6 +4,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
+	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
 type japaneseProfile struct{}
@@ -13,6 +14,12 @@ func (japaneseProfile) Language() string { return linguistics.LanguageJapanese }
 func (japaneseProfile) SupportsStretchAdapt() bool { return true }
 
 func (japaneseProfile) LevelsSourcePitch() bool { return false }
+
+func (japaneseProfile) SingleCV(selections []voicebank.Selection) bool {
+	return voicebank.IsSingleCVSelections(selections)
+}
+
+func (japaneseProfile) InnerPauseFactors() map[string]float64 { return nil }
 
 func (japaneseProfile) PhoneTiming(_ Config, morae []linguistics.Mora, singleCV bool) ([][]float64, string) {
 	if !singleCV {

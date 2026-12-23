@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -20,6 +21,14 @@ func TestPitchCurveFactorInterpolatesInCents(t *testing.T) {
 	}
 	if got, end := PitchCurveFactorAt(curve, 100), math.Pow(2, 100.0/1200); math.Abs(got-end) > 1e-12 {
 		t.Fatalf("factor after end = %.12f, want %.12f", got, end)
+	}
+}
+
+func TestPitchDetailChangesVoicedFramesInRange(t *testing.T) {
+	track := F0Track{StartMS: -20, FrameMS: 10, Hz: []float64{200, 200, 0, 200}}
+	PitchDetail{StartMS: -10, Cents: []float64{1200, 1200, -1200, 1200}}.applyTo(track)
+	if want := []float64{200, 400, 0, 100}; !slices.Equal(track.Hz, want) {
+		t.Fatalf("track = %v, want %v", track.Hz, want)
 	}
 }
 

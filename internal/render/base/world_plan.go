@@ -3,12 +3,8 @@ package base
 import (
 	"fmt"
 	"math"
-	"strings"
 
-	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
-	"github.com/yh2237/UtauTTS/internal/speechtimeline"
-	"github.com/yh2237/UtauTTS/internal/speechtiming"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
 	"github.com/yh2237/audiodsp/wav"
 )
@@ -38,17 +34,18 @@ type WorldPhone struct {
 }
 
 type worldPlanner struct {
-	plan      *plan.Plan
-	timing    *WorldPhrase
-	cfg       Config
-	legacyMix bool
+	plan   *plan.Plan
+	timing *WorldPhrase
+	cfg    Config
+	format FormatProfile
 }
 
 func (b worldPlanner) prepare() {
-	synthesisPlan, cfg := b.plan, b.cfg
-	b.legacyMix = legacyJapaneseContinuousMix(synthesisPlan)
-	b.timing.LegacyMix = b.legacyMix
-	b.timing.TimingWarp = timingWarpJob(synthesisPlan, cfg, len(b.timing.F0.Hz))
+	synthesisPlan := b.plan
+	b.timing.LegacyMix = b.format.ContinuousMix
+	if b.cfg.TimingTarget != nil {
+		b.timing.TimingWarp = b.cfg.TimingTarget(synthesisPlan, len(b.timing.F0.Hz))
+	}
 	for i := range synthesisPlan.Units {
 		unit := &synthesisPlan.Units[i]
 		unit.SpeechRetimeApplied = false
@@ -69,25 +66,15 @@ func (b worldPlanner) prepare() {
 		proc.EnergyFactor = unit.EnergyFactor
 		proc.NeverFaster = synthesisPlan.PhoneAligned()
 		singleCVUnit := synthesisPlan.SingleCV && unit.Role == "mora"
-		vcvUnit := unit.Role == "mora" && IsVCVUnit(*unit)
-		if synthesisPlan.Phonemizer == linguistics.PhonemizerEnglishCV || synthesisPlan.Phonemizer == linguistics.PhonemizerEnglish {
+		if b.format.ShapeWordEnd {
 			b.shapeWordEnd(i, phone)
 		}
 		proc.prepareWorldRange(phone, singleCVUnit)
 		proc.FadeOutMS = phone.Envelope[4].XMS - phone.Envelope[3].XMS
-		codaRelease := worldCodaReleaseEligible(synthesisPlan, *unit)
-		if codaRelease {
-			phone.Envelope, proc.FadeOutMS = codaReleaseEnvelope(*unit, phone.Envelope, proc.FadeOutMS)
-			if closure, release, ok := worldCodaReleaseSplit(synthesisPlan, *unit); ok {
-				unit.CodaClosureMS = closure
-				unit.CodaReleaseMS = release
-				unit.CodaReleaseSeparated = true
-			}
-		}
-		strategy := b.resolveWorldSpeechStrategy(i, codaRelease, singleCVUnit, vcvUnit)
+		strategy := b.resolveWorldSpeechStrategy(i, singleCVUnit)
 		proc.Speech = b.speechTiming(i, phone, strategy)
-		gapRepair := b.legacyMix && worldGapRepairEligible(synthesisPlan, i)
-		if b.legacyMix {
+		gapRepair := b.format.ContinuousMix && worldGapRepairEligible(synthesisPlan, i)
+		if b.format.ContinuousMix {
 			unit.WorldRenderMode = plan.WorldRenderModeV13Compatible
 			unit.WorldRenderReason = "japanese-continuous-low-processing"
 		}
@@ -117,19 +104,16 @@ func (proc *WorldPhone) prepareWorldRange(phone *RenderPhone, singleCV bool) {
 }
 
 type worldSpeechStrategy struct {
-	codaRelease      bool
 	singleCV         bool
 	stopProtected    bool
 	preserveStopOnly bool
-	legacyE2BStop    bool
 	stretch          bool
 }
 
-func (b worldPlanner) resolveWorldSpeechStrategy(i int, codaRelease, singleCVUnit, vcvUnit bool) worldSpeechStrategy {
+func (b worldPlanner) resolveWorldSpeechStrategy(i int, singleCVUnit bool) worldSpeechStrategy {
 	synthesisPlan := b.plan
 	unit := &synthesisPlan.Units[i]
 	strategy := worldSpeechStrategy{
-		codaRelease:   codaRelease,
 		singleCV:      singleCVUnit,
 		stopProtected: worldStopProtection(synthesisPlan, *unit),
 	}
@@ -140,11 +124,10 @@ func (b worldPlanner) resolveWorldSpeechStrategy(i int, codaRelease, singleCVUni
 			unit.StopBurstReason = "transient-unreliable"
 		}
 	}
-	strategy.preserveStopOnly = !b.legacyMix && unit.Role == "mora" && !singleCVUnit &&
-		(!vcvUnit || e2bStopGeneralization(synthesisPlan, *unit)) && strategy.stopProtected
-	strategy.legacyE2BStop = e2bLegacyStopPreserve(synthesisPlan, *unit, b.legacyMix) && !singleCVUnit
+	strategy.preserveStopOnly = unit.Role == "mora" && !singleCVUnit && strategy.stopProtected &&
+		(b.format.ContinuousMix || !IsVCVUnit(*unit))
 	// 固定部の補正をbridgeにも渡し、母音の伸びを抑える。
-	strategy.stretch = unit.Role == "mora" && unit.StretchAdapted && !codaRelease
+	strategy.stretch = unit.Role == "mora" && unit.StretchAdapted
 	return strategy
 }
 
@@ -155,13 +138,13 @@ func (b worldPlanner) speechTiming(i int, phone *RenderPhone, strategy worldSpee
 	proc := &b.timing.Processing[i]
 	timing := phone.Timing
 	var speech *worldrender.SpeechTiming
-	if unit.Role == "mora" && (strategy.singleCV || strategy.preserveStopOnly || strategy.legacyE2BStop || strategy.stretch) {
+	if unit.Role == "mora" && (strategy.singleCV || strategy.preserveStopOnly || strategy.stretch) {
 		targetOnset := proc.SkipMS + phone.NoteStartMS + leadingMS - phone.PositionMS
 		if strategy.singleCV {
 			targetOnset = timing.PreutteranceMS
 		}
 		speech = &worldrender.SpeechTiming{UnitIndex: i, SourceOnsetMS: unit.SpeechProfile.OnsetMS(phone.Input.PreutteranceMS),
-			TargetOnsetMS: targetOnset, ProtectStop: strategy.stopProtected, PreserveStopOnly: strategy.preserveStopOnly || strategy.legacyE2BStop}
+			TargetOnsetMS: targetOnset, ProtectStop: strategy.stopProtected, PreserveStopOnly: strategy.preserveStopOnly}
 		if unit.SpeechProfile != nil && unit.SpeechProfile.TransientConfidence >= stopTransientFloor {
 			speech.SourceTransientMS = unit.SpeechProfile.TransientMS
 			speech.SourceTransientDurationMS = unit.SpeechProfile.TransientDurationMS
@@ -177,17 +160,6 @@ func (b worldPlanner) speechTiming(i int, phone *RenderPhone, strategy worldSpee
 				speech.VowelJoin = !synthesisPlan.Units[i-1].Silent && SpeechVowelJoin(synthesisPlan,
 					RenderedUnit{Index: i - 1, Unit: synthesisPlan.Units[i-1]}, RenderedUnit{Index: i, Unit: *unit})
 			}
-		}
-	}
-	if strategy.codaRelease {
-		speech = &worldrender.SpeechTiming{UnitIndex: i, SourceOnsetMS: unit.PreutteranceMS, TargetOnsetMS: proc.SkipMS + phone.NoteStartMS + leadingMS - phone.PositionMS, CodaRelease: true, ProtectStop: strategy.stopProtected}
-		if unit.CodaReleaseSeparated {
-			speech.SeparateRelease = true
-			speech.ReleaseMS = unit.CodaReleaseMS
-		}
-		if unit.SpeechProfile != nil && unit.SpeechProfile.ReleaseTransientConfidence >= stopReleaseTransientFloor {
-			speech.SourceTransientMS = unit.SpeechProfile.ReleaseTransientMS
-			speech.SourceTransientDurationMS = unit.SpeechProfile.ReleaseTransientDurationMS
 		}
 	}
 	if len(unit.SpeechSourceAnchorsMS) > 0 {
@@ -222,7 +194,7 @@ func (b worldPlanner) consonantTiming(i int, phone *RenderPhone) *worldrender.Sp
 	p := b.plan
 	u := p.Units[i]
 	profile := u.SpeechProfile
-	if u.Role != "mora" || profile == nil || profile.ActivityConfidence < 0.6 || SpeechStop(p, u) || (p.Phonemizer != linguistics.PhonemizerEnglishCV && p.Phonemizer != linguistics.PhonemizerEnglish) {
+	if !b.format.FitConsonant || u.Role != "mora" || profile == nil || profile.ActivityConfidence < 0.6 || SpeechStop(p, u) {
 		return nil
 	}
 	if u.Position < 0 || u.Position >= len(p.Morae) || p.Morae[u.Position].Vowel != "" || len(phone.Envelope) != 5 {
@@ -237,7 +209,7 @@ func (b worldPlanner) consonantTiming(i int, phone *RenderPhone) *worldrender.Sp
 	}
 	onset := phone.Input.PreutteranceMS
 	start := onset - pre
-	if p.Phonemizer == linguistics.PhonemizerEnglishCV {
+	if b.format.SkipLeadingSilence {
 		start = math.Max(start, profile.ActivityStartMS-4)
 		onset = math.Max(onset, start+pre)
 	}
@@ -259,7 +231,7 @@ func (b worldPlanner) consonantTiming(i int, phone *RenderPhone) *worldrender.Sp
 func (b worldPlanner) diphthongTiming(i int, phone *RenderPhone) *worldrender.SpeechTiming {
 	p := b.plan
 	u := p.Units[i]
-	if p.Phonemizer != linguistics.PhonemizerEnglishCV || u.Role != "mora" || u.CutoffMS >= 0 || u.Position < 0 || u.Position >= len(p.Morae) || len(phone.Envelope) != 5 {
+	if !b.format.StretchDiphthong || u.Role != "mora" || u.CutoffMS >= 0 || u.Position < 0 || u.Position >= len(p.Morae) || len(phone.Envelope) != 5 {
 		return nil
 	}
 	switch p.Morae[u.Position].Vowel {
@@ -281,13 +253,6 @@ func (b worldPlanner) diphthongTiming(i int, phone *RenderPhone) *worldrender.Sp
 	return &worldrender.SpeechTiming{UnitIndex: i, SourceOnsetMS: onset, TargetOnsetMS: onset, Anchors: anchors}
 }
 
-func legacyJapaneseContinuousMix(synthesisPlan *plan.Plan) bool {
-	if synthesisPlan == nil || synthesisPlan.SingleCV {
-		return false
-	}
-	return linguistics.JapanesePlan(synthesisPlan.Language, synthesisPlan.Phonemizer)
-}
-
 func worldGapRepairEligible(synthesisPlan *plan.Plan, unitIndex int) bool {
 	if synthesisPlan == nil || unitIndex <= 0 || unitIndex >= len(synthesisPlan.Units) {
 		return false
@@ -302,93 +267,26 @@ func worldGapRepairEligible(synthesisPlan *plan.Plan, unitIndex int) bool {
 		previousMora.Vowel != "" && previousMora.Vowel == currentMora.Vowel
 }
 
+const (
+	stopTransientFloor = .5
+	// 解放過渡の測定は信頼度0.25未満で時間を返さないため、保護判定の下限をそれに合わせる。
+	stopReleaseTransientFloor = .25
+)
+
 func worldStopProtection(synthesisPlan *plan.Plan, unit plan.Unit) bool {
-	if synthesisPlan == nil {
-		return false
-	}
-	if !SpeechStop(synthesisPlan, unit) {
-		return false
-	}
-	if unit.SpeechProfile == nil {
+	profile := unit.SpeechProfile
+	if profile == nil || !SpeechStop(synthesisPlan, unit) {
 		return false
 	}
 	if unit.Role == "ending" || len(unit.CodaPhones) > 0 {
-		return CodaReleaseStop(unit) && unit.SpeechProfile.ReleaseTransientMS > 0 &&
-			unit.SpeechProfile.ReleaseTransientConfidence >= stopReleaseTransientFloor
+		return CodaReleaseStop(unit) && profile.ReleaseTransientMS > 0 && profile.ReleaseTransientConfidence >= stopReleaseTransientFloor
 	}
-	if unit.SpeechProfile.TransientConfidence < stopTransientFloor || unit.SpeechProfile.TransientMS <= 0 {
-		return false
+	format := FormatProfileFor(synthesisPlan)
+	floor := format.StopTransientFloor
+	if IsVCVUnit(unit) {
+		floor = format.VCVStopTransientFloor
 	}
-	language := strings.ToLower(strings.TrimSpace(synthesisPlan.Language))
-	phonemizer := strings.ToLower(strings.TrimSpace(synthesisPlan.Phonemizer))
-	japanese := linguistics.JapanesePlan(language, phonemizer)
-	if japanese && strings.EqualFold(strings.TrimSpace(unit.AliasKind), "VCV") {
-		return unit.SpeechProfile.TransientConfidence >= stopTransientVCVFloor
-	}
-	if japanese {
-		return unit.SpeechProfile.TransientConfidence >= stopTransientJapaneseFloor
-	}
-	return true
-}
-
-func e2bStopGeneralization(synthesisPlan *plan.Plan, unit plan.Unit) bool {
-	if synthesisPlan == nil || unit.Silent || unit.Role != "mora" {
-		return false
-	}
-	return linguistics.JapanesePlan(synthesisPlan.Language, synthesisPlan.Phonemizer)
-}
-
-func e2bLegacyStopPreserve(synthesisPlan *plan.Plan, unit plan.Unit, legacyMix bool) bool {
-	if !legacyMix || !e2bStopGeneralization(synthesisPlan, unit) {
-		return false
-	}
-	return worldStopProtection(synthesisPlan, unit)
-}
-
-// VCVはoto.iniの境界を使い、壊れた境界だけを補正する。
-// CVVCの子音長にはVCを含める。タイムラインは本体で計算する。
-func timingWarpJob(synthesisPlan *plan.Plan, cfg Config, frames int) *worldrender.TimingWarp {
-	if synthesisPlan == nil || !cfg.World.TimingWarp {
-		return nil
-	}
-	transition := map[int]float64{}
-	for _, unit := range synthesisPlan.Units {
-		if unit.Role == "transition" && !unit.Silent {
-			transition[unit.Position] = unit.DurationMS
-		}
-	}
-	margin := synthesisPlan.LeadingMarginMS
-	var morae []speechtiming.Mora
-	for _, unit := range synthesisPlan.Units {
-		if unit.Role != "mora" || unit.Mora == "" {
-			continue
-		}
-		// 録音のない促音も閉鎖としてモデルへ渡す。それ以外の無音は空白のsilになる。
-		if unit.Silent && !japaneseClosureMora(synthesisPlan, unit) {
-			continue
-		}
-		morae = append(morae, speechtiming.Mora{
-			Text: unit.Mora, NoteStartMS: unit.NoteStartMS, DurationMS: unit.DurationMS,
-			EffectivePreutteranceMS: math.Max(unit.EffectivePreutteranceMS, transition[unit.Position]),
-		})
-	}
-	timeline := speechtimeline.PhoneTimelineWithSilentGaps(morae, margin, frames)
-	spans := make([]worldrender.TimingWarpSpan, 0, len(timeline.Spans))
-	for _, span := range timeline.Spans {
-		spans = append(spans, worldrender.TimingWarpSpan{Label: span.Label, Start: span.Start, End: span.End})
-	}
-	return &worldrender.TimingWarp{Strength: 1, Language: synthesisPlan.Language, Spans: spans, Starts: timeline.Starts, Ends: timeline.Ends}
-}
-
-func japaneseClosureMora(synthesisPlan *plan.Plan, unit plan.Unit) bool {
-	if unit.Mora == "っ" || unit.Mora == "ッ" {
-		return true
-	}
-	if synthesisPlan == nil || unit.Position < 0 || unit.Position >= len(synthesisPlan.Morae) {
-		return false
-	}
-	mora := synthesisPlan.Morae[unit.Position]
-	return !mora.Pause && mora.Vowel == "cl"
+	return profile.TransientMS > 0 && profile.TransientConfidence >= floor
 }
 
 func applySpeechResults(synthesisPlan *plan.Plan, speechResults []worldrender.SpeechResult) error {

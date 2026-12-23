@@ -3,7 +3,6 @@ package base
 import (
 	"math"
 
-	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 )
 
@@ -68,7 +67,8 @@ func (classicTiming) resolveTiming(p *plan.Plan, i int, phone *RenderPhone, _ Co
 type worldTiming []WorldPhone
 
 func (phones worldTiming) adjustCV(p *plan.Plan, i int, adjusted *plan.Unit) {
-	if p.Phonemizer == linguistics.PhonemizerEnglishCV && !SpeechStop(p, *adjusted) {
+	format := FormatProfileFor(p)
+	if format.SkipLeadingSilence && !SpeechStop(p, *adjusted) {
 		profile := adjusted.SpeechProfile
 		if profile != nil && profile.ActivityConfidence >= 0.6 && profile.ActivityStartMS > 6 && adjusted.PreutteranceMS > 8 {
 			pre := math.Max(8, adjusted.PreutteranceMS-profile.ActivityStartMS+6)
@@ -76,7 +76,7 @@ func (phones worldTiming) adjustCV(p *plan.Plan, i int, adjusted *plan.Unit) {
 			adjusted.PreutteranceMS = pre
 		}
 	}
-	if p.Phonemizer == linguistics.PhonemizerEnglishCV && followsObstruent(p, i) {
+	if format.HalveAfterObstruent && followsObstruent(p, i) {
 		adjusted.PreutteranceMS *= .5
 		adjusted.OverlapMS *= .5
 	}

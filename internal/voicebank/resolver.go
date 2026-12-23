@@ -10,31 +10,32 @@ import (
 )
 
 type Selection struct {
-	Position            int
-	Mora                linguistics.Mora
-	Alias               string
-	Kind                AliasKind
-	Composite           bool
-	Transition          *Selection
-	Endings             []Selection
-	CodaPhones          []string
-	Span                PhoneSpan
-	FallbackTier        int
-	Entry               oto.Entry
-	CandidateCount      int
-	TargetScore         float64
-	PreferenceScore     float64
-	TransitionScore     float64
-	JoinScore           float64
-	TransitionJoinScore float64
-	PathScore           float64
-	SubbankID           string
-	Color               string
-	RequestedTone       string
-	ResolvedTone        string
-	EntryStatus         string
-	EntryValidation     []string
-	CandidateRejections []CandidateRejection
+	Position             int
+	Mora                 linguistics.Mora
+	Alias                string
+	Kind                 AliasKind
+	Composite            bool
+	Transition           *Selection
+	TransitionBeforeNote bool `json:",omitempty"`
+	Endings              []Selection
+	CodaPhones           []string
+	Span                 PhoneSpan
+	FallbackTier         int
+	Entry                oto.Entry
+	CandidateCount       int
+	TargetScore          float64
+	PreferenceScore      float64
+	TransitionScore      float64
+	JoinScore            float64
+	TransitionJoinScore  float64
+	PathScore            float64
+	SubbankID            string
+	Color                string
+	RequestedTone        string
+	ResolvedTone         string
+	EntryStatus          string
+	EntryValidation      []string
+	CandidateRejections  []CandidateRejection
 }
 
 type CandidateRejection struct {

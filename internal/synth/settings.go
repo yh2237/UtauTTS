@@ -46,9 +46,9 @@ var settingTargets = map[string]settingTarget{
 	"pause_context_strength": number(func(r Request) float64 { return r.PauseContextStrength },
 		func(value float64, cfg *tts.Config) { cfg.PauseContextStrength = value }),
 	"timing_warp": boolean(func(r Request) bool { return r.World.timingWarp() },
-		func(value bool, cfg *tts.Config) { cfg.World.TimingWarp = value }),
+		func(value bool, cfg *tts.Config) { cfg.TimingWarp = value }),
 	"microprosody": boolean(func(r Request) bool { return r.World.microprosody() },
-		func(value bool, cfg *tts.Config) { cfg.World.Microprosody = value }),
+		func(value bool, cfg *tts.Config) { cfg.Microprosody = value }),
 	"pronunciation_correction": boolean(func(r Request) bool { return r.World.pronunciationCorrection() },
 		func(value bool, cfg *tts.Config) { cfg.PronunciationCorrection = value }),
 }

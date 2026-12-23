@@ -69,39 +69,8 @@ func mixProtectedStopBursts(input phraseInput, prepared []preparedWorldUnit, wav
 				targetOnset-8, 8, postMS, item.Volume*worldUnitEnergy(item))
 			continue
 		}
-		if item.Speech.CodaRelease {
-			if item.Speech.SeparateRelease && item.Speech.ReleaseMS > 0 {
-				// 解放は伸縮しない末尾区間に置く。
-				releaseMS := item.Speech.ReleaseMS
-				targetStart := item.PositionMS + item.LengthMS - releaseMS
-				sourceStart := sourceExactBaseMS(item.OffsetMS) + math.Max(0, prepared[index].cached.duration-releaseMS-6)
-				if item.Speech.SourceTransientMS > 0 {
-					// 測定した解放過渡を優先し、末尾の減衰へずれないようにする。
-					sourceStart = sourceExactBaseMS(item.OffsetMS) + item.Speech.SourceTransientMS - 8
-				}
-				preMS, postMS := releaseMS*0.25, releaseMS*0.75
-				result[item.Speech.UnitIndex] = mix(sourceStart,
-					targetStart, preMS, postMS, item.Volume*worldUnitEnergy(item))
-				continue
-			}
-			sourceStart := sourceFrameBaseMS(item.OffsetMS) + prepared[index].cached.duration - 22
-			targetEnd := item.PositionMS + item.LengthMS
-			preMS, postMS := 22.0, 4.0
-			if item.Speech.SourceTransientMS > 0 {
-				sourceStart = sourceExactBaseMS(item.OffsetMS) + item.Speech.SourceTransientMS - 8
-				preMS, postMS = 8, stopTransientPostMS(item.Speech.SourceTransientDurationMS, 14)
-			}
-			result[item.Speech.UnitIndex] = mix(sourceStart,
-				targetEnd-preMS-4, preMS, postMS, item.Volume*worldUnitEnergy(item))
-			continue
-		}
 		anchors, ok := worldSpeechAnchors(item, prepared[index].cached.duration)
 		if !ok {
-			continue
-		}
-		if anchors.coda {
-			result[item.Speech.UnitIndex] = mix(sourceFrameBaseMS(item.OffsetMS)+anchors.sourceEnd-22,
-				item.PositionMS+anchors.targetEnd-item.SkipMS-22, 22, 4, item.Volume*worldUnitEnergy(item))
 			continue
 		}
 		sourceOnset, targetOnset := stopBurstOnsets(item, sourceFrameBaseMS(item.OffsetMS), anchors.sourceOnset, anchors.targetOnset)

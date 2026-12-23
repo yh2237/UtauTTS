@@ -1,0 +1,49 @@
+package tts
+
+import (
+	"fmt"
+	"math"
+
+	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/render"
+	"github.com/yh2237/UtauTTS/internal/speechtimeline"
+	"github.com/yh2237/UtauTTS/internal/speechtiming"
+)
+
+func (japaneseProfile) TimingTarget(cfg Config) (render.TimingTarget, error) {
+	if !cfg.TimingWarp {
+		return nil, nil
+	}
+	model, err := speechtiming.DefaultTarget()
+	if err != nil {
+		return nil, fmt.Errorf("load timing warp model: %w", err)
+	}
+	return func(p *plan.Plan, frames int) *render.TimingWarp {
+		return &render.TimingWarp{Model: model, Timeline: japaneseTimeline(p, frames)}
+	}, nil
+}
+
+func japaneseTimeline(p *plan.Plan, frames int) speechtiming.Timeline {
+	transition := map[int]float64{}
+	for _, unit := range p.Units {
+		if unit.Role == "transition" && !unit.Silent {
+			transition[unit.Position] = unit.DurationMS
+		}
+	}
+	var morae []speechtiming.Mora
+	for _, unit := range p.Units {
+		if unit.Role != "mora" || unit.Mora == "" {
+			continue
+		}
+		// 録音のない促音も閉鎖としてモデルへ渡す。それ以外の無音は空白のsilになる。
+		if unit.Silent && (unit.Position < 0 || unit.Position >= len(p.Morae) || p.Morae[unit.Position].Vowel != "cl") {
+			continue
+		}
+		morae = append(morae, speechtiming.Mora{
+			Text: unit.Mora, NoteStartMS: unit.NoteStartMS, DurationMS: unit.DurationMS,
+			// CVVCの子音長にはVCを含める。
+			EffectivePreutteranceMS: math.Max(unit.EffectivePreutteranceMS, transition[unit.Position]),
+		})
+	}
+	return speechtimeline.PhoneTimelineWithSilentGaps(morae, p.LeadingMarginMS, frames)
+}

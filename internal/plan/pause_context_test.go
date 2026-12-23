@@ -19,8 +19,8 @@ func pauseMorae(kind string, final bool) []linguistics.Mora {
 }
 
 func TestPauseContextKindOrdering(t *testing.T) {
-	cfg := Config{PauseContext: true, PauseContextStrength: 1}
-	factor := func(kind string, final bool) float64 { return pauseContextFactor(pauseMorae(kind, final), 1, cfg) }
+	context := PauseContext{Enabled: true, Strength: 1}
+	factor := func(kind string, final bool) float64 { return context.Factor(pauseMorae(kind, final), 1) }
 	comma, period, question, ellipsis := factor(linguistics.PauseKindComma, false), factor(linguistics.PauseKindPeriod, false),
 		factor(linguistics.PauseKindQuestion, false), factor(linguistics.PauseKindEllipsis, false)
 	if !(comma < period && period < question && question < ellipsis) {
@@ -36,23 +36,40 @@ func TestPauseContextKindOrdering(t *testing.T) {
 	}
 }
 
+func TestPauseContextInnerFactors(t *testing.T) {
+	context := PauseContext{Enabled: true, Inner: map[string]float64{linguistics.PauseKindPeriod: 2}}
+	for _, test := range []struct {
+		kind  string
+		final bool
+		want  float64
+	}{
+		{linguistics.PauseKindPeriod, false, 2},
+		{linguistics.PauseKindComma, false, pauseContextCommaFactor},
+		{linguistics.PauseKindPeriod, true, pauseContextFinalFactor},
+	} {
+		if got := context.Factor(pauseMorae(test.kind, test.final), 1); math.Abs(got-test.want) > 1e-9 {
+			t.Errorf("%s final=%v factor = %v, want %v", test.kind, test.final, got, test.want)
+		}
+	}
+}
+
 func TestPauseContextStrengthAndDisable(t *testing.T) {
 	morae := pauseMorae(linguistics.PauseKindComma, false)
-	if got := pauseContextFactor(morae, 1, Config{PauseContext: false, PauseContextStrength: 1}); got != 1 {
+	if got := (PauseContext{Strength: 1}).Factor(morae, 1); got != 1 {
 		t.Fatalf("disabled factor = %v, want 1", got)
 	}
-	if got := pauseContextFactor(morae, 1, Config{PauseContext: true, PauseContextStrength: 0}); math.Abs(got-pauseContextCommaFactor) > 1e-9 {
+	if got := (PauseContext{Enabled: true}).Factor(morae, 1); math.Abs(got-pauseContextCommaFactor) > 1e-9 {
 		t.Fatalf("zero strength factor = %v, want %v", got, pauseContextCommaFactor)
 	}
-	if got := pauseContextFactor(morae, 1, Config{PauseContext: true, PauseContextStrength: -1}); got != 1 {
+	if got := (PauseContext{Enabled: true, Strength: -1}).Factor(morae, 1); got != 1 {
 		t.Fatalf("negative strength factor = %v, want 1", got)
 	}
-	half := pauseContextFactor(morae, 1, Config{PauseContext: true, PauseContextStrength: 0.5})
+	half := PauseContext{Enabled: true, Strength: 0.5}.Factor(morae, 1)
 	if math.Abs(half-0.85) > 1e-9 {
 		t.Fatalf("half strength factor = %v, want 0.85", half)
 	}
-	capped := pauseContextFactor(pauseMorae(linguistics.PauseKindEllipsis, false), 1, Config{PauseContext: true, PauseContextStrength: 5})
-	limit := pauseContextFactor(pauseMorae(linguistics.PauseKindEllipsis, false), 1, Config{PauseContext: true, PauseContextStrength: pauseContextMaxStrength})
+	capped := PauseContext{Enabled: true, Strength: 5}.Factor(pauseMorae(linguistics.PauseKindEllipsis, false), 1)
+	limit := PauseContext{Enabled: true, Strength: pauseContextMaxStrength}.Factor(pauseMorae(linguistics.PauseKindEllipsis, false), 1)
 	if math.Abs(capped-limit) > 1e-9 {
 		t.Fatalf("strength clamp = %v, want %v", capped, limit)
 	}
@@ -76,7 +93,7 @@ func TestBuildPauseContext(t *testing.T) {
 		{"prediction wins", nil, []prosody.Prediction{{}, {DurationMS: 333}, {}}, 433},
 	} {
 		got, err := Build(bank, "あ、い", morae, selections, Config{
-			MoraDurationMS: 100, PauseDurationMS: 200, PauseContext: true, PauseContextStrength: 1,
+			MoraDurationMS: 100, PauseDurationMS: 200, PauseContext: PauseContext{Enabled: true, Strength: 1},
 			MoraDurationsMS: test.manual, Predictions: test.predictions,
 		})
 		if err != nil {

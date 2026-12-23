@@ -2,7 +2,6 @@ package voicebank
 
 import (
 	"github.com/yh2237/UtauTTS/internal/connection"
-	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/oto"
 )
 
@@ -50,7 +49,7 @@ func selectPhrasePath(layers [][]Selection, cache *connection.Extractor) []Selec
 			found := false
 			local, transitionJoin := candidateScores(current, cache, true)
 			for previousIndex, previous := range layers[layerIndex-1] {
-				join := speechContextJoinScore(currentEndEntry(previous), currentStartEntry(current), current.Mora.Language, current.Transition != nil, cache)
+				join := joinScore(currentEndEntry(previous), currentStartEntry(current), cache)
 				score := states[layerIndex-1][previousIndex].score + local + join
 				if !found || score > best.score {
 					best = pathState{score: score, previous: previousIndex, joinScore: join}
@@ -99,7 +98,7 @@ func candidateScores(selection Selection, cache *connection.Extractor, includeJo
 		ending := &selection.Endings[index]
 		local += ending.TargetScore - 114
 		if includeJoin {
-			local += speechContextJoinScore(previous, ending.Entry, selection.Mora.Language, true, cache)
+			local += joinScore(previous, ending.Entry, cache)
 		}
 		previous = ending.Entry
 	}
@@ -118,13 +117,6 @@ func joinScore(previous, current oto.Entry, cache *connection.Extractor) float64
 		return sourceGroupContinuityScore(previous, current)
 	}
 	return cache.ScoreEntries(previous, current) + sourceGroupContinuityScore(previous, current)
-}
-
-func speechContextJoinScore(previous, current oto.Entry, language string, context bool, cache *connection.Extractor) float64 {
-	if cache != nil && context && language == linguistics.LanguageChinese {
-		return cache.ScoreSpeechContext(previous, current) + sourceGroupContinuityScore(previous, current)
-	}
-	return joinScore(previous, current, cache)
 }
 
 func sourceGroupContinuityScore(previous, current oto.Entry) float64 {

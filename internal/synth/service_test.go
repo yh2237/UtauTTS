@@ -47,8 +47,8 @@ func TestDefaultRequestResolvesSynthesisSettings(t *testing.T) {
 			t.Errorf("default %s strength = %v, want 1", name, strength)
 		}
 	}
-	if !cfg.World.TimingWarp || !cfg.World.Microprosody || len(resolved.Diagnostics) != 0 {
-		t.Fatalf("default WORLD options = %#v, diagnostics = %v", cfg.World, resolved.Diagnostics)
+	if !cfg.TimingWarp || !cfg.Microprosody || len(resolved.Diagnostics) != 0 {
+		t.Fatalf("timing warp = %v, microprosody = %v, diagnostics = %v", cfg.TimingWarp, cfg.Microprosody, resolved.Diagnostics)
 	}
 }
 
@@ -155,26 +155,26 @@ func TestSettingsDiagnoseInapplicableTargets(t *testing.T) {
 func TestResolveConfigClearsInapplicableSettings(t *testing.T) {
 	reference, err := tts.ResolveConfig(tts.Config{
 		Method: tts.MethodReferenceMatching, Language: "ja", ApplyPitch: true,
-		BoundaryTone: true, StretchAdapt: true, PauseContext: true, PronunciationCorrection: true, World: render.WorldOptions{TimingWarp: true, Microprosody: true},
+		BoundaryTone: true, StretchAdapt: true, PauseContext: true, PronunciationCorrection: true, TimingWarp: true, Microprosody: true,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reference.BoundaryTone || reference.StretchAdapt || reference.PauseContext || reference.PronunciationCorrection || reference.World.TimingWarp || reference.World.Microprosody {
+	if reference.BoundaryTone || reference.StretchAdapt || reference.PauseContext || reference.PronunciationCorrection || reference.TimingWarp || reference.Microprosody {
 		t.Fatalf("reference defaults = %+v", reference)
 	}
-	classic, err := tts.ResolveConfig(tts.Config{Method: tts.MethodWaveformSynthesis, Language: "ja", RenderSettings: render.RenderSettings{Renderer: "classic"}, World: render.WorldOptions{TimingWarp: true, Microprosody: true}})
+	classic, err := tts.ResolveConfig(tts.Config{Method: tts.MethodWaveformSynthesis, Language: "ja", RenderSettings: render.RenderSettings{Renderer: "classic"}, TimingWarp: true, Microprosody: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if classic.World.TimingWarp || classic.World.Microprosody {
-		t.Fatalf("classic world options = %+v", classic.World)
+	if classic.TimingWarp || classic.Microprosody {
+		t.Fatalf("classic world options = %+v", classic)
 	}
-	english, err := tts.ResolveConfig(tts.Config{Method: tts.MethodWaveformSynthesis, Language: "en", BoundaryTone: true, StretchAdapt: true, PauseContext: true, PronunciationCorrection: true, World: render.WorldOptions{TimingWarp: true, Microprosody: true}})
+	english, err := tts.ResolveConfig(tts.Config{Method: tts.MethodWaveformSynthesis, Language: "en", BoundaryTone: true, StretchAdapt: true, PauseContext: true, PronunciationCorrection: true, TimingWarp: true, Microprosody: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if english.BoundaryTone || english.StretchAdapt || english.World.Microprosody || english.World.TimingWarp || !english.PauseContext || !english.PronunciationCorrection {
+	if english.BoundaryTone || english.StretchAdapt || english.Microprosody || english.TimingWarp || !english.PauseContext || !english.PronunciationCorrection {
 		t.Fatalf("English defaults = %+v", english)
 	}
 }

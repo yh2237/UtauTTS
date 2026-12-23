@@ -40,7 +40,7 @@ func (cfg Config) attachProfile(bank *voicebank.Bank, selection *voicebank.Selec
 }
 
 func needsSpeechProfile(cfg Config, unit *Unit, mora linguistics.Mora, singleCV bool) bool {
-	if mora.Language == linguistics.LanguageEnglish && mora.Vowel == "" && len(mora.Phones) == 1 && !mora.Pause {
+	if mora.SingleConsonant() {
 		return true
 	}
 	if unit.Role == "ending" {
@@ -50,7 +50,7 @@ func needsSpeechProfile(cfg Config, unit *Unit, mora linguistics.Mora, singleCV 
 		return false
 	}
 	vcv := unit.AliasKind == string(voicebank.AliasVCV) || voicebank.IsContextVCVAlias(unit.Alias)
-	return singleCV || vcv || stopPhone(mora.Consonant) || (cfg.StretchAdapt && japaneseSpeechMora(mora))
+	return singleCV || vcv || stopPhone(mora.Consonant) || cfg.StretchAdapt
 }
 
 func containsStopPhone(phones []string) bool {
@@ -69,8 +69,4 @@ func stopPhone(phone string) bool {
 	default:
 		return false
 	}
-}
-
-func japaneseSpeechMora(mora linguistics.Mora) bool {
-	return mora.Language == "" || mora.Language == linguistics.LanguageJapanese
 }

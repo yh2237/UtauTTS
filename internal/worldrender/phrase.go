@@ -1,6 +1,10 @@
 package worldrender
 
-import "math"
+import (
+	"math"
+
+	"github.com/yh2237/UtauTTS/internal/speechtiming"
+)
 
 // FramePeriodMSはF0曲線とWORLD解析のフレーム間隔。
 const FramePeriodMS = 10.0
@@ -30,7 +34,6 @@ type Phrase struct {
 	SampleRate int
 	F0Curve    []float64
 	Units      []Unit
-	// TimingWarpは日本語の時間伸縮の入力。nilは無効。
 	TimingWarp *TimingWarp
 	// Flagsはフレーム単位のWORLD声質フラグ。空なら無加工。
 	Flags []FrameFlags
@@ -88,15 +91,12 @@ type SpeechAnchor struct {
 // SpeechTimingは切り出し後の音源を基準とする位置を示す。
 type SpeechTiming struct {
 	Anchors                   []SpeechAnchor `json:"anchors,omitempty"`
-	CodaRelease               bool           `json:"coda_release,omitempty"`
-	SeparateRelease           bool           `json:"separate_release,omitempty"`
 	PreserveStopOnly          bool           `json:"preserve_stop_only,omitempty"`
 	UnitIndex                 int            `json:"unit_index"`
 	SourceOnsetMS             float64        `json:"source_onset_ms"`
 	SourceTransientMS         float64        `json:"source_transient_ms,omitempty"`
 	SourceTransientDurationMS float64        `json:"source_transient_duration_ms,omitempty"`
 	TargetOnsetMS             float64        `json:"target_onset_ms"`
-	ReleaseMS                 float64        `json:"release_ms,omitempty"`
 	ProtectStop               bool           `json:"protect_stop,omitempty"`
 	VowelJoin                 bool           `json:"vowel_join,omitempty"`
 	TargetFixedMS             float64        `json:"target_fixed_ms,omitempty"`
@@ -112,18 +112,8 @@ type SpeechResult struct {
 	StopBurstGain    float64 `json:"stop_burst_gain,omitempty"`
 }
 
-// TimingWarpは時間伸縮の入力。タイムラインは本体で計算し、bridgeは消費するだけ。
+// TimingWarpは時間伸縮の目標を求めるモデルと、句の音素区間。
 type TimingWarp struct {
-	Strength float64          `json:"strength"`
-	Language string           `json:"language,omitempty"`
-	Spans    []TimingWarpSpan `json:"spans"`
-	Starts   []float64        `json:"starts,omitempty"`
-	Ends     []float64        `json:"ends,omitempty"`
-}
-
-// TimingWarpSpanはフレーズ先頭基準の音素区間（秒）。
-type TimingWarpSpan struct {
-	Label string  `json:"label"`
-	Start float64 `json:"start"`
-	End   float64 `json:"end"`
+	Model    speechtiming.Predictor
+	Timeline speechtiming.Timeline
 }

@@ -67,7 +67,7 @@ func TestBuildMarksStandaloneCVPlan(t *testing.T) {
 		{Position: 0, Mora: morae[0], Alias: "\u304b", Kind: voicebank.AliasCV, Entry: oto.Entry{Filename: "ka.wav"}},
 		{Position: 1, Mora: morae[1], Alias: "\u304d", Kind: voicebank.AliasCV, Entry: oto.Entry{Filename: "ki.wav"}},
 	}
-	got, err := Build(&voicebank.Bank{Root: "bank"}, "\u304b\u304d", morae, selections, Config{MoraDurationMS: 140})
+	got, err := Build(&voicebank.Bank{Root: "bank"}, "\u304b\u304d", morae, selections, Config{MoraDurationMS: 140, SingleCV: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestBuildPlacesEnglishVCAtConsonantStart(t *testing.T) {
 	}
 	selections := []voicebank.Selection{
 		{Position: 0, Mora: morae[0], Alias: "D@", Kind: voicebank.AliasCV, Entry: oto.Entry{Filename: "dh.wav"}},
-		{Position: 1, Mora: morae[1], Alias: "sA", Kind: voicebank.AliasCV, Entry: oto.Entry{Filename: "sA.wav", Preutterance: 40}, Transition: transition},
+		{Position: 1, Mora: morae[1], Alias: "sA", Kind: voicebank.AliasCV, Entry: oto.Entry{Filename: "sA.wav", Preutterance: 40}, Transition: transition, TransitionBeforeNote: true},
 	}
 	got, err := Build(&voicebank.Bank{Root: "bank"}, "", morae, selections, Config{MoraDurationMS: 120})
 	if err != nil {

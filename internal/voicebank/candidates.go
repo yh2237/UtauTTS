@@ -106,6 +106,7 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 					composite := main
 					composite.Composite = true
 					composite.Transition = &transition
+					composite.TransitionBeforeNote = aliases != nil && aliases.TransitionBeforeNote
 					composite.TransitionScore = transition.TargetScore
 					candidatesAtPosition = append(candidatesAtPosition, composite)
 					compositeAdded = true

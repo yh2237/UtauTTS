@@ -15,17 +15,20 @@ const (
 	pauseContextNeutralFactor  = 1.0
 )
 
-// PauseContextFactorは合成と同じ規則の休止長の倍率（音源を読まないプレビュー用）。
-func PauseContextFactor(morae []linguistics.Mora, position int, enabled bool, strength float64) float64 {
-	return pauseContextFactor(morae, position, Config{PauseContext: enabled, PauseContextStrength: strength})
+type PauseContext struct {
+	Enabled bool
+	// 0は既定1.0、負値は恒等。
+	Strength float64
+	// Innerは文の途中の休止の倍率。ない種類は共通の倍率を使う。
+	Inner map[string]float64
 }
 
-// 無効時と負の強度は1倍。
-func pauseContextFactor(morae []linguistics.Mora, position int, cfg Config) float64 {
-	if !cfg.PauseContext {
+// Factorは休止長の倍率を返す。無効時と負の強度は1倍。
+func (c PauseContext) Factor(morae []linguistics.Mora, position int) float64 {
+	if !c.Enabled || position < 0 || position >= len(morae) {
 		return 1
 	}
-	strength := cfg.PauseContextStrength
+	strength := c.Strength
 	if strength == 0 {
 		strength = 1
 	}
@@ -35,20 +38,12 @@ func pauseContextFactor(morae []linguistics.Mora, position int, cfg Config) floa
 	if strength > pauseContextMaxStrength {
 		strength = pauseContextMaxStrength
 	}
-	kind := linguistics.PauseKindOther
-	if position >= 0 && position < len(morae) {
-		kind = morae[position].PauseKind
-	}
+	kind := morae[position].PauseKind
 	factor := pauseKindFactor(kind)
 	if IsUtteranceFinalMora(morae, position) {
 		factor *= pauseContextFinalFactor
-	} else if position >= 0 && position < len(morae) && morae[position].Language == linguistics.LanguageEnglish {
-		switch kind {
-		case linguistics.PauseKindComma:
-			factor = 1
-		case linguistics.PauseKindPeriod, linguistics.PauseKindQuestion:
-			factor = 2
-		}
+	} else if inner, ok := c.Inner[kind]; ok {
+		factor = inner
 	}
 	factor = 1 + (factor-1)*strength
 	return clampPauseContextFactor(factor)

@@ -10,8 +10,13 @@ import (
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
+func pauseContext(cfg Config, profile languageProfile) plan.PauseContext {
+	return plan.PauseContext{Enabled: cfg.PauseContext, Strength: cfg.PauseContextStrength, Inner: profile.InnerPauseFactors()}
+}
+
 func buildSynthesisPlan(cfg Config, profile languageProfile, bank *voicebank.Bank, reading, language, phonemizer string, morae []linguistics.Mora, selections []voicebank.Selection, predictions []prosody.Prediction, requestedAliasPolicy voicebank.AliasPolicy) (*plan.Plan, bool, error) {
-	phoneWeights, phoneTimingSource := profile.PhoneTiming(cfg, morae, voicebank.IsSingleCVSelections(selections))
+	singleCV := profile.SingleCV(selections)
+	phoneWeights, phoneTimingSource := profile.PhoneTiming(cfg, morae, singleCV)
 	if len(cfg.PitchFactors) > 0 {
 		if len(cfg.PitchFactors) != len(morae) {
 			return nil, false, fmt.Errorf("pitch factors: got %d values for %d morae", len(cfg.PitchFactors), len(morae))
@@ -36,21 +41,21 @@ func buildSynthesisPlan(cfg Config, profile languageProfile, bank *voicebank.Ban
 	// 短いモーラでは不要な原音解析を避ける。
 	stretchAdapt := stretchAdaptEnabled(cfg) && profile.SupportsStretchAdapt()
 	synthesisPlan, err := plan.Build(bank, reading, morae, selections, plan.Config{
-		PauseDurationSet:     cfg.PauseDurationSet,
-		MoraDurationMS:       cfg.MoraDurationMS,
-		PauseDurationMS:      cfg.PauseDurationMS,
-		PauseContext:         cfg.PauseContext,
-		PauseContextStrength: cfg.PauseContextStrength,
-		MoraDurationsMS:      cfg.MoraDurationsMS,
-		PhoneWeights:         phoneWeights,
-		PhoneWeightsSource:   phoneTimingSource,
-		Predictions:          predictions,
-		AliasPolicy:          cfg.AliasPolicy,
-		Tone:                 cfg.Tone,
-		Color:                cfg.Color,
-		MetadataOnly:         cfg.Renderer == render.RendererClassic,
-		StretchAdapt:         stretchAdapt,
-		PhoneLengthsMS:       profile.PhoneLengthsMS(cfg, morae),
+		PauseDurationSet:   cfg.PauseDurationSet,
+		MoraDurationMS:     cfg.MoraDurationMS,
+		PauseDurationMS:    cfg.PauseDurationMS,
+		PauseContext:       pauseContext(cfg, profile),
+		MoraDurationsMS:    cfg.MoraDurationsMS,
+		PhoneWeights:       phoneWeights,
+		PhoneWeightsSource: phoneTimingSource,
+		Predictions:        predictions,
+		AliasPolicy:        cfg.AliasPolicy,
+		Tone:               cfg.Tone,
+		Color:              cfg.Color,
+		MetadataOnly:       cfg.Renderer == render.RendererClassic,
+		SingleCV:           singleCV,
+		StretchAdapt:       stretchAdapt,
+		PhoneLengthsMS:     profile.PhoneLengthsMS(cfg, morae),
 	})
 	if err != nil {
 		return nil, false, fmt.Errorf("build synthesis plan: %w", err)

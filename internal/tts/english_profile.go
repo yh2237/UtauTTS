@@ -8,6 +8,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
+	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
 type englishProfile struct{}
@@ -17,6 +18,16 @@ func (englishProfile) Language() string { return linguistics.LanguageEnglish }
 func (englishProfile) SupportsStretchAdapt() bool { return false }
 
 func (englishProfile) LevelsSourcePitch() bool { return true }
+
+func (englishProfile) SingleCV([]voicebank.Selection) bool { return false }
+
+func (englishProfile) InnerPauseFactors() map[string]float64 {
+	return map[string]float64{
+		linguistics.PauseKindComma:    1,
+		linguistics.PauseKindPeriod:   2,
+		linguistics.PauseKindQuestion: 2,
+	}
+}
 
 func (englishProfile) PhoneTiming(_ Config, _ []linguistics.Mora, _ bool) ([][]float64, string) {
 	return nil, ""
@@ -60,6 +71,10 @@ func (englishProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, ti
 func (englishProfile) ApplyBoundaryTone(_ Config, curve *render.PitchCurve, _ float64, _ bool) *render.PitchCurve {
 	return curve
 }
+
+func (englishProfile) TimingTarget(Config) (render.TimingTarget, error) { return nil, nil }
+
+func (englishProfile) PitchDetails(Config, *plan.Plan) []render.PitchDetail { return nil }
 
 var englishFunctionWords = map[string]bool{
 	"a": true, "an": true, "the": true,

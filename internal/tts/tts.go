@@ -45,6 +45,10 @@ type Config struct {
 	PauseContext            bool
 	PauseContextStrength    float64
 	PronunciationCorrection bool
+	// TimingWarpはモーラ内を学習した時間配分に合わせる。
+	TimingWarp bool
+	// Microprosodyは子音前後に微細な音高変化を足す。
+	Microprosody bool
 	// nilは既定で有効。
 	Context         context.Context
 	VoicebankPath   string
@@ -90,7 +94,6 @@ type Config struct {
 	render.RenderSettings
 	Renderers *render.Registry
 	Classic   render.ClassicOptions
-	World     render.WorldOptions
 	// WorldEnginePathとReferenceDirは参照照合に使うWORLDエンジンとモデルのフォルダ。Rendererに関係なく使う。
 	WorldEnginePath string
 	ReferenceDir    string

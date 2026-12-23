@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
 
 const (
@@ -56,13 +57,14 @@ type Config struct {
 	IntonationStrength    float64
 	ApplyPitch            bool
 	LevelSourcePitch      bool
-	World                 WorldOptions
 	PitchCurve            *PitchCurve
-	// 伸縮補正は日本語のモーラだけに適用する。
+	// PitchDetailsはApplyPitchのときだけ使う。
+	PitchDetails []PitchDetail
 	StretchAdapt bool
 	// StretchAdaptStrengthは伸縮補正の強度。0は既定1.0、負値は恒等。
 	StretchAdaptStrength float64
 	EnvelopeTarget       EnvelopeTarget
+	TimingTarget         TimingTarget
 }
 
 type ClassicOptions struct {
@@ -71,12 +73,8 @@ type ClassicOptions struct {
 	WavtoolPath   string
 }
 
-type WorldOptions struct {
-	// 日本語のモーラ内を学習した時間配分に合わせる。
-	TimingWarp bool
-	// 日本語の子音前後に微細な音高変化を足す。言語に効くかは合成側で決めてから渡す。
-	Microprosody bool
-}
+// TimingTargetは文頭の余白を入れた計画と出力のフレーム数から、時間伸縮の目標を作る。
+type TimingTarget func(p *plan.Plan, frames int) *worldrender.TimingWarp
 
 const CVVCTimingSequential = plan.CVVCTimingSequential
 

@@ -7,6 +7,26 @@ import (
 	"github.com/yh2237/UtauTTS/internal/plan"
 )
 
+func TestFormatProfileMixesContinuousPlans(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		plan *plan.Plan
+		want bool
+	}{
+		{"japanese", &plan.Plan{Phonemizer: "ja-kana"}, true},
+		{"japanese single CV", &plan.Plan{Phonemizer: "ja-kana", SingleCV: true}, false},
+		{"unspecified", &plan.Plan{}, true},
+		{"nil", nil, false},
+		{"unknown phonemizer", &plan.Plan{Phonemizer: "unknown"}, false},
+		{"other language", &plan.Plan{Language: "zh"}, false},
+		{"english", &plan.Plan{Phonemizer: "en-vccv"}, false},
+	} {
+		if got := FormatProfileFor(test.plan).ContinuousMix; got != test.want {
+			t.Errorf("%s: continuous mix = %v, want %v", test.name, got, test.want)
+		}
+	}
+}
+
 func TestFormatProfileAdaptsDeltaAndCVWithoutAffectingVCCVOrJapanese(t *testing.T) {
 	deltaPlan := &plan.Plan{Phonemizer: "en-delta"}
 	uDelta := plan.Unit{Role: "transition", PreutteranceMS: 100, OverlapMS: 30}

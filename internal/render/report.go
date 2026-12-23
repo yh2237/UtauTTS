@@ -42,9 +42,6 @@ type UnitRenderReport struct {
 	StretchAdapted          bool
 	StretchLimitReason      string
 	CodaBoundaryLimited     bool
-	CodaClosureMS           float64
-	CodaReleaseMS           float64
-	CodaReleaseSeparated    bool
 	Index                   int
 	TimingScale             float64
 	EffectivePreutteranceMS float64
@@ -104,9 +101,6 @@ func reportFromPlan(synthesisPlan *plan.Plan) RenderReport {
 			StretchAdapted:          unit.StretchAdapted,
 			StretchLimitReason:      unit.StretchLimitReason,
 			CodaBoundaryLimited:     unit.CodaBoundaryLimited,
-			CodaClosureMS:           unit.CodaClosureMS,
-			CodaReleaseMS:           unit.CodaReleaseMS,
-			CodaReleaseSeparated:    unit.CodaReleaseSeparated,
 			Index:                   index,
 			TimingScale:             unit.TimingScale,
 			EffectivePreutteranceMS: unit.EffectivePreutteranceMS,
@@ -148,9 +142,6 @@ func (report RenderReport) ApplyTo(synthesisPlan *plan.Plan) {
 		unit.StretchAdapted = unitReport.StretchAdapted
 		unit.StretchLimitReason = unitReport.StretchLimitReason
 		unit.CodaBoundaryLimited = unitReport.CodaBoundaryLimited
-		unit.CodaClosureMS = unitReport.CodaClosureMS
-		unit.CodaReleaseMS = unitReport.CodaReleaseMS
-		unit.CodaReleaseSeparated = unitReport.CodaReleaseSeparated
 		unit.SpeechJoinApplied = unitReport.SpeechJoinApplied
 		unit.TimingScale = unitReport.TimingScale
 		unit.EffectivePreutteranceMS = unitReport.EffectivePreutteranceMS

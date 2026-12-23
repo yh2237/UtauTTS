@@ -1,10 +1,9 @@
-package base
+package tts
 
 import (
-	"math"
-
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/render"
 )
 
 // 母音開始を基準としたテンプレートの始点(ms)。点は10ms間隔。
@@ -39,26 +38,18 @@ func microprosodyClass(consonant string) string {
 	return ""
 }
 
-// curveは計画時刻curveStartMSからframeMS間隔のF0(Hz)。
-func applyMicroprosody(synthesisPlan *plan.Plan, curve []float64, curveStartMS, frameMS float64) {
-	if synthesisPlan == nil || frameMS <= 0 {
-		return
+func (japaneseProfile) PitchDetails(cfg Config, synthesisPlan *plan.Plan) []render.PitchDetail {
+	if !cfg.Microprosody {
+		return nil
 	}
+	var details []render.PitchDetail
 	for _, unit := range synthesisPlan.Units {
 		if unit.Role != "mora" || unit.Silent {
 			continue
 		}
-		parsed, err := linguistics.ParseKana(unit.Mora)
-		if err != nil || len(parsed) == 0 {
-			continue
-		}
-		template := microprosodyTemplates[microprosodyClass(parsed[0].Consonant)]
-		for index, cents := range template {
-			timeMS := unit.NoteStartMS + microprosodyStartMS + float64(index)*10
-			frame := int(math.Round((timeMS - curveStartMS) / frameMS))
-			if frame >= 0 && frame < len(curve) && curve[frame] > 0 {
-				curve[frame] *= math.Pow(2, cents/1200)
-			}
+		if template := microprosodyTemplates[microprosodyClass(linguistics.ConsonantOf(unit.Mora))]; template != nil {
+			details = append(details, render.PitchDetail{StartMS: unit.NoteStartMS + microprosodyStartMS, Cents: template})
 		}
 	}
+	return details
 }

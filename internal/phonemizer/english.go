@@ -208,12 +208,13 @@ func (p englishSyllablePhonemizer) Aliases(utterance linguistics.Utterance, pres
 		}
 		phraseStart = false
 		hint := voicebank.AliasHints{
-			Main:               main.names,
-			MainKinds:          repeatAliasKind("cv", len(main.names)),
-			MainSpans:          main.spans,
-			Transition:         transitions.names,
-			TransitionSpans:    transitions.spans,
-			MainFirstAvailable: true,
+			Main:                 main.names,
+			MainKinds:            repeatAliasKind("cv", len(main.names)),
+			MainSpans:            main.spans,
+			Transition:           transitions.names,
+			TransitionBeforeNote: len(transitions.names) > 0,
+			TransitionSpans:      transitions.spans,
+			MainFirstAvailable:   true,
 		}
 
 		phraseEnd := i+1 == len(morae) || morae[i+1].Pause

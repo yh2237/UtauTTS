@@ -127,13 +127,6 @@ func (e *Extractor) ScoreEntries(previous, current oto.Entry) float64 {
 	return HandcraftedScore(e.Pair(previous, current))
 }
 
-// ScoreSpeechContextは描画で保持する接続区間の中央を評価する。
-// 入口はpreutterance前の最大40ms、出口は従来の推定位置を使う。
-func (e *Extractor) ScoreSpeechContext(previous, current oto.Entry) float64 {
-	current.Overlap = math.Min(20, math.Max(0, current.Preutterance)*.5)
-	return e.ScoreEntries(previous, current)
-}
-
 func HandcraftedScore(features PairFeatures) float64 {
 	score := sourceContinuityScore(features)
 	if !features.PreviousOutgoing.Valid || !features.CurrentIncoming.Valid {

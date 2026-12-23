@@ -39,17 +39,14 @@ type Features struct {
 	Tracks [][]float64
 }
 
-// Warpはタイムラインの固定点に沿ってWORLD特徴量を時間伸縮する。strengthは1が標準、0は無効。
-func Warp(model Predictor, timeline Timeline, input Features, strength float64) (Features, error) {
+// Warpはタイムラインの固定点に沿ってWORLD特徴量を時間伸縮する。
+func Warp(model Predictor, timeline Timeline, input Features) (Features, error) {
 	frames := input.Frames
 	bins := input.FFTSize/2 + 1
 	if frames < 2 || len(input.F0) != frames || len(input.Spectrum) != frames*bins || len(input.Aperiodicity) != frames*bins {
 		return Features{}, fmt.Errorf("speech timing: inconsistent features")
 	}
-	if math.IsNaN(strength) || math.IsInf(strength, 0) {
-		return Features{}, fmt.Errorf("speech timing: invalid strength %v", strength)
-	}
-	if strength <= 0 || len(timeline.Spans) == 0 {
+	if len(timeline.Spans) == 0 {
 		return input, nil
 	}
 	ids, cont, speech := frameInputs(model.Phones(), timeline.Spans, input.F0)
@@ -82,7 +79,7 @@ func Warp(model Predictor, timeline Timeline, input Features, strength float64) 
 	weight := protectPhraseEnds(frames, timeline.Starts, timeline.Ends)
 	positions := make([]float64, frames)
 	for t := range positions {
-		value := float64(t) + strength*weight[t]*(raw[t]-float64(t))
+		value := float64(t) + weight[t]*(raw[t]-float64(t))
 		value = math.Min(math.Max(value, 0), float64(frames-1))
 		if t > 0 {
 			value = math.Max(value, positions[t-1])

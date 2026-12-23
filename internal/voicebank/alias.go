@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"strings"
 	"unicode"
-
-	"github.com/yh2237/UtauTTS/internal/linguistics"
 )
 
 type AliasKind string
@@ -125,7 +123,7 @@ func IsSingleCVSelections(selections []Selection) bool {
 			continue
 		}
 		seen = true
-		if selection.Mora.Language == linguistics.LanguageEnglish || !IsSingleCVSelection(selection) {
+		if !IsSingleCVSelection(selection) {
 			return false
 		}
 	}

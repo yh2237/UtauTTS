@@ -48,8 +48,8 @@ func settleDefaults(cfg *Config) {
 		{"context_duration", &cfg.ContextDuration},
 		{"pause_context", &cfg.PauseContext},
 		{"pronunciation_correction", &cfg.PronunciationCorrection},
-		{"timing_warp", &cfg.World.TimingWarp},
-		{"microprosody", &cfg.World.Microprosody},
+		{"timing_warp", &cfg.TimingWarp},
+		{"microprosody", &cfg.Microprosody},
 	} {
 		setting, ok := settings.Lookup(target.id)
 		if ok && !setting.AppliesTo(cfg.Method, cfg.Renderer, normalized) {
