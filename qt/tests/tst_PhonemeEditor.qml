@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtTest
 import "../qml/editors"
+import "../qml/editors/PhonemeData.js" as PhonemeData
 import "../qml/UnitOverrides.js" as UnitOverrides
 
 TestCase {
@@ -58,6 +59,12 @@ TestCase {
         waitForRendering(editor);
     }
 
+    function totalCents(frame) {
+        return PhonemeData.frameAutoAt(editor, frame) + PhonemeData.frameManualAt(editor, frame)
+                + PhonemeData.moraPitchCentsAtFrame(editor, frame)
+                + PhonemeData.unitPitchCentsAtFrame(editor, frame);
+    }
+
     function test_altWheelZoomsRowsAroundPointer() {
         const rollBar = findChild(editor, "rollScrollBar");
         const point = rollBar.mapToItem(editor, -editor.width / 2, editor.rollHeight / 2);
@@ -112,12 +119,10 @@ TestCase {
 
     function test_penTargetsTheCombinedCurve() {
         editor.overrides = [{unit_index: 0, pitch_factor: 2}];
-        const time = 50;
-        const desired = 200;
-        const y = editor.centsToY(time, desired);
-        const target = editor.paintFrameTo(editor.timeToX(time), y, -1);
+        const y = editor.midiToY(editor.fallbackBaseMidi + 2);
+        const target = editor.paintFrameTo(editor.timeToX(50), y, -1);
         compare(target, 5);
-        fuzzyCompare(editor.frameTotalAt(target), desired, 0.1);
+        fuzzyCompare(totalCents(target), 200, 0.1);
         compare(editor.manualFrames[target], -1150);
     }
 
@@ -135,7 +140,7 @@ TestCase {
         const last = editor.paintFrameTo(editor.timeToX(120), y, -1, data.modifiers);
         editor.paintFrameTo(editor.timeToX(180), y, last, data.modifiers);
         for (let frame = 12; frame <= 18; ++frame)
-            fuzzyCompare(editor.baseMidiAt(editor.frameTimeMs(frame)) + editor.frameTotalAt(frame) / 100,
+            fuzzyCompare(editor.baseMidiAt(editor.frameTimeMs(frame)) + totalCents(frame) / 100,
                          data.midi, 0.002);
     }
 
@@ -321,7 +326,7 @@ TestCase {
     }
 
     function test_drawnLinesFollowOnlyTheMovedNote() {
-        const totals = [5, 8, 12, 15, 25].map(frame => editor.frameTotalAt(frame));
+        const totals = [5, 8, 12, 15, 25].map(frame => totalCents(frame));
         compare(totals, [175, 145, 105, 75, -25]);
         const x = editor.timeToX(150);
         const y = editor.noteY(1);
@@ -329,7 +334,7 @@ TestCase {
         editor.previewDrag(x, y - editor.rowHeight * 1.1, 0);
         compare(timing.points, [100, 100, -100]);
         // 動かしたノートの区間の線だけ 100 セント上がり、隣の区間の線は変わらない。
-        compare([5, 8, 12, 15, 25].map(frame => editor.frameTotalAt(frame)), [175, 145, 205, 175, -25]);
+        compare([5, 8, 12, 15, 25].map(frame => totalCents(frame)), [175, 145, 205, 175, -25]);
         editor.finishNoteDrag(true);
         compare(editor.manualFrames, Array(31).fill(25));
     }

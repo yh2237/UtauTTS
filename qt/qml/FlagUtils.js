@@ -163,26 +163,6 @@ function findEntry(entries, descriptor) {
     return null;
 }
 
-function mergeLayers(descriptors, layers) {
-    const list = toArray(layers);
-    const result = [];
-    const indexByCanonical = {};
-    for (let li = 0; li < list.length; ++li) {
-        const entries = normalizeEntries(list[li]);
-        for (let ei = 0; ei < entries.length; ++ei) {
-            const entry = entries[ei];
-            const canon = canonicalKeyFor(entry.key, descriptors);
-            if (indexByCanonical[canon] !== undefined) {
-                result[indexByCanonical[canon]] = entry;
-            } else {
-                indexByCanonical[canon] = result.length;
-                result.push(entry);
-            }
-        }
-    }
-    return result;
-}
-
 function descriptorDefault(descriptor) {
     if (!descriptor)
         return 0;

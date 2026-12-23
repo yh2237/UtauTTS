@@ -60,10 +60,6 @@ function yToMidi(root, y) {
     return root.highestMidi + 0.5 - (y + root.rollScrollY) / root.rowHeight;
 }
 
-function centsToY(root, timeMs, cents) {
-    return midiToY(root, baseMidiAt(root, timeMs) + cents / 100);
-}
-
 function yToCents(root, timeMs, y) {
     return (yToMidi(root, y) - baseMidiAt(root, timeMs)) * 100;
 }
@@ -350,11 +346,6 @@ function unitPitchCentsAtTime(root, time) {
 
 function unitPitchCentsAtFrame(root, frame) {
     return unitPitchCentsAtTime(root, frameTimeMs(root, frame));
-}
-
-function frameTotalAt(root, index) {
-    return frameAutoAt(root, index) + frameManualAt(root, index)
-            + moraPitchCentsAtFrame(root, index) + unitPitchCentsAtFrame(root, index);
 }
 
 function frameTimeMs(root, index) {

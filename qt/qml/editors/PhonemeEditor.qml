@@ -167,10 +167,6 @@ Item {
         return PhonemeData.yToMidi(root, y);
     }
 
-    function centsToY(timeMs, cents) {
-        return PhonemeData.centsToY(root, timeMs, cents);
-    }
-
     function yToCents(timeMs, y) {
         return PhonemeData.yToCents(root, timeMs, y);
     }
@@ -369,10 +365,6 @@ Item {
 
     function unitPitchCentsAtTime(time) {
         return PhonemeData.unitPitchCentsAtTime(root, time);
-    }
-
-    function frameTotalAt(index) {
-        return PhonemeData.frameTotalAt(root, index);
     }
 
     function frameTimeMs(index) {
