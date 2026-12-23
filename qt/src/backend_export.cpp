@@ -12,6 +12,7 @@
 #include <QDrag>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
@@ -580,13 +581,20 @@ bool Backend::validateProject(const QByteArray &data, QVariantMap *project) {
         setError(tr("プロジェクトファイルの形式が正しくありません"));
         return false;
     }
+    const QJsonObject root = document.object();
+    const QJsonValue utterances = root.value("utterances");
     const QVariantMap parsed = document.toVariant().toMap();
     if (parsed.value("format").toString() != "utautts-project"
-            || parsed.value("format_version").toInt() < 1 || !parsed.contains("utterances")) {
+            || parsed.value("format_version").toInt() < 1 || !utterances.isArray()) {
         setError(tr("対応していないプロジェクト形式です"));
         return false;
     }
-    // 新しい版で増えた項目を落として保存し直さないよう、読めない版は開かない。
+    for (const QJsonValue &entry : utterances.toArray()) {
+        if (!entry.isObject()) {
+            setError(tr("プロジェクトファイルの形式が正しくありません"));
+            return false;
+        }
+    }
     if (parsed.value("format_version").toInt() > projectFormatVersion) {
         setError(tr("このファイルは新しい版のUtauTTSで作成されています"));
         return false;

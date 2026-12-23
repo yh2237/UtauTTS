@@ -133,7 +133,6 @@ Item {
         onRejected: host.cancelProjectSave()
     }
 
-    // Web版は保存先を選べないため、保存名だけを決める。
     Dialog {
         id: projectNameDialog
         onAboutToShow: root.translateStandardButtons(projectNameDialog)
@@ -149,6 +148,7 @@ Item {
             projectNameField.selectAll();
         }
         onAccepted: root.host.saveProjectAsNamed(projectNameField.text)
+        onRejected: root.host.cancelProjectSave()
 
         contentItem: ColumnLayout {
             spacing: Theme.spacing

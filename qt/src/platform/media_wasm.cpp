@@ -1,5 +1,6 @@
 #include "platform/media.h"
 
+#include <QPointer>
 #include <QString>
 #include <QTimer>
 
@@ -88,7 +89,7 @@ bool callJsBool(const char *) { return false; }
 
 struct MediaPlayer::Impl {
     QUrl source;
-    QObject *audioOutputObject = nullptr;
+    QPointer<QObject> audioOutputObject;
     int playbackState = MediaPlayer::StoppedState;
     int mediaStatus = MediaPlayer::NoMedia;
     qreal position = 0;
@@ -134,7 +135,7 @@ void MediaPlayer::setSource(const QUrl &value) {
     emit sourceChanged();
     emit mediaStatusChanged();
 }
-QObject *MediaPlayer::audioOutput() const { return m_impl->audioOutputObject; }
+QObject *MediaPlayer::audioOutput() const { return m_impl->audioOutputObject.data(); }
 void MediaPlayer::setAudioOutput(QObject *value) {
     m_impl->audioOutputObject = value;
     emit audioOutputChanged();
@@ -158,8 +159,8 @@ void MediaPlayer::play() {
 #ifdef __EMSCRIPTEN__
     emscripten::val function = emscripten::val::global("utauttsMediaPlay");
     if (!function.isUndefined() && !m_impl->source.isEmpty()) {
-        function(m_impl->source.toString().toStdString(), outputVolume(m_impl->audioOutputObject),
-                 outputMuted(m_impl->audioOutputObject));
+        function(m_impl->source.toString().toStdString(), outputVolume(m_impl->audioOutputObject.data()),
+                 outputMuted(m_impl->audioOutputObject.data()));
     }
 #endif
     m_impl->playbackState = PlayingState;

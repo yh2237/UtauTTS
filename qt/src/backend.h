@@ -274,7 +274,7 @@ public:
                                           const QString &redo,
                                           const QString &exportAudio,
                                           const QString &exportAllAudio);
-    Q_INVOKABLE void setDictionaryEntries(const QVariantList &entries);
+    Q_INVOKABLE bool setDictionaryEntries(const QVariantList &entries);
 
 signals:
     void connectedChanged();
