@@ -17,7 +17,11 @@ import UtauTTS.Platform 1.0
         readonly property int labelFontSize: mobileLayout ? Theme.fontMedium : Qt.application.font.pixelSize
         readonly property int controlFontSize: mobileLayout ? Theme.fontMobileBody : Qt.application.font.pixelSize
         readonly property bool extendedPitchEditorVisible: pitchModeTabs.currentIndex === 1
-        readonly property bool referenceMatching: methodCombo.currentValue === "reference-matching"
+        readonly property string currentLanguage: window.utterancesModel.count
+                ? String(window.current().language || "ja") : "ja"
+        readonly property string currentMethod: window.normalizeMethod(
+                window.utterancesModel.count ? window.current().method : "", currentLanguage)
+        readonly property bool referenceMatching: currentMethod === "reference-matching"
         readonly property var volumeUnits: window.hasCurrentSynthesisLayout() && window.synthesisUnits.length
                                            ? window.synthesisUnits : phonemeEditor.units
 

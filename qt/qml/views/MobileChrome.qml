@@ -513,25 +513,27 @@ Item {
             return root.backend.voicebanks.length ? 0 : -1;
         }
 
+        readonly property var defaultModels: SettingsIO.defaultModels(root.backend)
+
         function validDefaultModelId(value) {
             const id = String(value || "none");
             if (id === "none")
                 return id;
-            for (let index = 0; index < root.backend.models.length; ++index) {
-                if (root.backend.models[index].id === id)
+            for (let index = 0; index < settingsDialog.defaultModels.length; ++index) {
+                if (settingsDialog.defaultModels[index].id === id)
                     return id;
             }
-            return root.backend.models.length ? root.backend.models[0].id : "none";
+            return settingsDialog.defaultModels.length ? settingsDialog.defaultModels[0].id : "none";
         }
 
         function defaultModelIndex() {
             if (settingsDraft.defaultModelId === "none")
                 return 0;
-            for (let index = 0; index < root.backend.models.length; ++index) {
-                if (root.backend.models[index].id === settingsDraft.defaultModelId)
+            for (let index = 0; index < settingsDialog.defaultModels.length; ++index) {
+                if (settingsDialog.defaultModels[index].id === settingsDraft.defaultModelId)
                     return index + 1;
             }
-            return root.backend.models.length ? 1 : 0;
+            return settingsDialog.defaultModels.length ? 1 : 0;
         }
 
         function audioOutputDeviceModel() {
@@ -1005,7 +1007,7 @@ Item {
                                     model: [{
                                         id: "none",
                                         display_name: root.window.translator.tr("main.modelNone")
-                                    }].concat(root.backend.models)
+                                    }].concat(settingsDialog.defaultModels)
                                     textRole: "display_name"
                                     valueRole: "id"
                                     currentIndex: settingsDialog.defaultModelIndex()

@@ -272,6 +272,11 @@ const defaults = {
     exportAllShortcut: "Ctrl+Shift+E"
 };
 
+function defaultModels(backend) {
+    return Array.from(backend.models || []).filter(
+                model => !String(model.language || "").length || String(model.language).toLowerCase() === "ja");
+}
+
 function reset(draft, field, backend) {
     if (field === "exportDirectory") {
         draft.exportDirectory = backend && backend.defaultExportDirectory !== undefined

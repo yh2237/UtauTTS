@@ -502,7 +502,7 @@ Item {
                 model.setProperty(0, "renderer", original);
             }
 
-            function test_methodChangeDropsMoraEditsAndUndoRestoresThem() {
+            function test_languageChangeDropsMoraEditsAndUndoRestoresThem() {
                 const model = appWindow.utterancesModel;
                 const edited = {
                     language: "ja", phonemizer: "auto", method: "waveform-synthesis",
@@ -519,9 +519,10 @@ Item {
                 verify(appWindow.buildSynthesisRequest(model.get(0)).manual_pitch !== undefined);
 
                 appWindow.updateSpeechMethod("reference-matching");
+                compare(model.get(0).method, "waveform-synthesis");
+                appWindow.updateSpeechLanguage("en", "auto");
                 const switched = model.get(0);
-                compare(switched.method, "reference-matching");
-                compare(switched.language, "en");
+                compare(switched.method, "waveform-synthesis");
                 for (const key of ["moraeJson", "pointsJson", "pitchFramesJson", "moraDurationsJson",
                                    "moraPositionsJson", "autoPointsJson"])
                     compare(switched[key], "[]", key);
@@ -535,6 +536,45 @@ Item {
                 const restored = model.get(0);
                 for (const key in edited)
                     compare(restored[key], edited[key], key);
+            }
+
+            function test_methodChangeKeepsMoraEdits() {
+                const model = manualTimingUtterance("waveform-synthesis", "en");
+                const method = findChild(appWindow.contentItem, "methodCombo");
+                tryCompare(method, "count", 2);
+                compare(method.currentValue, "waveform-synthesis");
+                model.setProperty(0, "phonemeOverridesJson", '[{"position":0,"role":"mora","volume":50}]');
+                appWindow.clearEditHistory();
+
+                appWindow.updateSpeechMethod("reference-matching");
+                compare(model.get(0).moraDurationsJson, "[100,200,120]");
+                compare(model.get(0).phonemeOverridesJson, "[]");
+                tryCompare(method, "currentValue", "reference-matching");
+                appWindow.undo();
+                compare(model.get(0).method, "waveform-synthesis");
+                compare(JSON.parse(model.get(0).phonemeOverridesJson).length, 1);
+                tryCompare(method, "currentValue", "waveform-synthesis");
+                verify(!appWindow.canUndo);
+            }
+
+            function test_automaticMethodFollowsVoicebankLanguage() {
+                const model = manualTimingUtterance("waveform-synthesis", "en");
+                const banks = testBackend.voicebanks;
+                const bankId = model.get(0).voicebankId;
+                testBackend.voicebanks = [{id: "ja-bank", name: "ja", suggested_language: "ja"},
+                                          {id: "en-bank", name: "en", suggested_language: "en"},
+                                          {id: "en-other", name: "en 2", suggested_language: "en"}];
+                appWindow.updateVoicebank("en-bank");
+                compare(model.get(0).method, "waveform-synthesis");
+                appWindow.updateVoicebank("ja-bank");
+                compare(model.get(0).method, "reference-matching");
+                appWindow.updateVoicebank("en-bank");
+                compare(model.get(0).method, "waveform-synthesis");
+                appWindow.updateSpeechMethod("reference-matching");
+                appWindow.updateVoicebank("en-other");
+                compare(model.get(0).method, "reference-matching");
+                testBackend.voicebanks = banks;
+                model.setProperty(0, "voicebankId", bankId);
             }
 
             function manualTimingUtterance(method, language) {

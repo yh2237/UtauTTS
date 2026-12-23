@@ -80,79 +80,10 @@ ScrollView {
                 model: window.appBackend.voicebanks
                 textRole: "name"
                 valueRole: "id"
-                onActivated: window.groupHistoryChange("voicebank:" + window.current().utteranceId, () => {
-                window.updateUtteranceField("voicebankId", currentValue);
-                const voice = window.voicebankById(currentValue);
-                window.utterancesModel.setProperty(window.selectedIndex, "imagePath", voice ? voice.image_path : "");
-                if (voice && voice.suggested_language && !String(window.current().content || "").trim().length) {
-                    const language = String(voice.suggested_language);
-                    const phonemizer = "auto";
-                    const method = window.defaultMethod(language);
-                    window.utterancesModel.setProperty(window.selectedIndex, "method", method);
-                    window.updateSpeechLanguage(language, phonemizer);
-                    Qt.callLater(function() {
-                        window.selectCombo(methodCombo, method);
-                        window.selectCombo(speechLanguageCombo, language);
-                        window.selectCombo(phonemizerCombo, phonemizer);
-                    });
-                }
-
-                const item = window.current();
-                if (!window.voicebankHasColor(currentValue, item.color || "")) {
-                    const options = window.voicebankTypeOptions(currentValue);
-                    window.updateUtteranceField("color", options.length ? options[0].color : "");
-                }
-                Qt.callLater(() => window.selectCombo(colorCombo,
-                        window.typeIdForColor(currentValue, window.current().color || "")));
-                })
-            }
-        }
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Theme.spacingSmall
-            Label {
-                text: window.translator.tr("main.param.method")
-                font.pixelSize: editor.labelFontSize
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-            }
-            ComboBox {
-                id: methodCombo
-                objectName: "methodCombo"
-                Layout.fillWidth: true
-                Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
-                font.pixelSize: editor.controlFontSize
-                model: window.methodOptions()
-                textRole: "display_name"
-                valueRole: "id"
-                onActivated: window.updateSpeechMethod(currentValue)
-            }
-        }
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Theme.spacingSmall
-            Label {
-                text: window.translator.tr("main.param.language")
-                font.pixelSize: editor.labelFontSize
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-            }
-            ComboBox {
-                id: speechLanguageCombo
-                Layout.fillWidth: true
-                Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
-                font.pixelSize: editor.controlFontSize
-                model: window.languageOptions(methodCombo.currentValue)
-                textRole: "display_name"
-                valueRole: "id"
                 onActivated: {
-                    const selectedPhonemizer = "auto";
-                    window.updateSpeechLanguage(currentValue, selectedPhonemizer);
-                    Qt.callLater(function() {
-                        window.selectCombo(phonemizerCombo, selectedPhonemizer);
-                    });
+                    window.updateVoicebank(currentValue);
+                    Qt.callLater(() => window.selectCombo(colorCombo,
+                            window.typeIdForColor(currentValue, window.current().color || "")));
                 }
             }
         }
@@ -181,6 +112,28 @@ ScrollView {
                             currentIndex, window.current().color || "");
                     window.updateUtteranceField("color", type ? type.color : "");
                 }
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spacingSmall
+            Label {
+                text: window.translator.tr("main.param.language")
+                font.pixelSize: editor.labelFontSize
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
+            ComboBox {
+                id: speechLanguageCombo
+                objectName: "speechLanguageCombo"
+                Layout.fillWidth: true
+                Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
+                font.pixelSize: editor.controlFontSize
+                model: window.languageOptions(editor.currentLanguage)
+                textRole: "display_name"
+                valueRole: "id"
+                onActivated: window.updateSpeechLanguage(currentValue, "auto")
             }
         }
 
@@ -444,6 +397,30 @@ ScrollView {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
+            visible: editor.referenceMatching || window.referenceLanguages().length > 0
+            Label {
+                text: window.translator.tr("main.param.method")
+                font.pixelSize: editor.labelFontSize
+                elide: Text.ElideRight
+                Layout.fillWidth: true
+            }
+            ComboBox {
+                id: methodCombo
+                objectName: "methodCombo"
+                Layout.fillWidth: true
+                Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
+                font.pixelSize: editor.controlFontSize
+                model: window.methodOptions(editor.currentLanguage, editor.currentMethod)
+                enabled: count > 1
+                textRole: "display_name"
+                valueRole: "id"
+                onActivated: window.updateSpeechMethod(currentValue)
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Theme.spacingSmall
             Label {
                 text: window.translator.tr("main.param.phonemizer")
                 font.pixelSize: editor.labelFontSize
@@ -455,8 +432,7 @@ ScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
                 font.pixelSize: editor.controlFontSize
-                model: window.phonemizerOptions(window.utterancesModel.count
-                        ? window.current().language || "ja" : "ja")
+                model: window.phonemizerOptions(editor.currentLanguage)
                 textRole: "display_name"
                 valueRole: "id"
                 onActivated: window.updateUtteranceField("phonemizer", currentValue)
@@ -503,8 +479,7 @@ ScrollView {
                 model: [{
                     id: "none",
                     display_name: window.translator.tr("main.modelNone")
-                }].concat(window.modelsForLanguage(window.utterancesModel.count
-                        ? window.current().language || "ja" : "ja"))
+                }].concat(window.modelsForLanguage(editor.currentLanguage))
                 textRole: "display_name"
                 valueRole: "id"
                 onActivated: window.updateUtteranceField("modelId", currentValue)

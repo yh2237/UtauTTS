@@ -212,15 +212,20 @@ Item {
                 compare(Platform.hasNativeFileDialog, false);
                 compare(Platform.supportsUpdateCheck, false);
                 compare(Platform.supportsReferenceIndexBuild, false);
-                compare(appWindow.methodOptions().map(option => option.id), ["waveform-synthesis"]);
-                compare(appWindow.languageOptions("reference-matching").length, 0);
+                compare(appWindow.methodOptions("en", "").map(option => option.id), ["waveform-synthesis"]);
+                compare(appWindow.languageOptions("ja").map(option => option.id), ["ja", "en"]);
+                compare(appWindow.languageOptions("zh").map(option => option.id), ["ja", "en", "zh"]);
+                compare(appWindow.methodOptions("en", "reference-matching").map(option => option.id),
+                        ["waveform-synthesis", "reference-matching"]);
                 compare(appWindow.rendererAvailable("classic"), false);
                 compare(appWindow.availableRendererOptions().map(renderer => renderer.id), ["world"]);
 
-                testBackend.referenceProviders = [{id: "kokoro-en", language: "en", display_name: "Kokoro-82M"}];
-                compare(appWindow.methodOptions().map(option => option.id),
+                testBackend.referenceProviders = [{id: "kokoro-en", language: "en"}, {id: "kokoro-zh", language: "zh"}];
+                compare(appWindow.methodOptions("ja", "").map(option => option.id), ["waveform-synthesis"]);
+                compare(appWindow.methodOptions("en", "").map(option => option.id),
                         ["waveform-synthesis", "reference-matching"]);
-                compare(appWindow.languageOptions("reference-matching").map(option => option.id), ["en"]);
+                compare(appWindow.methodOptions("zh", "").map(option => option.id), ["reference-matching"]);
+                compare(appWindow.languageOptions("ja").map(option => option.id), ["ja", "en", "zh"]);
 
                 Platform.setTestPlatform("web");
                 compare(Platform.isWeb, true);

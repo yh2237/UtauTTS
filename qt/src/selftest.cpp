@@ -100,20 +100,32 @@ bool captureInterface(QObject *rootObject, QQuickWindow *window, QQuickWindow *s
             settle();
         }
     }
-    // 参照照合のときだけ出る欄も撮る。カードは変えず、欄の選択だけ切り替えて戻す。
-    if (QObject *method = rootObject->findChild<QObject *>(QStringLiteral("methodCombo"))) {
-        const QVariant selected = method->property("currentIndex");
-        int reference = -1;
-        QMetaObject::invokeMethod(method, "indexOfValue", Q_RETURN_ARG(int, reference),
-                                  Q_ARG(QVariant, QStringLiteral("reference-matching")));
-        if (reference >= 0) {
-            method->setProperty("currentIndex", reference);
+    const QSize size = window->size();
+    window->resize(size.width(), 1100);
+    const auto captureSpeech = [&](const char *function, const QVariantList &arguments, const QString &name) {
+        if (arguments.size() == 1)
+            QMetaObject::invokeMethod(rootObject, function, Q_ARG(QVariant, arguments[0]));
+        else if (arguments.size() == 2)
+            QMetaObject::invokeMethod(rootObject, function, Q_ARG(QVariant, arguments[0]), Q_ARG(QVariant, arguments[1]));
+        settle();
+        window->grabWindow().save(output.filePath(name));
+    };
+    captureSpeech("", {}, QStringLiteral("speech-ja.png"));
+    captureSpeech("updateSpeechLanguage", {"en", "auto"}, QStringLiteral("speech-en.png"));
+    captureSpeech("updateSpeechMethod", {"reference-matching"}, QStringLiteral("speech-en-reference.png"));
+    captureSpeech("updateSpeechLanguage", {"zh", "auto"}, QStringLiteral("speech-zh.png"));
+    captureSpeech("updateSpeechLanguage", {"ja", "auto"}, QStringLiteral("speech-ja-restored.png"));
+    if (QObject *combo = rootObject->findChild<QObject *>(QStringLiteral("speechLanguageCombo"))) {
+        if (auto *popup = combo->property("popup").value<QObject *>()) {
+            QMetaObject::invokeMethod(popup, "open");
             settle();
-            window->grabWindow().save(output.filePath(QStringLiteral("reference-matching.png")));
-            method->setProperty("currentIndex", selected);
-            settle();
+            window->grabWindow().save(output.filePath(QStringLiteral("speech-languages.png")));
+            QMetaObject::invokeMethod(popup, "close");
         }
     }
+    QMetaObject::invokeMethod(rootObject, "resetHistory", Q_ARG(QVariant, false));
+    window->resize(size);
+    settle();
     if (QObject *tabs = rootObject->findChild<QObject *>(QStringLiteral("pitchModeTabs"))) {
         tabs->setProperty("currentIndex", 1);
         settle();
@@ -148,9 +160,11 @@ bool captureInterface(QObject *rootObject, QQuickWindow *window, QQuickWindow *s
     }
     if (QObject *tabs = settings->findChild<QObject *>(QStringLiteral("synthesisTabs"))) {
         settings->setProperty("currentPage", 1);
-        tabs->setProperty("currentIndex", 1);
-        settle();
-        settings->grabWindow().save(output.filePath(QStringLiteral("settings-synthesis-native.png")));
+        for (int index = 1; index < tabs->property("titles").toList().size(); ++index) {
+            tabs->setProperty("currentIndex", index);
+            settle();
+            settings->grabWindow().save(output.filePath(QStringLiteral("settings-synthesis-%1.png").arg(index)));
+        }
         tabs->setProperty("currentIndex", 0);
         settings->setProperty("currentPage", 0);
     }

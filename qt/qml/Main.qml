@@ -1194,6 +1194,10 @@ ApplicationWindow {
     }
 
     function groupHistoryChange(key, change) {
+        if (window.historyGroupKey.length) {
+            change();
+            return;
+        }
         window.historyGroupKey = key;
         window.historyGroupStarted = false;
         try {
@@ -1329,13 +1333,14 @@ ApplicationWindow {
 
     function defaultPhonemizer(language) { return core.defaultPhonemizer(language); }
 
-    function defaultMethod(language) { return core.defaultMethod(language); }
+    function defaultMethod(language, voicebankId) { return core.defaultMethod(language, voicebankId); }
     function normalizeMethod(method, language) { return core.normalizeMethod(method, language); }
     function normalizeModelId(id, language) { return core.normalizeModelId(id, language); }
 
-    function methodOptions() { return core.methodOptions(); }
+    function methodOptions(language, selectedMethod) { return core.methodOptions(language, selectedMethod); }
 
-    function languageOptions(method) { return core.languageOptions(method); }
+    function languageOptions(selectedLanguage) { return core.languageOptions(selectedLanguage); }
+    function referenceLanguages() { return core.referenceLanguages(); }
 
     function phonemizerOptions(language) { return core.phonemizerOptions(language); }
 
@@ -1357,6 +1362,10 @@ ApplicationWindow {
 
     function updateSpeechLanguage(language, phonemizer) {
         UtteranceEdit.updateSpeechLanguage(window.editContext, language, phonemizer);
+    }
+
+    function updateVoicebank(voicebankId) {
+        UtteranceEdit.updateVoicebank(window.editContext, voicebankId);
     }
 
     function updateSpeechMethod(method) {

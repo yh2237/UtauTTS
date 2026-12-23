@@ -458,7 +458,7 @@ void Backend::synthesize(const QVariantMap &input) {
     setBusy(true);
     setError({});
     startReferenceIndexTracking();
-    callAsync("synthesize", request, [this, outputPath, previewText, cacheKey, requestedMethod, requestedModelId](const QVariantMap &result) {
+    callAsync("synthesize", request, [this, outputPath, previewText, cacheKey, requestedMethod, requestedModelId, methodName](const QVariantMap &result) {
                 const bool canceled = std::exchange(m_synthesisCancelRequested, false);
                 setBusy(false);
                 if (result.contains("_error") && canceled) {
@@ -488,8 +488,7 @@ void Backend::synthesize(const QVariantMap &input) {
                     }
                     const QString method = result.value("method").toString();
                     if (requestedMethod.isEmpty() && !method.isEmpty())
-                        appendLog(tr("方式: %1").arg(method == QStringLiteral("waveform-synthesis") ? tr("波形合成")
-                                : method == QStringLiteral("reference-matching") ? tr("参照照合") : method));
+                        appendLog(tr("方式: %1").arg(methodName(method)));
                     const QString device = result.value("feature_device").toString();
                     if (!device.isEmpty() && device != m_synthesisDevice) {
                         m_synthesisDevice = device;

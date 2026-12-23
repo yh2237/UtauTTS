@@ -73,7 +73,6 @@ function updateUnitFlags(ctx, targets, before, after) {
 function updateSpeechLanguage(ctx, language, phonemizer) {
     const host = ctx.window;
     const utterances = ctx.utterances;
-    const editorContent = ctx.editorContent;
     if (!utterances.count)
         return;
     const item = current(ctx);
@@ -83,6 +82,8 @@ function updateSpeechLanguage(ctx, language, phonemizer) {
     const languageChanged = item.language !== language;
     utterances.setProperty(host.selectedIndex, "language", language);
     utterances.setProperty(host.selectedIndex, "phonemizer", phonemizer);
+    if (languageChanged)
+        utterances.setProperty(host.selectedIndex, "method", host.defaultMethod(language, item.voicebankId));
     utterances.setProperty(host.selectedIndex, "modelId", host.defaultModelIdForLanguage(language));
     utterances.setProperty(host.selectedIndex, "reading", "");
     utterances.setProperty(host.selectedIndex, "moraeJson", "[]");
@@ -101,39 +102,61 @@ function updateSpeechLanguage(ctx, language, phonemizer) {
     markUtteranceDirty(ctx, host.selectedIndex);
     if (languageChanged)
         syncEditors(ctx, current(ctx));
-    ctx.qt.callLater(function() {
-        selectCombo(editorContent.modelCombo, current(ctx).modelId);
-    });
+    ctx.qt.callLater(function() { syncSpeechCombos(ctx); });
     host.analyzeUtterance(host.selectedIndex);
+}
+
+function updateVoicebank(ctx, voicebankId) {
+    const host = ctx.window;
+    if (!ctx.utterances.count)
+        return;
+    const item = current(ctx);
+    const language = String(item.language || "ja");
+    const automaticMethod = host.normalizeMethod(item.method, language) === host.defaultMethod(language, item.voicebankId);
+    host.groupHistoryChange("voicebank:" + item.utteranceId, function() {
+        updateUtteranceField(ctx, "voicebankId", voicebankId);
+        const voice = host.voicebankById(voicebankId);
+        ctx.utterances.setProperty(host.selectedIndex, "imagePath", voice ? voice.image_path || "" : "");
+        if (voice && voice.suggested_language && !String(item.content || "").trim().length)
+            updateSpeechLanguage(ctx, String(voice.suggested_language), "auto");
+        if (automaticMethod)
+            updateSpeechMethod(ctx, host.defaultMethod(item.language || "ja", voicebankId));
+        if (!host.voicebankHasColor(voicebankId, item.color || "")) {
+            const options = host.voicebankTypeOptions(voicebankId);
+            updateUtteranceField(ctx, "color", options.length ? options[0].color : "");
+        }
+    });
 }
 
 function updateSpeechMethod(ctx, method) {
     const host = ctx.window;
-    const editorContent = ctx.editorContent;
     if (!ctx.utterances.count)
         return;
     const item = current(ctx);
-    const normalized = String(method || host.defaultMethod(item.language || "ja"));
-    if (item.method !== normalized)
-        host.beginHistoryChange("speech:" + item.utteranceId, true);
-    ctx.utterances.setProperty(host.selectedIndex, "method", normalized);
-    const options = host.languageOptions(normalized);
     const language = String(item.language || "ja");
-    let supported = false;
-    for (let index = 0; index < options.length; ++index) {
-        if (options[index].id === language) {
-            supported = true;
-            break;
-        }
-    }
-    if (!supported && options.length) {
-        updateSpeechLanguage(ctx, options[0].id, "auto");
-        selectCombo(editorContent.phonemizerCombo, "auto");
-    }
-    ctx.qt.callLater(function() {
-        selectCombo(editorContent.speechLanguageCombo, current(ctx).language || "ja");
-        selectCombo(editorContent.phonemizerCombo, current(ctx).phonemizer || "auto");
+    const next = host.normalizeMethod(method, language);
+    if (host.normalizeMethod(item.method, language) === next)
+        return;
+    host.groupHistoryChange("speech:" + item.utteranceId, function() {
+        updateUtteranceField(ctx, "method", next);
+        updateUtteranceField(ctx, "modelId", host.defaultModelIdForLanguage(language));
     });
+    host.clearSynthesisView();
+    ctx.qt.callLater(function() { syncSpeechCombos(ctx); });
+}
+
+function syncSpeechCombos(ctx) {
+    const host = ctx.window;
+    const editorContent = ctx.editorContent;
+    const item = current(ctx);
+    if (!item)
+        return;
+    const language = String(item.language || "ja");
+    selectCombo(editorContent.speechLanguageCombo, language);
+    selectCombo(editorContent.methodCombo, host.normalizeMethod(item.method, language));
+    selectCombo(editorContent.phonemizerCombo, item.phonemizer || host.defaultPhonemizer(language));
+    selectCombo(editorContent.modelCombo, item.modelId);
+    editorContent.syncRendererControls();
 }
 
 function updateUtteranceField(ctx, name, value) {
@@ -155,15 +178,15 @@ function updateUtteranceField(ctx, name, value) {
         utterances.setProperty(host.selectedIndex, "moraPositionsJson", JSON.stringify(timing.positions));
     }
     utterances.setProperty(host.selectedIndex, name, value);
-    if (["voicebankId", "modelId", "aliasPolicy", "phonemizer", "tone", "color", "moraDuration", "pauseDuration",
-         "intonation", "applyPitch"].indexOf(name) >= 0)
+    if (["voicebankId", "method", "modelId", "aliasPolicy", "phonemizer", "tone", "color", "moraDuration",
+         "pauseDuration", "intonation", "applyPitch"].indexOf(name) >= 0)
         clearAutomaticProsody(ctx, host.selectedIndex);
     if (name === "moraDuration")
         editorContent.pitchEditor.defaultMoraDuration = value;
     else if (name === "pauseDuration")
         editorContent.pitchEditor.defaultPauseDuration = value;
     markUtteranceDirty(ctx, host.selectedIndex);
-    if (["voicebankId", "modelId", "aliasPolicy", "phonemizer"].indexOf(name) >= 0)
+    if (["voicebankId", "method", "modelId", "aliasPolicy", "phonemizer"].indexOf(name) >= 0)
         utterances.setProperty(host.selectedIndex, "phonemeOverridesJson", "[]");
     if (name === "phonemizer" || name === "voicebankId") {
         utterances.setProperty(host.selectedIndex, "reading", "");
@@ -172,7 +195,7 @@ function updateUtteranceField(ctx, name, value) {
     }
     if (["renderer", "resampler", "wavtool"].indexOf(name) >= 0)
         host.flagRevision += 1;
-    if (["voicebankId", "aliasPolicy", "modelId", "tone", "color", "moraDuration",
+    if (["voicebankId", "method", "aliasPolicy", "modelId", "tone", "color", "moraDuration",
          "pauseDuration", "intonation", "applyPitch"].indexOf(name) >= 0) {
         host.requestMissingProsodyPreview(host.selectedIndex);
     }
@@ -452,11 +475,7 @@ function selectUtterance(ctx, index, preservePlaybackQueue) {
     editorContent.intonationSlider.value = item.intonation;
     syncEditors(ctx, item);
     selectCombo(editorContent.voiceCombo, item.voicebankId);
-    selectCombo(editorContent.speechLanguageCombo, item.language || "ja");
-    selectCombo(editorContent.methodCombo,
-                host.normalizeMethod(item.method, item.language || "ja"));
-    selectCombo(editorContent.phonemizerCombo,
-                item.phonemizer || host.defaultPhonemizer(item.language || "ja"));
+    syncSpeechCombos(ctx);
     ctx.qt.callLater(function() {
         if (host.selectedIndex !== index || !ctx.utterances.count)
             return;
@@ -465,8 +484,6 @@ function selectUtterance(ctx, index, preservePlaybackQueue) {
                 host.typeIdForColor(selected.voicebankId, selected.color || ""));
     });
     selectCombo(editorContent.aliasPolicyCombo, host.normalizeAliasPolicy(item.aliasPolicy));
-    selectCombo(editorContent.modelCombo, item.modelId);
-    editorContent.syncRendererControls();
     host.requestMissingProsodyPreview(index);
 }
 
@@ -661,7 +678,7 @@ function addUtterance(ctx, markDirty) {
         content: "",
         language: language,
         phonemizer: phonemizer,
-        method: host.defaultMethod(language),
+        method: host.defaultMethod(language, voice ? voice.id : ""),
         reading: "",
         moraeJson: "[]",
         pointsJson: "[]",
@@ -838,6 +855,7 @@ function assignDefaultVoicebank(ctx, suppressDirty) {
                 const language = String(voice.suggested_language);
                 utterances.setProperty(i, "language", language);
                 utterances.setProperty(i, "phonemizer", "auto");
+                utterances.setProperty(i, "method", host.defaultMethod(language, voice.id));
                 utterances.setProperty(i, "modelId", host.defaultModelIdForLanguage(language));
             }
             markUtteranceDirty(ctx, i, suppressDirty !== true);
