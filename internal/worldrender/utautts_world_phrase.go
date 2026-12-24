@@ -657,6 +657,8 @@ func analyzeWorldUnit(engine worldEngine, item Unit, samples []float64, sampleRa
 		return cachedWorldUnit{}, err
 	}
 
+	applyVoicingStrength(trimmed, sampleRate, &features)
+
 	left := startFrame - trimStart
 	length := endFrame - startFrame
 	features, err = sliceWorldFeatures(features, left, length)
