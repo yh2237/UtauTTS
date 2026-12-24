@@ -7,11 +7,11 @@ import (
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/phoneprosody"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
-	"github.com/yh2237/UtauTTS/internal/speechtiming"
 )
 
 const (
@@ -19,14 +19,7 @@ const (
 	englishSyllablePitchSmoothingMS = 40
 )
 
-type englishPhone struct {
-	mora           linguistics.Mora
-	function       bool
-	word           string
-	startMS, endMS float64
-}
-
-func englishPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, question bool) (*render.PitchCurve, error) {
+func englishPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64) (*render.PitchCurve, error) {
 	if cfg.NoDefaultPitch || cfg.IntonationStrength <= 0 {
 		return nil, nil
 	}
@@ -37,52 +30,42 @@ func englishPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.M
 		}
 		return nil, fmt.Errorf("prosody model %q supports language %q, not %q", cfg.ProsodyModel.ID, language, linguistics.LanguageEnglish)
 	}
-	path := cfg.ProsodyModelPath
-	if path != "" && !strings.EqualFold(filepath.Ext(path), ".safetensors") {
+	if path := cfg.ProsodyModelPath; path != "" && !strings.EqualFold(filepath.Ext(path), ".safetensors") {
 		return nil, fmt.Errorf("prosody model %q is not an English prosody model", path)
 	}
-	model, err := speechtiming.DefaultEnglishProsodyFromFile(path)
+	model, err := englishProsodyModel(cfg)
 	if err != nil {
 		return nil, err
 	}
-	cents := make([]float64, int(math.Ceil(durationMS/10))+1)
+	phones, starts, err := englishTimedPhones(cfg, morae, timings)
+	if err != nil {
+		return nil, err
+	}
+	cents := make([]float64, int(math.Ceil(durationMS/phoneprosody.FrameMS))+1)
 	written := make([]bool, len(cents))
-	phones := englishPhones(cfg, morae, timings)
-	for start := 0; start < len(phones); {
-		end := start
-		for end < len(phones) && !englishSentenceEnd(phones[end].mora) {
-			end++
+	for _, sentence := range englishSentences(cfg.Text, morae, phones, starts) {
+		offset := sentence.Phones[0].StartMS
+		for i := range sentence.Phones {
+			sentence.Phones[i].StartMS -= offset
+			sentence.Phones[i].EndMS -= offset
 		}
-		sentence := speechtiming.EnglishSentence{Question: question, Exclaim: englishIsExclamation(cfg.Text)}
-		if end < len(phones) {
-			pause := phones[end].mora
-			sentence.Question = pause.PauseKind == linguistics.PauseKindQuestion
-			sentence.Exclaim = pause.Text == "!" || pause.Text == "！"
-		}
-		for start < end && phones[start].mora.Pause {
-			start++
-		}
-		if start < end {
-			offset := phones[start].startMS
-			sentence.Tokens = englishTokens(phones[start:end], offset)
-			first := int(math.Round(offset / 10))
-			values := model.Cents(sentence)
-			if !isEnglishPhoneGranularity(morae) {
-				speech := make([]bool, len(values))
-				for _, token := range sentence.Tokens {
-					for t := max(0, int(math.Round(token.StartMS/10))); !token.Pause && t < min(len(values), int(math.Round(token.EndMS/10))); t++ {
-						speech[t] = true
-					}
-				}
-				values = prosody.SmoothPitchPhrases(values, speech, 10, englishSyllablePitchSmoothingMS)
-			}
-			for t, value := range values {
-				if index := first + t; index >= 0 && index < len(cents) {
-					cents[index], written[index] = value, true
+		values := model.Cents(sentence.Sentence)
+		if !isEnglishPhoneGranularity(morae) {
+			speech := make([]bool, len(values))
+			for _, phone := range sentence.Phones {
+				first, end := int(math.Round(phone.StartMS/phoneprosody.FrameMS)), int(math.Round(phone.EndMS/phoneprosody.FrameMS))
+				for t := max(0, first); !phone.Pause && t < min(len(values), end); t++ {
+					speech[t] = true
 				}
 			}
+			values = prosody.SmoothPitchPhrases(values, speech, phoneprosody.FrameMS, englishSyllablePitchSmoothingMS)
 		}
-		start = end + 1
+		first := int(math.Round(offset / phoneprosody.FrameMS))
+		for t, value := range values {
+			if index := first + t; index >= 0 && index < len(cents) {
+				cents[index], written[index] = value, true
+			}
+		}
 	}
 	last := -1
 	for t := range cents {
@@ -104,59 +87,35 @@ func englishPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.M
 	for t := range cents {
 		cents[t] = cents[t]*factor + englishPitchOffsetCents*min(1, factor)
 	}
-	return &render.PitchCurve{FrameMS: 10, Cents: cents}, nil
+	return &render.PitchCurve{FrameMS: phoneprosody.FrameMS, Cents: cents}, nil
 }
 
-func englishSentenceEnd(m linguistics.Mora) bool {
-	return m.Pause && (m.PauseKind == linguistics.PauseKindPeriod || m.PauseKind == linguistics.PauseKindQuestion)
-}
-
-func englishTokens(phones []englishPhone, offset float64) []speechtiming.EnglishToken {
-	tokens := make([]speechtiming.EnglishToken, len(phones))
-	for i, p := range phones {
-		token := speechtiming.EnglishToken{Pause: p.mora.Pause, StartMS: p.startMS - offset, EndMS: p.endMS - offset}
-		if !p.mora.Pause {
-			token.Phone, token.Stress = englishPhoneSymbol(p.mora.Text), p.mora.Stress
-			token.Word, token.WordText = p.mora.WordIndex, p.word
-			token.Function, token.Question = p.function, englishWhWords[p.word]
-			if len(p.mora.Phones) > 0 {
-				token.Role = p.mora.Phones[0].Role
-			}
-		}
-		tokens[i] = token
-	}
-	return tokens
-}
-
-func englishPhones(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming) []englishPhone {
-	function, words := mapEnglishWordFunctionFlags(cfg.Text, morae)
-	expanded, starts := splitEnglishPhones(morae)
-	phones := make([]englishPhone, len(expanded))
-	for i := range morae {
-		end := len(expanded)
-		if i+1 < len(morae) {
-			end = starts[i+1]
-		}
-		for j := starts[i]; j < end; j++ {
-			phones[j] = englishPhone{mora: expanded[j], function: function[i], word: words[i], startMS: timings[i].StartMS, endMS: timings[i].StartMS + timings[i].DurationMS}
+func englishTimedPhones(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming) ([]phoneprosody.Phone, []int, error) {
+	phones, starts := englishPhones(cfg.Text, morae)
+	for i, timing := range timings {
+		for j := starts[i]; j < starts[i+1]; j++ {
+			phones[j].StartMS, phones[j].EndMS = timing.StartMS, timing.StartMS+timing.DurationMS
 		}
 	}
-	lengths := englishProfile{}.PhoneLengthsMS(cfg, morae)
-	if lengths == nil {
-		return phones
+	if isEnglishPhoneGranularity(morae) {
+		return phones, starts, nil
+	}
+	lengths, err := (englishProfile{}).PhoneLengthsMS(cfg, morae)
+	if err != nil {
+		return nil, nil, err
 	}
 	j := 0
 	for _, timing := range plan.VowelAlignedPhones(morae, lengths, timings) {
-		for phones[j].mora.Pause {
+		for phones[j].Pause {
 			j++
 		}
-		phones[j].startMS, phones[j].endMS = timing.StartMS, timing.StartMS+timing.DurationMS
+		phones[j].StartMS, phones[j].EndMS = timing.StartMS, timing.StartMS+timing.DurationMS
 		j++
 	}
 	for j := range phones[:len(phones)-1] {
-		if phones[j].mora.Pause {
-			phones[j].endMS = phones[j+1].startMS
+		if phones[j].Pause {
+			phones[j].EndMS = phones[j+1].StartMS
 		}
 	}
-	return phones
+	return phones, starts, nil
 }

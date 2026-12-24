@@ -16,7 +16,7 @@ func installDoctorModels(t *testing.T, root, repoModels string) {
 	}
 	for _, name := range []string{
 		"frame-intonation-tcn-v12.json",
-		"english-prosody-v5.safetensors",
+		"english-prosody-v6.safetensors",
 		"english-acoustic-v1.safetensors",
 		"speech-timing-target-v1.safetensors",
 	} {

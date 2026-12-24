@@ -18,12 +18,12 @@ func TestJapaneseProfileSkipsContextDurationHeuristicWithLearnedDuration(t *test
 		}
 	}
 	cfg := Config{ContextDuration: true, ContextDurationStrength: 1}
-	legacy := (japaneseProfile{}).AdjustPredictions(cfg, nil, morae, input(), features)
+	legacy, _ := (japaneseProfile{}).AdjustPredictions(cfg, nil, morae, input(), features)
 	if reflect.DeepEqual(legacy, input()) {
 		t.Fatal("legacy context duration heuristic did not change predictions")
 	}
 	model := &prosody.Model{MoraDuration: &prosody.MoraDurationModel{}}
-	learned := (japaneseProfile{}).AdjustPredictions(cfg, model, morae, input(), features)
+	learned, _ := (japaneseProfile{}).AdjustPredictions(cfg, model, morae, input(), features)
 	if !reflect.DeepEqual(learned, input()) {
 		t.Fatalf("learned duration predictions were adjusted by heuristic: %+v", learned)
 	}

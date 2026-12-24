@@ -39,6 +39,10 @@ func buildSynthesisPlan(cfg Config, profile languageProfile, bank *voicebank.Ban
 			predictions[i].PitchFactor = factor
 		}
 	}
+	phoneLengths, err := profile.PhoneLengthsMS(cfg, morae)
+	if err != nil {
+		return nil, false, err
+	}
 	// 短いモーラでは不要な原音解析を避ける。
 	stretchAdapt := stretchAdaptEnabled(cfg) && profile.SupportsStretchAdapt()
 	synthesisPlan, err := plan.Build(bank, reading, morae, selections, plan.Config{
@@ -56,7 +60,7 @@ func buildSynthesisPlan(cfg Config, profile languageProfile, bank *voicebank.Ban
 		MetadataOnly:       settings.NormalizeRenderer(cfg.Renderer) == render.RendererClassic,
 		SingleCV:           singleCV,
 		StretchAdapt:       stretchAdapt,
-		PhoneLengthsMS:     profile.PhoneLengthsMS(cfg, morae),
+		PhoneLengthsMS:     phoneLengths,
 	})
 	if err != nil {
 		return nil, false, fmt.Errorf("build synthesis plan: %w", err)

@@ -57,7 +57,7 @@ type ModelRoleStatus struct {
 	Path      string `json:"path,omitempty"`
 }
 
-const EnglishProsodyID = "english-prosody-v5"
+const EnglishProsodyID = "english-prosody-v6"
 
 var requiredModelRoles = []ModelRole{
 	{Kind: "prosody", Language: linguistics.LanguageJapanese, DefaultID: "frame-intonation-tcn-v12"},

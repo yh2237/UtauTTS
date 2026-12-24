@@ -9,6 +9,19 @@ import (
 	"github.com/yh2237/UtauTTS/internal/prosody"
 )
 
+func englishFactors(t *testing.T, text string, morae []linguistics.Mora) []float64 {
+	t.Helper()
+	predictions, err := englishProfile{}.AdjustPredictions(Config{Text: text}, nil, morae, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	factors := make([]float64, len(predictions))
+	for i, p := range predictions {
+		factors[i] = p.DurationFactor
+	}
+	return factors
+}
+
 func TestEnglishProfileStressDuration(t *testing.T) {
 	morae := []linguistics.Mora{
 		{Language: "en", WordIndex: 0, Text: "dh", Consonant: "dh", Phones: []linguistics.Phone{{Symbol: "dh", Role: "onset"}}},
@@ -18,21 +31,20 @@ func TestEnglishProfileStressDuration(t *testing.T) {
 		{Language: "en", WordIndex: 1, Text: "l", Consonant: "l", Phones: []linguistics.Phone{{Symbol: "l", Role: "coda"}}},
 		{Language: "en", WordIndex: 1, Text: "d", Consonant: "d", WordEnd: true, Phones: []linguistics.Phone{{Symbol: "d", Role: "coda"}}},
 	}
-	cfg := Config{Text: "The world."}
-	preds := englishProfile{}.AdjustPredictions(cfg, nil, morae, nil, nil)
+	preds := englishFactors(t, "The world.", morae)
 	if len(preds) != len(morae) {
 		t.Fatalf("got %d predictions, want %d", len(preds), len(morae))
 	}
-	if preds[1].DurationFactor >= 0.50 {
-		t.Fatalf("unstressed function vowel duration = %.2f, want < 0.50", preds[1].DurationFactor)
+	if preds[1] >= 0.50 {
+		t.Fatalf("unstressed function vowel duration = %.2f, want < 0.50", preds[1])
 	}
-	if preds[3].DurationFactor <= 1.35 {
-		t.Fatalf("stressed phrase-final vowel duration = %.2f, want > 1.35", preds[3].DurationFactor)
+	if preds[3] <= 2*preds[1] {
+		t.Fatalf("stressed phrase-final vowel duration = %.2f, want > 2 times the unstressed %.2f", preds[3], preds[1])
 	}
-	medial := englishProfile{}.AdjustPredictions(cfg, nil, append(morae,
-		linguistics.Mora{Language: "en", WordIndex: 2, Text: "ih", Vowel: "ih", Stress: 1, StressKnown: true, WordEnd: true, Phones: []linguistics.Phone{{Symbol: "ih", Role: "nucleus"}}}), nil, nil)
-	if preds[5].DurationFactor <= 1.5*medial[5].DurationFactor {
-		t.Fatalf("final coda duration = %.2f, want > 1.5 times the medial %.2f", preds[5].DurationFactor, medial[5].DurationFactor)
+	medial := englishFactors(t, "The world is.", append(morae,
+		linguistics.Mora{Language: "en", WordIndex: 2, Text: "ih", Vowel: "ih", Stress: 1, StressKnown: true, WordEnd: true, Phones: []linguistics.Phone{{Symbol: "ih", Role: "nucleus"}}}))
+	if preds[5] <= 1.5*medial[5] {
+		t.Fatalf("final coda duration = %.2f, want > 1.5 times the medial %.2f", preds[5], medial[5])
 	}
 }
 
@@ -45,9 +57,9 @@ func TestEnglishProfilePitchCurveQuestionVsDeclarative(t *testing.T) {
 		cfg := Config{Text: text, IntonationStrength: 4}
 		timings := make([]prosody.MoraTiming, len(u.Morae))
 		cursor := 0.0
-		for i, p := range (englishProfile{}).AdjustPredictions(cfg, nil, u.Morae, nil, nil) {
+		for i, factor := range englishFactors(t, text, u.Morae) {
 			if !u.Morae[i].Pause {
-				timings[i] = prosody.MoraTiming{StartMS: cursor, DurationMS: p.DurationFactor * 120}
+				timings[i] = prosody.MoraTiming{StartMS: cursor, DurationMS: factor * 120}
 				cursor += timings[i].DurationMS
 			} else {
 				timings[i] = prosody.MoraTiming{StartMS: cursor}
@@ -79,10 +91,9 @@ func TestEnglishPreFortisClipping(t *testing.T) {
 		{Language: "en", WordIndex: 0, Text: "ae", Vowel: "ae", Stress: 1, StressKnown: true, Phones: []linguistics.Phone{{Symbol: "ae", Role: "nucleus"}}},
 		{Language: "en", WordIndex: 0, Text: "d", Consonant: "d", WordEnd: true, Phones: []linguistics.Phone{{Symbol: "d", Role: "coda"}}},
 	}
-	pCat := englishProfile{}.AdjustPredictions(Config{Text: "Cat."}, nil, cat, nil, nil)
-	pCad := englishProfile{}.AdjustPredictions(Config{Text: "Cad."}, nil, cad, nil, nil)
-	if pCat[1].DurationFactor >= pCad[1].DurationFactor {
-		t.Fatalf("pre-fortis vowel %.2f should be shorter than pre-voiced vowel %.2f", pCat[1].DurationFactor, pCad[1].DurationFactor)
+	pCat, pCad := englishFactors(t, "Cat.", cat), englishFactors(t, "Cad.", cad)
+	if pCat[1] >= pCad[1] {
+		t.Fatalf("pre-fortis vowel %.2f should be shorter than pre-voiced vowel %.2f", pCat[1], pCad[1])
 	}
 }
 
@@ -92,9 +103,12 @@ func TestEnglishPhonesPlaceSyllableOnsetsBeforeNotes(t *testing.T) {
 		{Language: "en", Text: "k ey p", Vowel: "ey", Stress: 1, Phones: []linguistics.Phone{phone("k", "onset"), phone("ey", "nucleus"), phone("p", "coda")}},
 		{Language: "en", WordIndex: 1, Text: "k aa d", Vowel: "aa", Stress: 1, Phones: []linguistics.Phone{phone("k", "onset"), phone("aa", "nucleus"), phone("d", "coda")}},
 	}
-	phones := englishPhones(Config{Text: "Cape Cod."}, morae, []prosody.MoraTiming{{StartMS: 0, DurationMS: 220}, {StartMS: 220, DurationMS: 250}})
-	if len(phones) != 6 || phones[0].startMS >= 0 || phones[1].startMS != 0 || phones[3].startMS <= phones[2].startMS ||
-		math.Abs(phones[4].startMS-220) > 1e-6 || math.Abs(phones[5].endMS-470) > 1e-6 {
+	phones, _, err := englishTimedPhones(Config{Text: "Cape Cod."}, morae, []prosody.MoraTiming{{StartMS: 0, DurationMS: 220}, {StartMS: 220, DurationMS: 250}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(phones) != 6 || phones[0].StartMS >= 0 || phones[1].StartMS != 0 || phones[3].StartMS <= phones[2].StartMS ||
+		math.Abs(phones[4].StartMS-220) > 1e-6 || math.Abs(phones[5].EndMS-470) > 1e-6 {
 		t.Fatalf("got %+v", phones)
 	}
 }

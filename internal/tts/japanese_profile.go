@@ -29,18 +29,20 @@ func (japaneseProfile) PhoneTiming(_ Config, morae []linguistics.Mora, singleCV 
 	return languagePhoneWeights(morae), "language-phone-v1"
 }
 
-func (japaneseProfile) PhoneLengthsMS(Config, []linguistics.Mora) [][]float64 { return nil }
+func (japaneseProfile) PhoneLengthsMS(Config, []linguistics.Mora) ([][]float64, error) {
+	return nil, nil
+}
 
 func (japaneseProfile) PhoneLevelsDB(Config, []linguistics.Mora) []float64 { return nil }
 
-func (japaneseProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) []prosody.Prediction {
+func (japaneseProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) ([]prosody.Prediction, error) {
 	if model != nil && model.HasMoraDuration() {
-		return predictions
+		return predictions, nil
 	}
 	if cfg.ProsodyPitchOnly {
-		return predictions
+		return predictions, nil
 	}
-	return applyJapaneseContextDuration(cfg, morae, features, predictions, finalPhraseIsQuestion(cfg.Text))
+	return applyJapaneseContextDuration(cfg, morae, features, predictions, finalPhraseIsQuestion(cfg.Text)), nil
 }
 
 func (japaneseProfile) DefaultPitchCurve(_ Config, _ []linguistics.Mora, _ []prosody.MoraTiming, _ float64, _ bool) (*render.PitchCurve, error) {

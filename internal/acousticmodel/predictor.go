@@ -3,6 +3,8 @@ package acousticmodel
 import (
 	"math"
 	"slices"
+
+	"github.com/yh2237/UtauTTS/internal/nn"
 )
 
 const (
@@ -28,28 +30,28 @@ type Phone struct {
 type predictor struct {
 	phones                   map[string]int
 	phone, role, stress      []float32
-	phoneInput, frameInput   linear
-	phoneBlocks, frameBlocks []block
-	norm                     layerNorm
-	output                   linear
+	phoneInput, frameInput   nn.Linear
+	phoneBlocks, frameBlocks []nn.Block
+	norm                     nn.LayerNorm
+	output                   nn.Linear
 }
 
-func (w *weights) predictor(symbols []string) predictor {
+func loadPredictor(w *nn.Weights, symbols []string) predictor {
 	phones := make(map[string]int, len(symbols))
 	for i, symbol := range symbols {
 		phones[symbol] = i
 	}
 	return predictor{
 		phones:      phones,
-		phone:       w.values("predictor.phone.weight", len(symbols), predictorWidth),
-		role:        w.values("predictor.role.weight", predictorRoles, predictorWidth),
-		stress:      w.values("predictor.stress.weight", predictorStresses, predictorWidth),
-		phoneInput:  w.linear("predictor.phone_input", predictorWidth, 5),
-		frameInput:  w.linear("predictor.frame_input", predictorWidth, 9),
-		phoneBlocks: w.blocks("predictor.phone_blocks", predictorWidth, 5, 1, 1, 1, 1),
-		frameBlocks: w.blocks("predictor.frame_blocks", predictorWidth, 9, 1, 2, 1, 3, 1, 1),
-		norm:        w.layerNorm("predictor.norm", predictorWidth),
-		output:      w.linear("predictor.output", predictorOutputs, predictorWidth),
+		phone:       w.Values("predictor.phone.weight", len(symbols), predictorWidth),
+		role:        w.Values("predictor.role.weight", predictorRoles, predictorWidth),
+		stress:      w.Values("predictor.stress.weight", predictorStresses, predictorWidth),
+		phoneInput:  w.Linear("predictor.phone_input", predictorWidth, 5),
+		frameInput:  w.Linear("predictor.frame_input", predictorWidth, nn.SpanFeatures),
+		phoneBlocks: w.Blocks("predictor.phone_blocks", predictorWidth, 5, 1, 1, 1, 1),
+		frameBlocks: w.Blocks("predictor.frame_blocks", predictorWidth, 9, 1, 2, 1, 3, 1, 1),
+		norm:        w.LayerNorm("predictor.norm", predictorWidth),
+		output:      w.Linear("predictor.output", predictorOutputs, predictorWidth),
 	}
 }
 
@@ -98,7 +100,7 @@ func (p predictor) predict(phones []Phone) (coefficients, levelsDB []float64, vo
 	context := p.phoneContext(segments)
 	start := segments[0].startMS
 	frames := int((segments[len(segments)-1].endMS - start) / frameMS)
-	inputs, at := make([]float32, 0, frames*9), make([]int, frames)
+	inputs, at := make([]float32, 0, frames*nn.SpanFeatures), make([]int, frames)
 	current := 0
 	for frame := range at {
 		ms := start + float64(frame)*frameMS
@@ -106,23 +108,18 @@ func (p predictor) predict(phones []Phone) (coefficients, levelsDB []float64, vo
 			current++
 		}
 		at[frame] = current
-		length, after, before := segments[current].lengthMS(), ms-segments[current].startMS, segments[current].endMS-ms
-		for _, v := range [9]float64{
-			after / length, clamp(after, 0, 200) / 100, clamp(before, 0, 200) / 100, math.Log(length / 80),
-			math.Exp(-after / 20), math.Exp(-before / 20), math.Exp(-after / 60), math.Exp(-before / 60), 1,
-		} {
-			inputs = append(inputs, float32(v))
-		}
+		span := nn.SpanPosition(segments[current].startMS, segments[current].endMS, ms)
+		inputs = append(inputs, span[:]...)
 	}
-	state := p.frameInput.apply(inputs)
+	state := p.frameInput.Apply(inputs)
 	for frame, i := range at {
-		add(state[frame*predictorWidth:], context[i*predictorWidth:(i+1)*predictorWidth])
+		nn.Add(state[frame*predictorWidth:], context[i*predictorWidth:(i+1)*predictorWidth])
 	}
 	for _, block := range p.frameBlocks {
-		block.apply(state)
+		block.Apply(state)
 	}
-	p.norm.apply(state)
-	output := p.output.apply(state)
+	p.norm.Apply(state)
+	output := p.output.Apply(state)
 	for row := range slices.Chunk(output[int(-start/frameMS)*predictorOutputs:], predictorOutputs) {
 		for _, v := range row[:modelOrders] {
 			coefficients = append(coefficients, float64(v))
@@ -149,15 +146,15 @@ func (p predictor) phoneContext(segments []segment) []float32 {
 	for i, s := range segments {
 		inputs = append(inputs, length(i), length(i-1), length(i+1), flag(s.wordStart), flag(s.wordEnd))
 	}
-	state := p.phoneInput.apply(inputs)
+	state := p.phoneInput.Apply(inputs)
 	for i, s := range segments {
 		row := state[i*predictorWidth : (i+1)*predictorWidth]
-		add(row, p.phone[s.phone*predictorWidth:(s.phone+1)*predictorWidth])
-		add(row, p.role[s.role*predictorWidth:(s.role+1)*predictorWidth])
-		add(row, p.stress[s.stress*predictorWidth:(s.stress+1)*predictorWidth])
+		nn.Add(row, p.phone[s.phone*predictorWidth:(s.phone+1)*predictorWidth])
+		nn.Add(row, p.role[s.role*predictorWidth:(s.role+1)*predictorWidth])
+		nn.Add(row, p.stress[s.stress*predictorWidth:(s.stress+1)*predictorWidth])
 	}
 	for _, block := range p.phoneBlocks {
-		block.apply(state)
+		block.Apply(state)
 	}
 	return state
 }

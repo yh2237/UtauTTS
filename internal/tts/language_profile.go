@@ -23,9 +23,9 @@ type languageProfile interface {
 	InnerPauseFactors() map[string]float64
 	// 無効時はnilを返す。
 	PhoneTiming(cfg Config, morae []linguistics.Mora, singleCV bool) ([][]float64, string)
-	PhoneLengthsMS(cfg Config, morae []linguistics.Mora) [][]float64
+	PhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error)
 	PhoneLevelsDB(cfg Config, morae []linguistics.Mora) []float64
-	AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) []prosody.Prediction
+	AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) ([]prosody.Prediction, error)
 	DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, question bool) (*render.PitchCurve, error)
 	ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, durationMS float64, question bool) *render.PitchCurve
 	EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error)
@@ -65,12 +65,14 @@ func (defaultWaveformProfile) PhoneTiming(Config, []linguistics.Mora, bool) ([][
 	return nil, ""
 }
 
-func (defaultWaveformProfile) PhoneLengthsMS(Config, []linguistics.Mora) [][]float64 { return nil }
+func (defaultWaveformProfile) PhoneLengthsMS(Config, []linguistics.Mora) ([][]float64, error) {
+	return nil, nil
+}
 
 func (defaultWaveformProfile) PhoneLevelsDB(Config, []linguistics.Mora) []float64 { return nil }
 
-func (defaultWaveformProfile) AdjustPredictions(_ Config, _ *prosody.Model, _ []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame) []prosody.Prediction {
-	return predictions
+func (defaultWaveformProfile) AdjustPredictions(_ Config, _ *prosody.Model, _ []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame) ([]prosody.Prediction, error) {
+	return predictions, nil
 }
 
 func (defaultWaveformProfile) DefaultPitchCurve(_ Config, _ []linguistics.Mora, _ []prosody.MoraTiming, _ float64, _ bool) (*render.PitchCurve, error) {
@@ -102,8 +104,7 @@ func predictMorae(cfg Config, profile languageProfile, model *prosody.Model, mor
 			}
 		}
 	}
-	predictions = profile.AdjustPredictions(cfg, model, morae, predictions, features)
-	return predictions, nil
+	return profile.AdjustPredictions(cfg, model, morae, predictions, features)
 }
 
 func resolveProsodyModelForProfile(cfg Config, profile languageProfile) (*prosody.Model, error) {

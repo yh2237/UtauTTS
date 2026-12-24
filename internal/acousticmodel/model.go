@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/modelstore"
+	"github.com/yh2237/UtauTTS/internal/nn"
 	"github.com/yh2237/UtauTTS/internal/safetensors"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 )
@@ -30,10 +31,10 @@ func load(data []byte) (*Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	w := &weights{tensors: tensors}
-	model := &Model{ID: metadata["id"], predictor: w.predictor(strings.Fields(metadata["phones"])), normalizer: w.normalizer()}
-	if w.err != nil {
-		return nil, fmt.Errorf("acoustic model: %w", w.err)
+	w := nn.NewWeights(tensors)
+	model := &Model{ID: metadata["id"], predictor: loadPredictor(w, strings.Fields(metadata["phones"])), normalizer: loadNormalizer(w)}
+	if err := w.Err(); err != nil {
+		return nil, fmt.Errorf("acoustic model: %w", err)
 	}
 	return model, nil
 }

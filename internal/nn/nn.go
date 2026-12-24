@@ -1,4 +1,4 @@
-package acousticmodel
+package nn
 
 import (
 	"fmt"
@@ -11,12 +11,16 @@ import (
 	"github.com/yh2237/gograd/tensor"
 )
 
-type weights struct {
+type Weights struct {
 	tensors map[string]safetensors.Tensor
 	err     error
 }
 
-func (w *weights) values(name string, shape ...int) []float32 {
+func NewWeights(tensors map[string]safetensors.Tensor) *Weights { return &Weights{tensors: tensors} }
+
+func (w *Weights) Err() error { return w.err }
+
+func (w *Weights) Values(name string, shape ...int) []float32 {
 	value := w.tensors[name]
 	if slices.Equal(value.Shape, shape) {
 		return value.Data
@@ -31,21 +35,21 @@ func (w *weights) values(name string, shape ...int) []float32 {
 	return make([]float32, count)
 }
 
-type linear struct {
+type Linear struct {
 	inputs int
 	weight *tensor.PackedB
 	bias   []float32
 }
 
-func (w *weights) linear(name string, outputs, inputs int) linear {
-	return linear{
+func (w *Weights) Linear(name string, outputs, inputs int) Linear {
+	return Linear{
 		inputs: inputs,
-		weight: tensor.PackB(w.values(name+".weight", outputs, inputs), outputs, inputs, true),
-		bias:   w.values(name+".bias", outputs),
+		weight: tensor.PackB(w.Values(name+".weight", outputs, inputs), outputs, inputs, true),
+		bias:   w.Values(name+".bias", outputs),
 	}
 }
 
-func (l linear) apply(x []float32) []float32 {
+func (l Linear) Apply(x []float32) []float32 {
 	rows, width := len(x)/l.inputs, len(l.bias)
 	y := make([]float32, rows*width)
 	tensor.SGEMMPacked(y, x, l.weight, rows, runtime.GOMAXPROCS(0))
@@ -57,13 +61,13 @@ func (l linear) apply(x []float32) []float32 {
 	return y
 }
 
-type layerNorm struct{ scale, bias []float32 }
+type LayerNorm struct{ scale, bias []float32 }
 
-func (w *weights) layerNorm(name string, width int) layerNorm {
-	return layerNorm{scale: w.values(name+".weight", width), bias: w.values(name+".bias", width)}
+func (w *Weights) LayerNorm(name string, width int) LayerNorm {
+	return LayerNorm{scale: w.Values(name+".weight", width), bias: w.Values(name+".bias", width)}
 }
 
-func (n layerNorm) apply(x []float32) {
+func (n LayerNorm) Apply(x []float32) {
 	parallelRows(x, len(n.bias), func(_ int, row []float32) {
 		mean, variance := 0.0, 0.0
 		for _, v := range row {
@@ -80,30 +84,30 @@ func (n layerNorm) apply(x []float32) {
 	})
 }
 
-type block struct {
+type Block struct {
 	dilation        int
 	kernel, bias    []float32
-	norm            layerNorm
-	expand, project linear
+	norm            LayerNorm
+	expand, project Linear
 }
 
-func (w *weights) blocks(name string, width, taps int, dilations ...int) []block {
-	result := make([]block, len(dilations))
+func (w *Weights) Blocks(name string, width, taps int, dilations ...int) []Block {
+	result := make([]Block, len(dilations))
 	for i, dilation := range dilations {
 		prefix := fmt.Sprintf("%s.%d.", name, i)
-		result[i] = block{
+		result[i] = Block{
 			dilation: dilation,
-			kernel:   w.values(prefix+"conv.weight", taps, width),
-			bias:     w.values(prefix+"conv.bias", width),
-			norm:     w.layerNorm(prefix+"norm", width),
-			expand:   w.linear(prefix+"expand", 2*width, width),
-			project:  w.linear(prefix+"project", width, 2*width),
+			kernel:   w.Values(prefix+"conv.weight", taps, width),
+			bias:     w.Values(prefix+"conv.bias", width),
+			norm:     w.LayerNorm(prefix+"norm", width),
+			expand:   w.Linear(prefix+"expand", 2*width, width),
+			project:  w.Linear(prefix+"project", width, 2*width),
 		}
 	}
 	return result
 }
 
-func (b block) apply(x []float32) {
+func (b Block) Apply(x []float32) {
 	width := len(b.bias)
 	frames, taps := len(x)/width, len(b.kernel)/width
 	y := make([]float32, len(x))
@@ -120,17 +124,32 @@ func (b block) apply(x []float32) {
 			}
 		}
 	})
-	b.norm.apply(y)
-	y = b.expand.apply(y)
+	b.norm.Apply(y)
+	y = b.expand.Apply(y)
 	parallelRows(y, 2*width, func(_ int, row []float32) {
 		for i, v := range row {
 			row[i] = float32(0.5 * float64(v) * (1 + math.Erf(float64(v)/math.Sqrt2)))
 		}
 	})
-	add(x, b.project.apply(y))
+	Add(x, b.project.Apply(y))
 }
 
-func add(x, y []float32) {
+const SpanFeatures = 9
+
+func SpanPosition(startMS, endMS, atMS float64) [SpanFeatures]float32 {
+	length, after, before := max(1, endMS-startMS), atMS-startMS, endMS-atMS
+	near := func(ms float64) float64 { return min(max(0, ms), 200) / 100 }
+	var result [SpanFeatures]float32
+	for i, v := range [SpanFeatures]float64{
+		after / length, near(after), near(before), math.Log(length / 80),
+		math.Exp(-after / 20), math.Exp(-before / 20), math.Exp(-after / 60), math.Exp(-before / 60), 1,
+	} {
+		result[i] = float32(v)
+	}
+	return result
+}
+
+func Add(x, y []float32) {
 	for i, v := range y {
 		x[i] += v
 	}

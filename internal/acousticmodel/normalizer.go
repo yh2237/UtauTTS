@@ -1,6 +1,9 @@
 package acousticmodel
 
-import "github.com/yh2237/UtauTTS/internal/spectralenvelope"
+import (
+	"github.com/yh2237/UtauTTS/internal/nn"
+	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
+)
 
 const (
 	normalizerWidth  = 160
@@ -10,19 +13,19 @@ const (
 
 type normalizer struct {
 	cepstrum []float32
-	input    linear
-	blocks   []block
-	norm     layerNorm
-	output   linear
+	input    nn.Linear
+	blocks   []nn.Block
+	norm     nn.LayerNorm
+	output   nn.Linear
 }
 
-func (w *weights) normalizer() normalizer {
+func loadNormalizer(w *nn.Weights) normalizer {
 	return normalizer{
-		cepstrum: w.values("normalizer.cepstrum.weight", normalizerOrders, spectralenvelope.Bands),
-		input:    w.linear("normalizer.input", normalizerWidth, normalizerInputs),
-		blocks:   w.blocks("normalizer.blocks", normalizerWidth, 7, 1, 1, 2, 2, 1),
-		norm:     w.layerNorm("normalizer.norm", normalizerWidth),
-		output:   w.linear("normalizer.output", modelOrders, normalizerWidth),
+		cepstrum: w.Values("normalizer.cepstrum.weight", normalizerOrders, spectralenvelope.Bands),
+		input:    w.Linear("normalizer.input", normalizerWidth, normalizerInputs),
+		blocks:   w.Blocks("normalizer.blocks", normalizerWidth, 7, 1, 1, 2, 2, 1),
+		norm:     w.LayerNorm("normalizer.norm", normalizerWidth),
+		output:   w.Linear("normalizer.output", modelOrders, normalizerWidth),
 	}
 }
 
@@ -52,12 +55,12 @@ func (n normalizer) normalize(track spectralenvelope.Track, levelsDB []float64) 
 		}
 		inputs = append(inputs, float32(clamp(level, -60, 5)/15), voiced, 1)
 	}
-	state := n.input.apply(inputs)
+	state := n.input.Apply(inputs)
 	for _, block := range n.blocks {
-		block.apply(state)
+		block.Apply(state)
 	}
-	n.norm.apply(state)
-	output := n.output.apply(state)
+	n.norm.Apply(state)
+	output := n.output.Apply(state)
 	result := make([]float64, len(output))
 	for i, v := range output {
 		result[i] = float64(v)

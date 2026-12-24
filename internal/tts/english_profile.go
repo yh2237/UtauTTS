@@ -33,12 +33,14 @@ func (englishProfile) PhoneTiming(_ Config, _ []linguistics.Mora, _ bool) ([][]f
 	return nil, ""
 }
 
-func (englishProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) [][]float64 {
+func (englishProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error) {
 	if isEnglishPhoneGranularity(morae) {
-		return nil
+		return nil, nil
 	}
-	function, _ := mapEnglishWordFunctionFlags(cfg.Text, morae)
-	lengths := englishPhoneLengthsMS(morae, function)
+	lengths, err := englishPhoneLengthsMS(cfg, morae)
+	if err != nil {
+		return nil, err
+	}
 	if cfg.MoraDurationMS > 0 {
 		for _, values := range lengths {
 			for k := range values {
@@ -46,7 +48,7 @@ func (englishProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) [][]f
 			}
 		}
 	}
-	return lengths
+	return lengths, nil
 }
 
 func (englishProfile) PhoneLevelsDB(cfg Config, morae []linguistics.Mora) []float64 {
@@ -54,18 +56,18 @@ func (englishProfile) PhoneLevelsDB(cfg Config, morae []linguistics.Mora) []floa
 	return englishPhoneLevelsDB(morae, function)
 }
 
-func (englishProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame) []prosody.Prediction {
+func (englishProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame) ([]prosody.Prediction, error) {
 	if model != nil || len(morae) == 0 {
-		return predictions
+		return predictions, nil
 	}
-	return englishRulePredictions(cfg, morae, predictions)
+	return englishPredictions(cfg, morae, predictions)
 }
 
-func (englishProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, question bool) (*render.PitchCurve, error) {
+func (englishProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, _ bool) (*render.PitchCurve, error) {
 	if len(morae) == 0 || len(timings) != len(morae) || durationMS <= 0 {
 		return nil, nil
 	}
-	return englishPitchCurve(cfg, morae, timings, durationMS, question)
+	return englishPitchCurve(cfg, morae, timings, durationMS)
 }
 
 func (englishProfile) ApplyBoundaryTone(_ Config, curve *render.PitchCurve, _ float64, _ bool) *render.PitchCurve {
@@ -158,39 +160,39 @@ func isEnglishCodaMora(m linguistics.Mora) bool {
 	return len(m.Phones) == 1 && m.Phones[0].Role == "coda"
 }
 
-func englishRulePredictions(cfg Config, morae []linguistics.Mora, existing []prosody.Prediction) []prosody.Prediction {
-	preds := make([]prosody.Prediction, len(morae))
-	copy(preds, existing)
-	for i := range preds {
-		if preds[i].DurationFactor <= 0 {
-			preds[i].DurationFactor = 1
+func englishPredictions(cfg Config, morae []linguistics.Mora, existing []prosody.Prediction) ([]prosody.Prediction, error) {
+	predictions := make([]prosody.Prediction, len(morae))
+	copy(predictions, existing)
+	for i := range predictions {
+		if predictions[i].DurationFactor <= 0 {
+			predictions[i].DurationFactor = 1
 		}
 	}
 	if cfg.ProsodyPitchOnly {
-		return preds
+		return predictions, nil
 	}
 
-	isFunc, _ := mapEnglishWordFunctionFlags(cfg.Text, morae)
-	phoneMode := isEnglishPhoneGranularity(morae)
-	var syllables []float64
-	if !phoneMode {
-		syllables = englishSyllableDurationsMS(morae, englishPhoneLengthsMS(morae, isFunc))
+	lengths, err := englishPhoneLengthsMS(cfg, morae)
+	if err != nil {
+		return nil, err
 	}
-
+	durations := make([]float64, len(morae))
+	if isEnglishPhoneGranularity(morae) {
+		for i := range morae {
+			durations[i] = lengths[i][0]
+		}
+	} else {
+		for i, duration := range englishSyllableDurationsMS(morae, lengths) {
+			durations[i] = max(60, duration)
+		}
+	}
 	for i, m := range morae {
-		if m.Pause {
-			continue
+		switch {
+		case m.Pause && lengths[i][0] > 0:
+			predictions[i].DurationFactor *= lengths[i][0] / plan.DefaultPauseDurationMS
+		case !m.Pause:
+			predictions[i].DurationFactor *= durations[i] / m.LengthScale() / plan.DefaultMoraDurationMS
 		}
-		var dur float64
-		if phoneMode {
-			dur = englishPhoneDurationMS(morae, i, isFunc[i])
-		} else {
-			dur = max(60, syllables[i])
-		}
-		if m.DurationScale > 0 {
-			dur /= m.DurationScale
-		}
-		preds[i].DurationFactor *= dur / plan.DefaultMoraDurationMS
 	}
-	return preds
+	return predictions, nil
 }
