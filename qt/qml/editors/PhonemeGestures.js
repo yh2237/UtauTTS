@@ -106,14 +106,13 @@ function previewDrag(editor, x, y, snap, shift) {
             positions = moved;
             durations = editor.durationsForPositions(moved, g.durations);
         }
-        // 音程は、動かした先の時刻の基準から求めるので、位置を先に書き換える。
         editor.gestureLayout = {positions: positions.slice(), durations: durations.slice()};
-        let values = g.points.slice();
+        const values = g.points.slice();
         if (g.lock !== "timing") {
             const midi = g.midi + editor.yToMidi(y) - g.anchorMidi;
             const offset = (shift ? Math.round(midi) : editor.snapMidi(midi, snap)) - g.midi;
             for (const note of g.notes)
-                values = editor.pointsWithNoteMidi(note, g.midis[note] + offset, values);
+                editor.setNoteMidiInPlace(note, g.midis[note] + offset, values);
         }
         editor.timingEditor.points = values;
     }

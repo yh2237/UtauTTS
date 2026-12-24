@@ -221,6 +221,7 @@ ApplicationWindow {
     property int pendingProsodyRevision: -1
     property int pendingProsodyPreviewIndex: -1
     property bool pendingProsodyPreviewRefresh: false
+    property var pendingAnalysisById: ({})
     property bool saveRequestPending: false
     property bool saveWithSidecars: false
     property bool saveToExportDirectory: false
@@ -650,8 +651,22 @@ ApplicationWindow {
             const requestId = window.appBackend.analysisRequestId;
             const sourceText = window.appBackend.analysisSourceText;
             const index = window.utteranceIndex(requestId);
-            if (index < 0 || utterances.get(index).content !== sourceText)
+            if (index < 0)
                 return;
+            const item = utterances.get(index);
+            if (item.content !== sourceText)
+                return;
+            const expected = (window.pendingAnalysisById || {})[requestId];
+            if (expected) {
+                const remaining = Object.assign({}, window.pendingAnalysisById);
+                delete remaining[requestId];
+                window.pendingAnalysisById = remaining;
+                if (expected.invalidated
+                        || QmlCore.normalizeLanguage(item.language) !== expected.language
+                        || window.resolvedPhonemizer(item.language, item.phonemizer, item.voicebankId) !== expected.phonemizer
+                        || String(item.voicebankId || "") !== expected.voicebankId)
+                    return;
+            }
             const analysis = JSON.parse(window.appBackend.analysisJson);
             const pronunciationChanged = window.applyPronunciation(index, analysis.reading,
                                                                    window.copySequence(analysis.morae));
@@ -1361,10 +1376,18 @@ ApplicationWindow {
         const item = utterances.get(index);
         if (!item.content.trim())
             return;
+        const resolved = window.resolvedPhonemizer(item.language, item.phonemizer, item.voicebankId);
+        const pending = Object.assign({}, window.pendingAnalysisById || {});
+        pending[item.utteranceId] = {
+            content: item.content,
+            language: QmlCore.normalizeLanguage(item.language),
+            phonemizer: resolved,
+            voicebankId: String(item.voicebankId || "")
+        };
+        window.pendingAnalysisById = pending;
         window.appBackend.analyzeSpeech(item.content, item.utteranceId,
                                         item.language,
-                                        window.resolvedPhonemizer(item.language, item.phonemizer,
-                                                                 item.voicebankId),
+                                        resolved,
                                         item.voicebankId || "");
     }
 

@@ -242,11 +242,12 @@ QtObject {
     }
 
     function defaultMethod(language, voicebankId) {
+        const target = QmlCore.normalizeLanguage(language);
         const voice = core.voicebankById(voicebankId || "");
-        const recorded = String((voice || {}).suggested_language || language);
-        if (recorded !== language && core.referenceLanguages().indexOf(language) >= 0)
+        const recorded = QmlCore.normalizeLanguage((voice || {}).suggested_language || target);
+        if (recorded !== target && core.referenceLanguages().indexOf(target) >= 0)
             return core.referenceMethod;
-        return String(core.languageMethods(language)[0] || "");
+        return String(core.languageMethods(target)[0] || "");
     }
 
     // 保存済みのプロジェクトには古い識別子が入っているため、今の名前へ直す。
@@ -302,11 +303,13 @@ QtObject {
     function resolvedPhonemizer(language, phonemizer, voicebankId) {
         if (phonemizer && phonemizer !== "auto")
             return phonemizer;
+        const target = QmlCore.normalizeLanguage(language);
         const voice = core.voicebankById(voicebankId || "");
-        if (voice && String(voice.suggested_language || "") === language
+        if (voice && voice.suggested_language
+                && QmlCore.normalizeLanguage(voice.suggested_language) === target
                 && voice.suggested_phonemizer)
             return String(voice.suggested_phonemizer);
-        return core.defaultPhonemizer(language);
+        return core.defaultPhonemizer(target);
     }
 
     function voicebankTypeOptions(id, selectedColor) {
