@@ -124,6 +124,7 @@ func (b *Bank) candidateLayersDiagnostic(morae []linguistics.Mora, cfg ResolveCo
 	search := candidateContext{
 		metadataOnly: cfg.MetadataOnly, bank: b, policy: policy, affix: affix, hasAffix: hasAffix, subbank: subbank,
 		requestedTone: requestedTone, resolvedTone: resolvedTone,
+		validated: make(map[oto.Entry]EntryValidation),
 	}
 	previousVowel := ""
 	phraseStart := true
@@ -157,4 +158,5 @@ type candidateContext struct {
 	subbank       Subbank
 	requestedTone string
 	resolvedTone  string
+	validated     map[oto.Entry]EntryValidation
 }

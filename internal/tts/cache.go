@@ -73,6 +73,7 @@ type prosodyComputation struct {
 
 type prosodyComputationKey struct {
 	text, reading, language, phonemizer string
+	model                               *prosody.Model
 	modelPath, voicebankPath            string
 	openJTalkPath, openJTalkDictionary  string
 	settings                            string
@@ -120,7 +121,7 @@ func prosodyComputationKeyFor(cfg Config) prosodyComputationKey {
 		cfg.Tone, cfg.Color)
 	return prosodyComputationKey{
 		text: cfg.Text, reading: cfg.Reading, language: cfg.Language, phonemizer: cfg.Phonemizer,
-		modelPath: cfg.ProsodyModelPath, voicebankPath: cfg.VoicebankPath,
+		model: cfg.ProsodyModel, modelPath: cfg.ProsodyModelPath, voicebankPath: cfg.VoicebankPath,
 		openJTalkPath: cfg.OpenJTalkPath, openJTalkDictionary: cfg.OpenJTalkDictionaryPath,
 		settings:          settings,
 		dictionaryHash:    hashStringMap(cfg.Dictionary),

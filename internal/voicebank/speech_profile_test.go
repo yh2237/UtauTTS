@@ -1,14 +1,16 @@
 package voicebank
 
 import (
-	"github.com/yh2237/UtauTTS/internal/oto"
-	"github.com/yh2237/UtauTTS/internal/wavfile"
-	"github.com/yh2237/audiodsp/wav"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/yh2237/UtauTTS/internal/oto"
+	"github.com/yh2237/UtauTTS/internal/wavfile"
+	"github.com/yh2237/audiodsp/wav"
 )
 
 func TestSpeechProfileBoundedAndInvalidated(t *testing.T) {
@@ -102,5 +104,39 @@ func TestHighFrequencySpeechActivity(t *testing.T) {
 	p := measureSpeechProfile(wave, rate, oto.Entry{}, SpeechProfile{})
 	if p.ActivityConfidence <= 0 || p.ActivityStartMS < 4 || p.ActivityStartMS > 12 || p.ActivityEndMS < 95 {
 		t.Fatalf("missed frication: %+v", p)
+	}
+}
+
+func TestCalibrateSpeechEvictsSingleEntryAtCapacity(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.wav")
+	if err := wavfile.Write(path, &wav.PCM{SampleRate: 16000, Channels: 1, Data: make([]int16, 1600)}); err != nil {
+		t.Fatal(err)
+	}
+	bank := &Bank{speechProfiles: make(map[oto.Entry]SpeechProfile, 4096)}
+	for i := range 4096 {
+		bank.speechProfiles[oto.Entry{Filename: path, Alias: fmt.Sprintf("a%d", i)}] = SpeechProfile{Version: 4}
+	}
+	_ = bank.CalibrateSpeech(oto.Entry{Filename: path, Alias: "extra"})
+	if got := len(bank.speechProfiles); got != 4096 {
+		t.Fatalf("speechProfiles len = %d, want 4096", got)
+	}
+}
+
+func BenchmarkRecommendCVVCEnhanced(b *testing.B) {
+	bank := &Bank{
+		Entries:   make(map[string][]oto.Entry, 1000),
+		PrefixMap: make(map[string]Affix, 200),
+	}
+	for i := range 1000 {
+		bank.Entries[fmt.Sprintf("a k%d", i)] = []oto.Entry{{Alias: fmt.Sprintf("a k%d", i)}}
+	}
+	for i := range 200 {
+		bank.PrefixMap[fmt.Sprintf("C%d", i)] = Affix{Prefix: fmt.Sprintf("p%d_", i), Suffix: fmt.Sprintf("_s%d", i)}
+	}
+	_ = bank.RecommendCVVCEnhanced()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		_ = bank.RecommendCVVCEnhanced()
 	}
 }
