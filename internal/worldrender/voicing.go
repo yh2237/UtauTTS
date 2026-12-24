@@ -9,15 +9,31 @@ func applyVoicingStrength(samples []float64, sampleRate int, features *worldFeat
 	low := decimateLowPass(samples, sampleRate, voicingCutoffHz, step)
 	rate := float64(sampleRate) / float64(step)
 	bins := features.FFTSize/2 + 1
+	var window []float64
+	lastHalf := -1
 	for frame, f0 := range features.F0 {
 		if f0 <= 0 {
 			continue
 		}
 		center, period := float64(frame)*features.periodMS()/1000*rate, rate/f0
-		window := voicingWindow(period, rate)
-		periodic := smoothStep(voicingStrength(low, window, center, period, 1.03), 0.6, 0.85)
+		half := int(math.Round(1.2*period + 0.006*rate))
+		if half != lastHalf {
+			window = fillVoicingWindow(window, half)
+			lastHalf = half
+		}
+		narrowMin, narrowMax := max(1, int(math.Floor(period/1.03))), max(1, int(math.Ceil(period*1.03)))
+		narrowBest := voicingStrengthRange(low, window, center, narrowMin, narrowMax)
+		periodic := smoothStep(narrowBest, 0.6, 0.85)
 		if periodic < 1 {
-			periodic = max(periodic, smoothStep(voicingStrength(low, window, center, period, 1.5), 0.8, 0.95))
+			wideMin, wideMax := max(1, int(math.Floor(period/1.5))), max(1, int(math.Ceil(period*1.5)))
+			wideBest := narrowBest
+			if wideMin < narrowMin {
+				wideBest = max(wideBest, voicingStrengthRange(low, window, center, wideMin, narrowMin-1))
+			}
+			if wideMax > narrowMax {
+				wideBest = max(wideBest, voicingStrengthRange(low, window, center, narrowMax+1, wideMax))
+			}
+			periodic = max(periodic, smoothStep(wideBest, 0.8, 0.95))
 		}
 		row := features.Aperiodicity[frame*bins : (frame+1)*bins]
 		for bin, ap := range row {
@@ -26,9 +42,9 @@ func applyVoicingStrength(samples []float64, sampleRate int, features *worldFeat
 	}
 }
 
-func voicingStrength(low, window []float64, center, period, spread float64) float64 {
+func voicingStrengthRange(low, window []float64, center float64, minLag, maxLag int) float64 {
 	best := 0.0
-	for lag := int(math.Floor(period / spread)); lag <= int(math.Ceil(period*spread)); lag++ {
+	for lag := minLag; lag <= maxLag; lag++ {
 		start := int(math.Round(center-float64(lag)/2)) - len(window)/2
 		xy, xx, yy := 0.0, 1e-20, 1e-20
 		for i := max(0, -start); i < min(len(window), len(low)-lag-start); i++ {
@@ -42,13 +58,17 @@ func voicingStrength(low, window []float64, center, period, spread float64) floa
 	return best
 }
 
-func voicingWindow(period, rate float64) []float64 {
-	half := int(math.Round(1.2*period + 0.006*rate))
-	window := make([]float64, 2*half+1)
-	for i := range window {
-		window[i] = 0.5 + 0.5*math.Cos(math.Pi*float64(i-half)/float64(half+1))
+func fillVoicingWindow(buf []float64, half int) []float64 {
+	size := 2*half + 1
+	if cap(buf) < size {
+		buf = make([]float64, size)
+	} else {
+		buf = buf[:size]
 	}
-	return window
+	for i := range buf {
+		buf[i] = 0.5 + 0.5*math.Cos(math.Pi*float64(i-half)/float64(half+1))
+	}
+	return buf
 }
 
 func smoothStep(value, low, high float64) float64 {
