@@ -8,6 +8,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/render/flags"
+	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 	"github.com/yh2237/audiodsp/wav"
 )
@@ -47,6 +48,7 @@ func normalizeConfig(cfg Config) (Config, error) {
 	if err := base.ContextError(cfg.Context); err != nil {
 		return Config{}, err
 	}
+	cfg.Renderer = settings.NormalizeRenderer(cfg.Renderer)
 	for name, value := range map[string]float64{
 		"release_ms":              cfg.ReleaseMS,
 		"leading_preutterance_ms": cfg.LeadingPreutteranceMS,

@@ -52,6 +52,36 @@ func TestRenditionFromResultUsesTargetF0AndUnitAdjustments(t *testing.T) {
 	}
 }
 
+func TestRenditionFromResultReflectsEffectiveEnergyAndOverrideVolume(t *testing.T) {
+	result := &tts.Result{
+		Plan: &plan.Plan{CVVCTransitionGain: 1, Units: []plan.Unit{
+			{Position: 0, Role: "mora", EnergyFactor: 0.5},
+			{Position: 1, Role: "mora", ResamplerVolume: 80, ResamplerVolumeOverride: true, EnergyFactor: 0.5},
+			{Position: 2, Role: "mora", ResamplerVolume: 120, ResamplerVolumeOverride: true, EnergyFactor: 1.25},
+			{Position: 3, Role: "mora", EnergyFactor: 1},
+		}},
+		RenderReport:    &render.RenderReport{TargetF0: &render.F0Track{StartMS: 0, FrameMS: 10, Hz: []float64{440}}},
+		MoraDurationsMS: []float64{100, 100, 100, 100},
+		MoraPositionsMS: []float64{50, 150, 250, 350},
+	}
+	rendition := renditionFromResult(result)
+	if rendition == nil {
+		t.Fatal("rendition is nil")
+	}
+	for index, want := range []*float64{new(50.0), new(40.0), new(150.0), nil} {
+		got := rendition.Morae[index].Volume
+		if want == nil {
+			if got != nil {
+				t.Fatalf("mora %d volume = %v, want default", index, *got)
+			}
+			continue
+		}
+		if got == nil || math.Abs(*got-*want) > 1e-9 {
+			t.Fatalf("mora %d volume = %v, want %v", index, got, *want)
+		}
+	}
+}
+
 func TestProjectFromPlanCarriesPlanTiming(t *testing.T) {
 	p := &plan.Plan{
 		Version: 1,

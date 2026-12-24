@@ -1,6 +1,8 @@
 // Package settingsは合成設定の既定値・範囲・表示・適用先を定義する。
 package settings
 
+import "strings"
+
 type Option struct {
 	Value string `json:"value"`
 	Label string `json:"label,omitempty"`
@@ -36,11 +38,11 @@ const defaultRenderer = "world"
 // Tableは設定の定義。順序はGUIの表示順。
 var Table = []Setting{
 	{ID: "mora_duration_ms", Type: "integer", Group: "timing", Default: 120.0, Min: value(20), Max: value(1000), Label: "settings.defaultMoraDuration"},
-	{ID: "pause_duration_ms", Type: "integer", Group: "timing", Default: 180.0, Min: value(0), Max: value(3000), Label: "settings.defaultPauseDuration"},
-	{ID: "leading_preutterance_ms", Type: "integer", Group: "timing", Default: 0.0, Min: value(0), Max: value(300), Label: "settings.defaultLeadingPreutterance"},
+	{ID: "pause_duration_ms", Type: "integer", Group: "timing", Default: 180.0, Min: value(0), Max: value(3000), Label: "settings.defaultPauseDuration", Methods: []string{waveform}},
+	{ID: "leading_preutterance_ms", Type: "integer", Group: "timing", Default: 0.0, Min: value(0), Max: value(300), Label: "settings.defaultLeadingPreutterance", Methods: []string{waveform}},
 	{ID: "intonation_strength", Type: "number", Group: "prosody", Default: 4.0, Min: value(0), Max: value(8), Step: value(0.01), Label: "settings.defaultIntonation"},
 	{ID: "boundary_tone", Type: "boolean", Group: "correction", Default: true, Label: "settings.boundaryTone", Methods: []string{waveform}, Languages: []string{"ja"}},
-	{ID: "stretch_adapt", Type: "boolean", Group: "correction", Default: true, Label: "settings.stretchAdapt", Methods: []string{waveform}, Languages: []string{"ja"}},
+	{ID: "stretch_adapt", Type: "boolean", Group: "correction", Default: true, Label: "settings.stretchAdapt", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"ja"}},
 	{ID: "pause_context", Type: "boolean", Group: "correction", Default: true, Label: "settings.pauseContext", Methods: []string{waveform}},
 	{ID: "timing_warp", Type: "boolean", Group: "correction", Default: true, Label: "settings.timingWarp", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"ja"}},
 	{ID: "pronunciation_correction", Type: "boolean", Group: "correction", Default: true, Label: "settings.pronunciationCorrection", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"en"}},
@@ -49,7 +51,7 @@ var Table = []Setting{
 	{ID: "context_duration", Type: "boolean", Default: false, Hidden: true, Methods: []string{waveform}, Languages: []string{"ja"}},
 	{ID: "context_duration_strength", Type: "number", Default: 1.0, Hidden: true, Methods: []string{waveform}, Languages: []string{"ja"}},
 	{ID: "boundary_tone_strength", Type: "number", Default: 1.0, Hidden: true, Methods: []string{waveform}, Languages: []string{"ja"}},
-	{ID: "stretch_adapt_strength", Type: "number", Default: 1.0, Hidden: true, Methods: []string{waveform}, Languages: []string{"ja"}},
+	{ID: "stretch_adapt_strength", Type: "number", Default: 1.0, Hidden: true, Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"ja"}},
 	{ID: "pause_context_strength", Type: "number", Default: 1.0, Hidden: true, Methods: []string{waveform}},
 }
 
@@ -89,15 +91,22 @@ func (setting Setting) AppliesToLanguage(language string) bool {
 	return false
 }
 
+// NormalizeRendererはレンダラーIDを小文字・トリムにそろえ、空は既定のworldにする。
+func NormalizeRenderer(renderer string) string {
+	normalized := strings.ToLower(strings.TrimSpace(renderer))
+	if normalized == "" {
+		return defaultRenderer
+	}
+	return normalized
+}
+
 func (setting Setting) AppliesToRenderer(renderer string) bool {
 	if len(setting.Renderers) == 0 {
 		return true
 	}
-	if renderer == "" {
-		renderer = defaultRenderer
-	}
+	renderer = NormalizeRenderer(renderer)
 	for _, candidate := range setting.Renderers {
-		if candidate == renderer {
+		if NormalizeRenderer(candidate) == renderer {
 			return true
 		}
 	}

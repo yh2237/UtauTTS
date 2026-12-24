@@ -9,6 +9,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
+	"github.com/yh2237/UtauTTS/internal/safetensors"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
@@ -107,11 +108,36 @@ func predictMorae(cfg Config, profile languageProfile, model *prosody.Model, mor
 
 func resolveProsodyModelForProfile(cfg Config, profile languageProfile) (*prosody.Model, error) {
 	if cfg.ProsodyModel == nil && strings.EqualFold(filepath.Ext(cfg.ProsodyModelPath), ".safetensors") {
+		if strings.TrimSpace(cfg.ProsodyModelPath) == "" {
+			return nil, nil
+		}
+		metadata, err := safetensors.ReadMetadata(cfg.ProsodyModelPath)
+		if err != nil {
+			return nil, fmt.Errorf("load prosody model %q: %w", cfg.ProsodyModelPath, err)
+		}
+		if kind := strings.TrimSpace(metadata["kind"]); kind != "" && kind != "prosody" {
+			return nil, fmt.Errorf("model %q is a %s model, not a prosody model", cfg.ProsodyModelPath, kind)
+		}
+		modelLanguage := linguistics.NormalizeLanguage(metadata["language"])
+		if modelLanguage != profile.Language() {
+			return nil, fmt.Errorf("prosody model %q supports language %q, not %q", cfg.ProsodyModelPath, modelLanguage, profile.Language())
+		}
 		return nil, nil
 	}
 	model, err := resolveProsodyModel(cfg)
-	if err != nil || model == nil || model.SupportsLanguage(profile.Language()) {
+	if err != nil || model == nil {
 		return model, err
 	}
-	return nil, nil
+	if !model.SupportsLanguage(profile.Language()) {
+		language := strings.TrimSpace(model.Language)
+		if language == "" {
+			language = linguistics.LanguageJapanese
+		}
+		name := strings.TrimSpace(model.ID)
+		if name == "" {
+			name = cfg.ProsodyModelPath
+		}
+		return nil, fmt.Errorf("prosody model %q supports language %q, not %q", name, language, profile.Language())
+	}
+	return model, nil
 }

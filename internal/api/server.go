@@ -429,6 +429,7 @@ func validateSynthesisRequest(request SynthesisRequest) (int, error) {
 	if strings.TrimSpace(request.VoicebankID) == "" {
 		return http.StatusBadRequest, invalidInput("voicebank_id", "a registered voicebank ID from GET /api/voicebanks", "voicebank_id is required")
 	}
+	moraSetting, _ := settings.Lookup("mora_duration_ms")
 	for _, duration := range []struct {
 		field string
 		value float64
@@ -439,8 +440,14 @@ func validateSynthesisRequest(request SynthesisRequest) (int, error) {
 		{"leading_preutterance_ms", request.LeadingPreutteranceMS, tts.MaxLeadingPreutteranceMS},
 		{"release_ms", request.ReleaseMS, tts.MaxReleaseMS},
 	} {
-		if duration.value < 0 || duration.value > duration.max {
-			return http.StatusBadRequest, invalidInput(duration.field, fmt.Sprintf("0..%g", duration.max), fmt.Sprintf("%s must be between 0 and %g", duration.field, duration.max))
+		tooSmall := duration.value < 0
+		message := fmt.Sprintf("%s must be between 0 and %g", duration.field, duration.max)
+		if duration.field == "mora_duration_ms" && moraSetting.Min != nil && duration.value > 0 && duration.value < *moraSetting.Min {
+			tooSmall = true
+			message = fmt.Sprintf("%s must be 0 or between %g and %g", duration.field, *moraSetting.Min, duration.max)
+		}
+		if tooSmall || duration.value > duration.max {
+			return http.StatusBadRequest, invalidInput(duration.field, fmt.Sprintf("0..%g", duration.max), message)
 		}
 	}
 	for _, strength := range []struct {

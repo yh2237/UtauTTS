@@ -156,18 +156,20 @@ func TestResolveConfigClearsInapplicableSettings(t *testing.T) {
 	reference, err := tts.ResolveConfig(tts.Config{
 		Method: tts.MethodReferenceMatching, Language: "ja", ApplyPitch: true,
 		BoundaryTone: true, StretchAdapt: true, PauseContext: true, PronunciationCorrection: true, TimingWarp: true, Microprosody: true,
+		PauseDurationMS: 300, PauseDurationSet: true, LeadingPreutteranceMS: 40,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if reference.BoundaryTone || reference.StretchAdapt || reference.PauseContext || reference.PronunciationCorrection || reference.TimingWarp || reference.Microprosody {
+	if reference.BoundaryTone || reference.StretchAdapt || reference.PauseContext || reference.PronunciationCorrection || reference.TimingWarp || reference.Microprosody ||
+		reference.PauseDurationMS != 0 || reference.LeadingPreutteranceMS != 0 {
 		t.Fatalf("reference defaults = %+v", reference)
 	}
-	classic, err := tts.ResolveConfig(tts.Config{Method: tts.MethodWaveformSynthesis, Language: "ja", RenderSettings: render.RenderSettings{Renderer: "classic"}, TimingWarp: true, Microprosody: true})
+	classic, err := tts.ResolveConfig(tts.Config{Method: tts.MethodWaveformSynthesis, Language: "ja", RenderSettings: render.RenderSettings{Renderer: " CLASSIC "}, TimingWarp: true, Microprosody: true, StretchAdapt: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if classic.TimingWarp || classic.Microprosody {
+	if classic.TimingWarp || classic.Microprosody || classic.StretchAdapt || classic.Renderer != render.RendererClassic {
 		t.Fatalf("classic world options = %+v", classic)
 	}
 	english, err := tts.ResolveConfig(tts.Config{Method: tts.MethodWaveformSynthesis, Language: "en", BoundaryTone: true, StretchAdapt: true, PauseContext: true, PronunciationCorrection: true, TimingWarp: true, Microprosody: true})
@@ -190,6 +192,95 @@ func TestConfigUsesExplicitModelPath(t *testing.T) {
 	}
 	if cfg.ProsodyModelPath != "out/working-model.json" {
 		t.Fatalf("explicit model path was not preserved: %#v", cfg)
+	}
+}
+
+func TestSettingsDiagnoseInapplicableFields(t *testing.T) {
+	service := NewService(&plugin.Catalog{}, "", "", testVoicebankResolver{path: "voicebank"})
+	reference, err := service.ResolveSynthesis(Request{
+		Method: tts.MethodReferenceMatching, Language: "ja", VoicebankID: "bank",
+		PauseDurationMS: 500, LeadingPreutteranceMS: 40, BoundaryTone: true,
+		Flags: "g-5",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reference.Config.PauseDurationMS != 0 || reference.Config.LeadingPreutteranceMS != 0 || reference.Config.BoundaryTone {
+		t.Fatalf("reference config = %#v", reference.Config)
+	}
+	for _, field := range []string{"pause_duration_ms", "leading_preutterance_ms", "boundary_tone", "flags"} {
+		found := false
+		for _, diagnostic := range reference.Diagnostics {
+			if diagnostic.Code == "setting-ignored" && strings.Contains(diagnostic.Message, `"`+field+`"`) && strings.Contains(diagnostic.Message, "method") {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("missing diagnostic for %s: %+v", field, reference.Diagnostics)
+		}
+	}
+
+	waveform, err := service.ResolveSynthesis(Request{
+		Method: tts.MethodWaveformSynthesis, Language: "ja", VoicebankID: "bank",
+		ConsonantMS: []float64{50}, VowelMS: []float64{80},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"consonant_ms", "vowel_ms"} {
+		found := false
+		for _, diagnostic := range waveform.Diagnostics {
+			if diagnostic.Code == "setting-ignored" && strings.Contains(diagnostic.Message, `"`+field+`"`) {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("missing diagnostic for %s: %+v", field, waveform.Diagnostics)
+		}
+	}
+
+	classic, err := service.ResolveSynthesis(Request{
+		Method: tts.MethodWaveformSynthesis, Language: "ja", VoicebankID: "bank",
+		RenderSettings: render.RenderSettings{Renderer: " CLASSIC "},
+		Settings:       map[string]json.RawMessage{"stretch_adapt": json.RawMessage(`true`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if classic.Config.Renderer != render.RendererClassic || classic.Config.StretchAdapt {
+		t.Fatalf("classic config = %#v", classic.Config)
+	}
+	if len(classic.Diagnostics) != 1 || classic.Diagnostics[0].Code != "setting-ignored" || !strings.Contains(classic.Diagnostics[0].Message, "renderer") {
+		t.Fatalf("classic diagnostics = %+v", classic.Diagnostics)
+	}
+}
+
+func TestResolveSynthesisRejectsModelLanguageMismatch(t *testing.T) {
+	catalog := &plugin.Catalog{Models: []plugin.Model{
+		{ID: "ja-model", Language: "ja", Path: "ja.json"},
+		{ID: "en-model", Language: "en", Path: "en.safetensors"},
+	}}
+	service := NewService(catalog, "", "", testVoicebankResolver{path: "voicebank"})
+	for _, test := range []struct {
+		name, language, model string
+		want                  bool
+	}{
+		{"english model for japanese", "ja", "en-model", true},
+		{"japanese model for english", "en", "ja-model", true},
+		{"matching japanese", "ja", "ja-model", false},
+		{"matching english", "en", "en-model", false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := service.ResolveSynthesis(Request{
+				Method: tts.MethodWaveformSynthesis, Language: test.language, VoicebankID: "bank", ModelID: test.model,
+			})
+			if (err != nil) != test.want {
+				t.Fatalf("error = %v, want error %v", err, test.want)
+			}
+			if err != nil && (!strings.Contains(err.Error(), test.model) || !strings.Contains(err.Error(), "language")) {
+				t.Fatalf("error should name the model and language: %v", err)
+			}
+		})
 	}
 }
 

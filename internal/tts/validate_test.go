@@ -36,3 +36,12 @@ func TestValidateConfigAcceptsBoundaryValues(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestValidateConfigRejectsMoraDurationBelowSettingMinimum(t *testing.T) {
+	if err := validateConfig(Config{MoraDurationMS: 10}); err == nil {
+		t.Fatal("mora duration below the setting minimum was accepted")
+	}
+	if err := validateConfig(Config{MoraDurationMS: 0}); err != nil {
+		t.Fatalf("zero mora duration should select the default: %v", err)
+	}
+}

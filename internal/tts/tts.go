@@ -115,6 +115,8 @@ type Result struct {
 	MoraDurationsMS []float64
 	MoraPositionsMS []float64
 	PitchPoints     []float64
+	// ProsodyModelAppliedは、選択した抑揚モデルを実際に合成へ使ったか。
+	ProsodyModelApplied bool
 }
 
 // RenderedPlanはレンダラー診断を含む出力用コピーを返す。元の選択計画は変えない。
@@ -138,6 +140,8 @@ type ProsodyPreview struct {
 	PitchPoints     []float64
 	// FramePitchCurveは強度適用後の10ms単位のピッチ曲線。
 	FramePitchCurve *render.PitchCurve
+	// ProsodyModelAppliedは、選択した抑揚モデルを実際に予測へ使ったか。
+	ProsodyModelApplied bool
 }
 
 func ResolvePronunciation(cfg Config) (string, string, string, []linguistics.Mora, error) {

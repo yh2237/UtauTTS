@@ -3,6 +3,8 @@ package tts
 import (
 	"fmt"
 	"math"
+
+	"github.com/yh2237/UtauTTS/internal/settings"
 )
 
 const (
@@ -44,8 +46,13 @@ func validateConfig(cfg Config) error {
 			return fmt.Errorf("mora durations: value %d must be between 0 and %d, got %v", index, MaxMoraDurationMS, duration)
 		}
 	}
-	if cfg.MoraDurationMS < 0 || cfg.MoraDurationMS > MaxMoraDurationMS {
-		return fmt.Errorf("mora_duration_ms must be between 0 and %d, got %v", MaxMoraDurationMS, cfg.MoraDurationMS)
+	minMoraMS := 0.0
+	if setting, ok := settings.Lookup("mora_duration_ms"); ok && setting.Min != nil {
+		minMoraMS = *setting.Min
+	}
+	if cfg.MoraDurationMS < 0 || cfg.MoraDurationMS > MaxMoraDurationMS ||
+		cfg.MoraDurationMS > 0 && cfg.MoraDurationMS < minMoraMS {
+		return fmt.Errorf("mora_duration_ms must be 0 or between %g and %d, got %v", minMoraMS, MaxMoraDurationMS, cfg.MoraDurationMS)
 	}
 	if cfg.PauseDurationMS < 0 || cfg.PauseDurationMS > MaxPauseDurationMS {
 		return fmt.Errorf("pause_duration_ms must be between 0 and %d, got %v", MaxPauseDurationMS, cfg.PauseDurationMS)

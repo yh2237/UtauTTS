@@ -10,6 +10,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
+	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
@@ -54,7 +55,7 @@ func planWaveform(cfg Config, utterance linguistics.Utterance) (waveformPlan, er
 	result.features = features
 	traceMark(&start, "prosody")
 	selections, err := bank.ResolveWithConfig(morae, voicebank.ResolveConfig{
-		MetadataOnly: cfg.Renderer == render.RendererClassic,
+		MetadataOnly: settings.NormalizeRenderer(cfg.Renderer) == render.RendererClassic,
 		Tone:         cfg.Tone, Color: cfg.Color, AliasPolicy: cfg.AliasPolicy, Aliases: aliases,
 	})
 	if err != nil {
@@ -64,6 +65,61 @@ func planWaveform(cfg Config, utterance linguistics.Utterance) (waveformPlan, er
 	result.plan, result.stretchAdapt, err = buildSynthesisPlan(cfg, result.profile, bank, reading, utterance.Language, utterance.Phonemizer, morae, selections, predictions, cfg.requestedAliasPolicy)
 	traceMark(&start, "plan")
 	return result, err
+}
+
+func previewSynthesisPlan(cfg Config, profile languageProfile, utterance linguistics.Utterance, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, predictions []prosody.Prediction) *plan.Plan {
+	fallback := previewPlan(morae, timings, durationMS)
+	bank := cfg.Voicebank
+	if bank == nil {
+		return fallback
+	}
+	previewConfig := cfg
+	if err := applyAliasProfileForLanguage(bank, &previewConfig, utterance.Language); err != nil {
+		return fallback
+	}
+	ph, err := phonemizer.Resolve(utterance.Phonemizer)
+	if err != nil {
+		return fallback
+	}
+	aliases, err := ph.Aliases(utterance, bank.Presamp.Config())
+	if err != nil {
+		return fallback
+	}
+	selections, err := bank.ResolveWithConfig(morae, voicebank.ResolveConfig{
+		MetadataOnly: true, Tone: cfg.Tone, Color: cfg.Color, AliasPolicy: previewConfig.AliasPolicy, Aliases: aliases,
+	})
+	if err != nil {
+		return fallback
+	}
+	durations := make([]float64, len(timings))
+	for index, timing := range timings {
+		durations[index] = timing.DurationMS
+	}
+	planned, err := plan.Build(bank, utterance.Reading, morae, selections, plan.Config{
+		PauseDurationSet: cfg.PauseDurationSet,
+		MoraDurationMS:   cfg.MoraDurationMS,
+		PauseDurationMS:  cfg.PauseDurationMS,
+		PauseContext:     pauseContext(cfg, profile),
+		MoraDurationsMS:  durations,
+		Predictions:      predictions,
+		Tone:             cfg.Tone,
+		Color:            cfg.Color,
+		AliasPolicy:      previewConfig.AliasPolicy,
+		MetadataOnly:     true,
+		SingleCV:         profile.SingleCV(selections),
+	})
+	if err != nil {
+		return fallback
+	}
+	return planned
+}
+
+func waveformProsodyModelApplied(cfg Config, profile languageProfile, model *prosody.Model) bool {
+	if model != nil {
+		return true
+	}
+	return profile.Language() == linguistics.LanguageEnglish && !cfg.NoDefaultPitch &&
+		applyPitchEnabled(cfg) && cfg.IntonationStrength > 0 && cfg.PitchCurve == nil
 }
 
 func envelopeTarget(cfg Config, profile languageProfile) (render.EnvelopeTarget, error) {
@@ -140,13 +196,14 @@ func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*
 		}
 	}
 	return &Result{
-		Voicebank:       cfg.Voicebank,
-		Plan:            synthesisPlan,
-		Audio:           pcm,
-		RenderReport:    &rendered.Report,
-		MoraDurationsMS: moraDurations,
-		MoraPositionsMS: moraPositions,
-		PitchPoints:     pitchPoints,
+		Voicebank:           cfg.Voicebank,
+		Plan:                synthesisPlan,
+		Audio:               pcm,
+		RenderReport:        &rendered.Report,
+		MoraDurationsMS:     moraDurations,
+		MoraPositionsMS:     moraPositions,
+		PitchPoints:         pitchPoints,
+		ProsodyModelApplied: waveformProsodyModelApplied(cfg, planned.profile, planned.prosody),
 	}, nil
 }
 
@@ -169,10 +226,11 @@ func (waveformMethod) PredictProsody(cfg Config, utterance linguistics.Utterance
 	timings := make([]prosody.MoraTiming, len(morae))
 	result := &ProsodyPreview{
 		Reading: reading, Morae: append([]linguistics.Mora(nil), morae...),
-		Features:        append([]prosody.FeatureFrame(nil), prosodyFeatures...),
-		MoraDurationsMS: make([]float64, len(morae)),
-		MoraPositionsMS: make([]float64, len(morae)),
-		PitchPoints:     make([]float64, len(morae)),
+		Features:            append([]prosody.FeatureFrame(nil), prosodyFeatures...),
+		MoraDurationsMS:     make([]float64, len(morae)),
+		MoraPositionsMS:     make([]float64, len(morae)),
+		PitchPoints:         make([]float64, len(morae)),
+		ProsodyModelApplied: waveformProsodyModelApplied(cfg, profile, loadedProsody),
 	}
 	pauses := pauseContext(cfg, profile)
 	cursor := 0.0
@@ -202,7 +260,11 @@ func (waveformMethod) PredictProsody(cfg Config, utterance linguistics.Utterance
 			result.FramePitchCurve = &render.PitchCurve{FrameMS: cfg.PitchCurve.FrameMS, Cents: append([]float64(nil), cfg.PitchCurve.Cents...)}
 		}
 		if result.FramePitchCurve == nil {
-			unified := predictUnifiedProsody(cfg.Context, unifiedF0Head(loadedProsody), language, prosodyFeatures, timings, totalDurationMS, previewPlan(morae, timings, cursor), finalPhraseIsQuestion(cfg.Text), false)
+			preview := previewPlan(morae, timings, cursor)
+			if linguistics.NormalizeLanguage(language) == linguistics.LanguageJapanese {
+				preview = previewSynthesisPlan(cfg, profile, utterance, morae, timings, cursor, predictions)
+			}
+			unified := predictUnifiedProsody(cfg.Context, unifiedF0Head(loadedProsody), language, prosodyFeatures, timings, totalDurationMS, preview, finalPhraseIsQuestion(cfg.Text), false)
 			result.FramePitchCurve = f0HeadPitchCurve(cfg, loadedProsody, morae, prosodyFeatures, timings, totalDurationMS, unified.contour)
 		}
 		if result.FramePitchCurve == nil && shouldPredictFrameContour(cfg, loadedProsody) {

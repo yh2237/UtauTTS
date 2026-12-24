@@ -304,11 +304,13 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 			}
 		}
 	}
+	phoneTimings, moraTimings, preutterances := referencePhoneTimings(morae, durations)
 	synthesisPlan := &plan.Plan{
 		Version: plan.Version, Voicebank: bank.Root, Text: cfg.Text, Reading: reading,
 		Language: language, Phonemizer: phonemizerID, Tone: cfg.Tone, Color: cfg.Color,
 		SelectionMode: "reference", AliasPolicy: "reference", JoinCostMode: "none",
 		LeadingMarginMS: leading, Morae: append([]linguistics.Mora(nil), morae...),
+		PhoneTimings: phoneTimings, MoraTimings: moraTimings,
 		DurationMS: float64(len(speech.Audio)) * 1000 / float64(speech.SampleRate),
 	}
 	result := &tts.Result{Voicebank: bank, Plan: synthesisPlan, Audio: pcm,
@@ -322,6 +324,7 @@ func synthesizeReference(cfg tts.Config, bank *voicebank.Bank, utterance linguis
 				Position: index, Role: "mora", Mora: mora.Text, Alias: mora.Text,
 				NoteStartMS: cursor, DurationMS: durations[index],
 				PitchFactor: 1, EnergyFactor: 1, TimingScale: 1, IntonationFactor: 1, Pan: int(unitPan[index]),
+				EffectivePreutteranceMS: preutterances[index], EffectiveConsonantMS: preutterances[index],
 			})
 		}
 		cursor += durations[index]
@@ -540,6 +543,56 @@ func referenceCentsBetween(f0 []float64, center, startMS, endMS float64) (float6
 		return 0, false
 	}
 	return 1200 * sum / float64(count), true
+}
+
+// referencePhoneTimingsは、参照照合のモーラ長から音素境界を作る。
+// モーラ内は言語の音素重みで配分し、子音の実効先行長も返す。
+func referencePhoneTimings(morae []linguistics.Mora, durations []float64) ([]plan.PhoneTiming, []prosody.MoraTiming, []float64) {
+	var phones []plan.PhoneTiming
+	timings := make([]prosody.MoraTiming, len(morae))
+	preutterances := make([]float64, len(morae))
+	cursor := 0.0
+	for index, mora := range morae {
+		duration := 0.0
+		if index < len(durations) {
+			duration = math.Max(0, durations[index])
+		}
+		timings[index] = prosody.MoraTiming{StartMS: cursor, DurationMS: duration}
+		if !mora.Pause {
+			moraPhones := mora.Phones
+			if len(moraPhones) == 0 {
+				if mora.Consonant != "" && mora.Vowel != "n" && mora.Vowel != "cl" {
+					moraPhones = append(moraPhones, linguistics.Phone{Symbol: mora.Consonant, Role: "onset"})
+				}
+				symbol := mora.Vowel
+				if symbol == "" {
+					symbol = mora.Text
+				}
+				if symbol != "" {
+					moraPhones = append(moraPhones, linguistics.Phone{Symbol: symbol, Role: "nucleus"})
+				}
+			}
+			if len(moraPhones) > 0 && duration > 0 {
+				spans := linguistics.PhoneSpans(moraPhones, duration)
+				phoneCursor := cursor
+				leading := true
+				for phoneIndex, phone := range moraPhones {
+					phones = append(phones, plan.PhoneTiming{
+						Position: index, Symbol: phone.Symbol, Role: phone.Role,
+						StartMS: phoneCursor, DurationMS: spans[phoneIndex],
+					})
+					if leading && phone.Role != "nucleus" {
+						preutterances[index] += spans[phoneIndex]
+					} else {
+						leading = false
+					}
+					phoneCursor += spans[phoneIndex]
+				}
+			}
+		}
+		cursor += duration
+	}
+	return phones, timings, preutterances
 }
 
 // referenceAudioは、合成した波形にモーラごとの音量を掛け、16ビットへ直す。

@@ -171,6 +171,7 @@ func (request Request) Normalized() Request {
 	if request.Reading == "" {
 		request.Reading = request.Kana
 	}
+	request.Renderer = settings.NormalizeRenderer(request.Renderer)
 	return request
 }
 
@@ -413,6 +414,13 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		return tts.Config{}, nil, fmt.Errorf("voicebank_id is required")
 	}
 	language := linguistics.NormalizeLanguage(request.Language)
+	if request.ModelID != "" && request.ModelID != "none" && s.catalog != nil {
+		if model, found := s.catalog.Model(request.ModelID); found {
+			if err := validateModelLanguage(model.ID, model.Language, language); err != nil {
+				return tts.Config{}, nil, err
+			}
+		}
+	}
 	modelPath := strings.TrimSpace(request.ModelPath)
 	if modelPath == "" && request.ModelID == "" {
 		modelPath = s.catalog.DefaultTensorPath("prosody", language)
@@ -422,6 +430,13 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		modelPath, err = s.ResolveModel(request.ModelID)
 		if err != nil {
 			return tts.Config{}, nil, err
+		}
+	}
+	if modelPath != "" && s.catalog != nil {
+		if model, found := s.catalog.Model(modelPath); found {
+			if err := validateModelLanguage(model.ID, model.Language, language); err != nil {
+				return tts.Config{}, nil, err
+			}
 		}
 	}
 	reading := request.Reading
@@ -464,7 +479,9 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		CVVCTransitionGain:      request.CVVCTransitionGain,
 		CVVCPreBoundaryFade:     request.CVVCPreBoundaryFade,
 	}
+	cfg.Renderer = settings.NormalizeRenderer(cfg.Renderer)
 	diagnostics := resolveSettings(request, &cfg)
+	cfg.Renderer = settings.NormalizeRenderer(cfg.Renderer)
 	cfg, err := tts.ResolveConfig(cfg)
 	if err != nil {
 		return tts.Config{}, nil, err
@@ -556,6 +573,17 @@ var retiredModelIDs = map[string]string{
 	"frame-intonation-tcn-v9.1-t": "frame-intonation-tcn-v12",
 	"frame-intonation-tcn-v10":    "frame-intonation-tcn-v12",
 	"frame-intonation-tcn-v11":    "frame-intonation-tcn-v12",
+}
+
+func validateModelLanguage(id, modelLanguage, requestedLanguage string) error {
+	modelLanguage = strings.TrimSpace(modelLanguage)
+	if modelLanguage == "" {
+		modelLanguage = linguistics.LanguageJapanese
+	}
+	if linguistics.NormalizeLanguage(modelLanguage) == requestedLanguage {
+		return nil
+	}
+	return fmt.Errorf("%w: prosody model %q is for language %q, not %q", ErrUnavailable, id, modelLanguage, requestedLanguage)
 }
 
 func (s *Service) ResolveModel(id string) (string, error) {

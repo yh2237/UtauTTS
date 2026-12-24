@@ -27,3 +27,24 @@ func TestDecodeChecksTypeAndRange(t *testing.T) {
 		t.Error("enum accepted an unknown option")
 	}
 }
+
+func TestTableRestrictsRendererAndMethod(t *testing.T) {
+	for _, id := range []string{"stretch_adapt", "stretch_adapt_strength"} {
+		setting, ok := Lookup(id)
+		if !ok {
+			t.Fatalf("missing setting %q", id)
+		}
+		if setting.AppliesToRenderer(" CLASSIC ") || !setting.AppliesToRenderer(" WORLD ") {
+			t.Fatalf("%s renderers = %v", id, setting.Renderers)
+		}
+	}
+	for _, id := range []string{"pause_duration_ms", "leading_preutterance_ms"} {
+		setting, ok := Lookup(id)
+		if !ok {
+			t.Fatalf("missing setting %q", id)
+		}
+		if !setting.AppliesToMethod("waveform-synthesis") || setting.AppliesToMethod("reference-matching") {
+			t.Fatalf("%s methods = %v", id, setting.Methods)
+		}
+	}
+}

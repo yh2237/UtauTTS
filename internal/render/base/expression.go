@@ -59,11 +59,7 @@ func prepareClassic(p *plan.Plan, cfg Config) *ClassicPhrase {
 		}
 		hz := pitch.at(phone.NoteStartMS)
 		phrase.Processing[i] = ClassicPhone{OtoPath: u.OtoPath, HasOnset: HasCVOnset(p, i), TargetF0Hz: hz}
-		volume := 100.0
-		if u.EnergyFactor > 0 {
-			volume = math.Round(min(200, max(1, u.EnergyFactor*100)))
-		}
-		phone.Volume = math.Round(phoneVolume(u, volume, p.CVVCTransitionGain))
+		phone.Volume = math.Round(EffectiveVolumePercent(*u, p.CVVCTransitionGain))
 		u.ResamplerVolume = int(phone.Volume)
 		u.SourceF0Hz = 0
 		u.TargetF0Hz = hz
@@ -100,7 +96,7 @@ func prepareWorld(p *plan.Plan, cfg Config) (*WorldPhrase, error) {
 		if phone.Silent {
 			continue
 		}
-		phone.Volume = phoneVolume(u, 100, p.CVVCTransitionGain)
+		phone.Volume = basePhoneVolume(u, p.CVVCTransitionGain)
 		u.SourceF0Hz = sourcePitches[i]
 		hz := pitches[i]
 		if hz <= 0 {
@@ -129,12 +125,42 @@ func (r *RenderPhrase) preparePitch(p *plan.Plan, cfg Config, pitches []float64)
 	return phrasePitch{phones: r.Phones, pitches: pitches, factors: factors, edits: NewUnitPitch(p, cfg.ApplyPitch), curve: cfg.PitchCurve}
 }
 
-func phoneVolume(u *plan.Unit, volume, gain float64) float64 {
+const maxEffectiveVolumeGain = 1.5
+
+// EffectiveVolumeGainは、レンダラーに関係なく同じ規則で音量を合成する。
+// resampler_volumeの上書きを土台に、energy_factorと遷移の音量倍率を掛ける。
+func EffectiveVolumeGain(u plan.Unit, transitionGain float64) float64 {
+	volume := 100.0
+	if u.ResamplerVolumeOverride {
+		volume = float64(u.ResamplerVolume)
+	}
+	energy := u.EnergyFactor
+	if energy <= 0 || math.IsNaN(energy) || math.IsInf(energy, 0) {
+		energy = 1
+	}
+	gain := volume / 100 * energy
+	if u.Role == "transition" {
+		gain *= transitionGain
+	}
+	if math.IsNaN(gain) || math.IsInf(gain, 0) {
+		return 0
+	}
+	return math.Min(maxEffectiveVolumeGain, math.Max(0, gain))
+}
+
+// EffectiveVolumePercentは実効音量をUTAUの0..200スケールのパーセントで返す。
+func EffectiveVolumePercent(u plan.Unit, transitionGain float64) float64 {
+	return EffectiveVolumeGain(u, transitionGain) * 100
+}
+
+// basePhoneVolumeはWORLD側でEnergyFactorを別に掛けるための土台の音量。
+func basePhoneVolume(u *plan.Unit, transitionGain float64) float64 {
+	volume := 100.0
 	if u.ResamplerVolumeOverride {
 		volume = float64(u.ResamplerVolume)
 	}
 	if u.Role == "transition" {
-		volume *= gain
+		volume *= transitionGain
 	}
 	return volume
 }

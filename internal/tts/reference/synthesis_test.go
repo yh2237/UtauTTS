@@ -3,13 +3,16 @@
 package reference
 
 import (
-	"github.com/yh2237/UtauTTS/internal/tts"
 	"math"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/yh2237/UtauTTS/internal/label"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/refspeech"
+	"github.com/yh2237/UtauTTS/internal/tts"
 )
 
 func TestEnglishMoraTokensAndDurations(t *testing.T) {
@@ -153,6 +156,42 @@ func TestReferenceMoraCentsBridgesUnvoicedMorae(t *testing.T) {
 }
 
 // 片側だけ指定したときは、指定していない側が参照の長さを保つ。
+func TestReferencePlanRetainsConsonantAndVowelLabels(t *testing.T) {
+	morae := []linguistics.Mora{
+		{Text: "か", Consonant: "k", Vowel: "a", Phones: []linguistics.Phone{
+			{Symbol: "k", Role: "onset"}, {Symbol: "a", Role: "nucleus"},
+		}},
+		{Text: "あ", Vowel: "a", Phones: []linguistics.Phone{{Symbol: "a", Role: "nucleus"}}},
+	}
+	durations := []float64{200, 150}
+	phones, timings, preutterances := referencePhoneTimings(morae, durations)
+	if len(phones) != 3 || len(timings) != len(morae) || preutterances[0] <= 0 {
+		t.Fatalf("phones=%+v timings=%+v preutterances=%v", phones, timings, preutterances)
+	}
+	p := &plan.Plan{
+		Reading: "かあ", Morae: morae, LeadingMarginMS: 40,
+		PhoneTimings: phones, MoraTimings: timings,
+		Units: []plan.Unit{
+			{Position: 0, Role: "mora", Mora: "か", NoteStartMS: 0, DurationMS: 200, EffectivePreutteranceMS: preutterances[0]},
+			{Position: 1, Role: "mora", Mora: "あ", NoteStartMS: 200, DurationMS: 150},
+		},
+	}
+	lab, err := label.HTS(p, durations, 410)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, symbol := range []string{" k\n", " a\n"} {
+		if !strings.Contains(lab, symbol) {
+			t.Fatalf("label missing %q:\n%s", symbol, lab)
+		}
+	}
+	// 子音は母音と同じ時刻に潰れず、正の長さを持つ。
+	lines := strings.Split(strings.TrimSpace(lab), "\n")
+	if len(lines) < 4 || !strings.HasSuffix(lines[1], " k") || !strings.HasSuffix(lines[2], " a") {
+		t.Fatalf("unexpected label order:\n%s", lab)
+	}
+}
+
 func TestReferencePhonePlansKeepsUnspecifiedSide(t *testing.T) {
 	morae := []linguistics.Mora{{Phones: []linguistics.Phone{{Symbol: "k", Role: "onset"}, {Symbol: "a", Role: "nucleus"}}}}
 	timing := refspeech.Timing{Durations: []int{2, 6}}

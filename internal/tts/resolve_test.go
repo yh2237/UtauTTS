@@ -32,3 +32,33 @@ func TestResolveConfigReleaseDefaults(t *testing.T) {
 		t.Fatal("out-of-range release was accepted")
 	}
 }
+
+func TestResolveConfigNormalizesRendererAndClearsMethodOnlySettings(t *testing.T) {
+	classic, err := ResolveConfig(Config{
+		Method: "waveform-synthesis", Language: "ja", Renderer: " CLASSIC ",
+		StretchAdapt: true, StretchAdaptStrength: 1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if classic.Renderer != render.RendererClassic || classic.StretchAdapt {
+		t.Fatalf("classic config = %#v", classic)
+	}
+	world, err := ResolveConfig(Config{Method: "waveform-synthesis", Language: "ja", Renderer: " WORLD ", StretchAdapt: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if world.Renderer != render.RendererWorld || !world.StretchAdapt {
+		t.Fatalf("world config = %#v", world)
+	}
+	reference, err := ResolveConfig(Config{
+		Method: "reference-matching", Language: "ja",
+		PauseDurationMS: 300, PauseDurationSet: true, LeadingPreutteranceMS: 40,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reference.PauseDurationMS != 0 || reference.LeadingPreutteranceMS != 0 {
+		t.Fatalf("reference timing = %#v", reference)
+	}
+}

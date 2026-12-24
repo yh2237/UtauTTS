@@ -414,7 +414,7 @@ func (e *Engine) predictProsody(data []byte) (any, error) {
 		"mora_durations_ms":     preview.MoraDurationsMS,
 		"mora_positions_ms":     preview.MoraPositionsMS,
 		"pitch_points":          preview.PitchPoints,
-		"prosody_model_applied": e.synth.ModelAvailable(request.ModelID),
+		"prosody_model_applied": preview.ProsodyModelApplied,
 	}
 	if preview.FramePitchCurve != nil && preview.FramePitchCurve.FrameMS > 0 {
 		response["frame_ms"] = preview.FramePitchCurve.FrameMS

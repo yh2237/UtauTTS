@@ -141,11 +141,9 @@ func unifiedProsodyExtraVector(frame prosody.FeatureFrame, width int, pos, group
 	return extra
 }
 
-// unifiedProsodyContextはjaのプランからタイムラインとアクセント特徴を組み、文脈トランクの入力と発話マスクを返す。
-func unifiedProsodyContext(model *speechtiming.TCN, language string, features []prosody.FeatureFrame, timings []prosody.MoraTiming, durationMS float64, synthesisPlan *plan.Plan, question bool) ([][3]int, [][]float32, []bool, error) {
-	if model == nil || synthesisPlan == nil || linguistics.NormalizeLanguage(language) != "ja" {
-		return nil, nil, nil, fmt.Errorf("unified prosody unavailable")
-	}
+// unifiedProsodyMoraeは、日本語タイムラインと同じ規則でモーラを選ぶ。
+// CVVCの遷移ユニットは子音の先行長に含め、録音のない促音も閉鎖として残す。
+func unifiedProsodyMorae(synthesisPlan *plan.Plan) []speechtiming.Mora {
 	transition := map[int]float64{}
 	for _, unit := range synthesisPlan.Units {
 		if unit.Role == "transition" && !unit.Silent {
@@ -154,14 +152,32 @@ func unifiedProsodyContext(model *speechtiming.TCN, language string, features []
 	}
 	var morae []speechtiming.Mora
 	for _, unit := range synthesisPlan.Units {
-		if unit.Role != "mora" || unit.Silent || unit.Mora == "" {
+		if unit.Role != "mora" || unit.Mora == "" {
 			continue
+		}
+		if unit.Silent {
+			sokuon := unit.Mora == "っ" || unit.Mora == "ッ"
+			if unit.Position >= 0 && unit.Position < len(synthesisPlan.Morae) {
+				sokuon = !synthesisPlan.Morae[unit.Position].Pause && synthesisPlan.Morae[unit.Position].Vowel == "cl"
+			}
+			if !sokuon {
+				continue
+			}
 		}
 		morae = append(morae, speechtiming.Mora{
 			Text: unit.Mora, NoteStartMS: unit.NoteStartMS, DurationMS: unit.DurationMS,
 			EffectivePreutteranceMS: math.Max(unit.EffectivePreutteranceMS, transition[unit.Position]),
 		})
 	}
+	return morae
+}
+
+// unifiedProsodyContextはjaのプランからタイムラインとアクセント特徴を組み、文脈トランクの入力と発話マスクを返す。
+func unifiedProsodyContext(model *speechtiming.TCN, language string, features []prosody.FeatureFrame, timings []prosody.MoraTiming, durationMS float64, synthesisPlan *plan.Plan, question bool) ([][3]int, [][]float32, []bool, error) {
+	if model == nil || synthesisPlan == nil || linguistics.NormalizeLanguage(language) != "ja" {
+		return nil, nil, nil, fmt.Errorf("unified prosody unavailable")
+	}
+	morae := unifiedProsodyMorae(synthesisPlan)
 	if len(morae) == 0 {
 		return nil, nil, nil, fmt.Errorf("unified prosody unavailable")
 	}
@@ -260,11 +276,11 @@ func predictUnifiedProsody(ctx context.Context, model *speechtiming.TCN, languag
 }
 
 // previewPlanは音源を読まないプレビュー用に、モーラの時刻からF0ヘッドの入力に足りるプランを組む。
-// 合成でも曲線を作る時点の先行発声と余白は0なので、休止と促音（無音の単位）を除くだけで同じ入力になる。
+// 休止だけを除き、促音は原音の有無に関わらず合成と同じくモデルへ渡す。
 func previewPlan(morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64) *plan.Plan {
-	result := &plan.Plan{DurationMS: durationMS}
+	result := &plan.Plan{DurationMS: durationMS, Morae: append([]linguistics.Mora(nil), morae...)}
 	for index, mora := range morae {
-		if index >= len(timings) || mora.Pause || mora.Text == "っ" || mora.Text == "ッ" {
+		if index >= len(timings) || mora.Pause {
 			continue
 		}
 		result.Units = append(result.Units, plan.Unit{
@@ -320,7 +336,12 @@ func (prediction unifiedProsodyPrediction) applyEnergy(model *speechtiming.TCN, 
 		}
 		mean /= float64(b - a)
 		gain := math.Pow(10, mean/2)
-		unit.EnergyFactor = math.Min(1.3, math.Max(0.75, gain))
+		gain = math.Min(1.3, math.Max(0.75, gain))
+		base := unit.EnergyFactor
+		if base <= 0 || math.IsNaN(base) || math.IsInf(base, 0) {
+			base = 1
+		}
+		unit.EnergyFactor = base * gain
 	}
 }
 

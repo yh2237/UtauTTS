@@ -7,6 +7,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/openutau"
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/tts"
 )
 
@@ -88,9 +89,9 @@ func renditionFromResult(result *tts.Result) *openutau.Rendition {
 			continue
 		}
 		mora := &rendition.Morae[unit.Position]
-
-		if unit.ResamplerVolumeOverride {
-			volume := float64(unit.ResamplerVolume)
+		volume := base.EffectiveVolumePercent(unit, result.Plan.CVVCTransitionGain)
+		volume = math.Round(volume*1000) / 1000
+		if math.Abs(volume-100) > 1e-9 {
 			mora.Volume = &volume
 		}
 	}

@@ -1,6 +1,7 @@
 package tts
 
 import (
+	"fmt"
 	"math"
 	"path/filepath"
 	"strings"
@@ -29,9 +30,16 @@ func englishPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.M
 	if cfg.NoDefaultPitch || cfg.IntonationStrength <= 0 {
 		return nil, nil
 	}
+	if cfg.ProsodyModel != nil && !cfg.ProsodyModel.SupportsLanguage(linguistics.LanguageEnglish) {
+		language := cfg.ProsodyModel.Language
+		if language == "" {
+			language = linguistics.LanguageJapanese
+		}
+		return nil, fmt.Errorf("prosody model %q supports language %q, not %q", cfg.ProsodyModel.ID, language, linguistics.LanguageEnglish)
+	}
 	path := cfg.ProsodyModelPath
-	if !strings.EqualFold(filepath.Ext(path), ".safetensors") {
-		path = ""
+	if path != "" && !strings.EqualFold(filepath.Ext(path), ".safetensors") {
+		return nil, fmt.Errorf("prosody model %q is not an English prosody model", path)
 	}
 	model, err := speechtiming.DefaultEnglishProsodyFromFile(path)
 	if err != nil {
