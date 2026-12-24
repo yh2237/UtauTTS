@@ -532,9 +532,13 @@ function syncEditors(ctx, item) {
     const editorContent = ctx.editorContent;
     if (!item)
         return clearEditors(ctx);
-    editorContent.pitchEditor.points = host.decodeSequence(item.pointsJson);
+    const morae = host.decodeSequence(item.moraeJson);
+    const points = host.decodeSequence(item.pointsJson);
+    while (points.length < morae.length)
+        points.push(0);
+    editorContent.pitchEditor.points = points;
     editorContent.pitchEditor.autoPoints = automaticSequence(item, "autoPointsJson");
-    editorContent.pitchEditor.morae = host.decodeSequence(item.moraeJson);
+    editorContent.pitchEditor.morae = morae;
     editorContent.pitchEditor.defaultMoraDuration = item.moraDuration;
     editorContent.pitchEditor.defaultPauseDuration = item.pauseDuration;
     editorContent.pitchEditor.moraDurations = host.displayedMoraDurations(item);
@@ -631,11 +635,18 @@ function applyPronunciation(ctx, index, reading, morae) {
         utterances.setProperty(index, "moraPositionsJson", JSON.stringify(positions));
     } else {
         // 読みが変わった発話は、別のモーラに対応する編集を引き継がない。
+        // 基本編集はモーラ数ぶんの基準点（0）を持たないと曲線と点を描けないため初期化する。
+        const values = [];
+        const durations = [];
+        for (let i = 0; i < nextMorae.length; ++i) {
+            values.push(0);
+            durations.push(0);
+        }
         utterances.setProperty(index, "reading", nextReading);
         utterances.setProperty(index, "moraeJson", JSON.stringify(nextMorae));
-        utterances.setProperty(index, "pointsJson", "[]");
+        utterances.setProperty(index, "pointsJson", JSON.stringify(values));
         utterances.setProperty(index, "pitchFramesJson", "[]");
-        utterances.setProperty(index, "moraDurationsJson", "[]");
+        utterances.setProperty(index, "moraDurationsJson", JSON.stringify(durations));
         utterances.setProperty(index, "moraPositionsJson", "[]");
         utterances.setProperty(index, "phonemeOverridesJson", "[]");
         utterances.setProperty(index, "manualPitchEdited", false);

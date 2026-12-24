@@ -146,7 +146,10 @@ Item {
                 compare(appWindow.applyPronunciation(0, "xy", changedMorae), true);
                 compare(model.get(0).reading, "xy");
                 compare(model.get(0).moraeJson, JSON.stringify(changedMorae));
-                for (const key of ["pointsJson", "pitchFramesJson", "moraDurationsJson", "moraPositionsJson",
+                compare(model.get(0).pointsJson, "[0,0]", "changed pointsJson");
+                compare(model.get(0).moraDurationsJson, "[0,0]", "changed moraDurationsJson");
+                compare(appWindow.editContext.editorContent.pitchEditor.points.length, changedMorae.length);
+                for (const key of ["pitchFramesJson", "moraPositionsJson",
                                    "autoPointsJson", "autoPitchFramesJson", "autoMoraDurationsJson",
                                    "autoMoraPositionsJson", "phonemeOverridesJson"])
                     compare(model.get(0)[key], "[]", "changed " + key);
