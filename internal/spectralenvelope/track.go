@@ -54,7 +54,14 @@ func FromCepstrum(coefficients, levelsDB []float64, voiced []bool, frameMS float
 }
 
 func Apply(spectrum, aperiodicity, f0, difference []float64, fftSize, sampleRate int) {
+	if fftSize <= 0 || sampleRate <= 0 {
+		return
+	}
 	bins := fftSize/2 + 1
+	frames := min(len(difference)/Bands, len(spectrum)/bins, len(aperiodicity)/bins, len(f0))
+	if frames <= 0 {
+		return
+	}
 	hz := bandHz()
 	lefts, fractions := make([]int, bins), make([]float64, bins)
 	band := 0
@@ -65,7 +72,7 @@ func Apply(spectrum, aperiodicity, f0, difference []float64, fftSize, sampleRate
 		}
 		lefts[bin], fractions[bin] = band, min((at-hz[band])/(hz[band+1]-hz[band]), 1)
 	}
-	for frame := range min(len(difference)/Bands, len(spectrum)/bins) {
+	for frame := range frames {
 		row := difference[frame*Bands : (frame+1)*Bands]
 		if !slices.ContainsFunc(row, func(v float64) bool { return v != 0 }) {
 			continue
@@ -145,13 +152,20 @@ var cosines = sync.OnceValue(func() *[Bands][Bands]float64 {
 
 func Cepstrum(row []float64, from, to int) []float64 {
 	result := make([]float64, to-from)
-	for order := range result {
-		basis := &cosines()[from+order]
-		for band, v := range row {
-			result[order] += v * basis[band]
-		}
-	}
+	cepstrumInto(result, row, from)
 	return result
+}
+
+func cepstrumInto(dst, row []float64, from int) {
+	clear(dst)
+	for order := range dst {
+		basis := &cosines()[from+order]
+		sum := 0.0
+		for band, v := range row {
+			sum += v * basis[band]
+		}
+		dst[order] = sum
+	}
 }
 
 func addCosines(row, coefficients []float64, from int) {
@@ -165,8 +179,10 @@ func addCosines(row, coefficients []float64, from int) {
 
 func lifted(envelope []float64, from, to int) []float64 {
 	result := make([]float64, len(envelope))
+	scratch := make([]float64, to-from)
 	for start := 0; start < len(envelope); start += Bands {
-		addCosines(result[start:start+Bands], Cepstrum(envelope[start:start+Bands], from, to), from)
+		cepstrumInto(scratch, envelope[start:start+Bands], from)
+		addCosines(result[start:start+Bands], scratch, from)
 	}
 	return result
 }

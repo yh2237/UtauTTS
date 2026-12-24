@@ -198,7 +198,6 @@ func LoadTCN(data []byte) (*TCN, error) {
 	return model, nil
 }
 
-// loadF0HeadはF0入力を持たないF0ブランチを読む。
 func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tensor, error), kernel int) error {
 	m.hasF0 = true
 	context, err := strconv.Atoi(metadata["f0_context"])
@@ -208,7 +207,7 @@ func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tens
 	m.f0Context = context
 	if value := metadata["f0_scale"]; value != "" {
 		scale, err := strconv.ParseFloat(value, 64)
-		if err != nil || scale <= 0 {
+		if err != nil || math.IsNaN(scale) || math.IsInf(scale, 0) || scale <= 0 {
 			return fmt.Errorf("speech timing model: f0 scale %q", value)
 		}
 		m.f0Scale = scale
@@ -488,6 +487,11 @@ func kernelMajor(w tensor) tensor {
 
 func pointwise(x []float32, frames, inputs int, w, b []float32, outputs int) []float32 {
 	y := make([]float32, frames*outputs)
+	pointwiseInto(y, x, frames, inputs, w, b, outputs)
+	return y
+}
+
+func pointwiseInto(y, x []float32, frames, inputs int, w, b []float32, outputs int) {
 	parallelFrames(frames, func(t int) {
 		input := x[t*inputs : (t+1)*inputs]
 		row := y[t*outputs : (t+1)*outputs]
@@ -505,7 +509,6 @@ func pointwise(x []float32, frames, inputs int, w, b []float32, outputs int) []f
 			row[o] = sum
 		}
 	})
-	return y
 }
 
 // 4出力で入力走査を共有する。各出力のfloat32加算順は変えない。

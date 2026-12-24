@@ -64,14 +64,15 @@ func (a *Adaptation) transform(voiced bool) *Transform {
 	return &a.Unvoiced
 }
 
-func (t *Transform) apply(input [transformInputs]float64) []float64 {
-	result := t.Bias
-	for order := range result {
+func (t *Transform) applyInto(dst []float64, input [transformInputs]float64) {
+	copy(dst, t.Bias[:])
+	for order := range bankOrders {
+		sum := dst[order]
 		for i, v := range input {
-			result[order] += t.Weight[order][i] * v
+			sum += t.Weight[order][i] * v
 		}
+		dst[order] = sum
 	}
-	return result[:]
 }
 
 func adaptationInput(coefficients []float64, levelDB float64) [transformInputs]float64 {

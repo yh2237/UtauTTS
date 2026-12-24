@@ -41,9 +41,12 @@ func load(data []byte) (*Model, error) {
 func (m *Model) Envelope(phones []Phone, adaptation *Adaptation) spectralenvelope.Track {
 	coefficients, levels, voiced := m.predictor.predict(phones)
 	levels = relativeLevels(levels)
-	adapted := make([]float64, 0, len(levels)*bankOrders)
+	adapted := make([]float64, len(levels)*bankOrders)
 	for frame, level := range levels {
-		adapted = append(adapted, adaptation.transform(voiced[frame]).apply(adaptationInput(coefficients[frame*modelOrders:(frame+1)*modelOrders], level))...)
+		adaptation.transform(voiced[frame]).applyInto(
+			adapted[frame*bankOrders:(frame+1)*bankOrders],
+			adaptationInput(coefficients[frame*modelOrders:(frame+1)*modelOrders], level),
+		)
 	}
 	return spectralenvelope.FromCepstrum(adapted, levels, voiced, frameMS)
 }

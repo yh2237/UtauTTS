@@ -93,3 +93,19 @@ func TestLoadTCNRejectsMismatchedBiasAndNormLengths(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadF0HeadRejectsNonFiniteScale(t *testing.T) {
+	dummyGet := func(string, int) (tensor, error) {
+		return tensor{}, nil
+	}
+	for _, bad := range []string{"NaN", "Inf", "+Inf", "-Inf", "0", "-1"} {
+		var m TCN
+		err := m.loadF0Head(map[string]string{
+			"f0_context": "16",
+			"f0_scale":   bad,
+		}, dummyGet, 3)
+		if err == nil {
+			t.Fatalf("f0_scale=%q was accepted", bad)
+		}
+	}
+}

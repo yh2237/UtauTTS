@@ -59,9 +59,15 @@ func LoadEnglishProsody(data []byte) (*EnglishProsody, error) {
 	}
 	model := &EnglishProsody{phones: map[string]int{}, words: map[string]int{}, tensors: tensors, conv: TCN{hidden: englishHidden}}
 	for i, name := range strings.Fields(metadata["phones"]) {
+		if _, exists := model.phones[name]; exists {
+			return nil, fmt.Errorf("english prosody model: duplicate phone %q", name)
+		}
 		model.phones[name] = i
 	}
 	for i, name := range strings.Fields(metadata["words"]) {
+		if _, exists := model.words[name]; exists {
+			return nil, fmt.Errorf("english prosody model: duplicate word %q", name)
+		}
 		model.words[name] = i + 2
 	}
 	shapes := map[string][]int{
@@ -119,9 +125,9 @@ func LoadEnglishProsody(data []byte) (*EnglishProsody, error) {
 			return nil, fmt.Errorf("english prosody model: missing phone %s", name)
 		}
 	}
-	for name, value := range tensors {
+	for name := range shapes {
 		if strings.HasSuffix(name, ".conv.weight") {
-			tensors[name] = kernelMajor(value)
+			tensors[name] = kernelMajor(tensors[name])
 		}
 	}
 	return model, nil
@@ -539,6 +545,7 @@ func (m *EnglishProsody) condition(in *englishInput) []float32 {
 func (m *EnglishProsody) gru(x []float32, n int) []float32 {
 	const h = englishGRUHidden
 	out := make([]float32, n*2*h)
+	gates := make([]float32, 3*h)
 	for direction, suffix := range []string{"", "_reverse"} {
 		input := pointwise(x, n, englishHidden, m.tensors["gru.weight_ih_l0"+suffix].data, m.tensors["gru.bias_ih_l0"+suffix].data, 3*h)
 		weight, bias := m.tensors["gru.weight_hh_l0"+suffix].data, m.tensors["gru.bias_hh_l0"+suffix].data
@@ -548,7 +555,7 @@ func (m *EnglishProsody) gru(x []float32, n int) []float32 {
 			if direction == 1 {
 				i = n - 1 - step
 			}
-			gates := pointwise(state, 1, h, weight, bias, 3*h)
+			pointwiseInto(gates, state, 1, h, weight, bias, 3*h)
 			row := input[i*3*h : (i+1)*3*h]
 			for c := range h {
 				reset := sigmoid(row[c] + gates[c])
