@@ -3,6 +3,7 @@ package worldrender
 import (
 	"math"
 
+	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 	"github.com/yh2237/UtauTTS/internal/speechtiming"
 )
 
@@ -39,7 +40,7 @@ type Phrase struct {
 	Flags []FrameFlags
 
 	Levels   []PhoneLevel
-	Envelope *EnvelopeTarget
+	Envelope *spectralenvelope.Target
 }
 
 type FlagID int

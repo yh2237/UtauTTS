@@ -5,24 +5,9 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
-	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
 
-type EnvelopeTarget func(*plan.Plan) spectralenvelope.Track
-
-func (target EnvelopeTarget) forPlan(p *plan.Plan) *worldrender.EnvelopeTarget {
-	if target == nil {
-		return nil
-	}
-	result := &worldrender.EnvelopeTarget{Track: target(p)}
-	for _, phone := range p.PhoneTimings {
-		if stop, _ := phoneManner(phone.Symbol); stop {
-			start := p.LeadingMarginMS + phone.StartMS
-			result.Keep = append(result.Keep, spectralenvelope.Span{StartMS: start, EndMS: start + phone.DurationMS})
-		}
-	}
-	return result
-}
+type EnvelopeTarget func(*plan.Plan) *spectralenvelope.Target
 
 func MeasureEnvelope(renderer Renderer, p *plan.Plan, cfg Config) (spectralenvelope.Track, error) {
 	engine, ok := renderer.(WorldRenderer)

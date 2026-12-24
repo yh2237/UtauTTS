@@ -105,7 +105,7 @@ func (t Track) sampled(frames int, frameMS float64) Track {
 	return result
 }
 
-func Loudness(levelsDB []float64) float64 {
+func SpeechLevelDB(levelsDB []float64) float64 {
 	values := slices.Sorted(slices.Values(levelsDB))
 	position := 0.95 * float64(len(values)-1)
 	left := int(position)

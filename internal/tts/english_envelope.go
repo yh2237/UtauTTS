@@ -33,8 +33,9 @@ func (englishProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error) 
 	if err != nil {
 		return nil, err
 	}
-	return func(p *plan.Plan) spectralenvelope.Track {
-		return model.Envelope(englishAcousticPhones(p), adaptation)
+	return func(p *plan.Plan) *spectralenvelope.Target {
+		phones := englishAcousticPhones(p)
+		return &spectralenvelope.Target{Track: model.Envelope(phones, adaptation), Phones: englishEnvelopePhones(phones)}
 	}, nil
 }
 
@@ -42,10 +43,34 @@ func englishAcousticPhones(p *plan.Plan) []acousticmodel.Phone {
 	phones := make([]acousticmodel.Phone, len(p.PhoneTimings))
 	for i, timing := range p.PhoneTimings {
 		mora, start := p.Morae[timing.Position], p.LeadingMarginMS+timing.StartMS
+		symbol := englishPhoneSymbol(timing.Symbol)
 		phones[i] = acousticmodel.Phone{
-			Symbol: englishPhoneSymbol(timing.Symbol), Role: timing.Role, Stress: mora.Stress, Word: mora.WordIndex,
+			Symbol: symbol, Role: timing.Role, Stress: mora.Stress, Word: mora.WordIndex, Voiced: !englishVoicelessObstruents[symbol],
 			StartMS: start, EndMS: start + timing.DurationMS,
 		}
 	}
 	return phones
+}
+
+func englishEnvelopePhones(phones []acousticmodel.Phone) []spectralenvelope.Phone {
+	result := make([]spectralenvelope.Phone, len(phones))
+	for i, phone := range phones {
+		manner, consonant := englishManners[phone.Symbol]
+		if !consonant {
+			manner = spectralenvelope.Vowel
+		}
+		result[i] = spectralenvelope.Phone{
+			StartMS: phone.StartMS, EndMS: phone.EndMS, Manner: manner, Voiced: phone.Voiced, Loudness: englishPhoneLoudness[phone.Symbol],
+		}
+	}
+	return result
+}
+
+var englishManners = map[string]spectralenvelope.Manner{
+	"m": spectralenvelope.Nasal, "n": spectralenvelope.Nasal, "ng": spectralenvelope.Nasal,
+	"l": spectralenvelope.Approximant, "r": spectralenvelope.Approximant, "w": spectralenvelope.Approximant, "y": spectralenvelope.Approximant,
+	"f": spectralenvelope.Fricative, "th": spectralenvelope.Fricative, "s": spectralenvelope.Fricative, "sh": spectralenvelope.Fricative, "hh": spectralenvelope.Fricative,
+	"v": spectralenvelope.Fricative, "dh": spectralenvelope.Fricative, "z": spectralenvelope.Fricative, "zh": spectralenvelope.Fricative,
+	"p": spectralenvelope.Stop, "t": spectralenvelope.Stop, "k": spectralenvelope.Stop, "b": spectralenvelope.Stop, "d": spectralenvelope.Stop, "g": spectralenvelope.Stop,
+	"ch": spectralenvelope.Affricate, "jh": spectralenvelope.Affricate,
 }

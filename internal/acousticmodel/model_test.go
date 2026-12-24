@@ -40,17 +40,12 @@ func TestEnglishMatchesPyTorch(t *testing.T) {
 		}
 	}
 
-	coefficients, levels, voiced := model.predictor.predict(fixture.Phones)
+	coefficients, levels := model.predictor.predict(fixture.Phones)
 	if len(levels) != len(fixture.Predicted) {
 		t.Fatalf("predicted %d frames, want %d", len(levels), len(fixture.Predicted))
 	}
 	compare("predictor", coefficients, fixture.Predicted, 0)
 	compare("predicted level", levels, fixture.Predicted, modelOrders)
-	for frame, row := range fixture.Predicted {
-		if voiced[frame] != (row[modelOrders+1] > 0) {
-			t.Fatalf("frame %d: voiced = %v", frame, voiced[frame])
-		}
-	}
 
 	track := fixture.Track
 	normalized := model.normalizer.normalize(track, track.LevelDB)

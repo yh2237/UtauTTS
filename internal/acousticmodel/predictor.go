@@ -24,6 +24,7 @@ type Phone struct {
 	Role           string
 	Stress         int
 	Word           int
+	Voiced         bool
 	StartMS, EndMS float64
 }
 
@@ -92,10 +93,10 @@ func (p predictor) segments(phones []Phone) []segment {
 	return append(result, segment{phone: p.phones[silencePhone], startMS: last, endMS: last + trailingSilenceMS})
 }
 
-func (p predictor) predict(phones []Phone) (coefficients, levelsDB []float64, voiced []bool) {
+func (p predictor) predict(phones []Phone) (coefficients, levelsDB []float64) {
 	segments := p.segments(phones)
 	if len(segments) == 0 {
-		return nil, nil, nil
+		return nil, nil
 	}
 	context := p.phoneContext(segments)
 	start := segments[0].startMS
@@ -124,9 +125,9 @@ func (p predictor) predict(phones []Phone) (coefficients, levelsDB []float64, vo
 		for _, v := range row[:modelOrders] {
 			coefficients = append(coefficients, float64(v))
 		}
-		levelsDB, voiced = append(levelsDB, float64(row[modelOrders])), append(voiced, row[modelOrders+1] > 0)
+		levelsDB = append(levelsDB, float64(row[modelOrders]))
 	}
-	return coefficients, levelsDB, voiced
+	return coefficients, levelsDB
 }
 
 func (p predictor) phoneContext(segments []segment) []float32 {

@@ -10,6 +10,10 @@ var englishPhoneLevelDB = map[string]float64{
 	"uw": -1.2, "v": -11.8, "w": -5.4, "y": -2.4, "z": -8.2, "zh": -4.6,
 }
 
+var englishPhoneLoudness = map[string]float64{
+	"ch": 0.68, "f": 0.32, "hh": 0.48, "jh": 0.61, "k": 0.46, "p": 0.34, "s": 0.50, "sh": 0.66, "t": 0.48, "th": 0.32, "z": 0.46, "zh": 0.56,
+}
+
 func englishPhoneLevelsDB(morae []linguistics.Mora, function []bool) []float64 {
 	var levels []float64
 	for start := 0; start < len(morae); start++ {

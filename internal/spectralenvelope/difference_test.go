@@ -41,11 +41,8 @@ func largest(values []float64) float64 {
 
 func TestDifferenceMovesResonance(t *testing.T) {
 	output, target := vowel(900, -60), vowel(1300, -20)
-	difference := Difference(output, target, []Span{{StartMS: 0, EndMS: 200}})
+	difference := Difference(output, Target{Track: target})
 
-	if got := largest(difference[:15*Bands]); got != 0 {
-		t.Fatalf("the kept span changed by %.2f", got)
-	}
 	const frame = 45
 	changed := make([]float64, Bands)
 	for band, v := range output.Row(frame) {
@@ -81,12 +78,35 @@ func TestApplyKeepsNoiseBetweenHarmonics(t *testing.T) {
 
 func TestDifferenceLeavesTheVoice(t *testing.T) {
 	output := vowel(900, -60)
-	if got := largest(Difference(output, vowel(900, -20), nil)); got > 0.01 {
+	if got := largest(Difference(output, Target{Track: vowel(900, -20)})); got > 0.01 {
 		t.Fatalf("the same envelope changed the voice by %.2f", got)
 	}
 	unvoiced := vowel(1300, -20)
 	clear(unvoiced.Voiced)
-	if got := largest(Difference(output, unvoiced, nil)); got != 0 {
+	if got := largest(Difference(output, Target{Track: unvoiced})); got != 0 {
 		t.Fatalf("an unvoiced target changed the voice by %.2f", got)
+	}
+}
+
+func TestShapeConsonants(t *testing.T) {
+	recorded := newTrack(20, 10)
+	for frame := range recorded.LevelDB {
+		recorded.LevelDB[frame] = -30
+	}
+	shape := func(manner Manner, levels ...float64) []float64 {
+		target := newTrack(20, 10)
+		copy(target.LevelDB, levels)
+		shapeConsonants(target, recorded, 0, []Phone{{EndMS: float64(len(levels)) * 10, Manner: manner}})
+		return target.LevelDB[:len(levels)]
+	}
+
+	for frame, level := range shape(Fricative, -2, -8, -20, -20, -20, -20, -20, -20, -8, -2) {
+		if level > -20+voicelessEdgeDB+1e-9 {
+			t.Fatalf("fricative frame %d is %.1f dB, want at most %.1f dB above the middle", frame, level, voicelessEdgeDB)
+		}
+	}
+	levels := shape(Affricate, -5, -10, -20, -30, -10, -5, -8, -12)
+	if levels[0] != -30 || levels[3] != -45 || levels[5] != -5 {
+		t.Fatalf("affricate = %.1f, want the closing no louder than the recording and a deeper closure", levels)
 	}
 }

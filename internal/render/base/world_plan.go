@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
 	"github.com/yh2237/audiodsp/wav"
 )
@@ -23,7 +24,7 @@ type WorldPhrase struct {
 	SampleRate int
 	Cache      *SourceCache
 	Levels     []worldrender.PhoneLevel
-	Envelope   *worldrender.EnvelopeTarget
+	Envelope   *spectralenvelope.Target
 }
 
 type WorldPhone struct {

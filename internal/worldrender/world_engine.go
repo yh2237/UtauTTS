@@ -44,16 +44,6 @@ type worldAnalyzerWith interface {
 	AnalyzeWith(samples []float64, sampleRate int, inputF0 []float64, frameMS, d4cThreshold float64) (worldFeatures, error)
 }
 
-type spectrumEngine struct{ worldEngine }
-
-func (engine spectrumEngine) Analyze(samples []float64, sampleRate int, inputF0 []float64) (worldFeatures, error) {
-	analyzer, ok := engine.worldEngine.(worldAnalyzerWith)
-	if !ok {
-		return engine.worldEngine.Analyze(samples, sampleRate, inputF0)
-	}
-	return analyzer.AnalyzeWith(samples, sampleRate, inputF0, worldFramePeriodMS, 1)
-}
-
 type worldFeatureCacheEntry struct {
 	key   string
 	value cachedWorldUnit

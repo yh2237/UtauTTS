@@ -16,7 +16,7 @@ type phraseInput struct {
 	Flags           []FrameFlags `json:"flags,omitempty"`
 	timingWarp      *TimingWarp
 	levels          []PhoneLevel
-	envelope        *EnvelopeTarget
+	envelope        *spectralenvelope.Target
 }
 
 func newPhraseInput(enginePath string, phrase Phrase) phraseInput {

@@ -112,7 +112,7 @@ func renderUtauTTSWorldPhrase(ctx context.Context, engine worldEngine, input phr
 }
 
 func measureWorldEnvelope(ctx context.Context, engine worldEngine, input phraseInput) (spectralenvelope.Track, error) {
-	pipeline, err := runWorldPhrase(ctx, spectrumEngine{engine}, input, nil, worldFeatureStages)
+	pipeline, err := runWorldPhrase(ctx, engine, input, nil, worldFeatureStages)
 	if err != nil {
 		return spectralenvelope.Track{}, err
 	}
@@ -169,7 +169,7 @@ func (p *worldPhrasePipeline) warp() error {
 }
 
 func (p *worldPhrasePipeline) envelope() error {
-	applyEnvelopeTarget(p.input.envelope, p.input.levels, p.input.SampleRate, &p.features)
+	p.input.levels = applyEnvelopeTarget(p.input.envelope, p.input.levels, p.input.SampleRate, &p.features)
 	return nil
 }
 

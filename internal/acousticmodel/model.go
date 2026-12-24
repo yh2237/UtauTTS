@@ -2,6 +2,7 @@ package acousticmodel
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/modelstore"
@@ -40,8 +41,14 @@ func load(data []byte) (*Model, error) {
 }
 
 func (m *Model) Envelope(phones []Phone, adaptation *Adaptation) spectralenvelope.Track {
-	coefficients, levels, voiced := m.predictor.predict(phones)
+	coefficients, levels := m.predictor.predict(phones)
 	levels = relativeLevels(levels)
+	voiced := make([]bool, len(levels))
+	for _, phone := range phones {
+		for frame := max(0, int(math.Round(phone.StartMS/frameMS))); frame < min(len(voiced), int(math.Round(phone.EndMS/frameMS))); frame++ {
+			voiced[frame] = phone.Voiced
+		}
+	}
 	adapted := make([]float64, 0, len(levels)*bankOrders)
 	for frame, level := range levels {
 		adapted = append(adapted, adaptation.transform(voiced[frame]).apply(adaptationInput(coefficients[frame*modelOrders:(frame+1)*modelOrders], level))...)
@@ -53,10 +60,10 @@ func relativeLevels(levelsDB []float64) []float64 {
 	if len(levelsDB) == 0 {
 		return nil
 	}
-	loudness := spectralenvelope.Loudness(levelsDB)
+	speechDB := spectralenvelope.SpeechLevelDB(levelsDB)
 	result := make([]float64, len(levelsDB))
 	for i, v := range levelsDB {
-		result[i] = v - loudness
+		result[i] = v - speechDB
 	}
 	return result
 }

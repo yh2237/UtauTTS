@@ -18,38 +18,33 @@ const (
 	maxChange     = 4.6
 )
 
-type Span struct{ StartMS, EndMS float64 }
-
-func Difference(output, target Track, keep []Span) []float64 {
-	if output.Frames() == 0 || target.Frames() == 0 {
+func Difference(output Track, goal Target) []float64 {
+	if output.Frames() == 0 || goal.Track.Frames() == 0 {
 		return nil
 	}
-	loudness, targetLoudness := Loudness(output.LevelDB), Loudness(target.LevelDB)
-	target = target.sampled(output.Frames(), output.FrameMS)
-	weights := matchWeights(output, target, loudness, targetLoudness, keep)
+	speechDB := SpeechLevelDB(output.LevelDB)
+	offsetDB := SpeechLevelDB(goal.Track.LevelDB) - speechDB
+	target := goal.Track.sampled(output.Frames(), output.FrameMS)
+	shapeConsonants(target, output, offsetDB, goal.Phones)
+	weights := matchWeights(output, target, speechDB, offsetDB, goal.Phones)
 
 	detail := lifted(output.Envelope, 1, detailOrders)
 	difference := shiftFormants(output, target, detail, weights)
 	addContour(difference, output, target, weights)
-	restoreSpread(difference, detail, output, loudness, weights)
+	restoreSpread(difference, detail, output, speechDB, weights)
 	limitChange(difference, output)
+	replaceConsonants(difference, output, target, offsetDB, goal.Phones)
 	return difference
 }
 
-func matchWeights(output, target Track, outputDB, targetDB float64, keep []Span) []float64 {
+func matchWeights(output, target Track, speechDB, offsetDB float64, phones []Phone) []float64 {
 	weights := make([]float64, output.Frames())
-	for frame := range weights {
-		if output.Voiced[frame] != target.Voiced[frame] {
+	for frame, phone := range output.phoneAt(phones) {
+		if phone.Manner == Stop || phone.Manner == Affricate || output.Voiced[frame] != target.Voiced[frame] {
 			continue
 		}
-		level, wanted := output.LevelDB[frame]-outputDB, target.LevelDB[frame]-targetDB
+		level, wanted := output.LevelDB[frame]-speechDB, target.LevelDB[frame]-offsetDB-speechDB
 		weights[frame] = ramp(level, -45, -35) * ramp(wanted, -40, -30) * ramp(-math.Abs(level-wanted), -20, -12)
-	}
-	for _, span := range keep {
-		first, last := int(math.Round(span.StartMS/output.FrameMS)), int(math.Round(span.EndMS/output.FrameMS))
-		for frame := max(0, first); frame < min(len(weights), last); frame++ {
-			weights[frame] = 0
-		}
 	}
 	return smoothed(weights, 1, smoothFrames)
 }
@@ -157,7 +152,7 @@ func addContour(difference []float64, output, target Track, weights []float64) {
 	}
 }
 
-func restoreSpread(difference, detail []float64, output Track, loudness float64, weights []float64) {
+func restoreSpread(difference, detail []float64, output Track, speechDB float64, weights []float64) {
 	frames := output.Frames()
 	const orders = detailOrders - 1
 	var before, after [orders][2]float64
@@ -175,7 +170,7 @@ func restoreSpread(difference, detail []float64, output Track, loudness float64,
 		for order := range original {
 			changed[frame][order] += original[order]
 		}
-		if output.Voiced[frame] && output.LevelDB[frame]-loudness > -25 {
+		if output.Voiced[frame] && output.LevelDB[frame]-speechDB > -25 {
 			count++
 			add(&before, original)
 			add(&after, changed[frame])

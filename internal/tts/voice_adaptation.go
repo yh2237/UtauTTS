@@ -20,6 +20,8 @@ import (
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
+const voiceAdaptationRevision = 2
+
 type voiceAdaptationKey struct {
 	model, phonemizer string
 	bank              *voicebank.Bank
@@ -154,7 +156,7 @@ func (file voiceAdaptationFile) save(value *acousticmodel.Adaptation) {
 
 func voicebankFingerprint(bank *voicebank.Bank) string {
 	var data bytes.Buffer
-	fmt.Fprintln(&data, appinfo.Version())
+	fmt.Fprintln(&data, appinfo.Version(), voiceAdaptationRevision)
 	files := make(map[string]bool)
 	for _, alias := range slices.Sorted(maps.Keys(bank.Entries)) {
 		for _, entry := range bank.Entries[alias] {
