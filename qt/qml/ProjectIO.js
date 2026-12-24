@@ -1,6 +1,7 @@
 .pragma library
 .import "FlagUtils.js" as FlagUtils
 .import "UnitOverrides.js" as UnitOverrides
+.import "QmlCore.js" as QmlCore
 
 function fileName(path) {
     const normalized = String(path || "").replace(/\\/g, "/");
@@ -145,7 +146,7 @@ function projectData(ctx) {
 function utteranceFromSaved(saved, ctx) {
     const host = ctx.host;
     const bank = ctx.voicebank;
-    const language = String(saved.language || host.defaultLanguage);
+    const language = QmlCore.normalizeLanguage(saved.language || host.defaultLanguage);
     const voicebankId = String(saved.voicebank_id || "");
     const points = host.copySequence(saved.pitch_points);
     const pitchFrames = host.copySequence(saved.pitch_frames);

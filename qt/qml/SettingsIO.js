@@ -273,7 +273,8 @@ const defaults = {
 };
 
 function defaultModels(backend) {
-    return Array.from(backend.models || []).filter(model => model.language === "ja");
+    return Array.from(backend.models || []).filter(
+                model => !!model && QmlCore.normalizeLanguage(model.language) === "ja");
 }
 
 function validDefaultModelId(backend, value) {

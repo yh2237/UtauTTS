@@ -328,11 +328,8 @@ import UtauTTS.Platform 1.0
                                 const to = card.index;
                                 if (from < 0 || to < 0 || from === to)
                                     return;
-                                window.clearPlayback();
-                                window.utterancesModel.move(from, to, 1);
-                                window.selectedIndex = to;
+                                window.moveUtteranceTo(from, to);
                                 window.draggedUtteranceIndex = to;
-                                window.projectDirty = true;
                             }
                         }
                     }
@@ -359,7 +356,7 @@ import UtauTTS.Platform 1.0
 
             Pane {
                 id: parameterPane
-                enabled: !window.batchExportActive
+                enabled: !window.batchExportActive && window.utterancesModel.count > 0
                 parent: editorSplitView.mobileLayout ? utteranceSettingsDialog.contentItem : utteranceSplitView
                 anchors.fill: editorSplitView.mobileLayout ? parent : undefined
                 visible: !window.intonationLab && (!editorSplitView.mobileLayout || utteranceSettingsDialog.opened)

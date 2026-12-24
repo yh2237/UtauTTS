@@ -14,6 +14,35 @@ ScrollView {
         signal chosen()
         textRole: "display_name"
         valueRole: "id"
+        function isAvailable(index) {
+            return index >= 0 && index < count && !!model && !!model[index]
+                    && !!model[index].available;
+        }
+        function firstAvailable(step, start) {
+            for (let i = start; i >= 0 && i < count; i += step) {
+                if (isAvailable(i))
+                    return i;
+            }
+            return -1;
+        }
+        function availableIndex(key, from) {
+            if (key === Qt.Key_Home)
+                return firstAvailable(1, 0);
+            if (key === Qt.Key_End)
+                return firstAvailable(-1, count - 1);
+            if (key === Qt.Key_Down)
+                return firstAvailable(1, from >= 0 ? from + 1 : 0);
+            if (key === Qt.Key_Up)
+                return firstAvailable(-1, from >= 0 ? from - 1 : count - 1);
+            return -1;
+        }
+        function safeIndex() {
+            if (isAvailable(previousIndex))
+                return previousIndex;
+            if (isAvailable(currentIndex))
+                return currentIndex;
+            return firstAvailable(1, 0);
+        }
         delegate: MenuItem {
             required property var modelData
             required property int index
@@ -27,33 +56,51 @@ ScrollView {
             highlighted: enabled && control.highlightedIndex === index
         }
         Keys.onPressed: event => {
-            if (popup.visible || (event.key !== Qt.Key_Up && event.key !== Qt.Key_Down))
+            const key = event.key;
+            if (key !== Qt.Key_Up && key !== Qt.Key_Down
+                    && key !== Qt.Key_Home && key !== Qt.Key_End)
+                return;
+            if (popup.visible)
                 return;
             event.accepted = true;
-            const step = event.key === Qt.Key_Up ? -1 : 1;
-            for (let i = currentIndex + step; i >= 0 && i < count; i += step) {
-                if (model[i].available) {
-                    currentIndex = i;
-                    chosen();
-                    break;
-                }
+            const target = availableIndex(key, currentIndex);
+            if (target >= 0 && target !== currentIndex) {
+                currentIndex = target;
+                chosen();
             }
         }
         property int previousIndex: -1
         onCurrentIndexChanged: {
-            if (model?.[currentIndex]?.available)
+            if (isAvailable(currentIndex))
                 previousIndex = currentIndex;
         }
-        onActivated: {
-            if (model[currentIndex]?.available)
+        onActivated: index => {
+            if (isAvailable(index)) {
+                if (currentIndex !== index)
+                    currentIndex = index;
                 chosen();
-            else
-                currentIndex = previousIndex;
+            } else {
+                const fallback = safeIndex();
+                currentIndex = fallback;
+                if (fallback >= 0)
+                    previousIndex = fallback;
+            }
+        }
+        Connections {
+            target: control.popup
+            function onOpened() {
+                if (!control.isAvailable(control.highlightedIndex)) {
+                    const fallback = control.safeIndex();
+                    if (fallback >= 0)
+                        control.currentIndex = fallback;
+                }
+            }
         }
     }
 
     required property var window
     required property var editor
+    enabled: window.utterancesModel.count > 0
     readonly property int contentPadding: editor.mobileLayout ? 0 : Theme.spacingLarge
     readonly property int contentMinimumWidth: editor.paramSpinWidth + contentPadding * 2
                                               + parameterScroll.ScrollBar.vertical.width
@@ -194,7 +241,10 @@ ScrollView {
                 Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
                 font.pixelSize: editor.controlFontSize
                 model: window.languageOptions(editor.currentMethod)
-                onChosen: window.updateSpeechLanguage(currentValue, "auto")
+                onChosen: {
+                    if (currentValue !== editor.currentLanguage)
+                        window.updateSpeechLanguage(currentValue, "auto");
+                }
             }
         }
 

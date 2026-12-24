@@ -653,7 +653,8 @@ ApplicationWindow {
             if (index < 0 || utterances.get(index).content !== sourceText)
                 return;
             const analysis = JSON.parse(window.appBackend.analysisJson);
-            window.applyPronunciation(index, analysis.reading, window.copySequence(analysis.morae));
+            const pronunciationChanged = window.applyPronunciation(index, analysis.reading,
+                                                                   window.copySequence(analysis.morae));
             if (window.batchExportActive && requestId === window.batchAnalysisUtteranceId) {
                 window.batchAnalysisUtteranceId = "";
                 if (!analysis.reading) {
@@ -664,7 +665,9 @@ ApplicationWindow {
                 Qt.callLater(window.synthesizeBatchItem);
                 return;
             }
-            if (!window.batchExportActive && index === window.selectedIndex)
+            if (!window.batchExportActive && index === window.selectedIndex
+                    && (pronunciationChanged
+                        || !window.automaticProsodyReady(utterances.get(index))))
                 window.requestProsodyPreview(index);
         }
 
@@ -1102,6 +1105,7 @@ ApplicationWindow {
     function defaultVoicebank() { return core.defaultVoicebank(); }
 
     function modelById(id) { return core.modelById(id); }
+    function modelMatchesLanguage(model, language) { return core.modelMatchesLanguage(model, language); }
 
     function defaultModelIdForLanguage(language) { return core.defaultModelIdForLanguage(language); }
     function modelsForLanguage(language) { return core.modelsForLanguage(language); }
@@ -1452,7 +1456,9 @@ ApplicationWindow {
         })
     })
 
-    readonly property var historyCoreContext: ({window: window, utterances: utterances, mergeTimer: historyMergeTimer})
+    readonly property var historyCoreContext: ({window: window, utterances: utterances,
+                                                mergeTimer: historyMergeTimer,
+                                                textAnalysisTimer: textAnalysisTimer})
 
     readonly property var utteranceCoreContext: ({
         window: window,
@@ -1608,8 +1614,16 @@ ApplicationWindow {
         return UtteranceEdit.moraStartsFromCenters(centers, durations);
     }
 
+    function clearEditors() {
+        UtteranceEdit.clearEditors(window.editContext);
+    }
+
+    function syncSpeechCombos() {
+        UtteranceEdit.syncSpeechCombos(window.editContext);
+    }
+
     function applyPronunciation(index, reading, morae) {
-        UtteranceEdit.applyPronunciation(window.editContext, index, reading, morae);
+        return UtteranceEdit.applyPronunciation(window.editContext, index, reading, morae);
     }
 
     function clearAutomaticArrays(index) {
@@ -1662,6 +1676,10 @@ ApplicationWindow {
 
     function moveUtterance(delta) {
         UtteranceEdit.moveUtterance(window.editContext, delta);
+    }
+
+    function moveUtteranceTo(from, to) {
+        UtteranceEdit.moveUtteranceTo(window.editContext, from, to);
     }
 
     function hasPlayableTextFrom(startIndex) {

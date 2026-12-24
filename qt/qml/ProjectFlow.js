@@ -266,6 +266,7 @@ function applyLoadedProject(ctx, project, source) {
     if (!utterances.count) {
         host.selectedIndex = 0;
         UtteranceEdit.clearEditors(host.editContext);
+        UtteranceEdit.syncSpeechCombos(host.editContext);
         host.resetHistory(false);
         return;
     }
@@ -305,12 +306,15 @@ function reanalyzeAll(ctx) {
     const utterances = ctx.utterances;
     host.clearPlayback();
     for (let index = 0; index < utterances.count; ++index) {
-        const item = utterances.get(index);
-        utterances.setProperty(index, "reading", "");
-        utterances.setProperty(index, "moraeJson", "[]");
-        utterances.setProperty(index, "phonemeOverridesJson", "[]");
-        if (item.content.trim())
-            host.analyzeUtterance(index);
+        const utterance = utterances.get(index);
+        if (!String(utterance.content || "").trim()) {
+            utterances.setProperty(index, "reading", "");
+            utterances.setProperty(index, "moraeJson", "[]");
+            utterances.setProperty(index, "phonemeOverridesJson", "[]");
+            continue;
+        }
+        // 読みが変わっていない発話の編集は解析結果でも消さない。
+        host.analyzeUtterance(index);
     }
     if (utterances.count)
         host.selectUtterance(host.selectedIndex);

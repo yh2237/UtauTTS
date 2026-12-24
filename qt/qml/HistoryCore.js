@@ -221,9 +221,12 @@ function restoreHistorySnapshot(ctx, snapshot) {
     host.historyRestoring = true;
     host.clearPlayback();
     host.pendingProsodyRequestId = "";
+    host.pendingProsodyInFlight = false;
     host.pendingProsodyUtteranceId = "";
     host.pendingProsodyRevision = -1;
+    host.pendingProsodyPreviewRefresh = false;
     restoreUtteranceList(ctx, savedItems);
+    let textRestored = false;
     for (let savedIndex = 0; savedIndex < savedItems.length; ++savedIndex) {
         const saved = savedItems[savedIndex];
         const index = host.utteranceIndex(String(saved.utteranceId || ""));
@@ -232,8 +235,13 @@ function restoreHistorySnapshot(ctx, snapshot) {
         const item = ctx.utterances.get(index);
         const savedApplyPitch = saved.applyPitch === undefined ? true : !!saved.applyPitch;
         const speechChanged = item.language !== saved.language || item.method !== saved.method;
+        const textChanged = item.content !== saved.content
+                || item.reading !== (saved.reading || "")
+                || item.moraeJson !== (saved.moraeJson || "[]");
+        if (textChanged)
+            textRestored = true;
         const settings = SETTING_FIELDS.filter(key => saved[key] !== undefined && item[key] !== saved[key]);
-        const prosodyChanged = speechChanged || item.applyPitch !== savedApplyPitch
+        const prosodyChanged = speechChanged || textChanged || item.applyPitch !== savedApplyPitch
                 || settings.some(key => PROSODY_FIELDS.indexOf(key) >= 0);
         if (!speechChanged && !settings.length
                 && item.content === saved.content
@@ -285,7 +293,16 @@ function restoreHistorySnapshot(ctx, snapshot) {
     if (ctx.utterances.count) {
         host.selectedIndex = Math.max(0, Math.min(host.selectedIndex, ctx.utterances.count - 1));
         host.selectUtterance(host.selectedIndex);
+    } else {
+        host.selectedIndex = 0;
+        if (typeof host.clearEditors === "function")
+            host.clearEditors();
+        if (typeof host.syncSpeechCombos === "function")
+            host.syncSpeechCombos();
     }
+    if ((textRestored || !ctx.utterances.count) && ctx.textAnalysisTimer
+            && typeof ctx.textAnalysisTimer.stop === "function")
+        ctx.textAnalysisTimer.stop();
     host.historyRestoring = false;
     host.projectDirty = editableFingerprint(ctx) !== host.savedProjectFingerprint;
     return true;

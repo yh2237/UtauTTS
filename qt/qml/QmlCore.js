@@ -39,5 +39,19 @@ function defaultModelId(models, configured) {
     return models.some(model => model.id === id) ? id : String(models[0].id);
 }
 
+// normalizeLanguageは、言語コードを比較用の形へそろえる。未指定は日本語として扱う。
+function normalizeLanguage(language) {
+    let value = String(language === undefined || language === null ? "" : language).trim().toLowerCase();
+    if (!value.length)
+        return "ja";
+    const separator = value.search(/[-_]/);
+    if (separator > 0)
+        value = value.slice(0, separator);
+    if (value === "cmn")
+        return "zh";
+    return value;
+}
+
 if (typeof module !== "undefined" && module.exports)
-    module.exports = {decodeSequence, copySequence, currentUtterance, utteranceIndex, defaultModelId};
+    module.exports = {decodeSequence, copySequence, currentUtterance, utteranceIndex, defaultModelId,
+                      normalizeLanguage};

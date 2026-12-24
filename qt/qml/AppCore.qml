@@ -32,6 +32,11 @@ QtObject {
         return null;
     }
 
+    function modelMatchesLanguage(model, language) {
+        return !!model && QmlCore.normalizeLanguage(model.language)
+                === QmlCore.normalizeLanguage(language);
+    }
+
     // 既定の音源を選んでいなければ、同梱の足立レイを使う。版でフォルダ名が変わるので名前で探す。
     function standardVoicebank() {
         const voices = core.backend.voicebanks;
@@ -57,13 +62,16 @@ QtObject {
         const migrated = retired[value] !== undefined ? String(retired[value]) : value;
         if (migrated === "" || migrated === "none")
             return "none";
-        if (core.modelById(migrated))
+        const model = core.modelById(migrated);
+        if (model && core.modelMatchesLanguage(model, language))
             return migrated;
         return core.defaultModelIdForLanguage(language);
     }
 
     function modelsForLanguage(language) {
-        return Array.from(core.backend.models || []).filter(model => model.language === language);
+        const target = QmlCore.normalizeLanguage(language);
+        return Array.from(core.backend.models || []).filter(
+                    model => !!model && QmlCore.normalizeLanguage(model.language) === target);
     }
 
     function defaultModelIdForLanguage(language) {
@@ -245,7 +253,12 @@ QtObject {
     function normalizeMethod(method, language) {
         const value = method === "reference" ? core.referenceMethod : String(method || "");
         const methods = core.languageMethods(language);
-        return !methods.length || methods.indexOf(value) >= 0 ? value : methods[0];
+        if (!methods.length)
+            return value;
+        if (methods.indexOf(value) >= 0 && core.methodAvailable(value, language))
+            return value;
+        const available = methods.find(candidate => core.methodAvailable(candidate, language));
+        return available !== undefined ? available : methods[0];
     }
 
     function methodOptions() {
@@ -278,9 +291,11 @@ QtObject {
     }
 
     function modelOptions(language) {
+        const target = QmlCore.normalizeLanguage(language);
         return [{ id: "none", display_name: core.translator.tr("main.modelNone"), available: true }]
                 .concat(Array.from(core.backend.models || []).map(model => ({
-                    id: model.id, display_name: model.display_name, available: model.language === language
+                    id: model.id, display_name: model && model.display_name,
+                    available: !!model && QmlCore.normalizeLanguage(model.language) === target
                 })));
     }
 
