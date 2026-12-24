@@ -76,7 +76,7 @@ func testReleasePackages(root, releaseRoot, profile string) error {
 	if err != nil {
 		return err
 	}
-	models, err := readModelFiles(filepath.Join(root, "models"))
+	models, err := validateModelDirectory(filepath.Join(root, "models"))
 	if err != nil {
 		return err
 	}
@@ -341,7 +341,11 @@ func (t *packageCheck) checkPackage(pkg string, gui bool) error {
 }
 
 func (t *packageCheck) checkModelNotices(pkg string) error {
-	models, err := loadModelNotices(filepath.Join(pkg, "models"))
+	modelsRoot := filepath.Join(pkg, "models")
+	if _, err := validateModelDirectory(modelsRoot); err != nil {
+		return err
+	}
+	models, err := loadModelNotices(modelsRoot)
 	if err != nil {
 		return err
 	}

@@ -21,6 +21,8 @@ import (
 
 var logPath = filepath.Join(os.TempDir(), "utautts-updater.log")
 
+const defaultPreservePaths = "voice,resamplers,wavtools,Dependencies,config.ini,models"
+
 func logf(format string, args ...any) {
 	line := fmt.Sprintf("[%s] %s\n", time.Now().Format("15:04:05"), fmt.Sprintf(format, args...))
 	if file, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
@@ -38,7 +40,7 @@ func main() {
 	pid := flag.Int("pid", 0, "PID of the running GUI to wait for before replacing files")
 	version := flag.String("version", "", "incoming release tag (diagnostics)")
 	lockToken := flag.String("lock-token", "", "internal: token of the pending update lock")
-	preserveFlag := flag.String("preserve", "voice,resamplers,wavtools,Dependencies,config.ini", "comma-separated relative paths kept from the old install")
+	preserveFlag := flag.String("preserve", defaultPreservePaths, "comma-separated relative paths kept from the old install")
 	elevated := flag.Bool("elevated", false, "internal: updater was relaunched with administrator privileges")
 	prepare := flag.Bool("prepare", false, "download only the files that differ from the target into <target>.stage, then exit")
 	staged := flag.Bool("staged", false, "install the package prepared in <target>.stage by -prepare")
@@ -218,9 +220,18 @@ func run(target, url, zipPath string, staged bool, pid int, version string, pres
 		return fmt.Errorf("parent process %d did not exit within timeout", pid)
 	}
 	started := time.Now()
+	preservedModels := false
 	for _, rel := range preserve {
+		if clean, err := safePreservePath(rel); err == nil && filepath.ToSlash(clean) == "models" {
+			preservedModels = true
+		}
 		if err := preservePath(target, stage, rel); err != nil {
 			return fmt.Errorf("preserve %s: %w", rel, err)
+		}
+	}
+	if !preservedModels {
+		if err := mergeUserModels(target, stage); err != nil {
+			return fmt.Errorf("preserve models: %w", err)
 		}
 	}
 	logf("user files preserved in %s", time.Since(started).Round(time.Millisecond))
@@ -588,6 +599,9 @@ func preservePath(target, stage, rel string) error {
 	if err != nil {
 		return err
 	}
+	if filepath.ToSlash(clean) == "models" {
+		return mergeUserModels(target, stage)
+	}
 	source := filepath.Join(target, clean)
 	destination := filepath.Join(stage, clean)
 	if _, err := os.Lstat(source); err != nil {
@@ -598,6 +612,73 @@ func preservePath(target, stage, rel string) error {
 		return fmt.Errorf("inspect source %s: %w", source, err)
 	}
 	return linkTree(source, destination)
+}
+
+// mergeUserModelsは、新しいパッケージのモデルを保ったまま、旧インストールに
+// だけあった管理外のモデルファイルを引き継ぐ。同名の同梱モデルは新しい内容で更新する。
+func mergeUserModels(target, stage string) error {
+	source := filepath.Join(target, "models")
+	if _, err := os.Lstat(source); err != nil {
+		if os.IsNotExist(err) {
+			logf("preserve path is absent; skipping: %s", source)
+			return nil
+		}
+		return fmt.Errorf("inspect source %s: %w", source, err)
+	}
+	destination := filepath.Join(stage, "models")
+	return filepath.WalkDir(source, func(sourcePath string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		relative, err := filepath.Rel(source, sourcePath)
+		if err != nil {
+			return err
+		}
+		if relative == "." {
+			if info, err := os.Lstat(destination); err == nil && !info.IsDir() {
+				return fmt.Errorf("cannot preserve user models: %s is not a directory", destination)
+			}
+			return os.MkdirAll(destination, 0o755)
+		}
+		destinationPath := filepath.Join(destination, relative)
+		if entry.IsDir() {
+			if info, err := os.Lstat(destinationPath); err == nil && !info.IsDir() {
+				return filepath.SkipDir
+			} else if err != nil && !os.IsNotExist(err) {
+				return err
+			}
+			return os.MkdirAll(destinationPath, 0o755)
+		}
+		if _, err := os.Lstat(destinationPath); err == nil {
+			// 同梱モデルは新しいパッケージ側を優先する。
+			return nil
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			targetPath, err := os.Readlink(sourcePath)
+			if err != nil {
+				return err
+			}
+			if err := os.MkdirAll(filepath.Dir(destinationPath), 0o755); err != nil {
+				return err
+			}
+			if err := os.Symlink(targetPath, destinationPath); err == nil {
+				return nil
+			}
+		}
+		if err := os.MkdirAll(filepath.Dir(destinationPath), 0o755); err != nil {
+			return err
+		}
+		if err := os.Link(sourcePath, destinationPath); err == nil {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		return copyFile(sourcePath, destinationPath, info.Mode().Perm())
+	})
 }
 
 func linkTree(source, destination string) error {

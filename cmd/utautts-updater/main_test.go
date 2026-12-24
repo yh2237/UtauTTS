@@ -307,6 +307,59 @@ func TestRunSwapsPackagePreservingVoice(t *testing.T) {
 	}
 }
 
+func TestRunUpdatesBundledModelsAndPreservesUserModels(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "UtauTTS")
+	writeTestFile(t, filepath.Join(target, "app", "utautts-gui.exe"), "old-gui")
+	writeTestFile(t, filepath.Join(target, "models", "bundled-v1.json"), "old-bundled")
+	writeTestFile(t, filepath.Join(target, "models", "README.md"), "old-readme")
+	writeTestFile(t, filepath.Join(target, "models", "user-v1.json"), "user-model")
+	writeTestFile(t, filepath.Join(target, "models", "custom", "nested.json"), "nested-user-model")
+
+	zipPath := makeZip(t, map[string]string{
+		"app/utautts-gui.exe":    "new-gui",
+		"models/bundled-v1.json": "new-bundled",
+		"models/README.md":       "new-readme",
+	})
+	// 既定のpreserve指定だけでなく、モデルを明示しない旧来の指定でもユーザーモデルを守る。
+	preserve := []string{"voice", "resamplers", "wavtools", "Dependencies", "config.ini"}
+	if err := run(target, "", zipPath, false, 0, "test", preserve, false); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		"models/bundled-v1.json":    "new-bundled",
+		"models/README.md":          "new-readme",
+		"models/user-v1.json":       "user-model",
+		"models/custom/nested.json": "nested-user-model",
+	} {
+		data, err := os.ReadFile(filepath.Join(target, filepath.FromSlash(path)))
+		if err != nil || string(data) != want {
+			t.Errorf("%s = %q, %v; want %q", path, data, err, want)
+		}
+	}
+}
+
+func TestPreservePathModelsMergesWithoutOverwritingBundledModels(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
+	stage := filepath.Join(root, "stage")
+	writeTestFile(t, filepath.Join(target, "models", "bundled.safetensors"), "old-bundled")
+	writeTestFile(t, filepath.Join(target, "models", "user.safetensors"), "user-model")
+	writeTestFile(t, filepath.Join(stage, "models", "bundled.safetensors"), "new-bundled")
+	if err := preservePath(target, stage, "models"); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		"models/bundled.safetensors": "new-bundled",
+		"models/user.safetensors":    "user-model",
+	} {
+		data, err := os.ReadFile(filepath.Join(stage, filepath.FromSlash(path)))
+		if err != nil || string(data) != want {
+			t.Errorf("%s = %q, %v; want %q", path, data, err, want)
+		}
+	}
+}
+
 func TestRunWorksWhenCWDInsideTarget(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "UtauTTS")

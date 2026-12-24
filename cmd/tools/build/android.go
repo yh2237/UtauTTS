@@ -450,7 +450,11 @@ func stageAndroidRuntimeAssets(root, assetsOut string) (string, string, error) {
 	if err := resetDirUnder(filepath.Join(root, "build"), staging); err != nil {
 		return "", "", err
 	}
-	if _, err := copyModelFiles(filepath.Join(root, "models"), filepath.Join(staging, "models")); err != nil {
+	modelsDir := filepath.Join(root, "models")
+	if _, err := validateModelDirectory(modelsDir); err != nil {
+		return "", "", err
+	}
+	if _, err := copyModelFilesOnly(modelsDir, filepath.Join(staging, "models")); err != nil {
 		return "", "", err
 	}
 	if _, err := ensureOpenJTalkDictionary(filepath.Join(root, "build", "cache"), filepath.Join(staging, "runtime")); err != nil {

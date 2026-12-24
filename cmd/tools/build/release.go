@@ -185,10 +185,13 @@ func stageModels(root, profile string, packageDirs ...string) error {
 	if !fileExists(readmePath) {
 		return fmt.Errorf("models/README.md is required when bundling models")
 	}
+	if _, err := validateModelDirectory(sourceModels); err != nil {
+		return err
+	}
 
 	for _, pkgDir := range packageDirs {
 		dstModels := filepath.Join(pkgDir, "models")
-		if _, err := copyModelFiles(sourceModels, dstModels); err != nil {
+		if _, err := copyModelFilesOnly(sourceModels, dstModels); err != nil {
 			return err
 		}
 		if err := copyFile(readmePath, filepath.Join(dstModels, "README.md")); err != nil {

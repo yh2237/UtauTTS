@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/safetensors"
 )
 
@@ -93,18 +94,24 @@ func Loader[T any](id, kind, language string, decode func([]byte) (*T, error)) f
 	var modified time.Time
 	var size int64
 	var value *T
+	expectedKind := strings.ToLower(strings.TrimSpace(kind))
+	expectedLanguage := linguistics.NormalizeLanguage(language)
 	return func(path string) (*T, error) {
 		if path == "" {
 			for _, dir := range DefaultModelDirectories() {
-				path = filepath.Join(dir, id+".safetensors")
-				if _, err := os.Stat(path); err == nil {
+				candidate := filepath.Join(dir, id+".safetensors")
+				if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+					path = candidate
 					break
 				}
+			}
+			if path == "" {
+				return nil, fmt.Errorf("%s model %q for %s not found", expectedKind, id, expectedLanguage)
 			}
 		}
 		info, err := os.Stat(path)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("load model %q: %w", path, err)
 		}
 		mu.Lock()
 		defer mu.Unlock()
@@ -115,8 +122,13 @@ func Loader[T any](id, kind, language string, decode func([]byte) (*T, error)) f
 		if err != nil {
 			return nil, err
 		}
-		if meta["kind"] != kind || meta["language"] != language {
-			return nil, fmt.Errorf("%s: expected %s model for %s", path, kind, language)
+		modelKind := strings.ToLower(strings.TrimSpace(meta["kind"]))
+		modelLanguage := ""
+		if language := strings.TrimSpace(meta["language"]); language != "" {
+			modelLanguage = linguistics.NormalizeLanguage(language)
+		}
+		if modelKind != expectedKind || modelLanguage != expectedLanguage {
+			return nil, fmt.Errorf("%s: expected %s model for %s (got %s/%s)", path, expectedKind, expectedLanguage, modelKind, modelLanguage)
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {

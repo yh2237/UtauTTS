@@ -9,6 +9,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/appinfo"
 	"github.com/yh2237/UtauTTS/internal/openjtalk"
+	"github.com/yh2237/UtauTTS/internal/plugin"
 	"github.com/yh2237/UtauTTS/internal/synth"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
@@ -63,6 +64,18 @@ func inspectEnvironment(voicePath, modelID string, config synth.RuntimeConfig) (
 		modelMessage = "no prosody model selected"
 	}
 	add("model", modelPath, modelMessage, err, true)
+	for _, status := range rt.Catalog.RoleStatuses(plugin.RequiredModelRoles()) {
+		id := "model_" + status.Kind + "_" + status.Language
+		if status.Found {
+			add(id, status.Path, status.ID, nil, true)
+			continue
+		}
+		message := fmt.Sprintf("required %s model for %s not found", status.Kind, status.Language)
+		if status.DefaultID != "" {
+			message += fmt.Sprintf(" (%s)", status.DefaultID)
+		}
+		add(id, "", message, errors.New(message), true)
+	}
 	if voicePath == "" {
 		add("voicebank", "", "", errors.New("no voicebank selected; use --voicebank to inspect one"), false)
 	} else {

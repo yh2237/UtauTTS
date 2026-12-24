@@ -8,9 +8,38 @@ import (
 	"testing"
 )
 
+func installDoctorModels(t *testing.T, root, repoModels string) {
+	t.Helper()
+	dir := filepath.Join(root, "models")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{
+		"frame-intonation-tcn-v12.json",
+		"english-prosody-v5.safetensors",
+		"english-acoustic-v1.safetensors",
+		"speech-timing-target-v1.safetensors",
+	} {
+		src := filepath.Join(repoModels, name)
+		dst := filepath.Join(dir, name)
+		if err := os.Link(src, dst); err == nil {
+			continue
+		} else if data, readErr := os.ReadFile(src); readErr != nil {
+			t.Fatal(readErr)
+		} else if err := os.WriteFile(dst, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestCLIDoctorReportsPlacementWithoutRunningHelper(t *testing.T) {
+	repoModels, err := filepath.Abs(filepath.Join("..", "..", "models"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	base := synthesisArgs(t)
 	root := base[1]
+	installDoctorModels(t, root, repoModels)
 	helper := filepath.Join(root, "not-an-executable")
 	if err := os.WriteFile(helper, []byte("must not be executed"), 0600); err != nil {
 		t.Fatal(err)
@@ -51,7 +80,12 @@ func doctorChecks(t *testing.T, doctor map[string]any) map[string]map[string]any
 }
 
 func TestCLIDoctorKeepsChecksOnFailure(t *testing.T) {
+	repoModels, err := filepath.Abs(filepath.Join("..", "..", "models"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	base := synthesisArgs(t)
+	installDoctorModels(t, base[1], repoModels)
 	var stdout, stderr bytes.Buffer
 	args := append(base[:6:6], "--doctor", "--json", "--voicebank", filepath.Join(t.TempDir(), "missing"))
 	code := executeCLI(args, strings.NewReader(""), &stdout, &stderr)

@@ -108,6 +108,46 @@ func TestPrepareDeltaFetchesOnlyChangedFiles(t *testing.T) {
 	}
 }
 
+func TestPrepareDeltaUpdatesBundledModelsAndPreservesUserModels(t *testing.T) {
+	zipPath := makeZip(t, map[string]string{
+		"utautts.exe":            "new launcher",
+		"models/bundled-v1.json": "new bundled model",
+		"models/README.md":       "new readme",
+	})
+	target := filepath.Join(t.TempDir(), "UtauTTS")
+	for name, content := range map[string]string{
+		"utautts.exe":            "old launcher",
+		"models/bundled-v1.json": "old bundled model",
+		"models/README.md":       "old readme",
+		"models/user-v1.json":    "user model",
+	} {
+		writeTestFile(t, filepath.Join(target, filepath.FromSlash(name)), content)
+	}
+	server := serveZip(t, zipPath)
+	preserve := []string{"models"}
+	if err := prepareDelta(server.Client(), target, server.URL+"/download", preserve, func(int64, int64) {}); err != nil {
+		t.Fatal(err)
+	}
+	stage := target + ".stage"
+	if got, err := os.ReadFile(filepath.Join(stage, "models", "bundled-v1.json")); err != nil || string(got) != "new bundled model" {
+		t.Fatalf("staged bundled model = %q, %v", got, err)
+	}
+	if err := run(target, "", "", true, 0, "test", preserve, false); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"utautts.exe":            "new launcher",
+		"models/bundled-v1.json": "new bundled model",
+		"models/README.md":       "new readme",
+		"models/user-v1.json":    "user model",
+	} {
+		got, err := os.ReadFile(filepath.Join(target, filepath.FromSlash(name)))
+		if err != nil || string(got) != want {
+			t.Fatalf("installed %s = %q, %v; want %q", name, got, err, want)
+		}
+	}
+}
+
 func TestPrepareDeltaRequiresRangeRequests(t *testing.T) {
 	data, err := os.ReadFile(makeZip(t, map[string]string{"utautts.exe": "launcher"}))
 	if err != nil {

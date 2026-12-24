@@ -1,6 +1,8 @@
 package tts
 
 import (
+	"fmt"
+
 	"github.com/yh2237/UtauTTS/internal/acousticmodel"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render"
@@ -25,7 +27,7 @@ var englishAdaptationTexts = []string{
 func (englishProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error) {
 	model, err := acousticmodel.EnglishFromFile(cfg.AcousticModelPath)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load acoustic model: %w", err)
 	}
 	adaptation, err := resolveVoiceAdaptation(cfg, model, englishAdaptationTexts)
 	if err != nil {

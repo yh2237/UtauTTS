@@ -119,7 +119,11 @@ func loadF0HeadModel(path string, head f0HeadManifest) (*Model, error) {
 	model := *base
 	model.ID, model.DisplayName, model.Description = head.ID, head.DisplayName, head.Description
 	model.License, model.LicenseNotices, model.Provenance = head.License, head.LicenseNotices, head.Provenance
-	model.Language, model.DefaultPriority = head.Language, head.DefaultPriority
+	// ヘッダ側の言語が空でも基準モデルの言語を失わない。
+	if strings.TrimSpace(head.Language) != "" {
+		model.Language = linguistics.NormalizeLanguage(head.Language)
+	}
+	model.DefaultPriority = head.DefaultPriority
 	model.F0Head = tcn
 	if head.MoraDuration != nil {
 		if err := head.MoraDuration.Validate(); err != nil {
@@ -144,6 +148,7 @@ func ParseModel(data []byte) (*Model, error) {
 	if err := json.Unmarshal(data, &model); err != nil {
 		return nil, err
 	}
+	model.Language = linguistics.NormalizeLanguage(model.Language)
 	frame := model.FeatureVersion == 1 && model.Version == FramePitchModelVersion && model.Mode == "intonation_frame_tcn_accent_bounded"
 	if !frame {
 		return nil, fmt.Errorf("unsupported prosody model version %d/feature %d mode %q", model.Version, model.FeatureVersion, model.Mode)
@@ -197,11 +202,7 @@ func (m *Model) SupportsLanguage(language string) bool {
 	if m == nil {
 		return false
 	}
-	declared := strings.TrimSpace(m.Language)
-	if declared == "" {
-		return language == linguistics.LanguageJapanese
-	}
-	return strings.EqualFold(declared, strings.TrimSpace(language))
+	return linguistics.NormalizeLanguage(m.Language) == linguistics.NormalizeLanguage(language)
 }
 
 func containsString(values []string, target string) bool {

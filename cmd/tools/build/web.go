@@ -113,10 +113,13 @@ func cmdWebGo(root string, args []string) error {
 }
 
 func stageWebModels(modelsDir, distDir string) error {
+	if _, err := validateModelDirectory(modelsDir); err != nil {
+		return err
+	}
 	if err := os.RemoveAll(distDir); err != nil {
 		return err
 	}
-	names, err := copyModelFiles(modelsDir, distDir)
+	names, err := copyModelFilesOnly(modelsDir, distDir)
 	if err != nil {
 		return err
 	}

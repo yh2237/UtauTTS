@@ -82,10 +82,29 @@ QString Backend::translateEngineError(const QString &message) {
     if (const auto match = prosodyModelRetired.match(detail); match.hasMatch())
         return tr("抑揚モデル「%1」は廃止されました。「%2」を使ってください")
                 .arg(match.captured(1), match.captured(2));
+    static const QRegularExpression roleModelMissing(
+            QStringLiteral("(prosody|acoustic|timing) model \"(.+?)\" for (.+?) not found$"));
+    if (const auto match = roleModelMissing.match(detail); match.hasMatch()) {
+        const QString kind = match.captured(1);
+        const QString label = kind == QStringLiteral("acoustic") ? tr("音響モデル")
+                : kind == QStringLiteral("timing") ? tr("時間伸縮モデル") : tr("抑揚モデル");
+        return tr("%1「%2」（%3）が見つかりません").arg(label).arg(match.captured(2)).arg(match.captured(3));
+    }
     static const QRegularExpression prosodyModelNotFound(
             QStringLiteral("prosody model \"(.+?)\" not found$"));
     if (const auto match = prosodyModelNotFound.match(detail); match.hasMatch())
         return tr("抑揚モデル「%1」が見つかりません").arg(match.captured(1));
+    if (const QString reason = after("load prosody model: "); !reason.isEmpty())
+        return tr("抑揚モデルを読み込めません: %1").arg(reason);
+    if (const QString reason = after("load timing warp model: "); !reason.isEmpty())
+        return tr("時間伸縮モデルを読み込めません: %1").arg(reason);
+    if (const QString reason = after("load acoustic model: "); !reason.isEmpty())
+        return tr("音響モデルを読み込めません: %1").arg(reason);
+    if (const QString file = after("load model \""); !file.isEmpty()) {
+        const int end = file.indexOf(QStringLiteral("\""));
+        if (end > 0)
+            return tr("モデルファイル「%1」を読み込めません").arg(file.left(end));
+    }
     static const QRegularExpression referenceModelsMissing(
             QStringLiteral("reference synthesis models are not installed in models/(.+)$"));
     if (const auto match = referenceModelsMissing.match(detail); match.hasMatch())

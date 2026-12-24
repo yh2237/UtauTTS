@@ -97,6 +97,15 @@ public final class AndroidBridge {
                 return "";
             }
             Log.i(TAG, "Extracting runtime assets: " + runtimeId);
+            final File modelsDir = new File(root, "models");
+            final String modelsPath = modelsDir.getCanonicalPath();
+            if (!modelsPath.startsWith(rootPath + File.separator)) {
+                return "アプリデータの保存先が不正です";
+            }
+            // 新しいランタイムに含まれない旧モデルが残らないよう、管理下のmodelsを一度消す。
+            if (modelsDir.exists() && !deleteRecursively(modelsDir)) {
+                return "更新前のモデルを削除できませんでした";
+            }
             final long started = System.currentTimeMillis();
             try (InputStream input = context.getAssets().open(assetName);
                  ZipInputStream zip = new ZipInputStream(input)) {
@@ -144,6 +153,23 @@ public final class AndroidBridge {
             Log.e(TAG, "runtime extraction failed", error);
             return "アプリデータを展開できませんでした: " + error.getMessage();
         }
+    }
+
+    private static boolean deleteRecursively(File file) {
+        if (!file.exists()) {
+            return true;
+        }
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) {
+                for (File child : children) {
+                    if (!deleteRecursively(child)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return file.delete();
     }
 
     private static String readSmallFile(File file) {

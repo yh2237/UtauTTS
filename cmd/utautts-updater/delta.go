@@ -225,7 +225,7 @@ func prepareDelta(client *http.Client, target, url string, preserve []string, pr
 			continue
 		}
 		if file.Mode()&os.ModeSymlink == 0 {
-			if underAny(rel, preserved) {
+			if underAny(rel, preserved) && !preservedModelPath(rel, preserved) {
 				if _, err := os.Lstat(entry.local); err == nil {
 					continue
 				}
@@ -323,6 +323,21 @@ func joinInside(root, rel string) (string, error) {
 func underAny(rel string, roots []string) bool {
 	for _, root := range roots {
 		if rel == root || strings.HasPrefix(rel, root+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// preservedModelPathは、models配下が「ユーザーモデルのみ引き継ぎ、同梱モデルは更新する」
+// 対象かどうかを返す。models配下のアーカイブ項目は常に新しい内容を取り込む。
+func preservedModelPath(rel string, roots []string) bool {
+	return containsRoot(roots, "models") && (rel == "models" || strings.HasPrefix(rel, "models/"))
+}
+
+func containsRoot(roots []string, target string) bool {
+	for _, root := range roots {
+		if root == target {
 			return true
 		}
 	}
