@@ -153,7 +153,7 @@ func (b worldPlanner) speechTiming(i int, phone *RenderPhone, strategy worldSpee
 			speech.TargetFixedMS = timing.ConsonantMS
 		}
 		if i > 0 {
-			if strategy.singleCV && SingleCVMoraBoundaryEligible(synthesisPlan, i) {
+			if strategy.singleCV && SingleCVMoraBoundaryEligible(synthesisPlan, unit.Position) {
 				speech.VowelJoin = !SingleCVProtectedOnset(synthesisPlan, *unit)
 				speech.TargetJoinMS = timing.PreutteranceMS
 			} else {

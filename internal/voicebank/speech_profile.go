@@ -73,8 +73,15 @@ func (b *Bank) CalibrateSpeech(entry oto.Entry) SpeechProfile {
 	}
 	b.validationMu.Lock()
 	defer b.validationMu.Unlock()
-	if b.speechProfiles == nil || len(b.speechProfiles) >= 4096 {
+	if b.speechProfiles == nil {
 		b.speechProfiles = make(map[oto.Entry]SpeechProfile)
+	} else if len(b.speechProfiles) >= 4096 {
+		if _, exists := b.speechProfiles[entry]; !exists {
+			for key := range b.speechProfiles {
+				delete(b.speechProfiles, key)
+				break
+			}
+		}
 	}
 	b.speechProfiles[entry] = result
 	return result

@@ -1,4 +1,3 @@
-// Package pluginは、同梱と追加の抑揚モデルを探す。
 package plugin
 
 import (
@@ -6,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -109,12 +109,8 @@ func DiscoverModels(directories []string) ([]Model, error) {
 			if err != nil || seenPaths[modelstore.PathKey(path)] {
 				continue
 			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				problems = append(problems, fmt.Errorf("read model %q: %w", path, err))
-				continue
-			}
 			var item Model
+			var digest string
 			if ext == ".safetensors" {
 				fields, err := safetensors.ReadMetadata(path)
 				if err != nil {
@@ -137,7 +133,6 @@ func DiscoverModels(directories []string) ([]Model, error) {
 					problems = append(problems, fmt.Errorf("load model %q: unsupported language %q", path, fields["language"]))
 					continue
 				}
-				// safetensorsの抑揚モデルは現行エンジンが扱える英語だけを受け付ける。
 				if kind == "prosody" && language != linguistics.LanguageEnglish {
 					problems = append(problems, fmt.Errorf("load model %q: prosody safetensors models only support language %q, got %q", path, linguistics.LanguageEnglish, language))
 					continue
@@ -160,8 +155,17 @@ func DiscoverModels(directories []string) ([]Model, error) {
 					problems = append(problems, fmt.Errorf("load model %q: id and display_name are required", path))
 					continue
 				}
+				digest, err = fileSHA256(path)
+				if err != nil {
+					problems = append(problems, fmt.Errorf("read model %q: %w", path, err))
+					continue
+				}
 			} else {
-				// 抑揚モデル以外のJSON（マニフェスト等）を除外するため、まず先頭の必須キーを確認する。
+				data, err := os.ReadFile(path)
+				if err != nil {
+					problems = append(problems, fmt.Errorf("read model %q: %w", path, err))
+					continue
+				}
 				if !strings.Contains(string(data[:min(len(data), 4096)]), `"display_name"`) {
 					var identity struct {
 						ID          string `json:"id"`
@@ -175,7 +179,7 @@ func DiscoverModels(directories []string) ([]Model, error) {
 						continue
 					}
 				}
-				loaded, err := prosody.LoadModel(path)
+				loaded, err := prosody.LoadModelBytes(path, data)
 				if err != nil {
 					problems = append(problems, fmt.Errorf("load model %q: %w", path, err))
 					continue
@@ -192,13 +196,14 @@ func DiscoverModels(directories []string) ([]Model, error) {
 					DefaultPriority:  loaded.DefaultPriority,
 					RequiresFeatures: loaded.RequiresExternalFeatures(), FrameContour: loaded.HasFrameContour(),
 				}
+				digest = fmt.Sprintf("%x", sha256.Sum256(data))
 			}
 			id := item.ID
 			if id == "" || item.DisplayName == "" {
 				continue
 			}
 			item.Path = path
-			item.SHA256 = fmt.Sprintf("%x", sha256.Sum256(data))
+			item.SHA256 = digest
 			key := strings.ToLower(id)
 			if previous, exists := seenIDs[key]; exists {
 				// 優先順位の高いディレクトリが下位ディレクトリの同じIDを意図的に上書きするのは正常。
@@ -218,6 +223,19 @@ func DiscoverModels(directories []string) ([]Model, error) {
 		return result[i].DisplayName < result[j].DisplayName
 	})
 	return result, errors.Join(problems...)
+}
+
+func fileSHA256(path string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	hasher := sha256.New()
+	if _, err := io.Copy(hasher, file); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%x", hasher.Sum(nil)), nil
 }
 
 func (catalog *Catalog) allFiles() []Model {

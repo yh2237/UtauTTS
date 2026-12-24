@@ -16,9 +16,10 @@ import (
 )
 
 type cachedWorldUnit struct {
-	features worldFeatures
-	duration float64
-	gain     float64
+	features   worldFeatures
+	duration   float64
+	gain       float64
+	sampleRate int
 }
 
 type preparedWorldUnit struct {
@@ -283,10 +284,14 @@ func prepareWorldUnits(ctx context.Context, engine worldEngine, input phraseInpu
 	for index, item := range input.Units {
 		key := item.CacheKey
 		if key == "" {
-			key = fmt.Sprintf("%s|%.4f|%.4f|%s", item.Source, item.OffsetMS, item.CutoffMS, item.FRQPath)
+			var size, modTime int64
+			if info, err := os.Stat(item.Source); err == nil {
+				size, modTime = info.Size(), info.ModTime().UnixNano()
+			}
+			key = fmt.Sprintf("%s|%d|%d|%d|%.4f|%.4f|%s", item.Source, input.SampleRate, size, modTime, item.OffsetMS, item.CutoffMS, item.FRQPath)
 		}
 		entry, found := cache.get(key)
-		if found {
+		if found && (entry.sampleRate == 0 || entry.sampleRate == input.SampleRate) {
 			prepared[index] = preparedWorldUnit{cached: entry}
 			continue
 		}
@@ -315,6 +320,8 @@ func prepareWorldUnits(ctx context.Context, engine worldEngine, input phraseInpu
 			entry, err = analyzeWorldUnit(engine, job.item, samples, sampleRate)
 			if err != nil {
 				err = fmt.Errorf("analyze WORLD unit %q: %w", job.item.Source, err)
+			} else {
+				entry.sampleRate = sampleRate
 			}
 		}
 		results[jobIndex] = worldAnalysisResult{entry: entry, err: err}
@@ -408,21 +415,15 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 			leftOff, rightOff := left*bins, right*bins
 			leftSpec := entry.features.Spectrum[leftOff : leftOff+bins]
 			rightSpec := entry.features.Spectrum[rightOff : rightOff+bins]
-			if panned {
-				power := 0.0
-				for bin := 0; bin < bins; bin++ {
-					power += leftSpec[bin]*oneMinusF + rightSpec[bin]*fraction
-				}
-				power *= effectiveWeight
-				panPower += power
-				leftPower += power * mix.left2
-				rightPower += power * mix.right2
-			}
+			power := 0.0
 			if !voicedFrame {
 				for bin := 0; bin < bins; bin++ {
 					ws := (leftSpec[bin]*oneMinusF + rightSpec[bin]*fraction) * effectiveWeight
 					dstSpec[bin] += ws
 					dstAp[bin] += ws
+					if panned {
+						power += ws
+					}
 				}
 			} else {
 				leftAp := entry.features.Aperiodicity[leftOff : leftOff+bins]
@@ -432,12 +433,19 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 					ap := leftAp[bin]*oneMinusF + rightAp[bin]*fraction
 					dstSpec[bin] += ws
 					dstAp[bin] += ws * ap * ap
+					if panned {
+						power += ws
+					}
 				}
+			}
+			if panned {
+				panPower += power
+				leftPower += power * mix.left2
+				rightPower += power * mix.right2
 			}
 			dirty[frame] = true
 		}
 		if normalizeOverlap && envelopeWeight > 1 {
-			// 波形版と同じ比率で重なりを正規化する。
 			normalization := 1 / envelopeWeight
 			for bin := 0; bin < bins; bin++ {
 				dstSpec[bin] *= normalization
@@ -472,12 +480,6 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 			}
 		}
 	})
-	for frame := 0; frame < frames; frame++ {
-		if !dirty[frame] {
-			result.F0[frame] = 0
-			continue
-		}
-	}
 	if panned {
 		fillWorldPanGaps(result.LeftGain)
 		fillWorldPanGaps(result.RightGain)

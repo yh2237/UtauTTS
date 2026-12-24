@@ -62,16 +62,25 @@ type cachedEntryValidation struct {
 }
 
 func (c candidateContext) validateEntry(entry oto.Entry) EntryValidation {
+	if c.validated != nil {
+		if cached, ok := c.validated[entry]; ok {
+			return cloneEntryValidation(cached)
+		}
+	}
+	var result EntryValidation
 	if !c.metadataOnly {
-		return c.bank.validateEntry(entry)
+		result = c.bank.validateEntry(entry)
+	} else if invalid := invalidSource(entry); invalid.Status != "" {
+		result = invalid
+	} else if info, err := os.Stat(entry.Filename); err != nil || !info.Mode().IsRegular() {
+		result = EntryValidation{Status: "unusable", Reason: "missing-source"}
+	} else {
+		result = EntryValidation{Status: "unknown"}
 	}
-	if invalid := invalidSource(entry); invalid.Status != "" {
-		return invalid
+	if c.validated != nil {
+		c.validated[entry] = result
 	}
-	if info, err := os.Stat(entry.Filename); err != nil || !info.Mode().IsRegular() {
-		return EntryValidation{Status: "unusable", Reason: "missing-source"}
-	}
-	return EntryValidation{Status: "unknown"}
+	return cloneEntryValidation(result)
 }
 
 const (

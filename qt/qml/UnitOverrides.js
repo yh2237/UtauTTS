@@ -203,6 +203,33 @@ function updateMany(values, units, indices, key, value) {
     return normalize(result);
 }
 
+function updateFields(values, units, updates) {
+    const result = normalize(values);
+    const list = updates || [];
+    if (!list.length)
+        return result;
+    const keys = keysOf(units);
+    for (const change of list) {
+        const index = Number(change.index);
+        const key = String(change.key || "");
+        if (!key || isKeyField(key))
+            continue;
+        if (change.remove) {
+            for (let i = 0; i < result.length; ++i) {
+                if (matches(result[i], units, index, keys))
+                    delete result[i][key];
+            }
+            continue;
+        }
+        if (!validValue(key, change.value))
+            continue;
+        const entry = entryFor(result, units, index, keys);
+        if (entry)
+            entry[key] = change.value;
+    }
+    return normalize(result);
+}
+
 function removeField(values, units, index, key) {
     return normalize(normalize(values).map(item => {
         if (!matches(item, units, index))

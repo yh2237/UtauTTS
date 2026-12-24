@@ -55,3 +55,22 @@ func TestPrepareWorldUnitsCacheKeyIncludesFRQPath(t *testing.T) {
 		t.Fatalf("prepared units = %d, want 2", len(prepared))
 	}
 }
+
+func TestPrepareWorldUnitsCacheKeyIncludesSampleRate(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "unit.wav")
+	samples := make([]float32, 16000/5)
+	if err := writePCM16(source, 16000, samples); err != nil {
+		t.Fatal(err)
+	}
+	engine := &fakeWorldEngine{}
+	cache := newWorldFeatureCache(4)
+	unit := Unit{Source: source, LengthMS: 200, RequiredLengthMS: 200}
+
+	if _, err := prepareWorldUnits(context.Background(), engine, phraseInput{SampleRate: 16000, Units: []Unit{unit}}, cache, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := prepareWorldUnits(context.Background(), engine, phraseInput{SampleRate: 48000, Units: []Unit{unit}}, cache, 1); err == nil {
+		t.Fatal("mismatched sample rate hit 16kHz cache instead of failing")
+	}
+}

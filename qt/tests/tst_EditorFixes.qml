@@ -486,6 +486,68 @@ Item {
                 verify(!methodCombo.enabled);
                 verify(!modelCombo.enabled);
             }
+
+            function test_localeTaggedVoicebankNormalizesSuggestedLanguage() {
+                testBackend.voicebanks = [
+                    { id: "en-us-bank", name: "EN-US", suggested_language: "en-US", suggested_phonemizer: "en-arpasing" }
+                ];
+                compare(appWindow.defaultMethod("en", "en-us-bank"), "waveform-synthesis");
+                compare(appWindow.resolvedPhonemizer("en", "auto", "en-us-bank"), "en-arpasing");
+            }
+
+            function test_phonemizerChangeClearsManualMoraEdits() {
+                appWindow.addUtterance(false);
+                const model = appWindow.utterancesModel;
+                setFields(0, {
+                    content: "hello",
+                    language: "en",
+                    phonemizer: "en-arpasing",
+                    reading: "HH AH0 L OW1",
+                    moraeJson: JSON.stringify([{ text: "hh", vowel: "ah" }]),
+                    pointsJson: "[50]",
+                    pitchFramesJson: "[10, 20]",
+                    moraDurationsJson: "[180]",
+                    moraPositionsJson: "[0]",
+                    manualPitchEdited: true,
+                    manualMoraDurationEdited: true
+                });
+                appWindow.selectUtterance(0);
+                appWindow.updateUtteranceField("phonemizer", "en-delta");
+                compare(model.get(0).pointsJson, "[]");
+                compare(model.get(0).pitchFramesJson, "[]");
+                compare(model.get(0).moraDurationsJson, "[]");
+                compare(model.get(0).moraPositionsJson, "[]");
+                compare(model.get(0).manualPitchEdited, false);
+                compare(model.get(0).manualMoraDurationEdited, false);
+            }
+
+            function test_staleAnalysisAfterUndoIsIgnored() {
+                appWindow.addUtterance(false);
+                const model = appWindow.utterancesModel;
+                setFields(0, {
+                    content: "hello",
+                    language: "ja",
+                    phonemizer: "auto",
+                    method: "waveform-synthesis",
+                    reading: "はろー",
+                    moraeJson: JSON.stringify([{ text: "は", vowel: "a" }])
+                });
+                appWindow.selectUtterance(0);
+                const id = model.get(0).utteranceId;
+                appWindow.updateSpeechLanguage("en", "auto");
+                appWindow.undoHistory();
+                compare(model.get(0).language, "ja");
+                compare(model.get(0).reading, "はろー");
+
+                testBackend.analysisRequestId = id;
+                testBackend.analysisSourceText = "hello";
+                testBackend.analysisJson = JSON.stringify({
+                    reading: "HH AH0 L OW1",
+                    morae: [{ text: "hh", vowel: "ah" }]
+                });
+                testBackend.analysisChanged();
+                compare(model.get(0).reading, "はろー");
+            }
         }
     }
 }

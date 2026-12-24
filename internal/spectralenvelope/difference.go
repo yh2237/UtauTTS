@@ -161,7 +161,8 @@ func restoreSpread(difference, detail []float64, output Track, loudness float64,
 	frames := output.Frames()
 	const orders = detailOrders - 1
 	var before, after [orders][2]float64
-	changed := make([][]float64, frames)
+	changed := make([]float64, frames*orders)
+	var original [orders]float64
 	count := 0.0
 	add := func(sums *[orders][2]float64, coefficients []float64) {
 		for order, v := range coefficients {
@@ -170,15 +171,16 @@ func restoreSpread(difference, detail []float64, output Track, loudness float64,
 		}
 	}
 	for frame := range frames {
-		original := Cepstrum(detail[frame*Bands:(frame+1)*Bands], 1, detailOrders)
-		changed[frame] = Cepstrum(difference[frame*Bands:(frame+1)*Bands], 1, detailOrders)
+		cepstrumInto(original[:], detail[frame*Bands:(frame+1)*Bands], 1)
+		row := changed[frame*orders : (frame+1)*orders]
+		cepstrumInto(row, difference[frame*Bands:(frame+1)*Bands], 1)
 		for order := range original {
-			changed[frame][order] += original[order]
+			row[order] += original[order]
 		}
 		if output.Voiced[frame] && output.LevelDB[frame]-loudness > -25 {
 			count++
-			add(&before, original)
-			add(&after, changed[frame])
+			add(&before, original[:])
+			add(&after, row)
 		}
 	}
 	if count == 0 {
@@ -196,10 +198,11 @@ func restoreSpread(difference, detail []float64, output Track, loudness float64,
 		if weight == 0 {
 			continue
 		}
+		row := changed[frame*orders : (frame+1)*orders]
 		for order := range gains {
-			changed[frame][order] = (changed[frame][order] - after[order][0]/count) * gains[order] * weight
+			row[order] = (row[order] - after[order][0]/count) * gains[order] * weight
 		}
-		addCosines(difference[frame*Bands:(frame+1)*Bands], changed[frame], 1)
+		addCosines(difference[frame*Bands:(frame+1)*Bands], row, 1)
 	}
 }
 

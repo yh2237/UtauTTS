@@ -52,16 +52,20 @@ function updateUnitFlags(ctx, targets, before, after) {
     const item = ctx.utterances.get(host.selectedIndex);
     const units = editorUnits(ctx);
     const descriptors = host.activeFlagDescriptors(item.renderer, item.resampler);
-    let overrides = UnitOverrides.normalize(host.decodeSequence(item.phonemeOverridesJson));
+    const initial = UnitOverrides.normalize(host.decodeSequence(item.phonemeOverridesJson));
+    const beforeEncoded = JSON.stringify(initial);
+    const byUnit = UnitOverrides.findByUnit(initial, units);
+    const changes = [];
     for (const index of indices) {
-        const currentOverride = UnitOverrides.find(overrides, units, index);
+        const currentOverride = index < byUnit.length ? byUnit[index] : UnitOverrides.find(initial, units, index);
         const next = FlagUtils.applyChanges(currentOverride ? currentOverride.flag_entries : [], before, after, descriptors);
-        overrides = next.length
-                ? UnitOverrides.update(overrides, units, index, "flag_entries", next)
-                : UnitOverrides.removeField(overrides, units, index, "flag_entries");
+        changes.push(next.length
+                ? { index: index, key: "flag_entries", value: next }
+                : { index: index, key: "flag_entries", remove: true });
     }
+    const overrides = UnitOverrides.updateFields(initial, units, changes);
     const encoded = JSON.stringify(overrides);
-    if (encoded === JSON.stringify(UnitOverrides.normalize(host.decodeSequence(item.phonemeOverridesJson))))
+    if (encoded === beforeEncoded)
         return;
     host.beginHistoryChange("unit-flags:" + item.utteranceId, true);
     ctx.utterances.setProperty(host.selectedIndex, "phonemeOverridesJson", encoded);
@@ -191,6 +195,8 @@ function updateUtteranceField(ctx, name, value) {
         utterances.setProperty(host.selectedIndex, "moraDurationsJson", JSON.stringify(timing.durations));
         utterances.setProperty(host.selectedIndex, "moraPositionsJson", JSON.stringify(timing.positions));
     }
+    const previousPhonemizer = name === "voicebankId"
+            ? host.resolvedPhonemizer(item.language, item.phonemizer, item.voicebankId) : "";
     utterances.setProperty(host.selectedIndex, name, value);
     if (["voicebankId", "method", "modelId", "aliasPolicy", "phonemizer", "tone", "color", "moraDuration",
          "pauseDuration", "intonation", "applyPitch"].indexOf(name) >= 0)
@@ -203,8 +209,18 @@ function updateUtteranceField(ctx, name, value) {
     if (["method", "aliasPolicy", "phonemizer"].indexOf(name) >= 0)
         utterances.setProperty(host.selectedIndex, "phonemeOverridesJson", "[]");
     if (name === "phonemizer" || name === "voicebankId") {
+        const resetMoraEdits = name === "phonemizer"
+                || previousPhonemizer !== host.resolvedPhonemizer(item.language, item.phonemizer, value);
         utterances.setProperty(host.selectedIndex, "reading", "");
         utterances.setProperty(host.selectedIndex, "moraeJson", "[]");
+        if (resetMoraEdits) {
+            utterances.setProperty(host.selectedIndex, "pointsJson", "[]");
+            utterances.setProperty(host.selectedIndex, "pitchFramesJson", "[]");
+            utterances.setProperty(host.selectedIndex, "moraDurationsJson", "[]");
+            utterances.setProperty(host.selectedIndex, "moraPositionsJson", "[]");
+            utterances.setProperty(host.selectedIndex, "manualPitchEdited", false);
+            utterances.setProperty(host.selectedIndex, "manualMoraDurationEdited", false);
+        }
         host.analyzeUtterance(host.selectedIndex);
     }
     if (["renderer", "resampler", "wavtool"].indexOf(name) >= 0)

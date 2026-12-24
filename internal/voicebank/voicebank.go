@@ -23,22 +23,26 @@ type Diagnostic struct {
 }
 
 type Bank struct {
-	Root               string
-	Name               string
-	OtoFiles           []string
-	Entries            map[string][]oto.Entry
-	PrefixMap          map[string]Affix
-	Subbanks           []Subbank
-	CharacterYAML      string
-	DefaultPhonemizer  string
-	useFilenameAsAlias bool
-	ARPAsing           map[string]string
-	Presamp            *Presamp
-	Diagnostics        []Diagnostic
-	extractor          *connection.Extractor
-	validationMu       sync.Mutex
-	validationCache    map[oto.Entry]cachedEntryValidation
-	speechProfiles     map[oto.Entry]SpeechProfile
+	Root                     string
+	Name                     string
+	OtoFiles                 []string
+	Entries                  map[string][]oto.Entry
+	PrefixMap                map[string]Affix
+	Subbanks                 []Subbank
+	CharacterYAML            string
+	DefaultPhonemizer        string
+	useFilenameAsAlias       bool
+	ARPAsing                 map[string]string
+	Presamp                  *Presamp
+	Diagnostics              []Diagnostic
+	extractor                *connection.Extractor
+	validationMu             sync.Mutex
+	validationCache          map[oto.Entry]cachedEntryValidation
+	speechProfiles           map[oto.Entry]SpeechProfile
+	capabilitiesMu           sync.Mutex
+	cachedCapabilities       AliasCapabilities
+	cachedCapabilitiesReady  bool
+	cachedCapabilitiesCounts [3]int
 }
 
 func Load(root string) (*Bank, error) {

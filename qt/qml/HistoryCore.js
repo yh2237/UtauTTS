@@ -85,24 +85,38 @@ function savedUtteranceItem(saved) {
     };
 }
 
-// restoreUtteranceListは、模型の発話を控えた並びに合わせる。消えた発話は戻し、増えた発話は消す。
 function restoreUtteranceList(ctx, savedItems) {
     const utterances = ctx.utterances;
     const savedIds = [];
-    for (let index = 0; index < savedItems.length; ++index)
-        savedIds.push(String(savedItems[index].utteranceId || ""));
+    const savedIdSet = Object.create(null);
+    for (let index = 0; index < savedItems.length; ++index) {
+        const id = String(savedItems[index].utteranceId || "");
+        savedIds.push(id);
+        savedIdSet[id] = true;
+    }
     for (let index = utterances.count - 1; index >= 0; --index) {
-        if (savedIds.indexOf(String(utterances.get(index).utteranceId)) < 0)
+        if (!savedIdSet[String(utterances.get(index).utteranceId)])
             utterances.remove(index);
     }
+    const positionById = Object.create(null);
+    for (let index = 0; index < utterances.count; ++index)
+        positionById[String(utterances.get(index).utteranceId)] = index;
     for (let index = 0; index < savedItems.length; ++index) {
-        const current = ctx.window.utteranceIndex(savedIds[index]);
+        const id = savedIds[index];
+        const current = positionById[id] !== undefined ? positionById[id] : -1;
         if (current === index)
             continue;
-        if (current >= 0)
+        if (current >= 0) {
             utterances.move(current, index, 1);
-        else
+            const from = Math.min(current, index);
+            const to = Math.max(current, index);
+            for (let i = from; i <= to; ++i)
+                positionById[String(utterances.get(i).utteranceId)] = i;
+        } else {
             utterances.insert(index, savedUtteranceItem(savedItems[index]));
+            for (let i = index; i < utterances.count; ++i)
+                positionById[String(utterances.get(i).utteranceId)] = i;
+        }
     }
 }
 
@@ -225,11 +239,20 @@ function restoreHistorySnapshot(ctx, snapshot) {
     host.pendingProsodyUtteranceId = "";
     host.pendingProsodyRevision = -1;
     host.pendingProsodyPreviewRefresh = false;
+    if (host.pendingAnalysisById) {
+        const invalidated = {};
+        for (const id of Object.keys(host.pendingAnalysisById))
+            invalidated[id] = { invalidated: true };
+        host.pendingAnalysisById = invalidated;
+    }
     restoreUtteranceList(ctx, savedItems);
     let textRestored = false;
     for (let savedIndex = 0; savedIndex < savedItems.length; ++savedIndex) {
         const saved = savedItems[savedIndex];
-        const index = host.utteranceIndex(String(saved.utteranceId || ""));
+        const savedId = String(saved.utteranceId || "");
+        let index = savedIndex < ctx.utterances.count
+                && String(ctx.utterances.get(savedIndex).utteranceId) === savedId
+                ? savedIndex : host.utteranceIndex(savedId);
         if (index < 0)
             continue;
         const item = ctx.utterances.get(index);

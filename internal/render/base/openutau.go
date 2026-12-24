@@ -105,8 +105,11 @@ func CVVCPreBoundaryEnvelope(points []EnvelopePoint, timing OpenUtauPhoneTiming)
 		return points
 	}
 	result := append([]EnvelopePoint(nil), points...)
+	if result[1].XMS > 0 {
+		result[1].XMS = 0
+	}
 	fadeOut := math.Max(5, timing.TailOverlap)
-	fadeStart := math.Max(result[1].XMS, -fadeOut)
+	fadeStart := math.Min(0, math.Max(result[1].XMS, -fadeOut))
 	result[2].XMS = fadeStart
 	result[3].XMS = fadeStart
 	result[4].XMS = 0

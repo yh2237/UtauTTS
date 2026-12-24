@@ -40,3 +40,31 @@ func TestVoicingStrengthTurnsOnlyAperiodicFramesIntoNoise(t *testing.T) {
 		t.Errorf("fricative: aperiodicity = %.3f, want about 1", got)
 	}
 }
+
+func BenchmarkApplyVoicingStrength(b *testing.B) {
+	const rate, frames, bins = 44100, 100, 513
+	random := rand.New(rand.NewSource(1))
+	samples := make([]float64, rate/2)
+	for i := range samples {
+		samples[i] = random.NormFloat64()
+	}
+	baseAp := make([]float64, frames*bins)
+	for i := range baseAp {
+		baseAp[i] = 0.1
+	}
+	features := worldFeatures{
+		Frames:       frames,
+		FFTSize:      2 * (bins - 1),
+		F0:           make([]float64, frames),
+		Aperiodicity: make([]float64, frames*bins),
+	}
+	for i := range features.F0 {
+		features.F0[i] = 220
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		copy(features.Aperiodicity, baseAp)
+		applyVoicingStrength(samples, rate, &features)
+	}
+}

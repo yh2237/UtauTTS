@@ -1085,19 +1085,21 @@ Item {
         });
     }
 
-    // ノートの音程を midi の高さにした手動の補正を返す。points は書き換える前の手動の補正。
-    function pointsWithNoteMidi(position, midi, points) {
-        const values = points.slice();
+    function setNoteMidiInPlace(position, midi, values) {
         const time = root.noteCenterTime(position);
         const automatic = Number(root.timingEditor.autoPoints[position]) || 0;
         const total = Math.max(-root.maximumPitchCents, Math.min(root.maximumPitchCents,
                 (midi - root.baseMidiAt(time)) * 100 - root.unitPitchCentsAtTime(time)));
         values[position] = Math.max(-root.maximumPitchCents, Math.min(root.maximumPitchCents,
                 Math.round(total - automatic)));
+    }
+
+    function pointsWithNoteMidi(position, midi, points) {
+        const values = points.slice();
+        root.setNoteMidiInPlace(position, midi, values);
         return values;
     }
 
-    // semitones は半音の線へ動かす数。0 なら cents だけ動かす。選んだノートは、操作しているノートと同じだけ動かす。
     function nudgeSelectedNotePitch(semitones, cents) {
         const positions = root.selectedNotePositions();
         if (!positions.length)
@@ -1108,9 +1110,9 @@ Item {
             target = Math.floor(current + 0.005) + semitones;
         else if (semitones < 0)
             target = Math.ceil(current - 0.005) + semitones;
-        let values = root.timingEditor.points.slice();
+        const values = root.timingEditor.points.slice();
         for (const position of positions)
-            values = root.pointsWithNoteMidi(position, root.noteMidi(position) + target - current, values);
+            root.setNoteMidiInPlace(position, root.noteMidi(position) + target - current, values);
         root.timingEditor.points = values;
         root.timingEditor.pointsEdited(values.slice());
     }

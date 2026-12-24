@@ -166,6 +166,9 @@ QtObject {
             "main.phonemizer.enArpasing": "English ARPAsing"
         });
     }
+    property string analysisRequestId: ""
+    property string analysisSourceText: ""
+    property string analysisJson: "{}"
     function clearError() { error = ""; }
     function analyzeSpeech() {}
     function predictProsody() {}

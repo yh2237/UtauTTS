@@ -157,15 +157,51 @@ func isConsonantContext(value string) bool {
 	return true
 }
 
-// RecommendCVVCEnhancedは、少数の補助VCを持つVCV音源を除外してCVVC向け音源を判定する。
 func (b *Bank) RecommendCVVCEnhanced() bool {
-	capabilities := b.AliasCapabilities()
+	capabilities := b.aliasCapabilitiesCached()
 	vc := capabilities.Counts[AliasVC]
 	vcv := capabilities.ContextVCV
 	return vc >= 24 && (vcv == 0 || vc*2 >= vcv)
 }
 
 func (b *Bank) AliasCapabilities() AliasCapabilities {
+	return cloneAliasCapabilities(b.aliasCapabilitiesCached())
+}
+
+func cloneAliasCapabilities(src AliasCapabilities) AliasCapabilities {
+	dst := src
+	dst.Counts = make(map[AliasKind]int, len(src.Counts))
+	for k, v := range src.Counts {
+		dst.Counts[k] = v
+	}
+	dst.VCVContexts = make(map[string]int, len(src.VCVContexts))
+	for k, v := range src.VCVContexts {
+		dst.VCVContexts[k] = v
+	}
+	dst.VCContexts = make(map[string]int, len(src.VCContexts))
+	for k, v := range src.VCContexts {
+		dst.VCContexts[k] = v
+	}
+	return dst
+}
+
+func (b *Bank) aliasCapabilitiesCached() AliasCapabilities {
+	if b == nil {
+		return AliasCapabilities{
+			Counts:      map[AliasKind]int{},
+			VCVContexts: map[string]int{},
+			VCContexts:  map[string]int{},
+		}
+	}
+	counts := [3]int{len(b.Entries), len(b.Subbanks), len(b.PrefixMap)}
+	b.capabilitiesMu.Lock()
+	if b.cachedCapabilitiesReady && b.cachedCapabilitiesCounts == counts {
+		cached := b.cachedCapabilities
+		b.capabilitiesMu.Unlock()
+		return cached
+	}
+	b.capabilitiesMu.Unlock()
+
 	capabilities := AliasCapabilities{
 		Counts:      map[AliasKind]int{},
 		VCVContexts: map[string]int{},
@@ -207,6 +243,11 @@ func (b *Bank) AliasCapabilities() AliasCapabilities {
 			capabilities.VCContexts[parts[0]]++
 		}
 	}
+	b.capabilitiesMu.Lock()
+	b.cachedCapabilities = capabilities
+	b.cachedCapabilitiesCounts = counts
+	b.cachedCapabilitiesReady = true
+	b.capabilitiesMu.Unlock()
 	return capabilities
 }
 

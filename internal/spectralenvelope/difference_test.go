@@ -90,3 +90,36 @@ func TestDifferenceLeavesTheVoice(t *testing.T) {
 		t.Fatalf("an unvoiced target changed the voice by %.2f", got)
 	}
 }
+
+func TestApplyHandlesTruncatedSlicesAndInvalidParams(t *testing.T) {
+	const fftSize, bins = 8, 5
+	spectrum := make([]float64, 3*bins)
+	noise := make([]float64, 1*bins)
+	f0 := []float64{200}
+	diff := make([]float64, 3*Bands)
+	for i := range spectrum {
+		spectrum[i] = 1
+	}
+	for i := range noise {
+		noise[i] = 0.2
+	}
+	for i := range diff {
+		diff[i] = 5 * perDB
+	}
+	Apply(spectrum, noise, f0, diff, fftSize, 44100)
+	Apply(spectrum, noise, nil, diff, fftSize, 44100)
+	Apply(spectrum, nil, f0, diff, fftSize, 44100)
+	Apply(spectrum, noise, f0, diff, 0, 44100)
+	Apply(spectrum, noise, f0, diff, -4, 44100)
+	Apply(spectrum, noise, f0, diff, fftSize, 0)
+}
+
+func BenchmarkDifference(b *testing.B) {
+	output, target := vowel(900, -60), vowel(1300, -20)
+	keep := []Span{{StartMS: 0, EndMS: 200}}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		_ = Difference(output, target, keep)
+	}
+}
