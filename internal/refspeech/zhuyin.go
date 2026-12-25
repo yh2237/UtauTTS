@@ -50,7 +50,7 @@ func pinyinToZhuyin(syllable string) (string, bool) {
 	syllable = strings.ReplaceAll(syllable, "ü", "v")
 	// j・q・xのあとのuはüと書く。
 	for _, initial := range []string{"j", "q", "x"} {
-		if strings.HasPrefix(syllable, initial) && strings.Contains(syllable, "u") {
+		if strings.HasPrefix(syllable, initial+"u") {
 			syllable = initial + strings.Replace(syllable[len(initial):], "u", "v", 1)
 			break
 		}

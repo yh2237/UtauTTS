@@ -34,6 +34,7 @@ func TestPinyinToZhuyin(t *testing.T) {
 		{"lv4", "ㄌㄩ4"},
 		{"ju1", "ㄐㄩ1"},
 		{"jun1", "ㄐ云1"},
+		{"jiu4", "ㄐ又4"},
 		{"er2", "ㄦ2"},
 		{"iu4", "又4"},
 		{"de5", "ㄉㄜ5"},
