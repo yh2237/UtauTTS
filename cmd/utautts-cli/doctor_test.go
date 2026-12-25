@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yh2237/UtauTTS/internal/plugin"
 )
 
 func installDoctorModels(t *testing.T, root, repoModels string) {
@@ -14,16 +16,13 @@ func installDoctorModels(t *testing.T, root, repoModels string) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{
-		"frame-intonation-tcn-v12.json",
-		"english-prosody-v6.safetensors",
-		"english-acoustic-v1.safetensors",
-		"chinese-prosody-v1.safetensors",
-		"chinese-acoustic-v1.safetensors",
-		"speech-timing-target-v1.safetensors",
-	} {
-		src := filepath.Join(repoModels, name)
-		dst := filepath.Join(dir, name)
+	for _, role := range plugin.RequiredModelRoles() {
+		found, err := filepath.Glob(filepath.Join(repoModels, role.DefaultID+".*"))
+		if err != nil || len(found) != 1 {
+			t.Fatalf("model %s: %v, %v", role.DefaultID, found, err)
+		}
+		src := found[0]
+		dst := filepath.Join(dir, filepath.Base(src))
 		if err := os.Link(src, dst); err == nil {
 			continue
 		} else if data, readErr := os.ReadFile(src); readErr != nil {

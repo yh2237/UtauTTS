@@ -20,12 +20,6 @@ type kanaSound struct {
 	nucleus    bool
 }
 
-type kanaPiece struct {
-	names                 []string
-	first, boundary, last int
-	part                  float64
-}
-
 func (p kanaPhonemizer) Aliases(utterance linguistics.Utterance, config voicebank.AliasConfig) ([]voicebank.AliasHints, error) {
 	morae := utterance.Morae
 	hints := make([]voicebank.AliasHints, len(morae))
@@ -40,51 +34,15 @@ func (p kanaPhonemizer) Aliases(utterance linguistics.Utterance, config voiceban
 		}
 		b := kanaBuilder{has: config.Has}
 		b.build(p.sounds(morae[start:end]))
-		assignKana(hints[start:end], morae[start:end], b.pieces)
+		assignPieces(hints[start:end], morae[start:end], b.pieces)
 		start = end
 	}
 	return hints, nil
 }
 
-func assignKana(hints []voicebank.AliasHints, morae []linguistics.Mora, pieces []kanaPiece) {
-	var owner, nucleus []int
-	for i, mora := range morae {
-		vowel := len(owner)
-		for _, phone := range mora.Phones {
-			if phone.Role != "onset" {
-				break
-			}
-			vowel++
-		}
-		nucleus = append(nucleus, vowel)
-		for range mora.Phones {
-			owner = append(owner, i)
-		}
-	}
-	filled := make([]bool, len(morae))
-	for _, piece := range pieces {
-		at := min(piece.boundary, piece.last)
-		mora := owner[at]
-		spans := make([]voicebank.PhoneSpan, len(piece.names))
-		for i := range spans {
-			spans[i] = voicebank.PhoneSpan{First: piece.first - nucleus[mora], Boundary: piece.boundary - nucleus[mora], Last: piece.last - nucleus[mora], Part: piece.part}
-		}
-		h := &hints[mora]
-		switch {
-		case !filled[mora] && piece.boundary <= piece.last && piece.last >= nucleus[mora]:
-			filled[mora] = true
-			h.Main, h.MainSpans, h.MainFirstAvailable = piece.names, spans, true
-		case !filled[mora]:
-			h.Onsets, h.OnsetSpans = append(h.Onsets, piece.names), append(h.OnsetSpans, spans)
-		default:
-			h.Endings, h.EndingSpans, h.EndingPhones = append(h.Endings, piece.names), append(h.EndingSpans, spans), append(h.EndingPhones, nil)
-		}
-	}
-}
-
 type kanaBuilder struct {
 	has      func(string) bool
-	pieces   []kanaPiece
+	pieces   []aliasPiece
 	previous string
 }
 
@@ -105,7 +63,7 @@ func (b *kanaBuilder) available(kana string) bool {
 }
 
 func (b *kanaBuilder) add(kana, previous string, first, boundary, last int, part float64) {
-	b.pieces = append(b.pieces, kanaPiece{names: b.names(kana), first: first, boundary: boundary, last: last, part: part})
+	b.pieces = append(b.pieces, aliasPiece{names: b.names(kana), first: first, boundary: boundary, last: last, part: part})
 	b.previous = previous
 }
 

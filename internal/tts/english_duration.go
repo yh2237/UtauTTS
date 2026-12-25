@@ -17,7 +17,7 @@ func englishPhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, e
 		return nil, err
 	}
 	phones, starts := englishPhones(cfg.Text, morae)
-	return sentenceLengthsMS(model, englishSentences(cfg.Text, morae, phones, starts), starts), nil
+	return sentenceLengthsMS(model, phoneSentences(cfg.Text, morae, phones, starts), starts), nil
 }
 
 func syllableDurationsMS(morae []linguistics.Mora, lengths [][]float64) []float64 {
@@ -34,33 +34,6 @@ func syllableDurationsMS(morae []linguistics.Mora, lengths [][]float64) []float6
 	return durations
 }
 
-func englishSentences(text string, morae []linguistics.Mora, phones []phoneprosody.Phone, starts []int) []phoneSentence {
-	var sentences []phoneSentence
-	add := func(first, end int, question, exclaim bool) {
-		for first < end && phones[first].Pause {
-			first++
-		}
-		for first < end && phones[end-1].Pause {
-			end--
-		}
-		if first < end {
-			sentences = append(sentences, phoneSentence{
-				first:    first,
-				Sentence: phoneprosody.Sentence{Phones: phones[first:end], Question: question, Exclaim: exclaim},
-			})
-		}
-	}
-	first := 0
-	for i, m := range morae {
-		if m.PauseKind == linguistics.PauseKindPeriod || m.PauseKind == linguistics.PauseKindQuestion {
-			add(first, starts[i], m.PauseKind == linguistics.PauseKindQuestion, phones[starts[i]].Mark == "!")
-			first = starts[i+1]
-		}
-	}
-	add(first, len(phones), finalPhraseIsQuestion(text), englishIsExclamation(text))
-	return sentences
-}
-
 func englishPhones(text string, morae []linguistics.Mora) ([]phoneprosody.Phone, []int) {
 	function, words := mapEnglishWordFunctionFlags(text, morae)
 	var phones []phoneprosody.Phone
@@ -68,7 +41,7 @@ func englishPhones(text string, morae []linguistics.Mora) ([]phoneprosody.Phone,
 	for i, m := range morae {
 		starts[i] = len(phones)
 		if m.Pause {
-			phones = append(phones, phoneprosody.Phone{Pause: true, Mark: englishMark(m.Text)})
+			phones = append(phones, phoneprosody.Phone{Pause: true, Mark: phoneMark(m.Text)})
 			continue
 		}
 		for _, p := range m.Phones {
@@ -83,32 +56,8 @@ func englishPhones(text string, morae []linguistics.Mora) ([]phoneprosody.Phone,
 		}
 	}
 	starts[len(morae)] = len(phones)
-	mark, word := ".", -1
-	for i := len(phones) - 1; i >= 0; i-- {
-		switch phone := &phones[i]; {
-		case phone.Pause:
-			mark, word = phone.Mark, -1
-		case word < 0 || phone.Word == word:
-			word, phone.Mark = phone.Word, mark
-		default:
-			word, mark = phone.Word, ""
-		}
-	}
+	markWords(phones)
 	return phones, starts
-}
-
-func englishMark(text string) string {
-	switch text {
-	case "、":
-		return ","
-	case "。":
-		return "."
-	case "？":
-		return "?"
-	case "！":
-		return "!"
-	}
-	return text
 }
 
 func englishPhoneSymbol(symbol string) string {

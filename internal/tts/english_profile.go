@@ -117,11 +117,6 @@ func englishTextWords(text string) []string {
 	return words
 }
 
-func englishIsExclamation(text string) bool {
-	trimmed := strings.TrimSpace(text)
-	return strings.HasSuffix(trimmed, "!") || strings.HasSuffix(trimmed, "！")
-}
-
 func mapEnglishWordFunctionFlags(text string, morae []linguistics.Mora) ([]bool, []string) {
 	words := englishTextWords(text)
 	isFunc := make([]bool, len(morae))

@@ -7,7 +7,6 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/phoneprosody"
-	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
@@ -44,7 +43,7 @@ func englishPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.M
 	if isEnglishPhoneGranularity(morae) {
 		smoothingMS = 0
 	}
-	cents := sentencePitchCents(model, englishSentences(cfg.Text, morae, phones, starts), durationMS, smoothingMS)
+	cents := sentencePitchCents(model, phoneSentences(cfg.Text, morae, phones, starts), durationMS, smoothingMS)
 	if cents == nil {
 		return nil, nil
 	}
@@ -57,30 +56,14 @@ func englishPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.M
 
 func englishTimedPhones(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming) ([]phoneprosody.Phone, []int, error) {
 	phones, starts := englishPhones(cfg.Text, morae)
-	for i, timing := range timings {
-		for j := starts[i]; j < starts[i+1]; j++ {
-			phones[j].StartMS, phones[j].EndMS = timing.StartMS, timing.StartMS+timing.DurationMS
-		}
-	}
 	if isEnglishPhoneGranularity(morae) {
+		spreadPhones(phones, starts, timings)
 		return phones, starts, nil
 	}
 	lengths, err := (englishProfile{}).PhoneLengthsMS(cfg, morae)
 	if err != nil {
 		return nil, nil, err
 	}
-	j := 0
-	for _, timing := range plan.VowelAlignedPhones(morae, lengths, timings) {
-		for phones[j].Pause {
-			j++
-		}
-		phones[j].StartMS, phones[j].EndMS = timing.StartMS, timing.StartMS+timing.DurationMS
-		j++
-	}
-	for j := range phones[:len(phones)-1] {
-		if phones[j].Pause {
-			phones[j].EndMS = phones[j+1].StartMS
-		}
-	}
+	placePhones(phones, starts, morae, lengths, timings)
 	return phones, starts, nil
 }
