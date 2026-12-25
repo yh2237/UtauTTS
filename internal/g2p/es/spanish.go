@@ -57,6 +57,11 @@ func Parse(text, reading string, dictionary map[string]string) (linguistics.Utte
 	if err != nil {
 		return linguistics.Utterance{}, err
 	}
+	for i := range morae {
+		if !morae[i].Pause {
+			morae[i].Phones = syllablePhones(morae[i])
+		}
+	}
 	return linguistics.Utterance{
 		Language:   linguistics.LanguageSpanish,
 		Phonemizer: linguistics.PhonemizerSpanish,

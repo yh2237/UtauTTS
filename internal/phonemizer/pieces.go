@@ -9,6 +9,7 @@ type aliasPiece struct {
 	names                 []string
 	first, boundary, last int
 	part                  float64
+	release               bool
 }
 
 func assignPieces(hints []voicebank.AliasHints, morae []linguistics.Mora, pieces []aliasPiece) {
@@ -32,7 +33,7 @@ func assignPieces(hints []voicebank.AliasHints, morae []linguistics.Mora, pieces
 		mora := owner[at]
 		spans := make([]voicebank.PhoneSpan, len(piece.names))
 		for i := range spans {
-			spans[i] = voicebank.PhoneSpan{First: piece.first - nucleus[mora], Boundary: piece.boundary - nucleus[mora], Last: piece.last - nucleus[mora], Part: piece.part}
+			spans[i] = voicebank.PhoneSpan{First: piece.first - nucleus[mora], Boundary: piece.boundary - nucleus[mora], Last: piece.last - nucleus[mora], Part: piece.part, Release: piece.release}
 		}
 		h := &hints[mora]
 		switch {

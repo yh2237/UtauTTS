@@ -37,7 +37,7 @@ Item {
                     { id: "en", methods: ["waveform-synthesis", "reference-matching"],
                       phonemizers: ["en-arpasing", "en-delta", "en-vccv", "en-cv"] },
                     { id: "zh", methods: ["waveform-synthesis", "reference-matching"], phonemizers: ["zh-cvvc"] },
-                    { id: "es", methods: ["reference-matching"], phonemizers: ["es-syllable"] },
+                    { id: "es", methods: ["waveform-synthesis", "reference-matching"], phonemizers: ["es-syllable"] },
                     { id: "pt", methods: ["reference-matching"], phonemizers: ["pt-syllable"] }
                 ];
             }
@@ -299,10 +299,10 @@ Item {
                 const model = appWindow.utterancesModel;
                 testBackend.voicebanks = [
                     { id: "en-bank", name: "EN", suggested_language: "en" },
-                    { id: "es-bank", name: "ES", suggested_language: "es" }
+                    { id: "pt-bank", name: "PT", suggested_language: "pt" }
                 ];
                 setFields(0, {
-                    language: "es",
+                    language: "pt",
                     phonemizer: "auto",
                     method: "reference-matching",
                     voicebankId: "en-bank"
@@ -313,10 +313,10 @@ Item {
                 compare(model.get(0).method, "waveform-synthesis");
 
                 setFields(0, {
-                    language: "es",
+                    language: "pt",
                     phonemizer: "auto",
                     method: "reference-matching",
-                    voicebankId: "es-bank"
+                    voicebankId: "pt-bank"
                 });
                 appWindow.selectUtterance(0);
                 appWindow.updateSpeechMethod("waveform-synthesis");

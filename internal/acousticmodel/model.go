@@ -14,6 +14,7 @@ import (
 var (
 	EnglishFromFile = modelstore.Loader("english-acoustic-v1", "acoustic", "en", load)
 	ChineseFromFile = modelstore.Loader("chinese-acoustic-v1", "acoustic", "zh", load)
+	SpanishFromFile = modelstore.Loader("spanish-acoustic-v1", "acoustic", "es", load)
 )
 
 func English() (*Model, error) { return EnglishFromFile("") }

@@ -158,7 +158,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	flag.Float64Var(&pauseContextStrength, "pause-context-strength", synth.DefaultPauseContextStrength, "pause context strength (0 uses the default 1.0)")
 	flag.BoolVar(&microprosody, "microprosody", synth.DefaultMicroprosody, "add measured consonant-induced F0 microprosody to Japanese WORLD output (utautts-world-phrase)")
 	flag.BoolVar(&timingWarp, "timing-warp", synth.DefaultTimingWarp, "warp Japanese WORLD output timing toward learned speech movement (utautts-world-phrase)")
-	flag.BoolVar(&pronunciationCorrection, "pronunciation-correction", synth.DefaultPronunciationCorrection, "move the spectral envelope of English and Chinese WORLD output toward a learned pronunciation (utautts-world-phrase)")
+	flag.BoolVar(&pronunciationCorrection, "pronunciation-correction", synth.DefaultPronunciationCorrection, "move the spectral envelope of English, Chinese and Spanish WORLD output toward a learned pronunciation (utautts-world-phrase)")
 	flag.StringVar(&cvvcTiming, "cvvc-timing", render.CVVCTimingSequential, "CVVC timing: sequential")
 	flag.Float64Var(&cvvcTransitionGain, "cvvc-transition-gain", 0, "CVVC transition volume multiplier (0..1, default 0.35 with CVVC priority, otherwise 1)")
 	flag.BoolVar(&cvvcPreBoundaryFade, "cvvc-pre-boundary-fade", false, "fade CVVC transitions out before the following CV consonant")

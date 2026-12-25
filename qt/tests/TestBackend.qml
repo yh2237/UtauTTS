@@ -20,7 +20,7 @@ QtObject {
         { id: "en", methods: ["waveform-synthesis", "reference-matching"],
           phonemizers: ["en-arpasing", "en-delta", "en-vccv", "en-cv"] },
         { id: "zh", methods: ["waveform-synthesis", "reference-matching"], phonemizers: ["zh-cvvc"] },
-        { id: "es", methods: ["reference-matching"], phonemizers: ["es-syllable"] },
+        { id: "es", methods: ["waveform-synthesis", "reference-matching"], phonemizers: ["es-syllable"] },
         { id: "pt", methods: ["reference-matching"], phonemizers: ["pt-syllable"] }
     ]
     property var renderers: [{ id: "world", display_name: "UtauTTS WORLD", available: true, flags: [] }]

@@ -24,6 +24,7 @@ var phonemizers = []Phonemizer{
 	englishSyllablePhonemizer{id: linguistics.PhonemizerEnglishVCCV, symbols: vccvEnglishSymbols},
 	englishCVPhonemizer{},
 	chineseCVVCPhonemizer{},
+	spanishPhonemizer{},
 	kanaPhonemizer{id: linguistics.PhonemizerEnglishKana, language: linguistics.LanguageEnglish, sounds: englishKanaSounds},
 	kanaPhonemizer{id: linguistics.PhonemizerChineseKana, language: linguistics.LanguageChinese, sounds: chineseKanaSounds},
 }

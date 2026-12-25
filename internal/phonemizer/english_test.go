@@ -41,7 +41,7 @@ func containsString(values []string, expected string) bool {
 }
 
 func TestLanguages(t *testing.T) {
-	if got := Languages(); !slices.Equal(got, []string{linguistics.LanguageJapanese, linguistics.LanguageEnglish, linguistics.LanguageChinese}) {
+	if got := Languages(); !slices.Equal(got, []string{linguistics.LanguageJapanese, linguistics.LanguageEnglish, linguistics.LanguageChinese, linguistics.LanguageSpanish}) {
 		t.Fatalf("Languages() = %v", got)
 	}
 }

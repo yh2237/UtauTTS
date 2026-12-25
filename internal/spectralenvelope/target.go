@@ -18,6 +18,7 @@ type Phone struct {
 	StartMS, EndMS float64
 	Manner         Manner
 	Voiced         bool
+	Open           bool
 	Loudness       float64
 }
 

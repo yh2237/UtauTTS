@@ -11,6 +11,9 @@ func (b *Bank) SuggestedLanguage() (string, string) {
 	if strings.Contains(configured, "chinese") {
 		return linguistics.LanguageChinese, linguistics.PhonemizerChinese
 	}
+	if strings.Contains(configured, "spanish") {
+		return linguistics.LanguageSpanish, linguistics.PhonemizerSpanish
+	}
 	if strings.Contains(configured, "englishvccv") {
 		return linguistics.LanguageEnglish, linguistics.PhonemizerEnglishVCCV
 	}
@@ -84,6 +87,9 @@ func (b *Bank) SuggestedLanguage() (string, string) {
 	}
 	if has("- ni", "ni") && has("hao", "- hao") {
 		return linguistics.LanguageChinese, linguistics.PhonemizerChinese
+	}
+	if has("rra", "rre", "- rra", "- rre") && has("lla", "lle", "ña", "nna", "- lla", "- ña") {
+		return linguistics.LanguageSpanish, linguistics.PhonemizerSpanish
 	}
 	return linguistics.LanguageJapanese, linguistics.PhonemizerJapanese
 }

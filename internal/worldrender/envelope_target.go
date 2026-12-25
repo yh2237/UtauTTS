@@ -11,12 +11,15 @@ const (
 	voicingFromHz, voicingToHz = 100.0, 1000.0
 	noiseShare                 = 0.5
 	voicedOnsetMS              = 25.0
+	closureDB                  = 15.0
+	openReachMS                = 60.0
 )
 
 func applyEnvelopeTarget(target *spectralenvelope.Target, levels []PhoneLevel, sampleRate int, features *worldFeatures) []PhoneLevel {
 	if target == nil {
 		return levels
 	}
+	openClosures(target.Phones, features)
 	recorded := envelopeTrack(levels, sampleRate, features)
 	difference := spectralenvelope.Difference(recorded, *target)
 	unvoicePhones(target, recorded.Voiced, features)
@@ -26,6 +29,78 @@ func applyEnvelopeTarget(target *spectralenvelope.Target, levels []PhoneLevel, s
 		keepVoicedNoise(target.Phones, aperiodicity, features)
 	}
 	return limitLoudness(target.Phones, levels, recorded, envelopeTrack(levels, sampleRate, features))
+}
+
+func openClosures(phones []spectralenvelope.Phone, features *worldFeatures) {
+	bins := features.FFTSize/2 + 1
+	reach := int(openReachMS / features.periodMS())
+	for _, phone := range phones {
+		first, last := phoneFrames(phone, features)
+		if !phone.Open || first >= last {
+			continue
+		}
+		from, to := max(0, first-reach), min(features.Frames, last+reach)
+		levels := make([]float64, to-from)
+		for frame := range levels {
+			levels[frame] = math.Inf(-1)
+			if at := from + frame; features.F0[at] > 0 {
+				levels[frame] = 10 * math.Log10(mean(features.Spectrum[at*bins:(at+1)*bins])+1e-12)
+			}
+		}
+		threshold := slices.Max(levels) - closureDB
+		voiced := func(frame int) bool { return levels[frame-from] > threshold }
+		for start := first; start < last; start++ {
+			if voiced(start) {
+				continue
+			}
+			end := start
+			for end < last && !voiced(end) {
+				end++
+			}
+			left, right := start-1, end
+			for left >= from && !voiced(left) {
+				left--
+			}
+			for right < to && !voiced(right) {
+				right++
+			}
+			fillFrames(features, start, end, left, right, left >= from, right < to)
+			start = end
+		}
+	}
+}
+
+func fillFrames(features *worldFeatures, start, end, left, right int, hasLeft, hasRight bool) {
+	if !hasLeft && !hasRight {
+		return
+	}
+	if !hasLeft {
+		left = right
+	}
+	if !hasRight {
+		right = left
+	}
+	bins := features.FFTSize/2 + 1
+	for frame := start; frame < end; frame++ {
+		w := 0.0
+		if right > left {
+			w = float64(frame-left) / float64(right-left)
+		}
+		features.F0[frame] = math.Exp((1-w)*math.Log(features.F0[left]) + w*math.Log(features.F0[right]))
+		for bin := range bins {
+			a, b := features.Spectrum[left*bins+bin], features.Spectrum[right*bins+bin]
+			features.Spectrum[frame*bins+bin] = math.Exp((1-w)*math.Log(a+1e-16) + w*math.Log(b+1e-16))
+			features.Aperiodicity[frame*bins+bin] = (1-w)*features.Aperiodicity[left*bins+bin] + w*features.Aperiodicity[right*bins+bin]
+		}
+	}
+}
+
+func mean(values []float64) float64 {
+	sum := 0.0
+	for _, v := range values {
+		sum += v
+	}
+	return sum / float64(len(values))
 }
 
 func keepVoicedNoise(phones []spectralenvelope.Phone, aperiodicity []float64, features *worldFeatures) {
@@ -71,7 +146,10 @@ func limitLoudness(phones []spectralenvelope.Phone, levels []PhoneLevel, recorde
 	levels = slices.Clone(levels)
 	before, after := recorded.PhoneLoudness(phones), corrected.PhoneLoudness(phones)
 	for i, phone := range phones {
-		limit := max(before[i], phone.Loudness)
+		limit := phone.Loudness
+		if phone.Manner != spectralenvelope.Recorded {
+			limit = max(limit, before[i])
+		}
 		if phone.Loudness == 0 || after[i] <= limit {
 			continue
 		}

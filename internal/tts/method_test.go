@@ -9,22 +9,18 @@ import (
 )
 
 func TestMethodCapabilityGating(t *testing.T) {
-	for _, cfg := range []Config{
-		{Method: MethodWaveformSynthesis, Language: linguistics.LanguageSpanish, Reading: "ˈo.la"},
-		{Method: MethodWaveformSynthesis, Language: linguistics.LanguagePortuguese, Reading: "ˈo.lɐ"},
-	} {
-		if _, err := PredictProsody(cfg); err == nil || !strings.Contains(err.Error(), "does not support method") {
-			t.Errorf("PredictProsody(%+v) = %v, want waveform capability error", cfg, err)
-		}
+	cfg := Config{Method: MethodWaveformSynthesis, Language: linguistics.LanguagePortuguese, Reading: "ˈo.lɐ"}
+	if _, err := PredictProsody(cfg); err == nil || !strings.Contains(err.Error(), "does not support method") {
+		t.Errorf("PredictProsody(%+v) = %v, want waveform capability error", cfg, err)
 	}
 
 	if _, err := Synthesize(Config{
 		Method:    MethodWaveformSynthesis,
-		Language:  linguistics.LanguageSpanish,
-		Reading:   "ˈo.la",
+		Language:  linguistics.LanguagePortuguese,
+		Reading:   "ˈo.lɐ",
 		Voicebank: &voicebank.Bank{Root: t.TempDir()},
 	}); err == nil || !strings.Contains(err.Error(), "does not support method") {
-		t.Fatalf("Synthesize es waveform error = %v", err)
+		t.Fatalf("Synthesize pt waveform error = %v", err)
 	}
 
 	preview, err := PredictProsody(Config{

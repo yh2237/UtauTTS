@@ -47,13 +47,13 @@ func phoneLevels(p *plan.Plan, phrase *RenderPhrase) []worldrender.PhoneLevel {
 }
 
 func phoneManner(language, symbol string) (stop, sonorant bool) {
-	if language == linguistics.LanguageChinese && plan.ClosedPhone(language, symbol) {
+	if language != linguistics.LanguageEnglish && plan.ClosedPhone(language, symbol) {
 		return true, false
 	}
 	switch strings.ToLower(symbol) {
 	case "p", "t", "k", "b", "d", "g", "ch", "jh", "dx":
 		return true, false
-	case "m", "n", "ng", "l", "r", "w", "y":
+	case "m", "n", "ng", "l", "r", "w", "y", "ŋ", "ɲ", "ɾ", "j", "ʎ", "ʝ", "β", "ð", "ɣ":
 		return false, true
 	}
 	return false, false
