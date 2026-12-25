@@ -36,6 +36,14 @@ var englishWordAcronyms = map[string]bool{
 // englishAcronymPronunciationは、語中の大文字の並びを字読みする。
 // ChatGPT（Chat + GPT）、OpenAI（Open + AI）、GDP のような語に効く。
 func englishAcronymPronunciation(word string) (string, bool) {
+	if strings.Contains(word, ".") {
+		letters, suffix, _ := strings.Cut(strings.ReplaceAll(word, ".", ""), "'")
+		reading := spellLetters(letters)
+		if suffix != "" {
+			reading += " Z"
+		}
+		return reading, true
+	}
 	start, end, ok := englishAcronymRun(word)
 	if !ok {
 		return "", false

@@ -91,6 +91,26 @@ func TestEnglishNumberWordsAndNormalize(t *testing.T) {
 	}
 }
 
+func TestEnglishAbbreviationPeriodsAreNotPauses(t *testing.T) {
+	for text, want := range map[string]string{
+		"I met Mr. Smith.":                                          "I met Mr Smith <pause>",
+		"Meet at 9:00 a.m. on Main St. or 5pm.":                     "Meet at nine a.m on Main Street or five p.m <pause>",
+		"It opened at 9 a.m. John left.":                            "It opened at nine a.m <pause> John left <pause>",
+		"The U.S. Army left St. Louis.":                             "The U.S Army left Saint Louis <pause>",
+		"He left the U.S. He likes J. Smith, not plan B. John did.": "He left the U.S <pause> He likes J Smith <pause> not plan B <pause> John did <pause>",
+		"No. 5 took pens, etc. to class. No. It is I. He did.":      "number five took pens <pause> etc to class <pause> No <pause> It is I <pause> He did <pause>",
+	} {
+		if got := strings.Join(Words(text), " "); got != want {
+			t.Errorf("Words(%q) = %q, want %q", text, got, want)
+		}
+	}
+	for word, want := range map[string]string{"U.S": "Y UW1 EH2 S", "U.N's": "Y UW1 EH2 N Z"} {
+		if reading, err := ResolveInContext(word, "", ""); err != nil || reading.Phones != want {
+			t.Errorf("%s = %q, %v, want %q", word, reading.Phones, err, want)
+		}
+	}
+}
+
 func TestEnglishReadUsesUnambiguousVerbContext(t *testing.T) {
 	for _, tc := range []struct{ text, reading string }{
 		{"Please read this text aloud.", "R IY1 D"},

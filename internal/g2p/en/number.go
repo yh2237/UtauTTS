@@ -13,7 +13,7 @@ var (
 	enSmall              = strings.Fields("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen")
 	enTens               = strings.Fields("zero ten twenty thirty forty fifty sixty seventy eighty ninety")
 	numberPattern        = regexp.MustCompile(`[0-9]+(?:\.[0-9]+)?`)
-	timePattern          = regexp.MustCompile(`\b([0-9]{1,2}):([0-9]{2})\b`)
+	timePattern          = regexp.MustCompile(`\b([0-9]{1,2}):([0-9]{2})\b( [AaPp]\.[Mm])?`)
 	groupedNumberPattern = regexp.MustCompile(`\b[0-9]{1,3}(?:,[0-9]{3})+\b`)
 )
 
@@ -75,21 +75,26 @@ func Normalize(text string) string {
 	text = norm.NFKC.String(text)
 	text = groupedNumberPattern.ReplaceAllStringFunc(text, func(s string) string { return strings.ReplaceAll(s, ",", "") })
 	text = strings.NewReplacer("’", "'", "％", "%").Replace(text)
+	text = expandAbbreviations(text)
 	text = timePattern.ReplaceAllStringFunc(text, func(s string) string {
-		parts := strings.Split(s, ":")
-		hour, _ := strconv.Atoi(parts[0])
-		minute, _ := strconv.Atoi(parts[1])
+		parts := timePattern.FindStringSubmatch(s)
+		hour, _ := strconv.Atoi(parts[1])
+		minute, _ := strconv.Atoi(parts[2])
+		suffix := parts[3]
 		if hour > 23 || minute > 59 {
 			return s
 		}
-		value := EnglishNumber(parts[0])
-		if minute == 0 {
+		value := EnglishNumber(parts[1])
+		if minute == 0 && suffix == "" {
 			return value + " o'clock"
 		}
-		if minute < 10 {
-			return value + " oh " + EnglishCardinal(uint64(minute))
+		if minute == 0 {
+			return value + suffix
 		}
-		return value + " " + EnglishCardinal(uint64(minute))
+		if minute < 10 {
+			return value + " oh " + EnglishCardinal(uint64(minute)) + suffix
+		}
+		return value + " " + EnglishCardinal(uint64(minute)) + suffix
 	})
 	text = numberPattern.ReplaceAllStringFunc(text, func(s string) string { return " " + EnglishNumber(s) + " " })
 	return strings.ReplaceAll(text, "%", " percent ")
@@ -112,8 +117,10 @@ func latinWords(text string) ([]string, []rune) {
 		}
 	}
 	runes := []rune(text)
+	letterAt := func(i int) bool { return i >= 0 && i < len(runes) && unicode.IsLetter(runes[i]) }
 	for index, r := range runes {
-		if unicode.IsLetter(r) || r == '\'' && word.Len() > 0 && index+1 < len(runes) && unicode.IsLetter(runes[index+1]) {
+		betweenLetters := r == '.' && letterAt(index-1) && !letterAt(index-2) && letterAt(index+1) && !letterAt(index+2)
+		if unicode.IsLetter(r) || betweenLetters || r == '\'' && word.Len() > 0 && letterAt(index+1) {
 			word.WriteRune(r)
 			continue
 		}
