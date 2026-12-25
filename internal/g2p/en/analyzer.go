@@ -173,16 +173,14 @@ func buildSyllableMorae(words [][]string) ([]linguistics.Mora, error) {
 		}
 		if len(syllables) == 0 {
 			if len(syllableWords) == 0 || len(syllableWords[len(syllableWords)-1]) == 0 {
-				return nil, fmt.Errorf("ARPAbet reading contains no vowel")
+				syllableWords = append(syllableWords, []Syllable{{Onset: NormalizePhones(word), Vowel: "ah"}})
+				continue
 			}
 			lastWord := syllableWords[len(syllableWords)-1]
 			lastWord[len(lastWord)-1].Coda = append(lastWord[len(lastWord)-1].Coda, NormalizePhones(word)...)
 			continue
 		}
 		syllableWords = append(syllableWords, syllables)
-	}
-	if len(syllableWords) == 0 {
-		return nil, fmt.Errorf("ARPAbet reading contains no vowel")
 	}
 
 	morae := make([]linguistics.Mora, 0)

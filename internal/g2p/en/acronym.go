@@ -48,16 +48,7 @@ func englishAcronymPronunciation(word string) (string, bool) {
 		}
 		parts = append(parts, before)
 	}
-	for i, r := range word[start:end] {
-		name, ok := englishLetterNames[r]
-		if !ok {
-			return "", false
-		}
-		if i > 0 {
-			name = strings.ReplaceAll(name, "1", "2")
-		}
-		parts = append(parts, name)
-	}
+	parts = append(parts, spellLetters(word[start:end]))
 	if end < len(word) {
 		after, err := englishWordPronunciation(word[end:])
 		if err != nil || after == "" {
@@ -66,6 +57,18 @@ func englishAcronymPronunciation(word string) (string, bool) {
 		parts = append(parts, after)
 	}
 	return strings.Join(parts, " "), true
+}
+
+func spellLetters(run string) string {
+	var names []string
+	for i, r := range strings.ToUpper(run) {
+		name := englishLetterNames[r]
+		if i > 0 {
+			name = strings.ReplaceAll(name, "1", "2")
+		}
+		names = append(names, name)
+	}
+	return strings.Join(names, " ")
 }
 
 // englishAcronymRunは、字読みする大文字の並びを返す。

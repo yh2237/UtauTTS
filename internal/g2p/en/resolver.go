@@ -12,6 +12,7 @@ func englishCandidateList() []englishCandidate {
 	return []englishCandidate{
 		englishAcronymCandidate,
 		englishRepeatedLetterCandidate,
+		englishInterjectionCandidate,
 		englishEntityCandidate,
 		englishLexiconCandidate,
 		englishInflectionCandidate,
@@ -103,6 +104,11 @@ func englishRepeatedLetterCandidate(word string) (g2p.Reading, bool, error) {
 		return g2p.Reading{}, false, nil
 	}
 	return g2p.Reading{Phones: pronunciation, Source: g2p.SourceRules, Confidence: 0.9}, true, nil
+}
+
+func englishInterjectionCandidate(word string) (g2p.Reading, bool, error) {
+	pronunciation := englishInterjectionPronunciation(word)
+	return g2p.Reading{Phones: pronunciation, Source: g2p.SourceRules, Confidence: 0.9}, pronunciation != "", nil
 }
 
 func englishLexiconCandidate(word string) (g2p.Reading, bool, error) {

@@ -2,8 +2,34 @@ package en
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 )
+
+var englishInterjections = []struct {
+	spelling *regexp.Regexp
+	phones   string
+}{
+	{regexp.MustCompile(`^hm+$`), "HH AH0 M"},
+	{regexp.MustCompile(`^m+h+m+$`), "AH0 M HH AH1 M"},
+	{regexp.MustCompile(`^sh+$`), "SH"},
+	{regexp.MustCompile(`^ps+t+$`), "P S T"},
+	{regexp.MustCompile(`^pf+t+$`), "P F T"},
+	{regexp.MustCompile(`^brr+$`), "B ER1"},
+	{regexp.MustCompile(`^grr+$`), "G ER1"},
+	{regexp.MustCompile(`^tsk$`), "T IH1 S K"},
+}
+
+func englishInterjectionPronunciation(word string) string {
+	word = strings.ToLower(word)
+	for _, interjection := range englishInterjections {
+		if interjection.spelling.MatchString(word) {
+			return interjection.phones
+		}
+	}
+	return ""
+}
 
 // englishRepeatedLetterPronunciation handles lowercase repeated single letters (e.g., "aaa", "eee", "mmm")
 // without falling into acronym expansions or OOV neural hallucinations.
@@ -36,10 +62,12 @@ func englishRepeatedLetterPronunciation(word string) (string, bool) {
 		return "K W AH0", true
 	case 'x':
 		return "K S AH0", true
+	case 'w':
+		return spellLetters(word), true
 	default:
 		consonant := map[byte]string{
 			'b': "B", 'd': "D", 'f': "F", 'g': "G", 'j': "JH", 'k': "K",
-			'p': "P", 's': "S", 't': "T", 'v': "V", 'w': "W", 'z': "Z",
+			'p': "P", 's': "S", 't': "T", 'v': "V", 'z': "Z",
 		}[word[0]]
 		if consonant == "" {
 			return "", false
@@ -55,7 +83,11 @@ func englishRulePronunciation(word string) (string, error) {
 		return "", fmt.Errorf("cannot infer English pronunciation for %q; specify an ARPAbet reading", word)
 	}
 	word = strings.ReplaceAll(word, "'", "")
-	return strings.Join(englishSpellingPhones(word), " "), nil
+	phones := englishSpellingPhones(word)
+	if englishSpelledAcronyms[strings.ToUpper(word)] || !slices.ContainsFunc(phones, func(phone string) bool { return IsVowel(strings.ToLower(phone)) }) {
+		return spellLetters(word), nil
+	}
+	return strings.Join(phones, " "), nil
 }
 
 type englishSpellingRule struct{ spelling, phones string }

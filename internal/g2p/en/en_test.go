@@ -44,6 +44,11 @@ func TestRepeatedLettersAndCaseSensitiveAcronyms(t *testing.T) {
 		"eee":  "IY1",
 		"ooo":  "UW1",
 		"mmm":  "AH0 M",
+		"hmm":  "HH AH0 M",
+		"shh":  "SH",
+		"ph":   "P IY1 EY2 CH",
+		"PhD":  "P IY1 EY2 CH D IY2",
+		"usb":  "Y UW1 EH2 S B IY2",
 		"AAA":  "EY1 EY2 EY2",
 		"CPU":  "S IY1 P IY2 Y UW2",
 	}
@@ -123,6 +128,9 @@ func TestEnglishOOVAcrossPhonemizersAndDictionaryOverride(t *testing.T) {
 		override, err := Parse(phonemizer, "phlame", "", map[string]string{"phlame": "F L AE1 M"})
 		if err != nil || override.Reading != "F L AE1 M" {
 			t.Fatalf("%s override: %q %v", phonemizer, override.Reading, err)
+		}
+		if hushed, err := Parse(phonemizer, "shh", "", nil); err != nil || len(hushed.Morae) == 0 {
+			t.Fatalf("%s vowelless word: %+v %v", phonemizer, hushed.Morae, err)
 		}
 		explicit, err := Parse(phonemizer, "phlame", "F L IY1 M", nil)
 		if err != nil || explicit.Reading != "F L IY1 M" {
