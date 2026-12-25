@@ -88,11 +88,13 @@ var esSecondaryWords = map[string]bool{
 var esWordExceptions = map[string]string{
 	"méxico": "mˈɛ.xi.ko", "mexicano": "mˌe.xi.kˈa.no", "texas": "tˈe.xas", "oaxaca": "wa.xˈa.ka",
 	"xavier": "sa.βjˈeɾ",
+	"pizza":  "pˈit.sa", "pizzas": "pˈit.sas", "pizzería": "pit.se.ɾˈi.a",
 }
 
 type syllableToken struct {
-	word  string
-	pause string
+	word    string
+	pause   string
+	spelled bool
 }
 
 // SpanishReadingは文をスペイン語の読みにする。dictionaryの語（小文字）は、その読みを使う。
@@ -130,6 +132,16 @@ func SpanishReading(text string, dictionary map[string]string) (string, error) {
 			continue
 		}
 		if value := esWordExceptions[token.word]; value != "" {
+			fields = append(fields, value)
+			prev = esLastPhone(value)
+			continue
+		}
+		if token.spelled {
+			parsed, err := spelledSyllables(token.word)
+			if err != nil {
+				return "", err
+			}
+			value := esRender(parsed, prev)
 			fields = append(fields, value)
 			prev = esLastPhone(value)
 			continue
@@ -198,12 +210,13 @@ func esLastPhone(reading string) string {
 }
 
 func spanishTokens(text string) []syllableToken {
-	text = norm.NFC.String(strings.ToLower(text))
+	text = norm.NFC.String(text)
+	mixedCase := strings.ToUpper(text) != text
 	var tokens []syllableToken
 	var word strings.Builder
 	flush := func() {
 		if word.Len() > 0 {
-			tokens = append(tokens, syllableToken{word: word.String()})
+			tokens = append(tokens, syllableToken{word: strings.ToLower(word.String()), spelled: spelledOut(word.String(), mixedCase)})
 			word.Reset()
 		}
 	}
@@ -216,19 +229,31 @@ func spanishTokens(text string) []syllableToken {
 			word.WriteRune(r)
 		default:
 			flush()
-			if pause := linguistics.SyllablePauseSymbol(r); pause != "" {
-				if len(tokens) > 0 && tokens[len(tokens)-1].pause != "" {
-					continue
-				}
-				tokens = append(tokens, syllableToken{pause: pause})
+			pause := linguistics.SyllablePauseSymbol(r)
+			if strings.ContainsRune("—–()[]", r) {
+				pause = ","
 			}
+			if pause == "" {
+				continue
+			}
+			if last := len(tokens) - 1; last >= 0 && tokens[last].pause != "" {
+				if tokens[last].pause == "," {
+					tokens[last].pause = pause
+				}
+				continue
+			}
+			tokens = append(tokens, syllableToken{pause: pause})
 		}
 	}
 	flush()
 	var expanded []syllableToken
-	for _, token := range tokens {
+	for i, token := range tokens {
 		if token.word != "" && strings.IndexFunc(token.word, unicode.IsDigit) >= 0 {
-			for _, number := range strings.Fields(SpanishNumberWords(token.word)) {
+			next := ""
+			if i+1 < len(tokens) {
+				next = tokens[i+1].word
+			}
+			for _, number := range strings.Fields(spanishCount(token.word, next)) {
 				expanded = append(expanded, syllableToken{word: number})
 			}
 			continue
@@ -291,6 +316,9 @@ func esLetters(word string) ([]esPhone, error) {
 	consonant := func(symbol string) { phones = append(phones, esPhone{symbol: symbol}) }
 	for i := 0; i < len(runes); i++ {
 		r := runes[i]
+		if strings.ContainsRune("bdfgmpstz", r) && at(i+1) == r {
+			continue
+		}
 		switch r {
 		case 'a', 'e', 'i', 'o', 'u', 'á', 'é', 'í', 'ó', 'ú', 'ü':
 			base, accent := esVowelBase(r)
@@ -359,6 +387,11 @@ func esLetters(word string) ([]esPhone, error) {
 			consonant("ɲ")
 		case 'p':
 			if i == 0 && at(i+1) == 's' {
+				continue
+			}
+			if at(i+1) == 'h' {
+				consonant("f")
+				i++
 				continue
 			}
 			consonant("p")

@@ -47,6 +47,30 @@ func SpanishNumberWords(token string) string {
 	return strings.Join(parts, " ")
 }
 
+var esFeminineExceptions = map[string]bool{"día": true, "días": true, "mapa": true, "mapas": true, "coma": true, "a": true}
+
+func spanishCount(token, next string) string {
+	words := SpanishNumberWords(token)
+	last := token[len(token)-1]
+	if next == "" || last < '0' || last > '9' || esUnstressed[next] || next == "y" {
+		return words
+	}
+	stem := strings.TrimSuffix(next, "s")
+	feminine := !esFeminineExceptions[next] && !strings.HasSuffix(stem, "ma") &&
+		(strings.HasSuffix(stem, "a") || strings.HasSuffix(next, "ción") || strings.HasSuffix(next, "ciones") || strings.HasSuffix(stem, "dad") || strings.HasSuffix(next, "dades"))
+	if next == "coma" || !feminine {
+		if next == "coma" || next == "por" {
+			return words
+		}
+		return esApocope(words)
+	}
+	words = strings.NewReplacer("cientos", "cientas", "quinientos", "quinientas").Replace(words)
+	if strings.HasSuffix(words, "uno") {
+		words = strings.TrimSuffix(words, "o") + "a"
+	}
+	return words
+}
+
 func esNumber(digits string) string {
 	value, err := strconv.Atoi(digits)
 	if err != nil || len(digits) > 9 {
