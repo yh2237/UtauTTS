@@ -18,11 +18,16 @@ const (
 	PhonemizerChinese      = "zh-cvvc"
 	PhonemizerChineseKana  = "zh-ja"
 	PhonemizerSpanish      = "es-syllable"
+	PhonemizerSpanishKana  = "es-ja"
 	PhonemizerPortuguese   = "pt-syllable"
 )
 
 func KanaApproximation(phonemizer string) bool {
-	return phonemizer == PhonemizerEnglishKana || phonemizer == PhonemizerChineseKana
+	switch phonemizer {
+	case PhonemizerEnglishKana, PhonemizerChineseKana, PhonemizerSpanishKana:
+		return true
+	}
+	return false
 }
 
 // NormalizeLanguageは言語コードをja/en/zh/es/ptへ揃える。空は日本語。

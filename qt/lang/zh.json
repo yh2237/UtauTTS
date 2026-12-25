@@ -88,6 +88,7 @@
     "main.phonemizer.zhCvvc": "中文 CVVC",
     "main.phonemizer.zhJa": "中文假名",
     "main.phonemizer.esSyllable": "西班牙语 音节",
+    "main.phonemizer.esJa": "西班牙语假名",
     "main.phonemizer.ptSyllable": "葡萄牙语 音节",
     "main.param.aliasPolicy": "音源格式",
     "main.aliasPolicy.auto": "自动",

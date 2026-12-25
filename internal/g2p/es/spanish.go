@@ -28,7 +28,9 @@ func init() {
 
 func (analyzer) Language() string          { return linguistics.LanguageSpanish }
 func (analyzer) DefaultPhonemizer() string { return linguistics.PhonemizerSpanish }
-func (analyzer) Phonemizers() []string     { return []string{linguistics.PhonemizerSpanish} }
+func (analyzer) Phonemizers() []string {
+	return []string{linguistics.PhonemizerSpanish, linguistics.PhonemizerSpanishKana}
+}
 func (analyzer) Normalize(text string) string {
 	return Normalize(text)
 }
@@ -38,10 +40,15 @@ func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utteran
 	if phonemizer == "" {
 		phonemizer = linguistics.PhonemizerSpanish
 	}
-	if phonemizer != linguistics.PhonemizerSpanish {
+	if phonemizer != linguistics.PhonemizerSpanish && phonemizer != linguistics.PhonemizerSpanishKana {
 		return linguistics.Utterance{}, fmt.Errorf("unsupported phonemizer %q for language %q", phonemizer, linguistics.LanguageSpanish)
 	}
-	return Parse(input.Text, input.Reading, input.Dictionary)
+	utterance, err := Parse(input.Text, input.Reading, input.Dictionary)
+	if err != nil {
+		return linguistics.Utterance{}, err
+	}
+	utterance.Phonemizer = phonemizer
+	return utterance, nil
 }
 
 // Parseは文または読みからスペイン語の共通中間表現を返す。

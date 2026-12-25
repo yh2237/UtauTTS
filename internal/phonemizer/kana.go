@@ -132,7 +132,7 @@ var kanaPalatal = map[string]string{"k": "ky", "g": "gy", "n": "ny", "h": "hy", 
 
 var kanaCarriers = map[string]string{
 	"k": "く", "g": "ぐ", "s": "す", "sh": "し", "z": "ず", "j": "じ", "t": "と", "ch": "ち", "ts": "つ", "d": "ど", "n": "ぬ", "h": "ほ",
-	"f": "ふ", "b": "ぶ", "p": "ぷ", "m": "む", "r": "る", "w": "う", "y": "い", "v": "ゔ", "ng": "ん",
+	"f": "ふ", "b": "ぶ", "p": "ぷ", "m": "む", "r": "る", "w": "う", "y": "い", "v": "ゔ", "ng": "ん", "ny": "に",
 }
 
 func kanaRow(a, i, u, e, o string) map[string]string {
@@ -199,6 +199,31 @@ func englishKanaSounds(morae []linguistics.Mora) []kanaSound {
 				sounds = append(sounds, kanaSound{row: englishKanaRows[phone.Symbol], phone: index})
 			}
 			index++
+		}
+	}
+	return sounds
+}
+
+var spanishKanaRows = map[string]string{
+	"p": "p", "t": "t", "k": "k", "b": "b", "β": "b", "d": "d", "ð": "d", "ɡ": "g", "ɣ": "g", "f": "f", "θ": "s", "s": "s", "x": "h", "ʧ": "ch",
+	"ʝ": "y", "ʎ": "y", "m": "m", "n": "n", "ŋ": "ng", "ɲ": "ny", "l": "r", "ɾ": "r", "r": "r", "w": "w", "j": "y",
+}
+
+func spanishKanaSounds(morae []linguistics.Mora) []kanaSound {
+	var sounds []kanaSound
+	index, previous := 0, ""
+	for _, mora := range morae {
+		for _, phone := range mora.Phones {
+			vowel, row := spanishVowel(phone.Symbol), spanishKanaRows[phone.Symbol]
+			switch {
+			case phone.Role != "onset" && vowel != "":
+				sounds = append(sounds, kanaSound{vowel: vowel, phone: index, nucleus: phone.Role == "nucleus"})
+			case row == "y" && phone.Symbol != "j" && spanishVowel(previous) == "":
+				sounds = append(sounds, kanaSound{row: "j", phone: index})
+			case row != "":
+				sounds = append(sounds, kanaSound{row: row, phone: index})
+			}
+			index, previous = index+1, phone.Symbol
 		}
 	}
 	return sounds

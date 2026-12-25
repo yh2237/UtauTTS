@@ -88,6 +88,7 @@
     "main.phonemizer.zhCvvc": "Chinese CVVC",
     "main.phonemizer.zhJa": "Chinese Kana",
     "main.phonemizer.esSyllable": "Spanish Syllables",
+    "main.phonemizer.esJa": "Spanish Kana",
     "main.phonemizer.ptSyllable": "Portuguese Syllables",
     "main.param.aliasPolicy": "Voicebank Format",
     "main.aliasPolicy.auto": "Automatic",

@@ -88,6 +88,7 @@
     "main.phonemizer.zhCvvc": "중국어 CVVC",
     "main.phonemizer.zhJa": "중국어 가나",
     "main.phonemizer.esSyllable": "스페인어 음절",
+    "main.phonemizer.esJa": "스페인어 가나",
     "main.phonemizer.ptSyllable": "포르투갈어 음절",
     "main.param.aliasPolicy": "원음 형식",
     "main.aliasPolicy.auto": "자동",
