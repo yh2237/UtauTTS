@@ -11,7 +11,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
-func parseAndHints(t *testing.T, phonemizerID, text, reading string, dictionary map[string]string, presamp voicebank.PresampConfig) (linguistics.Utterance, []voicebank.AliasHints) {
+func parseAndHints(t *testing.T, phonemizerID, text, reading string, dictionary map[string]string, presamp voicebank.AliasConfig) (linguistics.Utterance, []voicebank.AliasHints) {
 	t.Helper()
 	utterance, err := en.Parse(phonemizerID, text, reading, dictionary)
 	if err != nil {
@@ -47,7 +47,7 @@ func TestLanguages(t *testing.T) {
 }
 
 func TestEnglishARPAsingAliases(t *testing.T) {
-	utterance, hints := parseAndHints(t, linguistics.PhonemizerEnglish, "", "HH AH0 L OW1", nil, voicebank.PresampConfig{})
+	utterance, hints := parseAndHints(t, linguistics.PhonemizerEnglish, "", "HH AH0 L OW1", nil, voicebank.AliasConfig{})
 	if utterance.Reading != "HH AH0 L OW1" || len(utterance.Morae) != 4 {
 		t.Fatalf("reading=%q morae=%#v", utterance.Reading, utterance.Morae)
 	}
@@ -63,7 +63,7 @@ func TestEnglishARPAsingAliases(t *testing.T) {
 }
 
 func TestEnglishCVAliases(t *testing.T) {
-	utterance, hints := parseAndHints(t, linguistics.PhonemizerEnglishCV, "", "HH AH0 L OW1", nil, voicebank.PresampConfig{})
+	utterance, hints := parseAndHints(t, linguistics.PhonemizerEnglishCV, "", "HH AH0 L OW1", nil, voicebank.AliasConfig{})
 	if len(utterance.Morae) != 4 {
 		t.Fatalf("morae=%#v", utterance.Morae)
 	}
@@ -79,21 +79,21 @@ func TestEnglishCVAliases(t *testing.T) {
 	if got := hints[3].Endings; len(got) != 1 || got[0][0] != "ow -" || got[0][1] != "ow-" {
 		t.Fatalf("ending = %#v", got)
 	}
-	vowelUtterance, vowelHints := parseAndHints(t, linguistics.PhonemizerEnglishCV, "", "AA1 R", nil, voicebank.PresampConfig{})
+	vowelUtterance, vowelHints := parseAndHints(t, linguistics.PhonemizerEnglishCV, "", "AA1 R", nil, voicebank.AliasConfig{})
 	if vowelUtterance.Morae[0].Text != "aa" || vowelHints[0].Main[0] != "-aa" {
 		t.Fatalf("phrase-initial vowel = %#v", vowelHints[0])
 	}
 }
 
 func TestCVClusterDoesNotCrossWordBoundary(t *testing.T) {
-	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishCV, "", "P L IY1 Z | S EH1 N D", nil, voicebank.PresampConfig{})
+	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishCV, "", "P L IY1 Z | S EH1 N D", nil, voicebank.AliasConfig{})
 	if !slices.Contains(hints[1].Main, "p l") || !slices.Contains(hints[1].Main, "l") || slices.Contains(hints[4].Main, "z s") {
 		t.Fatalf("cluster=%v word onset=%v", hints[1].Main, hints[4].Main)
 	}
 }
 
 func TestCVFinalStopReplacesStandaloneConsonant(t *testing.T) {
-	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishCV, "", "K AE1 T | K AE1 T | SP | S IH1 S", nil, voicebank.PresampConfig{})
+	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishCV, "", "K AE1 T | K AE1 T | SP | S IH1 S", nil, voicebank.AliasConfig{})
 	if !slices.Contains(hints[2].Main, "t") || slices.Contains(hints[2].Main, "t -") || !hints[5].MainFirstAvailable || len(hints[5].Endings) != 0 || !slices.Contains(hints[5].Main, "t -") || !slices.Contains(hints[5].Main, "t") {
 		t.Fatalf("medial and terminal stops: %+v, %+v", hints[2], hints[5])
 	}
@@ -103,7 +103,7 @@ func TestCVFinalStopReplacesStandaloneConsonant(t *testing.T) {
 }
 
 func TestEnglishDeltaAliases(t *testing.T) {
-	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "", "HH AH0 L OW1", nil, voicebank.PresampConfig{})
+	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "", "HH AH0 L OW1", nil, voicebank.AliasConfig{})
 	if len(hints) != 2 || hints[0].Main[0] != "- h@" || hints[1].Main[0] != "loU" {
 		t.Fatalf("hints=%#v", hints)
 	}
@@ -113,7 +113,7 @@ func TestEnglishDeltaAliases(t *testing.T) {
 }
 
 func TestEnglishVCCVAliases(t *testing.T) {
-	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "HH AH0 L OW1", nil, voicebank.PresampConfig{})
+	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "HH AH0 L OW1", nil, voicebank.AliasConfig{})
 	if len(hints) != 2 || hints[0].Main[0] != "-hx" || hints[1].Main[0] != "lO" {
 		t.Fatalf("hints=%#v", hints)
 	}
@@ -122,15 +122,15 @@ func TestEnglishVCCVAliases(t *testing.T) {
 	}
 
 	// IH+NGとsp語末のVCCV特例も保持する。
-	_, ihNg := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "S IH1 NG", nil, voicebank.PresampConfig{})
+	_, ihNg := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "S IH1 NG", nil, voicebank.AliasConfig{})
 	if ihNg[0].Endings[0][0] != "1 ng-" || !containsString(ihNg[0].Endings[0], "1ng") {
 		t.Fatalf("ih+ng endings = %#v", ihNg[0].Endings)
 	}
-	_, he := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "HH IY1 | HH Y UW1 JH", nil, voicebank.PresampConfig{})
+	_, he := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "HH IY1 | HH Y UW1 JH", nil, voicebank.AliasConfig{})
 	if he[0].Main[0] != "-hhE" || he[1].Main[0] != "hhyo" {
 		t.Fatalf("h aliases=%q %q", he[0].Main, he[1].Main)
 	}
-	_, sp := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "G R AE1 S P", nil, voicebank.PresampConfig{})
+	_, sp := parseAndHints(t, linguistics.PhonemizerEnglishVCCV, "", "G R AE1 S P", nil, voicebank.AliasConfig{})
 	if !containsString(sp[0].Endings[0], "@ sp") {
 		t.Fatalf("sp endings = %#v", sp[0].Endings)
 	}
@@ -145,7 +145,7 @@ func TestEnglishVowelInitialSyllableUsesVowelPair(t *testing.T) {
 		{"vccv", linguistics.PhonemizerEnglishVCCV, "M IY1 | AE1 T", []string{"E @-", "E@-", "E @", "E@", "y@", "@"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, hints := parseAndHints(t, tc.phonemizer, "", tc.reading, nil, voicebank.PresampConfig{})
+			_, hints := parseAndHints(t, tc.phonemizer, "", tc.reading, nil, voicebank.AliasConfig{})
 			if len(hints) != 2 || !reflect.DeepEqual(hints[1].Main, tc.want) || len(hints[1].Transition) != 0 {
 				t.Fatalf("hints=%#v", hints)
 			}
@@ -157,7 +157,7 @@ func TestEnglishVowelInitialSyllableUsesVowelPair(t *testing.T) {
 }
 
 func TestEnglishCVVCSplitsFinalCluster(t *testing.T) {
-	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "", "T EH1 K S T", nil, voicebank.PresampConfig{})
+	_, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "", "T EH1 K S T", nil, voicebank.AliasConfig{})
 	if len(hints) != 1 || len(hints[0].Endings) != 4 {
 		t.Fatalf("hints=%#v", hints)
 	}
@@ -177,7 +177,7 @@ func TestEnglishCVVCSplitsFinalCluster(t *testing.T) {
 }
 
 func TestEnglishSyllabificationSplitsIllegalOnset(t *testing.T) {
-	utterance, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "", "AE1 T L AH0", nil, voicebank.PresampConfig{})
+	utterance, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "", "AE1 T L AH0", nil, voicebank.AliasConfig{})
 	if len(hints) != 2 || utterance.Morae[1].Consonant != "l" {
 		t.Fatalf("morae=%#v hints=%#v", utterance.Morae, hints)
 	}
@@ -192,7 +192,7 @@ func TestEnglishSyllabificationSplitsIllegalOnset(t *testing.T) {
 }
 
 func TestEnglishSyllabificationKeepsValidThreePhoneOnset(t *testing.T) {
-	utterance, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "", "EH1 K S T R AH0", nil, voicebank.PresampConfig{})
+	utterance, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "", "EH1 K S T R AH0", nil, voicebank.AliasConfig{})
 	if len(hints) != 2 || utterance.Morae[1].Consonant != "s t r" {
 		t.Fatalf("morae=%#v", utterance.Morae)
 	}
@@ -208,7 +208,7 @@ func TestEnglishGeneratedReadingKeepsWordBoundaries(t *testing.T) {
 	utterance, hints := parseAndHints(t, linguistics.PhonemizerEnglishDelta, "cat is", "", map[string]string{
 		"cat": "K AE T",
 		"is":  "IH Z",
-	}, voicebank.PresampConfig{})
+	}, voicebank.AliasConfig{})
 	if utterance.Reading != "K AE T | IH Z" {
 		t.Fatalf("reading=%q", utterance.Reading)
 	}
@@ -218,7 +218,7 @@ func TestEnglishGeneratedReadingKeepsWordBoundaries(t *testing.T) {
 }
 
 func TestEnglishExplicitReadingAcceptsWordBoundary(t *testing.T) {
-	utterance, hints := parseAndHints(t, linguistics.PhonemizerEnglish, "", "K AE T | IH Z", nil, voicebank.PresampConfig{})
+	utterance, hints := parseAndHints(t, linguistics.PhonemizerEnglish, "", "K AE T | IH Z", nil, voicebank.AliasConfig{})
 	if utterance.Reading != "K AE T | IH Z" || len(hints) != 5 || hints[3].Main[0] != "t ih" {
 		t.Fatalf("reading=%q hints=%#v", utterance.Reading, hints)
 	}
@@ -237,7 +237,7 @@ func TestEnglishSchwaAliasesPreserveLexicalPhones(t *testing.T) {
 	} {
 		t.Run(tc.phonemizer, func(t *testing.T) {
 			for _, vowel := range []string{"AH0", "AH1", "AH2", "AH", "AX"} {
-				_, hints := parseAndHints(t, tc.phonemizer, "", "HH "+vowel+" N | SP", nil, voicebank.PresampConfig{})
+				_, hints := parseAndHints(t, tc.phonemizer, "", "HH "+vowel+" N | SP", nil, voicebank.AliasConfig{})
 				want := tc.strong
 				if vowel == "AH0" || vowel == "AX" {
 					want = tc.weak
@@ -249,7 +249,7 @@ func TestEnglishSchwaAliasesPreserveLexicalPhones(t *testing.T) {
 					t.Fatal("missing fallback for banks without schwa")
 				}
 			}
-			_, hints := parseAndHints(t, tc.phonemizer, "", "S T R AH0 L OW1", nil, voicebank.PresampConfig{})
+			_, hints := parseAndHints(t, tc.phonemizer, "", "S T R AH0 L OW1", nil, voicebank.AliasConfig{})
 			if hints[1].Transition[0] != tc.weak+" l" {
 				t.Fatal("transition used stressed vowel")
 			}
@@ -260,7 +260,7 @@ func TestEnglishSchwaAliasesPreserveLexicalPhones(t *testing.T) {
 func TestEnglishWordBoundaryIsNotPhraseBoundary(t *testing.T) {
 	for _, phonemizerID := range []string{linguistics.PhonemizerEnglishDelta, linguistics.PhonemizerEnglishVCCV} {
 		t.Run(phonemizerID, func(t *testing.T) {
-			_, hints := parseAndHints(t, phonemizerID, "", "K AE1 T | IH1 Z | SP | K AE1 T", nil, voicebank.PresampConfig{})
+			_, hints := parseAndHints(t, phonemizerID, "", "K AE1 T | IH1 Z | SP | K AE1 T", nil, voicebank.AliasConfig{})
 			if strings.HasPrefix(hints[1].Main[0], "-") || !strings.HasPrefix(hints[3].Main[0], "-") {
 				t.Fatalf("phrase context: %+v", hints)
 			}

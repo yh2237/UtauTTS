@@ -85,7 +85,7 @@ func diagnoseCorpus(bankPath, out string, prompts []prompt) error {
 			if ph, ok := phonemizer.Lookup(row.Phonemizer); ok {
 				aliases, err = ph.Aliases(linguistics.Utterance{
 					Language: row.Language, Phonemizer: row.Phonemizer, Text: row.Text, Reading: row.Reading, Morae: row.Units,
-				}, bank.Presamp.Config())
+				}, bank.AliasConfig("C4", ""))
 				if err != nil {
 					row.Stage = "frontend"
 				}

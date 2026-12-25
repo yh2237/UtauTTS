@@ -14,15 +14,20 @@ type Presamp struct {
 	Endings      []string
 }
 
-// Configはpresamp.iniの設定をエイリアス生成用の型へ変換して返す。
-func (p *Presamp) Config() PresampConfig {
-	if p == nil {
-		return PresampConfig{}
+func (b *Bank) AliasConfig(tone, color string) AliasConfig {
+	config := AliasConfig{Has: func(alias string) bool { return b.hasAlias(alias, tone, color) }}
+	if p := b.Presamp; p != nil {
+		config.Vowels, config.Consonants, config.Replacements, config.Endings = p.Vowels, p.Consonants, p.Replacements, p.Endings
 	}
-	return PresampConfig{
-		Vowels: p.Vowels, Consonants: p.Consonants,
-		Replacements: p.Replacements, Endings: p.Endings,
+	return config
+}
+
+func (b *Bank) hasAlias(alias, tone, color string) bool {
+	if len(b.Entries[alias]) > 0 {
+		return true
 	}
+	affix, _, ok := b.AffixForToneAndColor(tone, color)
+	return ok && len(b.Entries[affix.Prefix+alias+affix.Suffix]) > 0
 }
 
 func (b *Bank) loadPresamp(rootEntries ...[]os.DirEntry) {

@@ -44,7 +44,7 @@ var arpasingVowelFallbacks = map[string][]string{
 func (englishARPAsingPhonemizer) ID() string       { return linguistics.PhonemizerEnglish }
 func (englishARPAsingPhonemizer) Language() string { return linguistics.LanguageEnglish }
 
-func (englishARPAsingPhonemizer) Aliases(utterance linguistics.Utterance, _ voicebank.PresampConfig) ([]voicebank.AliasHints, error) {
+func (englishARPAsingPhonemizer) Aliases(utterance linguistics.Utterance, _ voicebank.AliasConfig) ([]voicebank.AliasHints, error) {
 	hints := make([]voicebank.AliasHints, len(utterance.Morae))
 	previous := "-"
 	lastNonPause := -1
@@ -80,7 +80,7 @@ type englishCVPhonemizer struct{}
 func (englishCVPhonemizer) ID() string       { return linguistics.PhonemizerEnglishCV }
 func (englishCVPhonemizer) Language() string { return linguistics.LanguageEnglish }
 
-func (englishCVPhonemizer) Aliases(utterance linguistics.Utterance, _ voicebank.PresampConfig) ([]voicebank.AliasHints, error) {
+func (englishCVPhonemizer) Aliases(utterance linguistics.Utterance, _ voicebank.AliasConfig) ([]voicebank.AliasHints, error) {
 	morae := utterance.Morae
 	hints := make([]voicebank.AliasHints, len(morae))
 	for i, m := range morae {
@@ -147,7 +147,7 @@ type englishSyllablePhonemizer struct {
 func (p englishSyllablePhonemizer) ID() string       { return p.id }
 func (p englishSyllablePhonemizer) Language() string { return linguistics.LanguageEnglish }
 
-func (p englishSyllablePhonemizer) Aliases(utterance linguistics.Utterance, presamp voicebank.PresampConfig) ([]voicebank.AliasHints, error) {
+func (p englishSyllablePhonemizer) Aliases(utterance linguistics.Utterance, presamp voicebank.AliasConfig) ([]voicebank.AliasHints, error) {
 	morae := utterance.Morae
 	hints := make([]voicebank.AliasHints, len(morae))
 	var previousVowels []string
@@ -365,7 +365,7 @@ func englishSyllableVowels(vowel string, stressKnown bool, stress int, symbols m
 	return symbols[vowel]
 }
 
-func englishEndingAliases(vowels []string, config voicebank.PresampConfig) []string {
+func englishEndingAliases(vowels []string, config voicebank.AliasConfig) []string {
 	var result []string
 	for _, vowel := range vowels {
 		for _, format := range config.Endings {

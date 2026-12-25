@@ -23,8 +23,11 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 			transitionSpecs = nil
 		}
 	}
-	var endingSpecs [][]aliasCandidate
+	var onsetSpecs, endingSpecs [][]aliasCandidate
 	if aliases != nil {
+		for index, onsetAliases := range aliases.Onsets {
+			onsetSpecs = append(onsetSpecs, explicitAliasCandidates(onsetAliases, aliases.OnsetSpans[index], AliasOther))
+		}
 		for index, endingAliases := range aliases.Endings {
 			var spans []PhoneSpan
 			if index < len(aliases.EndingSpans) {
@@ -52,6 +55,9 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 		} else {
 			candidateSpecs = affixCandidatesWithFallback(candidateSpecs, affix, true)
 			transitionSpecs = affixCandidatesWithFallback(transitionSpecs, affix, true)
+		}
+		for index := range onsetSpecs {
+			onsetSpecs[index] = affixCandidatesWithFallback(onsetSpecs[index], affix, true)
 		}
 		for index := range endingSpecs {
 			endingSpecs[index] = affixCandidatesWithFallback(endingSpecs[index], affix, true)
@@ -84,7 +90,7 @@ func (c candidateContext) positionCandidates(position int, mora linguistics.Mora
 	}
 	builder := &positionBuilder{
 		context: c, position: position, mora: mora, candidates: candidateNames(allSpecs),
-		endingSpecs: endingSpecs, endingPhones: endingPhones,
+		onsetSpecs: onsetSpecs, endingSpecs: endingSpecs, endingPhones: endingPhones,
 	}
 	var candidatesAtPosition []Selection
 	for _, candidate := range candidateSpecs {
@@ -166,6 +172,7 @@ type positionBuilder struct {
 	position     int
 	mora         linguistics.Mora
 	candidates   []string
+	onsetSpecs   [][]aliasCandidate
 	endingSpecs  [][]aliasCandidate
 	endingPhones [][]string
 	rejections   []CandidateRejection
@@ -195,37 +202,32 @@ func (p *positionBuilder) selection(spec aliasCandidate, kind AliasKind, validat
 	}
 }
 
-func (p *positionBuilder) attachEndings(main Selection) Selection {
-	var endingLayers [][]Selection
-	for endingIndex, specs := range p.endingSpecs {
-		var choices []Selection
-		for _, endingSpec := range specs {
-			for _, validatedEnding := range p.validatedEntries(endingSpec.name, p.context.bank.Entries[endingSpec.name]) {
-				ending := p.selection(endingSpec, AliasOther, validatedEnding)
-				ending.CodaPhones = append([]string(nil), p.endingPhones[endingIndex]...)
-				choices = append(choices, ending)
-			}
+func (p *positionBuilder) attachVariants(main Selection) Selection {
+	for _, specs := range p.onsetSpecs {
+		if best, ok := p.bestSelection(specs); ok {
+			main.Onsets = append(main.Onsets, best)
 		}
-		if len(choices) == 0 {
-			// 録音のない末子音で、後続の録音可能な子音を隠さない。
-			continue
-		}
-		endingLayers = append(endingLayers, choices)
 	}
-	for _, choices := range endingLayers {
-		best := choices[0]
-		for _, choice := range choices[1:] {
-			if choice.TargetScore > best.TargetScore {
-				best = choice
-			}
+	for index, specs := range p.endingSpecs {
+		if best, ok := p.bestSelection(specs); ok {
+			best.CodaPhones = append([]string(nil), p.endingPhones[index]...)
+			main.Endings = append(main.Endings, best)
 		}
-		main.Endings = append(main.Endings, best)
 	}
 	return main
 }
 
-func (p *positionBuilder) attachVariants(main Selection) Selection {
-	return p.attachEndings(main)
+func (p *positionBuilder) bestSelection(specs []aliasCandidate) (Selection, bool) {
+	var best Selection
+	found := false
+	for _, spec := range specs {
+		for _, validated := range p.validatedEntries(spec.name, p.context.bank.Entries[spec.name]) {
+			if choice := p.selection(spec, AliasOther, validated); !found || choice.TargetScore > best.TargetScore {
+				best, found = choice, true
+			}
+		}
+	}
+	return best, found
 }
 
 const (

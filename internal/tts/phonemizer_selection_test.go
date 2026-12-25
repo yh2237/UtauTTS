@@ -30,6 +30,7 @@ func TestResolvePronunciationChoosesPhonemizer(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "oto.ini"), []byte(otoData.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	kana := bankWithAliases("あ", "か")
 	const reading = "HH AH0 L OW1"
 	for _, test := range []struct {
 		name string
@@ -39,6 +40,9 @@ func TestResolvePronunciationChoosesPhonemizer(t *testing.T) {
 		{"suggested by the voicebank", Config{Language: "en", Reading: reading, Voicebank: delta}, linguistics.PhonemizerEnglishDelta},
 		{"suggested by the voicebank path", Config{Language: "en", Reading: reading, VoicebankPath: root}, linguistics.PhonemizerEnglishDelta},
 		{"explicit phonemizer", Config{Language: "en", Reading: reading, Voicebank: delta, Phonemizer: linguistics.PhonemizerEnglishVCCV}, linguistics.PhonemizerEnglishVCCV},
+		{"automatic", Config{Language: "en", Reading: reading, Voicebank: delta, Phonemizer: "auto"}, linguistics.PhonemizerEnglishDelta},
+		{"English on a Japanese voicebank", Config{Language: "en", Reading: reading, Voicebank: kana}, linguistics.PhonemizerEnglishKana},
+		{"Chinese on a Japanese voicebank", Config{Language: "zh", Reading: "ni3 hao3", Voicebank: kana}, linguistics.PhonemizerChineseKana},
 		{"voicebank for another language", Config{Language: "ja", Reading: "アカ", Voicebank: delta}, linguistics.PhonemizerJapanese},
 	} {
 		language, phonemizer, _, _, err := ResolvePronunciation(test.cfg)

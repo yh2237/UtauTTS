@@ -22,8 +22,9 @@ type Phone struct {
 }
 
 type Target struct {
-	Track  Track
-	Phones []Phone
+	Track       Track
+	Phones      []Phone
+	Approximate bool
 }
 
 func (t Track) span(startMS, endMS float64) (first, last int) {

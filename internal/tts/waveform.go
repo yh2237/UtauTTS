@@ -38,7 +38,7 @@ func planWaveform(cfg Config, utterance linguistics.Utterance) (waveformPlan, er
 	if err != nil {
 		return result, fmt.Errorf("language %q does not support method %q: %w", utterance.Language, MethodWaveformSynthesis, err)
 	}
-	aliases, err := ph.Aliases(utterance, bank.Presamp.Config())
+	aliases, err := ph.Aliases(utterance, bank.AliasConfig(cfg.Tone, cfg.Color))
 	if err != nil {
 		return result, fmt.Errorf("phonemize aliases: %w", err)
 	}
@@ -82,7 +82,7 @@ func previewSynthesisPlan(cfg Config, profile languageProfile, utterance linguis
 	if err != nil {
 		return fallback
 	}
-	aliases, err := ph.Aliases(utterance, bank.Presamp.Config())
+	aliases, err := ph.Aliases(utterance, bank.AliasConfig(cfg.Tone, cfg.Color))
 	if err != nil {
 		return fallback
 	}

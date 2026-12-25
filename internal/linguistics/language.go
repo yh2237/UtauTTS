@@ -14,10 +14,16 @@ const (
 	PhonemizerEnglishDelta = "en-delta"
 	PhonemizerEnglishVCCV  = "en-vccv"
 	PhonemizerEnglishCV    = "en-cv"
+	PhonemizerEnglishKana  = "en-ja"
 	PhonemizerChinese      = "zh-cvvc"
+	PhonemizerChineseKana  = "zh-ja"
 	PhonemizerSpanish      = "es-syllable"
 	PhonemizerPortuguese   = "pt-syllable"
 )
+
+func KanaApproximation(phonemizer string) bool {
+	return phonemizer == PhonemizerEnglishKana || phonemizer == PhonemizerChineseKana
+}
 
 // NormalizeLanguageは言語コードをja/en/zh/es/ptへ揃える。空は日本語。
 func NormalizeLanguage(language string) string {

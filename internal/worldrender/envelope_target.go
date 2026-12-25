@@ -10,6 +10,7 @@ import (
 const (
 	voicingFromHz, voicingToHz = 100.0, 1000.0
 	noiseShare                 = 0.5
+	voicedOnsetMS              = 25.0
 )
 
 func applyEnvelopeTarget(target *spectralenvelope.Target, levels []PhoneLevel, sampleRate int, features *worldFeatures) []PhoneLevel {
@@ -18,22 +19,47 @@ func applyEnvelopeTarget(target *spectralenvelope.Target, levels []PhoneLevel, s
 	}
 	recorded := envelopeTrack(levels, sampleRate, features)
 	difference := spectralenvelope.Difference(recorded, *target)
-	unvoicePhones(target.Phones, recorded.Voiced, features)
+	unvoicePhones(target, recorded.Voiced, features)
+	aperiodicity := slices.Clone(features.Aperiodicity)
 	spectralenvelope.Apply(features.Spectrum, features.Aperiodicity, features.F0, difference, features.FFTSize, sampleRate)
+	if target.Approximate {
+		keepVoicedNoise(target.Phones, aperiodicity, features)
+	}
 	return limitLoudness(target.Phones, levels, recorded, envelopeTrack(levels, sampleRate, features))
 }
 
-func unvoicePhones(phones []spectralenvelope.Phone, voiced []bool, features *worldFeatures) {
-	period, bins := features.periodMS(), features.FFTSize/2+1
+func keepVoicedNoise(phones []spectralenvelope.Phone, aperiodicity []float64, features *worldFeatures) {
+	bins := features.FFTSize/2 + 1
 	for _, phone := range phones {
+		switch phone.Manner {
+		case spectralenvelope.Fricative, spectralenvelope.Affricate, spectralenvelope.Stop:
+			if first, last := phoneFrames(phone, features); phone.Voiced && first < last {
+				copy(features.Aperiodicity[first*bins:last*bins], aperiodicity[first*bins:])
+			}
+		}
+	}
+}
+
+func phoneFrames(phone spectralenvelope.Phone, features *worldFeatures) (first, last int) {
+	period := features.periodMS()
+	return max(0, int(math.Round(phone.StartMS/period))), min(features.Frames, int(math.Round(phone.EndMS/period)))
+}
+
+func unvoicePhones(target *spectralenvelope.Target, voiced []bool, features *worldFeatures) {
+	bins := features.FFTSize/2 + 1
+	for _, phone := range target.Phones {
 		if phone.Voiced {
 			continue
 		}
-		first, last := max(0, int(math.Round(phone.StartMS/period))), min(features.Frames, int(math.Round(phone.EndMS/period)))
+		first, last := phoneFrames(phone, features)
+		kept := first
 		if phone.Manner == spectralenvelope.Affricate {
-			for first < last && voiced[first] {
-				first++
-			}
+			kept = last
+		} else if target.Approximate {
+			kept = min(last, first+int(voicedOnsetMS/features.periodMS()))
+		}
+		for first < kept && voiced[first] {
+			first++
 		}
 		for i := first * bins; i < last*bins; i++ {
 			features.Aperiodicity[i] = 1

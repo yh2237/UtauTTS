@@ -8,6 +8,8 @@ const (
 	raiseLimitDB          = 12.0
 	affricateRaiseLimitDB = 30.0
 	lowerLimitDB          = 30.0
+	silentClosureDB       = -50.0
+	audibleClosureDB      = -38.0
 
 	shapedFrames    = 4
 	fricativeMargin = 0.3
@@ -89,8 +91,8 @@ func replacedShare(phone Phone) float64 {
 	return 0
 }
 
-func replaceConsonants(difference []float64, output, target Track, offsetDB float64, phones []Phone) {
-	phoneAt := output.phoneAt(phones)
+func replaceConsonants(difference []float64, output, target Track, offsetDB, speechDB float64, goal Target) {
+	phoneAt := output.phoneAt(goal.Phones)
 	shares, followed := make([]float64, len(phoneAt)), make([]float64, len(phoneAt))
 	for frame, phone := range phoneAt {
 		shares[frame] = replacedShare(phone)
@@ -120,6 +122,9 @@ func replaceConsonants(difference []float64, output, target Track, offsetDB floa
 		raise := raiseLimitDB
 		if phone.Manner == Affricate {
 			raise = affricateRaiseLimitDB
+		}
+		if goal.Approximate && (phone.Manner == Stop || phone.Manner == Affricate) {
+			raise *= ramp(output.LevelDB[frame]-speechDB, silentClosureDB, audibleClosureDB)
 		}
 		gain += followed[frame] * min(max(target.LevelDB[frame]-offsetDB-output.LevelDB[frame], -lowerLimitDB), raise)
 		for band := range row {

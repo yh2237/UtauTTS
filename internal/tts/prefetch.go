@@ -37,7 +37,7 @@ func SynthesisSourcePaths(cfg Config) ([]string, error) {
 	}
 	var aliases []voicebank.AliasHints
 	if ph, ok := phonemizer.Lookup(utterance.Phonemizer); ok {
-		aliases, err = ph.Aliases(utterance, bank.Presamp.Config())
+		aliases, err = ph.Aliases(utterance, bank.AliasConfig(cfg.Tone, cfg.Color))
 		if err != nil {
 			return nil, err
 		}

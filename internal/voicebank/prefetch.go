@@ -2,6 +2,7 @@ package voicebank
 
 import (
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -51,8 +52,8 @@ func (b *Bank) CandidateSourcePaths(morae []linguistics.Mora, cfg ResolveConfig)
 			collect(vcAliasCandidates(previous, consonant, policy))
 		}
 		if aliases != nil {
-			for _, endingAliases := range aliases.Endings {
-				collect(explicitAliasCandidates(endingAliases, nil, AliasOther))
+			for _, names := range slices.Concat(aliases.Onsets, aliases.Endings) {
+				collect(explicitAliasCandidates(names, nil, AliasOther))
 			}
 		}
 		previous, initial = mora.Vowel, false

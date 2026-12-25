@@ -14,7 +14,7 @@ import (
 type Phonemizer interface {
 	ID() string
 	Language() string
-	Aliases(utterance linguistics.Utterance, presamp voicebank.PresampConfig) ([]voicebank.AliasHints, error)
+	Aliases(utterance linguistics.Utterance, presamp voicebank.AliasConfig) ([]voicebank.AliasHints, error)
 }
 
 var phonemizers = []Phonemizer{
@@ -24,6 +24,8 @@ var phonemizers = []Phonemizer{
 	englishSyllablePhonemizer{id: linguistics.PhonemizerEnglishVCCV, symbols: vccvEnglishSymbols},
 	englishCVPhonemizer{},
 	chineseCVVCPhonemizer{},
+	kanaPhonemizer{id: linguistics.PhonemizerEnglishKana, language: linguistics.LanguageEnglish, sounds: englishKanaSounds},
+	kanaPhonemizer{id: linguistics.PhonemizerChineseKana, language: linguistics.LanguageChinese, sounds: chineseKanaSounds},
 }
 
 func Languages() []string {

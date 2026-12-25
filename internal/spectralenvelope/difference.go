@@ -33,7 +33,7 @@ func Difference(output Track, goal Target) []float64 {
 	addContour(difference, output, target, weights)
 	restoreSpread(difference, detail, output, speechDB, weights)
 	limitChange(difference, output)
-	replaceConsonants(difference, output, target, offsetDB, goal.Phones)
+	replaceConsonants(difference, output, target, offsetDB, speechDB, goal)
 	return difference
 }
 

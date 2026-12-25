@@ -17,7 +17,9 @@ func init() {
 
 func (analyzer) Language() string          { return linguistics.LanguageChinese }
 func (analyzer) DefaultPhonemizer() string { return linguistics.PhonemizerChinese }
-func (analyzer) Phonemizers() []string     { return []string{linguistics.PhonemizerChinese} }
+func (analyzer) Phonemizers() []string {
+	return []string{linguistics.PhonemizerChinese, linguistics.PhonemizerChineseKana}
+}
 func (analyzer) Normalize(text string) string {
 	return Normalize(text)
 }
@@ -27,7 +29,7 @@ func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utteran
 	if phonemizer == "" {
 		phonemizer = linguistics.PhonemizerChinese
 	}
-	if phonemizer != linguistics.PhonemizerChinese {
+	if phonemizer != linguistics.PhonemizerChinese && phonemizer != linguistics.PhonemizerChineseKana {
 		return linguistics.Utterance{}, fmt.Errorf("unsupported phonemizer %q for language %q", phonemizer, linguistics.LanguageChinese)
 	}
 	utterance, err := Parse(input.Text, input.Reading, input.Dictionary)

@@ -15,6 +15,7 @@ const (
 	releaseRiseDB    = 1.5
 	phraseReleaseMS  = 60.0
 	vowelReleaseMS   = 100.0
+	consonantTailMS  = 10.0
 )
 
 type Join struct {
@@ -95,7 +96,9 @@ type phoneUnit struct {
 	first, boundary, last          int
 	release                        bool
 	burst                          bool
+	part                           float64
 	closureMS, releaseMS, lengthMS float64
+	fit                            *consonantFit
 }
 
 func (cfg Config) placeOnPhones(bank *voicebank.Bank, result *Plan, selections map[int]voicebank.Selection) error {
@@ -127,6 +130,7 @@ func (cfg Config) placeOnPhones(bank *voicebank.Bank, result *Plan, selections m
 			return err
 		}
 		for i := range units {
+			units[i].fit = cfg.fitConsonant(bank, &units[i], morae[start].Language, phones)
 			if item := &units[i]; item.unit.Role != "mora" && !item.unit.Silent && item.boundary <= item.last && ClosedPhone(morae[start].Language, phones[item.boundary].Symbol) {
 				if morae[start].Language == linguistics.LanguageChinese {
 					if entry := bank.ExtendToClosure(item.entry); entry.Blank != item.entry.Blank {
@@ -162,7 +166,7 @@ func (cfg Config) phraseUnits(bank *voicebank.Bank, morae []linguistics.Mora, se
 			entry: selection.Entry,
 			unit:  unitFromSelection(selection, position, 0, 0, cfg.predictionAt(position), role),
 			first: max(0, vowel+span.First), boundary: max(0, vowel+span.Boundary), last: vowel + span.Last,
-			release: span.Release,
+			release: span.Release, part: span.Part,
 		})
 		return &units[len(units)-1].unit
 	}
@@ -173,6 +177,9 @@ func (cfg Config) phraseUnits(bank *voicebank.Bank, morae []linguistics.Mora, se
 			return nil, fmt.Errorf("selection missing for mora %q at position %d", mora.Text, position)
 		}
 		vowel = count + onsetPhones(mora)
+		for index := range selection.Onsets {
+			add(&selection.Onsets[index], position, "ending")
+		}
 		if selection.Transition != nil {
 			add(selection.Transition, position, "transition")
 		}
@@ -198,7 +205,7 @@ func withoutCovered(units []phoneUnit) []phoneUnit {
 	for i, item := range units {
 		covered := false
 		for j, other := range units {
-			covers := j != i && other.first <= item.first && other.last >= item.last
+			covers := j != i && item.part == 0 && other.first <= item.first && other.last >= item.last
 			same := other.first == item.first && other.last == item.last
 			if covers && (!same || other.unit.Role == "mora" || j < i) {
 				covered = true
@@ -221,7 +228,16 @@ func placePhraseUnits(units []phoneUnit, phones []PhoneTiming, releaseMS float64
 			item.unit.preserveTiming()
 			item.unit.PreutteranceMS = item.closureMS
 		}
-		if item.boundary > item.last {
+		if item.part > 0 {
+			phone := phones[item.boundary]
+			item.unit.NoteStartMS = phone.StartMS + phone.DurationMS*item.part
+			width := min(phoneJoinWidthMS*2, phone.DurationMS*item.part)
+			item.unit.Join = &Join{AtMS: item.unit.NoteStartMS - width/2, WidthMS: width}
+			continue
+		}
+		if item.boundary > item.last && !item.release {
+			item.unit.NoteStartMS = endMS(item.last)
+		} else if item.boundary > item.last {
 			item.unit.NoteStartMS = endMS(item.last) - min(vowelReleaseMS, phones[item.last].DurationMS/2)
 		} else {
 			item.unit.NoteStartMS = phones[item.boundary].StartMS
@@ -229,7 +245,11 @@ func placePhraseUnits(units []phoneUnit, phones []PhoneTiming, releaseMS float64
 				item.unit.NoteStartMS += phones[item.boundary].DurationMS * stopClosureRatio
 			}
 		}
-		if i == 0 || item.first > units[i-1].last+1 {
+		if item.fit != nil {
+			beforeSilence := i+1 == len(units) || units[i+1].fit != nil && units[i+1].fit.gap
+			item.fit.place(&item.unit, phones[item.first].StartMS, beforeSilence)
+		}
+		if i == 0 || item.first > units[i-1].last+1 || item.fit != nil && item.fit.gap {
 			continue
 		}
 		join := &Join{AtMS: phones[item.first].StartMS, WidthMS: phoneJoinWidthMS}
@@ -252,6 +272,9 @@ func placePhraseUnits(units []phoneUnit, phones []PhoneTiming, releaseMS float64
 			continue
 		}
 		unit.DurationMS = endMS(units[i].last) - unit.NoteStartMS
+		if units[i].boundary > units[i].last && !units[i].release && units[i].fit == nil {
+			unit.DurationMS = consonantTailMS
+		}
 		if i+1 == len(units) && units[i].release {
 			unit.DurationMS += releaseMS
 		}
@@ -259,6 +282,9 @@ func placePhraseUnits(units []phoneUnit, phones []PhoneTiming, releaseMS float64
 	for i := range units {
 		if units[i].burst && units[i].closureMS > 0 {
 			units[i].fitClosure(phones[units[i].boundary].StartMS)
+		}
+		if units[i].fit != nil {
+			units[i].fit.apply(&units[i].unit)
 		}
 	}
 }

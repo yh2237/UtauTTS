@@ -37,6 +37,7 @@ type Config struct {
 	StretchAdapt       bool
 
 	PhoneLengthsMS [][]float64
+	FitConsonants  bool
 }
 
 type Plan struct {
@@ -380,7 +381,7 @@ func ValidatePlanDuration(p *Plan) error {
 	}
 	for _, unit := range p.Units {
 		earliest := 0.0
-		if unit.Role == "transition" {
+		if unit.Role == "transition" || p.PhoneAligned() {
 			earliest = -MaxPlanDurationMS
 		}
 		if math.IsNaN(unit.NoteStartMS) || math.IsInf(unit.NoteStartMS, 0) || unit.NoteStartMS < earliest || unit.NoteStartMS > MaxPlanDurationMS {
@@ -390,7 +391,7 @@ func ValidatePlanDuration(p *Plan) error {
 			return fmt.Errorf("unit at position %d has an invalid duration: %v ms", unit.Position, unit.DurationMS)
 		}
 		end := unit.NoteStartMS + unit.DurationMS + math.Max(0, unit.PreutteranceMS) + math.Max(0, unit.OverlapMS)
-		if math.IsNaN(end) || math.IsInf(end, 0) || end < 0 || end > MaxPlanDurationMS {
+		if math.IsNaN(end) || math.IsInf(end, 0) || end < earliest || end > MaxPlanDurationMS {
 			return fmt.Errorf("unit at position %d ends outside the supported range: %v ms", unit.Position, end)
 		}
 	}

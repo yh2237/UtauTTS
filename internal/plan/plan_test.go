@@ -232,6 +232,11 @@ func TestValidatePlanDurationRejectsOutOfRangeUnits(t *testing.T) {
 	if err := ValidatePlanDuration(p); err == nil {
 		t.Fatal("negative unit start was accepted")
 	}
+	p.MoraTimings, p.Units[0].NoteStartMS = []prosody.MoraTiming{}, -200
+	if err := ValidatePlanDuration(p); err != nil {
+		t.Fatalf("consonant before the first vowel rejected: %v", err)
+	}
+	p.MoraTimings = nil
 	p.Units[0].DurationMS = MaxPlanDurationMS + 1
 	if err := ValidatePlanDuration(p); err == nil {
 		t.Fatal("oversized unit duration was accepted")

@@ -17,6 +17,7 @@ type Selection struct {
 	Composite            bool
 	Transition           *Selection
 	TransitionBeforeNote bool `json:",omitempty"`
+	Onsets               []Selection
 	Endings              []Selection
 	CodaPhones           []string
 	Span                 PhoneSpan

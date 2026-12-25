@@ -12,7 +12,7 @@ type chineseCVVCPhonemizer struct{}
 func (chineseCVVCPhonemizer) ID() string       { return linguistics.PhonemizerChinese }
 func (chineseCVVCPhonemizer) Language() string { return linguistics.LanguageChinese }
 
-func (chineseCVVCPhonemizer) Aliases(utterance linguistics.Utterance, presamp voicebank.PresampConfig) ([]voicebank.AliasHints, error) {
+func (chineseCVVCPhonemizer) Aliases(utterance linguistics.Utterance, presamp voicebank.AliasConfig) ([]voicebank.AliasHints, error) {
 	morae := utterance.Morae
 	hints := make([]voicebank.AliasHints, len(morae))
 	previous := ""
@@ -63,14 +63,14 @@ var chineseAlternatives = map[string][]string{
 	"a": {"a2"}, "o": {"o2", "wo"}, "eng": {"eng2", "en"}, "yo": {"you"}, "lo": {"luo"}, "den": {"deng"}, "lia": {"la"},
 }
 
-func chineseSpellings(syllable string, presamp voicebank.PresampConfig) []string {
+func chineseSpellings(syllable string, presamp voicebank.AliasConfig) []string {
 	if replacement := presamp.Replacements[syllable]; replacement != "" {
 		syllable = replacement
 	}
 	return uniqueStrings(append([]string{syllable}, chineseAlternatives[syllable]...))
 }
 
-func chineseInitials(mora linguistics.Mora, syllables []string, presamp voicebank.PresampConfig) []string {
+func chineseInitials(mora linguistics.Mora, syllables []string, presamp voicebank.AliasConfig) []string {
 	var initials []string
 	for _, syllable := range syllables {
 		initials = append(initials, presamp.Consonants[syllable])
@@ -90,7 +90,7 @@ func chineseInitials(mora linguistics.Mora, syllables []string, presamp voiceban
 	return uniqueStrings(append(initials, mora.Consonant+glide, mora.Consonant))
 }
 
-func chineseRhyme(mora linguistics.Mora, syllables []string, presamp voicebank.PresampConfig) string {
+func chineseRhyme(mora linguistics.Mora, syllables []string, presamp voicebank.AliasConfig) string {
 	for _, syllable := range syllables {
 		if rhyme := presamp.Vowels[syllable]; rhyme != "" {
 			return rhyme

@@ -5,6 +5,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/acousticmodel"
 	"github.com/yh2237/UtauTTS/internal/g2p/zh"
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
@@ -35,7 +36,7 @@ func (chineseProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error) 
 		return nil, err
 	}
 	return func(p *plan.Plan) *spectralenvelope.Target {
-		return &spectralenvelope.Target{Track: model.Envelope(chineseAcousticPhones(p), adaptation), Phones: chineseEnvelopePhones(p)}
+		return &spectralenvelope.Target{Track: model.Envelope(chineseAcousticPhones(p), adaptation), Phones: chineseEnvelopePhones(p), Approximate: linguistics.KanaApproximation(p.Phonemizer)}
 	}, nil
 }
 
