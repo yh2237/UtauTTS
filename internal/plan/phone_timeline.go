@@ -127,7 +127,14 @@ func (cfg Config) placeOnPhones(bank *voicebank.Bank, result *Plan, selections m
 			return err
 		}
 		for i := range units {
-			if item := &units[i]; item.unit.Role != "mora" && !item.unit.Silent && item.boundary <= item.last && stopPhone(phones[item.boundary].Symbol) {
+			if item := &units[i]; item.unit.Role != "mora" && !item.unit.Silent && item.boundary <= item.last && ClosedPhone(morae[start].Language, phones[item.boundary].Symbol) {
+				if morae[start].Language == linguistics.LanguageChinese {
+					if entry := bank.ExtendToClosure(item.entry); entry.Blank != item.entry.Blank {
+						item.entry = entry
+						item.unit.preserveTiming()
+						item.unit.CutoffMS = entry.Blank
+					}
+				}
 				profile := bank.CalibrateSpeech(item.entry)
 				item.burst = profile.PreutteranceRiseDB > releaseRiseDB
 				item.closureMS, item.releaseMS, item.lengthMS = profile.ClosureStartMS, profile.ClosureEndMS, profile.TrimmedLengthMS

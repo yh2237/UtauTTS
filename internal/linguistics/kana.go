@@ -28,7 +28,7 @@ func ParseKana(reading string) ([]Mora, error) {
 			if len(result) > 0 && !result[len(result)-1].Pause {
 				result = append(result, Mora{Pause: true, PauseKind: kind})
 			} else if len(result) > 0 {
-				result[len(result)-1].PauseKind = strongerPauseKind(result[len(result)-1].PauseKind, kind)
+				result[len(result)-1].PauseKind = StrongerPauseKind(result[len(result)-1].PauseKind, kind)
 			}
 			continue
 		}
@@ -83,7 +83,7 @@ func pauseKindOf(r rune) string {
 	}
 }
 
-func strongerPauseKind(current, candidate string) string {
+func StrongerPauseKind(current, candidate string) string {
 	if pauseKindRanks[candidate] > pauseKindRanks[current] {
 		return candidate
 	}

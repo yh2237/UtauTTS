@@ -1,0 +1,35 @@
+Chinese prosody v1, Chinese acoustic v1 and Chinese phone levels
+================================================================
+
+UtauTTS distributes chinese-prosody-v1 (models/chinese-prosody-v1.safetensors)
+and chinese-acoustic-v1 (models/chinese-acoustic-v1.safetensors), and embeds a
+table of Chinese phone levels (internal/tts/chinese_level.go). The prosody model
+was trained on relative pitch, phone durations and pauses, the acoustic model on
+spectral envelopes, and the table was fitted to phone levels, all measured from
+the corpus below. UtauTTS redistributes only the trained weights and the fitted
+values, not the audio, the texts, or the alignments.
+
+AISHELL-3
+    Yao Shi, Hui Bu, Xin Xu, Shaoji Zhang, and Ming Li,
+    "AISHELL-3: A Multi-speaker Mandarin TTS Corpus and the Baselines," 2020.
+    https://arxiv.org/abs/2010.11567
+    https://www.openslr.org/93/
+    Made available by Beijing Shell Shell Technology Co., Ltd.
+    License: Apache License 2.0 (licenses/APACHE-2.0.txt)
+    Changes: relative pitch, phone and pause durations, phone levels and spectral
+    envelopes were extracted and used for training.
+English acoustic v1 (initial weights of chinese-acoustic-v1)
+    chinese-acoustic-v1 was trained further from the weights of
+    english-acoustic-v1, which was trained on LibriTTS-R (Creative Commons
+    Attribution 4.0 International) and on speech generated with Kokoro-82M
+    (Apache License 2.0). See licenses/ENGLISH-ACOUSTIC-MODEL-NOTICE.txt.
+PaddleSpeech AISHELL-3 tone alignment (Montreal Forced Aligner 2.x)
+    https://github.com/PaddlePaddle/PaddleSpeech/tree/develop/examples/aishell3/tts3
+    License: Apache License 2.0
+    Used locally for phone boundaries. The alignment files are not bundled.
+
+The prosody model learns relative pitch (intonation) and durations and does not
+intentionally reproduce any speaker's voice. UtauTTS converts the envelope
+predicted by the acoustic model to the voice of each voicebank and uses it to
+correct the envelope of the voicebank recordings. No corpus audio is mixed into
+the output.

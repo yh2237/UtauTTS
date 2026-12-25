@@ -36,7 +36,7 @@ Item {
                     { id: "ja", methods: ["waveform-synthesis"], phonemizers: ["ja-kana"] },
                     { id: "en", methods: ["waveform-synthesis", "reference-matching"],
                       phonemizers: ["en-arpasing", "en-delta", "en-vccv", "en-cv"] },
-                    { id: "zh", methods: ["reference-matching"], phonemizers: ["zh-cvvc"] },
+                    { id: "zh", methods: ["waveform-synthesis", "reference-matching"], phonemizers: ["zh-cvvc"] },
                     { id: "es", methods: ["reference-matching"], phonemizers: ["es-syllable"] },
                     { id: "pt", methods: ["reference-matching"], phonemizers: ["pt-syllable"] }
                 ];
@@ -299,7 +299,7 @@ Item {
                 const model = appWindow.utterancesModel;
                 testBackend.voicebanks = [
                     { id: "en-bank", name: "EN", suggested_language: "en" },
-                    { id: "zh-bank", name: "ZH", suggested_language: "zh" }
+                    { id: "es-bank", name: "ES", suggested_language: "es" }
                 ];
                 setFields(0, {
                     language: "es",
@@ -316,7 +316,7 @@ Item {
                     language: "es",
                     phonemizer: "auto",
                     method: "reference-matching",
-                    voicebankId: "zh-bank"
+                    voicebankId: "es-bank"
                 });
                 appWindow.selectUtterance(0);
                 appWindow.updateSpeechMethod("waveform-synthesis");

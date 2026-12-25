@@ -7,6 +7,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/phonemizer"
+	"github.com/yh2237/UtauTTS/internal/phoneprosody"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
@@ -118,7 +119,7 @@ func waveformProsodyModelApplied(cfg Config, profile languageProfile, model *pro
 	if model != nil {
 		return true
 	}
-	return profile.Language() == linguistics.LanguageEnglish && !cfg.NoDefaultPitch &&
+	return phoneprosody.Supports(profile.Language()) && !cfg.NoDefaultPitch &&
 		applyPitchEnabled(cfg) && cfg.IntonationStrength > 0 && cfg.PitchCurve == nil
 }
 

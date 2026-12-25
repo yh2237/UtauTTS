@@ -40,7 +40,7 @@ func Difference(output Track, goal Target) []float64 {
 func matchWeights(output, target Track, speechDB, offsetDB float64, phones []Phone) []float64 {
 	weights := make([]float64, output.Frames())
 	for frame, phone := range output.phoneAt(phones) {
-		if phone.Manner == Stop || phone.Manner == Affricate || output.Voiced[frame] != target.Voiced[frame] {
+		if phone.Manner == Stop || phone.Manner == Affricate || phone.Manner == Recorded || output.Voiced[frame] != target.Voiced[frame] {
 			continue
 		}
 		level, wanted := output.LevelDB[frame]-speechDB, target.LevelDB[frame]-offsetDB-speechDB

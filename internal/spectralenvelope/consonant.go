@@ -94,7 +94,7 @@ func replaceConsonants(difference []float64, output, target Track, offsetDB floa
 	shares, followed := make([]float64, len(phoneAt)), make([]float64, len(phoneAt))
 	for frame, phone := range phoneAt {
 		shares[frame] = replacedShare(phone)
-		if phone.Manner != 0 {
+		if phone.Manner != 0 && phone.Manner != Recorded {
 			followed[frame] = 1
 		}
 	}

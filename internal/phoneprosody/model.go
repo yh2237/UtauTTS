@@ -1,19 +1,33 @@
 package phoneprosody
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/modelstore"
 	"github.com/yh2237/UtauTTS/internal/nn"
 	"github.com/yh2237/UtauTTS/internal/safetensors"
 )
 
-var EnglishFromFile = modelstore.Loader("english-prosody-v6", "prosody", "en", load)
+var (
+	EnglishFromFile = modelstore.Loader("english-prosody-v6", "prosody", "en", load)
+	ChineseFromFile = modelstore.Loader("chinese-prosody-v1", "prosody", "zh", load)
+)
 
 func English() (*Model, error) { return EnglishFromFile("") }
+
+func Supports(language string) bool {
+	switch linguistics.NormalizeLanguage(language) {
+	case linguistics.LanguageEnglish, linguistics.LanguageChinese:
+		return true
+	}
+	return false
+}
 
 const (
 	FrameMS = 10.0
@@ -26,9 +40,9 @@ const (
 	referencePauseMS = 200.0
 	unspokenPauseMS  = 45.0
 
-	pitchDeviation = 250.0
-	pitchLimit     = 750.0
-	maxPitchGain   = 2.0
+	defaultPitchDeviation = 250.0
+	defaultPitchLimit     = 750.0
+	maxPitchGain          = 2.0
 )
 
 type Phone struct {
@@ -59,6 +73,9 @@ type Model struct {
 	frameInput             nn.Linear
 	frameBlocks            []nn.Block
 	pitchOutput            head
+
+	predictsPauses             bool
+	pitchDeviation, pitchLimit float64
 }
 
 type encoder struct {
@@ -96,19 +113,34 @@ func load(data []byte) (*Model, error) {
 	}
 	model := &Model{
 		ID:             metadata["id"],
-		pause:          encoder("pause", pauseFeatures),
 		duration:       encoder("duration", pauseFeatures),
 		pitch:          encoder("pitch", pitchFeatures),
-		pauseOutput:    head("pause", 2),
 		durationOutput: head("duration", 1),
 		frameInput:     w.Linear("pitch.frame_input", width, nn.SpanFeatures),
 		frameBlocks:    w.Blocks("pitch.frame_blocks", width, 9, 1, 2, 4, 8, 1, 2),
 		pitchOutput:    head("pitch", 1),
 	}
-	if err := w.Err(); err != nil {
+	if _, model.predictsPauses = tensors["pause.phone.weight"]; model.predictsPauses {
+		model.pause, model.pauseOutput = encoder("pause", pauseFeatures), head("pause", 2)
+	}
+	if err := errors.Join(
+		numberField(metadata, "pitch_deviation", defaultPitchDeviation, &model.pitchDeviation),
+		numberField(metadata, "pitch_limit", defaultPitchLimit, &model.pitchLimit),
+		w.Err(),
+	); err != nil {
 		return nil, fmt.Errorf("phone prosody model: %w", err)
 	}
 	return model, nil
+}
+
+func numberField(metadata map[string]string, name string, fallback float64, value *float64) (err error) {
+	*value = fallback
+	if text := metadata[name]; text != "" {
+		if *value, err = strconv.ParseFloat(text, 64); err != nil {
+			return fmt.Errorf("invalid %s: %w", name, err)
+		}
+	}
+	return nil
 }
 
 func (e encoder) apply(phones []Phone, features []float32) []float32 {
@@ -139,23 +171,31 @@ func (m *Model) LengthsMS(sentence Sentence) []float64 {
 		return lengths
 	}
 	sentence.Phones = slices.Clone(sentence.Phones)
-	pauses := m.pauseOutput.apply(m.pause.apply(sentence.Phones, sentence.features(false)))
-	for i := 1; i < len(lengths); i++ {
-		if phone := &sentence.Phones[i]; phone.Pause {
-			lengths[i] = unspokenPauseMS
-			if score, length := pauses[(i-1)*2], pauses[(i-1)*2+1]; score > 0 || phone.Mark == "" {
-				lengths[i] = max(unspokenPauseMS, referencePauseMS*math.Exp(float64(length)))
-			}
-			phone.StartMS, phone.EndMS = 0, lengths[i]
-		}
+	if m.predictsPauses {
+		m.fillPauses(sentence)
 	}
 	output := m.durationOutput.apply(m.duration.apply(sentence.Phones, sentence.features(true)))
 	for i, phone := range sentence.Phones {
+		lengths[i] = phone.lengthMS()
 		if !phone.Pause {
 			lengths[i] = referencePhoneMS * math.Exp(float64(output[i]))
 		}
 	}
 	return lengths
+}
+
+func (m *Model) fillPauses(sentence Sentence) {
+	pauses := m.pauseOutput.apply(m.pause.apply(sentence.Phones, sentence.features(false)))
+	for i := 1; i < len(sentence.Phones); i++ {
+		phone := &sentence.Phones[i]
+		if !phone.Pause {
+			continue
+		}
+		phone.StartMS, phone.EndMS = 0, unspokenPauseMS
+		if score, length := pauses[(i-1)*2], pauses[(i-1)*2+1]; score > 0 || phone.Mark == "" {
+			phone.EndMS = max(unspokenPauseMS, referencePauseMS*math.Exp(float64(length)))
+		}
+	}
 }
 
 func (m *Model) Cents(sentence Sentence) []float64 {
@@ -178,9 +218,9 @@ func (m *Model) Cents(sentence Sentence) []float64 {
 		variance += (v - mean) * (v - mean) / float64(len(speech))
 	}
 	slices.Sort(speech)
-	center, gain := speech[len(speech)/2], min(maxPitchGain, max(1, pitchDeviation/math.Sqrt(max(1, variance))))
+	center, gain := speech[len(speech)/2], min(maxPitchGain, max(1, m.pitchDeviation/math.Sqrt(max(1, variance))))
 	for i, v := range cents {
-		cents[i] = min(pitchLimit, max(-pitchLimit, (v-center)*gain))
+		cents[i] = min(m.pitchLimit, max(-m.pitchLimit, (v-center)*gain))
 	}
 	return cents
 }

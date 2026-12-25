@@ -11,6 +11,7 @@ const (
 	Fricative
 	Stop
 	Affricate
+	Recorded
 )
 
 type Phone struct {

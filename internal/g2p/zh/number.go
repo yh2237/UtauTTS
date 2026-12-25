@@ -9,6 +9,7 @@ import (
 )
 
 var (
+	ellipsisPattern      = regexp.MustCompile(`\.{2,}`)
 	groupedNumberPattern = regexp.MustCompile(`\b[0-9]{1,3}(?:,[0-9]{3})+\b`)
 	percentPattern       = regexp.MustCompile(`([0-9]+(?:\.[0-9]+)?)\s*%`)
 	numberPattern        = regexp.MustCompile(`[0-9]+(?:\.[0-9]+)?`)
@@ -49,7 +50,7 @@ func chineseCardinal(n uint64) string {
 
 // Normalizeは中国語の数字・年号・割合を読み用の漢字表現へ広げる。
 func Normalize(text string) string {
-	text = norm.NFKC.String(text)
+	text = ellipsisPattern.ReplaceAllString(norm.NFKC.String(text), "…")
 	text = groupedNumberPattern.ReplaceAllStringFunc(text, func(s string) string { return strings.ReplaceAll(s, ",", "") })
 	text = percentPattern.ReplaceAllString(text, "百分之$1")
 	return numberPattern.ReplaceAllStringFunc(text, func(s string) string {

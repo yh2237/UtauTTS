@@ -182,7 +182,7 @@ func englishPredictions(cfg Config, morae []linguistics.Mora, existing []prosody
 			durations[i] = lengths[i][0]
 		}
 	} else {
-		for i, duration := range englishSyllableDurationsMS(morae, lengths) {
+		for i, duration := range syllableDurationsMS(morae, lengths) {
 			durations[i] = max(60, duration)
 		}
 	}

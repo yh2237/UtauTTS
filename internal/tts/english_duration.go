@@ -17,20 +17,10 @@ func englishPhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, e
 		return nil, err
 	}
 	phones, starts := englishPhones(cfg.Text, morae)
-	values := make([]float64, 0, len(phones))
-	for _, sentence := range englishSentences(cfg.Text, morae, phones, starts) {
-		values = append(values, make([]float64, sentence.first-len(values))...)
-		values = append(values, model.LengthsMS(sentence.Sentence)...)
-	}
-	values = append(values, make([]float64, len(phones)-len(values))...)
-	lengths := make([][]float64, len(morae))
-	for i := range morae {
-		lengths[i] = values[starts[i]:starts[i+1]]
-	}
-	return lengths, nil
+	return sentenceLengthsMS(model, englishSentences(cfg.Text, morae, phones, starts), starts), nil
 }
 
-func englishSyllableDurationsMS(morae []linguistics.Mora, lengths [][]float64) []float64 {
+func syllableDurationsMS(morae []linguistics.Mora, lengths [][]float64) []float64 {
 	durations := make([]float64, len(morae))
 	for i, m := range morae {
 		for k, p := range m.Phones {
@@ -44,13 +34,8 @@ func englishSyllableDurationsMS(morae []linguistics.Mora, lengths [][]float64) [
 	return durations
 }
 
-type englishSentence struct {
-	phoneprosody.Sentence
-	first int
-}
-
-func englishSentences(text string, morae []linguistics.Mora, phones []phoneprosody.Phone, starts []int) []englishSentence {
-	var sentences []englishSentence
+func englishSentences(text string, morae []linguistics.Mora, phones []phoneprosody.Phone, starts []int) []phoneSentence {
+	var sentences []phoneSentence
 	add := func(first, end int, question, exclaim bool) {
 		for first < end && phones[first].Pause {
 			first++
@@ -59,7 +44,7 @@ func englishSentences(text string, morae []linguistics.Mora, phones []phoneproso
 			end--
 		}
 		if first < end {
-			sentences = append(sentences, englishSentence{
+			sentences = append(sentences, phoneSentence{
 				first:    first,
 				Sentence: phoneprosody.Sentence{Phones: phones[first:end], Question: question, Exclaim: exclaim},
 			})

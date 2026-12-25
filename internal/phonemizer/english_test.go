@@ -41,11 +41,8 @@ func containsString(values []string, expected string) bool {
 }
 
 func TestLanguages(t *testing.T) {
-	if got := Languages(); !slices.Equal(got, []string{linguistics.LanguageJapanese, linguistics.LanguageEnglish}) {
+	if got := Languages(); !slices.Equal(got, []string{linguistics.LanguageJapanese, linguistics.LanguageEnglish, linguistics.LanguageChinese}) {
 		t.Fatalf("Languages() = %v", got)
-	}
-	if _, ok := Lookup(linguistics.PhonemizerChinese); ok {
-		t.Fatal("zh-cvvc must not be registered as a waveform phonemizer")
 	}
 }
 

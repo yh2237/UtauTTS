@@ -2,7 +2,6 @@ package tts
 
 import (
 	"fmt"
-	"math"
 	"path/filepath"
 	"strings"
 
@@ -41,46 +40,12 @@ func englishPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.M
 	if err != nil {
 		return nil, err
 	}
-	cents := make([]float64, int(math.Ceil(durationMS/phoneprosody.FrameMS))+1)
-	written := make([]bool, len(cents))
-	for _, sentence := range englishSentences(cfg.Text, morae, phones, starts) {
-		offset := sentence.Phones[0].StartMS
-		for i := range sentence.Phones {
-			sentence.Phones[i].StartMS -= offset
-			sentence.Phones[i].EndMS -= offset
-		}
-		values := model.Cents(sentence.Sentence)
-		if !isEnglishPhoneGranularity(morae) {
-			speech := make([]bool, len(values))
-			for _, phone := range sentence.Phones {
-				first, end := int(math.Round(phone.StartMS/phoneprosody.FrameMS)), int(math.Round(phone.EndMS/phoneprosody.FrameMS))
-				for t := max(0, first); !phone.Pause && t < min(len(values), end); t++ {
-					speech[t] = true
-				}
-			}
-			values = prosody.SmoothPitchPhrases(values, speech, phoneprosody.FrameMS, englishSyllablePitchSmoothingMS)
-		}
-		first := int(math.Round(offset / phoneprosody.FrameMS))
-		for t, value := range values {
-			if index := first + t; index >= 0 && index < len(cents) {
-				cents[index], written[index] = value, true
-			}
-		}
+	smoothingMS := float64(englishSyllablePitchSmoothingMS)
+	if isEnglishPhoneGranularity(morae) {
+		smoothingMS = 0
 	}
-	last := -1
-	for t := range cents {
-		if written[t] {
-			if last < 0 {
-				for i := range t {
-					cents[i] = cents[t]
-				}
-			}
-			last = t
-		} else if last >= 0 {
-			cents[t] = cents[last]
-		}
-	}
-	if last < 0 {
+	cents := sentencePitchCents(model, englishSentences(cfg.Text, morae, phones, starts), durationMS, smoothingMS)
+	if cents == nil {
 		return nil, nil
 	}
 	factor := cfg.IntonationStrength / settings.Number("intonation_strength")

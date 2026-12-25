@@ -23,6 +23,7 @@ var phonemizers = []Phonemizer{
 	englishSyllablePhonemizer{id: linguistics.PhonemizerEnglishDelta, symbols: deltaEnglishSymbols, spacedStart: true},
 	englishSyllablePhonemizer{id: linguistics.PhonemizerEnglishVCCV, symbols: vccvEnglishSymbols},
 	englishCVPhonemizer{},
+	chineseCVVCPhonemizer{},
 }
 
 func Languages() []string {

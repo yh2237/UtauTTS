@@ -49,11 +49,7 @@ func SurfaceTones(morae []linguistics.Mora) []int {
 		if m.SourceText == "不" && m.Tone == 4 && next == 4 {
 			tones[i] = 2
 		}
-		if m.SourceText == "一" && m.Tone == 1 && !(i > 0 && morae[i-1].SourceText == "第") {
-			// 数列と年号ではyi1を保つ。
-			if i+1 < len(morae) && strings.Contains("零一二三四五六七八九十", morae[i+1].SourceText) && morae[i+1].SourceText != "" {
-				continue
-			}
+		if m.SourceText == "一" && m.Tone == 1 && !ordinalOrNumeral(morae, i) {
 			if next == 4 {
 				tones[i] = 2
 			} else if next >= 1 && next <= 3 {
@@ -72,4 +68,19 @@ func SurfaceTones(morae []linguistics.Mora) []int {
 		}
 	}
 	return tones
+}
+
+const chineseNumerals = "零一二三四五六七八九十百千万亿点"
+
+func ordinalOrNumeral(morae []linguistics.Mora, i int) bool {
+	isNumeral := func(j int) bool {
+		return morae[j].SourceText != "" && strings.Contains(chineseNumerals, morae[j].SourceText)
+	}
+	if morae[i+1].SourceText != "" && strings.Contains("零一二三四五六七八九十", morae[i+1].SourceText) {
+		return true
+	}
+	if i == 0 || morae[i-1].Pause {
+		return false
+	}
+	return morae[i-1].SourceText == "第" || isNumeral(i-1) || morae[i].WordEnd && morae[i-1].WordIndex == morae[i].WordIndex
 }

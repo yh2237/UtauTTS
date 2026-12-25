@@ -40,6 +40,8 @@ func languageProfileFor(language string) languageProfile {
 		return japaneseProfile{}
 	case linguistics.LanguageEnglish:
 		return englishProfile{}
+	case linguistics.LanguageChinese:
+		return chineseProfile{defaultWaveformProfile{language: normalized}}
 	default:
 		return defaultWaveformProfile{language: normalized}
 	}

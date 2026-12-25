@@ -6,6 +6,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/openutau"
+	"github.com/yh2237/UtauTTS/internal/phoneprosody"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/tts"
@@ -146,7 +147,7 @@ func (s *Service) completeProject(ctx context.Context, project *openutau.UtauTTS
 
 func synthesisCurves(cfg tts.Config) []openutau.FrameCurve {
 	curves := make([]openutau.FrameCurve, 1)
-	if cfg.ProsodyModelPath == "" && linguistics.NormalizeLanguage(cfg.Language) != linguistics.LanguageEnglish || !cfg.ApplyPitch || cfg.IntonationStrength <= 0 {
+	if cfg.ProsodyModelPath == "" && !phoneprosody.Supports(cfg.Language) || !cfg.ApplyPitch || cfg.IntonationStrength <= 0 {
 		return curves
 	}
 	preview, err := tts.PredictProsody(cfg)

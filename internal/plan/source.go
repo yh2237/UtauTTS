@@ -70,3 +70,15 @@ func stopPhone(phone string) bool {
 		return false
 	}
 }
+
+func ClosedPhone(language, phone string) bool {
+	if language != linguistics.LanguageChinese {
+		return stopPhone(phone)
+	}
+	switch phone {
+	case "b", "p", "d", "t", "g", "k", "z", "c", "zh", "ch", "j", "q":
+		return true
+	default:
+		return false
+	}
+}

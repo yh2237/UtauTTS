@@ -10,45 +10,28 @@ import (
 	"github.com/mozillazg/go-pinyin"
 
 	"github.com/yh2237/UtauTTS/internal/g2p"
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 )
 
-var chineseWords = map[string]string{
-	"银行": "yin2 hang2", "銀行": "yin2 hang2", "行长": "hang2 zhang3", "行長": "hang2 zhang3",
-	"行业": "hang2 ye4", "行業": "hang2 ye4", "行为": "xing2 wei2", "行为人": "xing2 wei2 ren2",
-	"行走": "xing2 zou3", "旅行": "lv3 xing2", "进行": "jin4 xing2",
-	"重庆": "chong2 qing4", "重慶": "chong2 qing4", "重新": "chong2 xin1", "重复": "chong2 fu4",
-	"重要": "zhong4 yao4", "重量": "zhong4 liang4", "长大": "zhang3 da4", "長大": "zhang3 da4",
-	"长江": "chang2 jiang1", "長江": "chang2 jiang1", "长度": "chang2 du4",
-	"音乐": "yin1 yue4", "音樂": "yin1 yue4", "乐器": "yue4 qi4", "快乐": "kuai4 le4",
-	"了解": "liao3 jie3", "觉得": "jue2 de5", "睡觉": "shui4 jiao4", "便宜": "pian2 yi5",
-	"方便": "fang1 bian4", "角色": "jue2 se4", "还给": "huan2 gei3", "还有": "hai2 you3",
-	"你好": "ni3 hao3", "很好": "hen3 hao3", "可以": "ke3 yi3", "准备": "zhun3 bei4",
-	"我们": "wo3 men5", "你们": "ni3 men5", "他们": "ta1 men5", "什么": "shen2 me5",
-	"怎么": "zen3 me5", "这个": "zhe4 ge5", "那个": "na4 ge5", "妈妈": "ma1 ma5", "爸爸": "ba4 ba5",
-	"爷爷": "ye2 ye5", "爺爺": "ye2 ye5", "奶奶": "nai3 nai5",
-	"朋友": "peng2 you5", "东西": "dong1 xi5", "知道": "zhi1 dao5",
-	"吗": "ma5", "呢": "ne5", "吧": "ba5", "的": "de5", "了": "le5",
-}
+const chineseQuotes = `"'”‘’「」『』《》〈〉`
 
 type chineseToken struct {
 	reading, source string
 	word            int
 	end             bool
+	pause           string
 }
 
 func chineseReadingTokens(text string, dictionary map[string]string) ([]chineseToken, error) {
-	entries := make(map[string]string, len(chineseWords)+len(dictionary))
-	for k, v := range chineseWords {
-		entries[k] = v
+	words, err := chineseWordList()
+	if err != nil {
+		return nil, fmt.Errorf("load Chinese word list: %w", err)
 	}
-	for k, v := range dictionary {
-		if k != "" && v != "" {
-			entries[k] = v
+	var keys []string
+	for key, value := range dictionary {
+		if key != "" && value != "" {
+			keys = append(keys, key)
 		}
-	}
-	keys := make([]string, 0, len(entries))
-	for k := range entries {
-		keys = append(keys, k)
 	}
 	sort.Slice(keys, func(i, j int) bool {
 		if len(keys[i]) == len(keys[j]) {
@@ -56,32 +39,32 @@ func chineseReadingTokens(text string, dictionary map[string]string) ([]chineseT
 		}
 		return len(keys[i]) > len(keys[j])
 	})
-	args := pinyin.NewArgs()
-	args.Style = pinyin.Tone3
+	dictionaryKey := func(text string) string {
+		for _, key := range keys {
+			if strings.HasPrefix(text, key) {
+				return key
+			}
+		}
+		return ""
+	}
 	var result []chineseToken
 	word := 0
+	add := func(source string, fields []string) {
+		runes := []rune(source)
+		for i, field := range fields {
+			token := chineseToken{reading: field, word: word, end: i+1 == len(fields)}
+			if len(runes) == len(fields) {
+				token.source = string(runes[i])
+			}
+			result = append(result, token)
+		}
+		word++
+	}
 	text = Normalize(text)
 	for len(text) > 0 {
-		matched := false
-		for _, key := range keys {
-			if !strings.HasPrefix(text, key) {
-				continue
-			}
-			fields := strings.Fields(entries[key])
-			runes := []rune(key)
-			for i, field := range fields {
-				source := ""
-				if len(runes) == len(fields) {
-					source = string(runes[i])
-				}
-				result = append(result, chineseToken{field, source, word, i+1 == len(fields)})
-			}
-			text = strings.TrimPrefix(text, key)
-			word++
-			matched = true
-			break
-		}
-		if matched {
+		if key := dictionaryKey(text); key != "" {
+			add(key, strings.Fields(dictionary[key]))
+			text = text[len(key):]
 			continue
 		}
 		if latin := leadingLatinRun(text); latin != "" {
@@ -96,8 +79,25 @@ func chineseReadingTokens(text string, dictionary map[string]string) ([]chineseT
 			for i, field := range fields {
 				result = append(result, chineseToken{reading: field, source: latin, word: word, end: i+1 == len(fields)})
 			}
-			text = strings.TrimPrefix(text, latin)
+			text = text[len(latin):]
 			word++
+			continue
+		}
+		run := leadingHan(text)
+		for i := 1; i < len(run); i++ {
+			if dictionaryKey(text[len(string(run[:i])):]) != "" {
+				run = run[:i]
+			}
+		}
+		if len(run) > 0 {
+			for _, segment := range words.segment(run) {
+				fields, err := words.reading(segment)
+				if err != nil {
+					return nil, err
+				}
+				add(segment, fields)
+			}
+			text = text[len(string(run)):]
 			continue
 		}
 		r, size := utf8.DecodeRuneInString(text)
@@ -105,23 +105,58 @@ func chineseReadingTokens(text string, dictionary map[string]string) ([]chineseT
 		if unicode.IsSpace(r) {
 			continue
 		}
-		if unicode.IsPunct(r) {
-			result = append(result, chineseToken{reading: "|", word: word, end: true})
-			word++
-			continue
-		}
-		values := pinyin.SinglePinyin(r, args)
-		if len(values) == 0 {
+		if !unicode.IsPunct(r) {
 			return nil, fmt.Errorf("cannot convert %q to Pinyin; specify --reading", string(r))
 		}
-		value := values[0]
-		if PinyinTone(value) == 0 {
-			value += "5"
+		switch {
+		case len(result) == 0 || strings.ContainsRune(chineseQuotes, r):
+		case result[len(result)-1].reading == "|":
+			last := &result[len(result)-1]
+			last.pause = linguistics.StrongerPauseKind(last.pause, chinesePauseKind(r))
+		default:
+			result = append(result, chineseToken{reading: "|", word: word, end: true, pause: chinesePauseKind(r)})
+			word++
 		}
-		result = append(result, chineseToken{value, string(r), word, true})
-		word++
 	}
 	return result, nil
+}
+
+func (l *wordList) reading(word string) ([]string, error) {
+	if fields := strings.Fields(l.entries[word].reading); len(fields) > 0 {
+		return fields, nil
+	}
+	args := pinyin.NewArgs()
+	args.Style = pinyin.Tone3
+	var fields []string
+	for _, r := range word {
+		value := l.entries[string(r)].reading
+		if value == "" {
+			values := pinyin.SinglePinyin(r, args)
+			if len(values) == 0 {
+				return nil, fmt.Errorf("cannot convert %q to Pinyin; specify --reading", string(r))
+			}
+			value = values[0]
+			if PinyinTone(value) == 0 {
+				value += "5"
+			}
+		}
+		fields = append(fields, value)
+	}
+	return fields, nil
+}
+
+func chinesePauseKind(r rune) string {
+	switch r {
+	case '。', '.', '!', '！':
+		return linguistics.PauseKindPeriod
+	case '?', '？':
+		return linguistics.PauseKindQuestion
+	case '…':
+		return linguistics.PauseKindEllipsis
+	case ',', '，', ':', '：', ';', '；', '—':
+		return linguistics.PauseKindComma
+	}
+	return linguistics.PauseKindOther
 }
 
 // leadingLatinRunは、文の先頭にあるラテン文字・数字の並びを返す。

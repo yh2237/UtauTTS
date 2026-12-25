@@ -10,7 +10,6 @@ import (
 
 func TestMethodCapabilityGating(t *testing.T) {
 	for _, cfg := range []Config{
-		{Method: MethodWaveformSynthesis, Language: linguistics.LanguageChinese, Text: "你好"},
 		{Method: MethodWaveformSynthesis, Language: linguistics.LanguageSpanish, Reading: "ˈo.la"},
 		{Method: MethodWaveformSynthesis, Language: linguistics.LanguagePortuguese, Reading: "ˈo.lɐ"},
 	} {
@@ -21,11 +20,11 @@ func TestMethodCapabilityGating(t *testing.T) {
 
 	if _, err := Synthesize(Config{
 		Method:    MethodWaveformSynthesis,
-		Language:  linguistics.LanguageChinese,
-		Text:      "你好",
+		Language:  linguistics.LanguageSpanish,
+		Reading:   "ˈo.la",
 		Voicebank: &voicebank.Bank{Root: t.TempDir()},
 	}); err == nil || !strings.Contains(err.Error(), "does not support method") {
-		t.Fatalf("Synthesize zh waveform error = %v", err)
+		t.Fatalf("Synthesize es waveform error = %v", err)
 	}
 
 	preview, err := PredictProsody(Config{

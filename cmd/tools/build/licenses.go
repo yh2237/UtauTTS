@@ -158,6 +158,7 @@ func stageCommonLicenses(root, goCmd string, env []string, packageDir string) er
 		{filepath.Join(root, "licenses", "MATERIAL-SYMBOLS.txt"), filepath.Join(licenseRoot, "MATERIAL-SYMBOLS.txt")},
 		{filepath.Join(root, "licenses", "LINE-SEED-JP.txt"), filepath.Join(licenseRoot, "LINE-SEED-JP.txt")},
 		{filepath.Join(root, "licenses", "G2P-EN-NOTICE.txt"), filepath.Join(licenseRoot, "G2P-EN-NOTICE.txt")},
+		{filepath.Join(root, "licenses", "CHINESE-LEXICON-NOTICE.txt"), filepath.Join(licenseRoot, "CHINESE-LEXICON-NOTICE.txt")},
 	}
 	for _, pair := range copies {
 		if !fileExists(pair[0]) {

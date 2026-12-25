@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/phoneprosody"
 	"github.com/yh2237/UtauTTS/internal/plugin"
 	"github.com/yh2237/UtauTTS/internal/safetensors"
 )
@@ -138,9 +139,8 @@ func (m modelFile) validate() error {
 	}, language) {
 		return fmt.Errorf("unsupported model language: %q", m.Language)
 	}
-	if kind == modelKindProsody && strings.EqualFold(filepath.Ext(m.Name), ".safetensors") &&
-		language != linguistics.LanguageEnglish {
-		return fmt.Errorf("prosody safetensors models only support language %q, got %q", linguistics.LanguageEnglish, language)
+	if kind == modelKindProsody && strings.EqualFold(filepath.Ext(m.Name), ".safetensors") && !phoneprosody.Supports(language) {
+		return fmt.Errorf("prosody safetensors models do not support language %q", language)
 	}
 	return m.validateLicense()
 }

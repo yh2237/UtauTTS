@@ -18,6 +18,8 @@ func installDoctorModels(t *testing.T, root, repoModels string) {
 		"frame-intonation-tcn-v12.json",
 		"english-prosody-v6.safetensors",
 		"english-acoustic-v1.safetensors",
+		"chinese-prosody-v1.safetensors",
+		"chinese-acoustic-v1.safetensors",
 		"speech-timing-target-v1.safetensors",
 	} {
 		src := filepath.Join(repoModels, name)

@@ -25,6 +25,8 @@ func TestStageModels(t *testing.T) {
 	writeTestFile(t, filepath.Join(models, "b-v1.safetensors"), testSafetensors(`{"id":"b-v1","display_name":"B","kind":"prosody","language":"en","license":"MIT","license_notices":"licenses/B.txt"}`))
 	writeTestFile(t, filepath.Join(models, "c-v1.safetensors"), testSafetensors(`{"id":"c-v1","display_name":"C","kind":"acoustic","language":"en","license":"MIT","license_notices":"licenses/B.txt"}`))
 	writeTestFile(t, filepath.Join(models, "d-v1.safetensors"), testSafetensors(`{"id":"d-v1","display_name":"D","kind":"timing","language":"ja","license":"MIT","license_notices":"licenses/A.txt"}`))
+	writeTestFile(t, filepath.Join(models, "e-v1.safetensors"), testSafetensors(`{"id":"e-v1","display_name":"E","kind":"prosody","language":"zh","license":"MIT","license_notices":"licenses/A.txt"}`))
+	writeTestFile(t, filepath.Join(models, "f-v1.safetensors"), testSafetensors(`{"id":"f-v1","display_name":"F","kind":"acoustic","language":"zh","license":"MIT","license_notices":"licenses/A.txt"}`))
 	writeTestFile(t, filepath.Join(models, "reference", "config.json"), "{}")
 
 	gui, server := filepath.Join(root, "gui"), filepath.Join(root, "server")
@@ -32,7 +34,7 @@ func TestStageModels(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, pkg := range []string{gui, server} {
-		if err := requirePackageFiles(pkg, "models/README.md", "models/a-v1.json", "models/b-v1.safetensors", "models/c-v1.safetensors", "models/d-v1.safetensors", "licenses/A.txt", "licenses/B.txt"); err != nil {
+		if err := requirePackageFiles(pkg, "models/README.md", "models/a-v1.json", "models/b-v1.safetensors", "models/c-v1.safetensors", "models/d-v1.safetensors", "models/e-v1.safetensors", "models/f-v1.safetensors", "licenses/A.txt", "licenses/B.txt"); err != nil {
 			t.Error(err)
 		}
 		if err := requirePackageAbsent(pkg, "models/reference"); err != nil {
@@ -46,10 +48,10 @@ func TestStageModels(t *testing.T) {
 	if err := stageWebModels(models, dist); err != nil {
 		t.Fatal(err)
 	}
-	if manifest, err := os.ReadFile(filepath.Join(dist, "manifest.json")); err != nil || string(manifest) != `{"models":["a-v1.json","b-v1.safetensors","c-v1.safetensors","d-v1.safetensors"]}` {
+	if manifest, err := os.ReadFile(filepath.Join(dist, "manifest.json")); err != nil || string(manifest) != `{"models":["a-v1.json","b-v1.safetensors","c-v1.safetensors","d-v1.safetensors","e-v1.safetensors","f-v1.safetensors"]}` {
 		t.Errorf("manifest = %s, %v", manifest, err)
 	}
-	if err := requirePackageFiles(dist, "a-v1.json", "b-v1.safetensors", "c-v1.safetensors", "d-v1.safetensors"); err != nil {
+	if err := requirePackageFiles(dist, "a-v1.json", "b-v1.safetensors", "c-v1.safetensors", "d-v1.safetensors", "e-v1.safetensors", "f-v1.safetensors"); err != nil {
 		t.Error(err)
 	}
 	if err := requirePackageAbsent(dist, "old-v1.json", "old-v1.safetensors"); err != nil {
@@ -68,12 +70,14 @@ func TestValidateModelDirectoryRejectsMissingOrUnsupportedModels(t *testing.T) {
 	writeTestFile(t, filepath.Join(models, "b-v1.safetensors"), testSafetensors(`{"id":"b-v1","display_name":"B","kind":"prosody","language":"en","license":"MIT","license_notices":"licenses/A.txt"}`))
 	writeTestFile(t, filepath.Join(models, "c-v1.safetensors"), testSafetensors(`{"id":"c-v1","display_name":"C","kind":"acoustic","language":"en","license":"MIT","license_notices":"licenses/A.txt"}`))
 	writeTestFile(t, filepath.Join(models, "d-v1.safetensors"), testSafetensors(`{"id":"d-v1","display_name":"D","kind":"timing","language":"ja","license":"MIT","license_notices":"licenses/A.txt"}`))
+	writeTestFile(t, filepath.Join(models, "e-v1.safetensors"), testSafetensors(`{"id":"e-v1","display_name":"E","kind":"prosody","language":"zh","license":"MIT","license_notices":"licenses/A.txt"}`))
+	writeTestFile(t, filepath.Join(models, "f-v1.safetensors"), testSafetensors(`{"id":"f-v1","display_name":"F","kind":"acoustic","language":"zh","license":"MIT","license_notices":"licenses/A.txt"}`))
 	if _, err := validateModelDirectory(models); err != nil {
 		t.Fatalf("valid models were rejected: %v", err)
 	}
 	// 非対応言語の safetensors 抑揚モデルは拒否する。
 	writeTestFile(t, filepath.Join(models, "b-v1.safetensors"), testSafetensors(`{"id":"b-v1","display_name":"B","kind":"prosody","language":"ja","license":"MIT","license_notices":"licenses/A.txt"}`))
-	if _, err := copyModelFiles(models, filepath.Join(root, "dist")); err == nil || !strings.Contains(err.Error(), "only support language") {
+	if _, err := copyModelFiles(models, filepath.Join(root, "dist")); err == nil || !strings.Contains(err.Error(), "do not support language") {
 		t.Fatalf("unsupported prosody safetensors: %v", err)
 	}
 }

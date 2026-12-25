@@ -73,8 +73,14 @@ func Parse(text, reading string, dictionary map[string]string) (linguistics.Utte
 	var morae []linguistics.Mora
 	for syllableIndex, raw := range syllables {
 		if raw == "|" {
+			kind := ""
+			if len(tokens) == len(syllables) {
+				kind = tokens[syllableIndex].pause
+			}
 			if len(morae) > 0 && !morae[len(morae)-1].Pause {
-				morae = append(morae, linguistics.Mora{Pause: true})
+				morae = append(morae, linguistics.Mora{Pause: true, PauseKind: kind})
+			} else if len(morae) > 0 {
+				morae[len(morae)-1].PauseKind = linguistics.StrongerPauseKind(morae[len(morae)-1].PauseKind, kind)
 			}
 			continue
 		}

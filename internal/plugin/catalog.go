@@ -14,6 +14,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/modelstore"
+	"github.com/yh2237/UtauTTS/internal/phoneprosody"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/safetensors"
 )
@@ -62,8 +63,10 @@ const EnglishProsodyID = "english-prosody-v6"
 var requiredModelRoles = []ModelRole{
 	{Kind: "prosody", Language: linguistics.LanguageJapanese, DefaultID: "frame-intonation-tcn-v12"},
 	{Kind: "prosody", Language: linguistics.LanguageEnglish, DefaultID: EnglishProsodyID},
+	{Kind: "prosody", Language: linguistics.LanguageChinese, DefaultID: "chinese-prosody-v1"},
 	{Kind: "timing", Language: linguistics.LanguageJapanese, DefaultID: "speech-timing-target-v1"},
 	{Kind: "acoustic", Language: linguistics.LanguageEnglish, DefaultID: "english-acoustic-v1"},
+	{Kind: "acoustic", Language: linguistics.LanguageChinese, DefaultID: "chinese-acoustic-v1"},
 }
 
 // RequiredModelRolesは、同梱またはインストールが必須のモデル用途を返す。
@@ -137,9 +140,8 @@ func DiscoverModels(directories []string) ([]Model, error) {
 					problems = append(problems, fmt.Errorf("load model %q: unsupported language %q", path, fields["language"]))
 					continue
 				}
-				// safetensorsの抑揚モデルは現行エンジンが扱える英語だけを受け付ける。
-				if kind == "prosody" && language != linguistics.LanguageEnglish {
-					problems = append(problems, fmt.Errorf("load model %q: prosody safetensors models only support language %q, got %q", path, linguistics.LanguageEnglish, language))
+				if kind == "prosody" && !phoneprosody.Supports(language) {
+					problems = append(problems, fmt.Errorf("load model %q: prosody safetensors models do not support language %q", path, language))
 					continue
 				}
 				priorityText := strings.TrimSpace(fields["default_priority"])
