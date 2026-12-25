@@ -488,7 +488,7 @@ test("synthesis requests preserve both pitch layers and the frame sample interva
   const synthesis = qmlScript("qt/qml/SynthesisRequest.js", { FlagUtils, UnitOverrides }, "synthesis");
   const host = {
     decodeSequence: QmlCore.decodeSequence, hasManualPitch: () => true,
-    hasManualMoraDurations: () => false, resolvedPhonemizer: () => "auto",
+    hasManualMoraDurations: () => false,
     normalizeMethod: value => value, normalizeAliasPolicy: value => value,
     effectiveRenderer: value => value,
     addSynthesisSettings() {}, appBackend: { dictionaryEntries: [] },

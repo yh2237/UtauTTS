@@ -748,20 +748,15 @@ function addUtterance(ctx, markDirty) {
     const suggestedLanguage = voice && voice.suggested_language
             ? QmlCore.normalizeLanguage(voice.suggested_language) : "";
     let language = suggestedLanguage || QmlCore.normalizeLanguage(host.defaultLanguage);
-    let method = "";
-    const availableMethod = availableMethodForLanguage(host, language);
-    if (availableMethod) {
-        method = host.normalizeMethod(host.defaultMethod(language, voice ? voice.id : ""), language);
-        if (!host.languageOptions(method).some(option => option.id === language && option.available))
-            method = availableMethod;
-    } else {
+    let method = availableMethodForLanguage(host, language);
+    if (!method) {
         const fallbackLanguage = QmlCore.normalizeLanguage(host.defaultLanguage);
         const fallbackMethod = availableMethodForLanguage(host, fallbackLanguage);
         if (fallbackMethod) {
             language = fallbackLanguage;
             method = fallbackMethod;
         } else {
-            method = host.normalizeMethod(host.defaultMethod(language, voice ? voice.id : ""), language);
+            method = host.normalizeMethod("", language);
         }
     }
     const phonemizer = "auto";

@@ -41,8 +41,7 @@ function run(ctx) {
                   "reference languages are inconsistent");
     if (error.length)
         return error;
-    error = check(host.current().phonemizer === "auto"
-                  && host.buildSynthesisRequest(host.current()).phonemizer !== "auto",
+    error = check(host.current().phonemizer === "auto",
                   "normal GUI defaults are incorrect");
     if (error.length)
         return error;
@@ -61,16 +60,6 @@ function run(ctx) {
                   "stretch adaptation settings were not injected into the request");
     if (error.length)
         return error;
-    for (let voiceIndex = 0; voiceIndex < host.appBackend.voicebanks.length; ++voiceIndex) {
-        const voice = host.appBackend.voicebanks[voiceIndex];
-        if (!voice.suggested_language || !voice.suggested_phonemizer)
-            continue;
-        error = check(host.resolvedPhonemizer(voice.suggested_language, "auto", voice.id)
-                      === voice.suggested_phonemizer,
-                      "automatic phoneme format detection failed");
-        if (error.length)
-            return error;
-    }
     const originalDefaultMoraDuration = host.appBackend.defaultMoraDuration;
     host.appBackend.setSynthesisSetting("mora_duration_ms", originalDefaultMoraDuration + 5);
     error = check(host.current().moraDuration === originalDefaultMoraDuration,

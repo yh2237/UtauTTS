@@ -241,14 +241,6 @@ QtObject {
         return method !== core.referenceMethod || core.referenceLanguages().indexOf(language) >= 0;
     }
 
-    function defaultMethod(language, voicebankId) {
-        const voice = core.voicebankById(voicebankId || "");
-        const recorded = String((voice || {}).suggested_language || language);
-        if (recorded !== language && core.referenceLanguages().indexOf(language) >= 0)
-            return core.referenceMethod;
-        return String(core.languageMethods(language)[0] || "");
-    }
-
     // 保存済みのプロジェクトには古い識別子が入っているため、今の名前へ直す。
     function normalizeMethod(method, language) {
         const value = method === "reference" ? core.referenceMethod : String(method || "");
@@ -297,16 +289,6 @@ QtObject {
                     id: model.id, display_name: model && model.display_name,
                     available: !!model && QmlCore.normalizeLanguage(model.language) === target
                 })));
-    }
-
-    function resolvedPhonemizer(language, phonemizer, voicebankId) {
-        if (phonemizer && phonemizer !== "auto")
-            return phonemizer;
-        const voice = core.voicebankById(voicebankId || "");
-        if (voice && String(voice.suggested_language || "") === language
-                && voice.suggested_phonemizer)
-            return String(voice.suggested_phonemizer);
-        return core.defaultPhonemizer(language);
     }
 
     function voicebankTypeOptions(id, selectedColor) {

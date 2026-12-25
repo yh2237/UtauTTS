@@ -1340,7 +1340,6 @@ ApplicationWindow {
 
     function defaultPhonemizer(language) { return core.defaultPhonemizer(language); }
 
-    function defaultMethod(language, voicebankId) { return core.defaultMethod(language, voicebankId); }
     function normalizeMethod(method, language) { return core.normalizeMethod(method, language); }
     function normalizeModelId(id, language) { return core.normalizeModelId(id, language); }
 
@@ -1352,8 +1351,6 @@ ApplicationWindow {
     function phonemizerOptions(language, method) { return core.phonemizerOptions(language, method); }
     function modelOptions(language) { return core.modelOptions(language); }
 
-    function resolvedPhonemizer(language, phonemizer, voicebankId) { return core.resolvedPhonemizer(language, phonemizer, voicebankId); }
-
     function analyzeUtterance(index) {
         textAnalysisTimer.stop();
         if (index < 0 || index >= utterances.count)
@@ -1362,9 +1359,7 @@ ApplicationWindow {
         if (!item.content.trim())
             return;
         window.appBackend.analyzeSpeech(item.content, item.utteranceId,
-                                        item.language,
-                                        window.resolvedPhonemizer(item.language, item.phonemizer,
-                                                                 item.voicebankId),
+                                        item.language, item.phonemizer,
                                         item.voicebankId || "");
     }
 

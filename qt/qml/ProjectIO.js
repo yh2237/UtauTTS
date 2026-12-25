@@ -53,7 +53,7 @@ function analysisInputHash(item, host, context) {
         context,
         item.content,
         item.language,
-        host.resolvedPhonemizer(item.language, item.phonemizer, item.voicebankId),
+        item.phonemizer,
         item.method,
         item.voicebankId,
         item.modelId,

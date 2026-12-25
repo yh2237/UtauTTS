@@ -223,7 +223,6 @@ Item {
                 compare(appWindow.phonemizerOptions("fr", appWindow.waveformMethod).filter(o => o.available).map(option => option.display_name),
                         ["auto", "fr-cvvc", "fr-syllable"]);
                 compare(appWindow.phonemizerOptions("en", appWindow.waveformMethod).filter(o => o.available)[1].display_name, "English ARPAsing");
-                compare(appWindow.resolvedPhonemizer("fr", "auto", ""), "fr-cvvc");
                 compare(appWindow.normalizeMethod("reference", "en"), "reference-matching");
                 compare(appWindow.normalizeMethod("reference-matching", "fr"), "waveform-synthesis");
                 compare(appWindow.normalizeMethod("", "es"), "reference-matching");
