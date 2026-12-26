@@ -36,11 +36,6 @@ function run(ctx) {
     error = checkNoteEditScroll(ctx.editorContent);
     if (error.length)
         return error;
-    const languages = host.languageOptions(host.referenceMethod).filter(option => option.available);
-    error = check(host.referenceLanguages().every(id => languages.some(option => option.id === id)),
-                  "reference languages are inconsistent");
-    if (error.length)
-        return error;
     error = check(host.current().phonemizer === "auto",
                   "normal GUI defaults are incorrect");
     if (error.length)

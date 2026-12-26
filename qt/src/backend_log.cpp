@@ -26,6 +26,15 @@ void Backend::clearLogs() {
     m_logLines.clear();
     emit logsChanged();
 }
+
+void Backend::setLogOperation(const QString &kind, const QString &state) {
+    if (m_logOperationKind == kind && m_logOperationState == state)
+        return;
+    m_logOperationKind = kind;
+    m_logOperationState = state;
+    emit logOperationChanged();
+}
+
 // Goエンジンは英語のメッセージだけを返す。UIは日本語なので、既知のメッセージを
 // パターンで分類して訳す。分類できないものは原文のまま出し、ログに残す。
 QString Backend::translateEngineError(const QString &message) {
@@ -60,12 +69,6 @@ QString Backend::translateEngineError(const QString &message) {
         return tr("言語が指定されていません");
     if (endsWith("voicebank_id is required"))
         return tr("音源が選択されていません");
-    if (detail.contains(QStringLiteral("method is required:")))
-        return tr("合成方法が指定されていません");
-    static const QRegularExpression unknownMethod(
-            QStringLiteral("unknown method \"(.+?)\":"));
-    if (const auto match = unknownMethod.match(detail); match.hasMatch())
-        return tr("合成方法「%1」は使えません").arg(match.captured(1));
 
     // 音源とモデル。
     if (endsWith("voicebank not found"))
@@ -105,18 +108,6 @@ QString Backend::translateEngineError(const QString &message) {
         if (end > 0)
             return tr("モデルファイル「%1」を読み込めません").arg(file.left(end));
     }
-    static const QRegularExpression referenceModelsMissing(
-            QStringLiteral("reference synthesis models are not installed in models/(.+)$"));
-    if (const auto match = referenceModelsMissing.match(detail); match.hasMatch())
-        return tr("参照合成のモデルが models/%1 にありません").arg(match.captured(1));
-    static const QRegularExpression referenceTTSMissing(
-            QStringLiteral("reference TTS \"(.+?)\" is not installed$"));
-    if (const auto match = referenceTTSMissing.match(detail); match.hasMatch())
-        return tr("参照TTS「%1」がインストールされていません").arg(match.captured(1));
-    static const QRegularExpression referenceUnavailable(
-            QStringLiteral("reference synthesis is not available for \"(.+?)\"$"));
-    if (const auto match = referenceUnavailable.match(detail); match.hasMatch())
-        return tr("%1 では参照合成を使えません").arg(match.captured(1));
 
     // 音源ZIPの取り込み。
     if (const QString archive = after("open voicebank archive: "); !archive.isEmpty())
@@ -131,10 +122,6 @@ QString Backend::translateEngineError(const QString &message) {
         return tr("音声が生成されませんでした");
     if (detail.contains(QStringLiteral("synthesis canceled: ")))
         return tr("合成を中止しました");
-
-    // 索引。
-    if (endsWith("reference indexes are building"))
-        return tr("参照索引を作成中です");
 
     // 分類できないものは原文のまま出し、訳せなかったことをログに残す。
     if (!m_loggedEngineErrors.contains(message)) {

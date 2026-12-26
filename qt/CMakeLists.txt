@@ -51,7 +51,6 @@ qt_add_executable(utautts
     src/backend_settings.cpp
     src/backend_engine.cpp
     src/backend_voicebank.cpp
-    src/backend_reference_index.cpp
     src/backend_export.cpp
     src/backend_update.cpp
     src/backend_dictionary.cpp
@@ -203,7 +202,6 @@ qt_add_qml_module(utautts
         qml/controls/ListFrame.qml
         qml/controls/SideList.qml
         qml/controls/PlaybackControls.qml
-        qml/controls/ReferenceIndexProgress.qml
         qml/controls/ParameterSlider.qml
         qml/controls/FlagLayerEditor.qml
         qml/controls/ToolComboBox.qml

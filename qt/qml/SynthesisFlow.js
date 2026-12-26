@@ -1,6 +1,5 @@
 .pragma library
 
-// 合成プレビュー・再生キュー・一括書き出し・参照索引の待機処理。
 // ctxはwindow・utterances・editorContent・player・dialogs・qt・platform・timers・dragTargetLoader・playingStateを持つ。
 
 function hasCurrentAudio(ctx) {
@@ -230,26 +229,6 @@ function flushProsodyPreviewRequest(ctx) {
             return;
         host.requestProsodyPreview(currentIndex);
     });
-}
-
-function showReferenceIndexDialog(ctx) {
-    const host = ctx.window;
-    if (host.metadataReloadActive)
-        return;
-    host.metadataReloadStage = "referenceIndex";
-    if (host.referenceIndexDialogShown)
-        return;
-    host.referenceIndexDialogShown = true;
-    ctx.dialogs.metadataReloadDialog.open();
-}
-
-function cancelActiveReferenceIndexes(ctx) {
-    const host = ctx.window;
-    const jobs = host.appBackend.referenceIndexJobs || [];
-    for (const job of jobs) {
-        if (job.state === "queued" || job.state === "building")
-            host.appBackend.cancelReferenceIndex(String(job.id));
-    }
 }
 
 function saveCurrentAudio(ctx, withSidecars, toExportDirectory) {

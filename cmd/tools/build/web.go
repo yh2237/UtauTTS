@@ -14,8 +14,6 @@ import (
 
 func cmdWebGo(root string, args []string) error {
 	fs := flag.NewFlagSet("web-go", flag.ContinueOnError)
-	referenceDir := os.Getenv("UTAUTTS_WEB_REFERENCE")
-	fs.StringVar(&referenceDir, "reference", referenceDir, "optional web reference ONNX directory to copy into web/dist/reference")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -43,39 +41,9 @@ func cmdWebGo(root string, args []string) error {
 	if err := copyFile(filepath.Join(goroot, "lib", "wasm", "wasm_exec.js"), filepath.Join(distDir, "wasm_exec.js")); err != nil {
 		return err
 	}
-	for _, js := range []string{"fs-shim.js", "openjtalk-bridge.js", "world-bridge.js", "reference-inference.js"} {
+	for _, js := range []string{"fs-shim.js", "openjtalk-bridge.js", "world-bridge.js"} {
 		if err := copyFile(filepath.Join(webDir, js), filepath.Join(distDir, js)); err != nil {
 			return err
-		}
-	}
-
-	ortDir := filepath.Join(distDir, "ort")
-	ortVerFile := filepath.Join(ortDir, "version")
-	curVer, _ := os.ReadFile(ortVerFile)
-	if !fileExists(filepath.Join(ortDir, "ort.wasm.min.js")) || !fileExists(filepath.Join(ortDir, "ort-wasm-simd-threaded.asyncify.wasm")) || strings.TrimSpace(string(curVer)) != ortVersion {
-		tmpTgz := filepath.Join(os.TempDir(), "onnxruntime-web-"+ortVersion+".tgz")
-		if err := downloadVerified(ortURL, tmpTgz, ortSHA256); err != nil {
-			return err
-		}
-		_ = os.RemoveAll(ortDir)
-		if err := os.MkdirAll(ortDir, 0o755); err != nil {
-			return err
-		}
-		if err := extractTarGz(tmpTgz, ortDir, 2, ortExtractFiles); err != nil {
-			_ = os.Remove(tmpTgz)
-			return fmt.Errorf("extracting onnxruntime-web: %w", err)
-		}
-		_ = os.Remove(tmpTgz)
-		if err := os.WriteFile(ortVerFile, []byte(ortVersion+"\n"), 0o644); err != nil {
-			return err
-		}
-	}
-
-	if referenceDir != "" {
-		refDst := filepath.Join(distDir, "reference")
-		_ = os.RemoveAll(refDst)
-		if err := copyDir(referenceDir, refDst); err != nil {
-			return fmt.Errorf("copying web reference models: %w", err)
 		}
 	}
 
@@ -455,12 +423,10 @@ func cmdWeb(root string, args []string) error {
 	fs := flag.NewFlagSet("web", flag.ContinueOnError)
 	skipBridges := false
 	skipQt := false
-	referenceDir := os.Getenv("UTAUTTS_WEB_REFERENCE")
 	qtWasmArg := ""
 	qtHostArg := ""
 	fs.BoolVar(&skipBridges, "skip-bridges", false, "skip rebuilding WORLD and Open JTalk WASM bridges")
 	fs.BoolVar(&skipQt, "skip-qt", false, "skip rebuilding Qt WebAssembly UI")
-	fs.StringVar(&referenceDir, "reference", referenceDir, "optional web reference ONNX directory")
 	fs.StringVar(&qtWasmArg, "qt-wasm", "", "Qt wasm kit directory")
 	fs.StringVar(&qtHostArg, "qt-host", "", "Qt host kit directory")
 	if err := fs.Parse(args); err != nil {
@@ -469,11 +435,7 @@ func cmdWeb(root string, args []string) error {
 
 	timer := newStepTimer()
 	timer.step("Build Go WASM")
-	goArgs := []string{}
-	if referenceDir != "" {
-		goArgs = append(goArgs, "-reference", referenceDir)
-	}
-	if err := cmdWebGo(root, goArgs); err != nil {
+	if err := cmdWebGo(root, nil); err != nil {
 		return err
 	}
 

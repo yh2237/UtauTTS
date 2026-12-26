@@ -19,12 +19,12 @@
 
 Developed by yh
 
-UTAUボイスバンクの原音接続とフレーム選択に、学習ベースのイントネーション調整を用いたTTS</source>
+UTAUボイスバンクの原音接続に、学習ベースのイントネーション調整を用いたTTS</source>
         <translation>UtauTTS %1
 
 Developed by yh
 
-UTAU 음원의 원음 연결과 프레임 선택에 학습 기반 억양 조정을 적용한 TTS</translation>
+UTAU 음원의 원음 연결에 학습 기반 억양 조정을 적용한 TTS</translation>
     </message>
     <message>
         <location line="+17"/>
@@ -109,37 +109,6 @@ UTAU 음원의 원음 연결과 프레임 선택에 학습 기반 억양 조정�
         <translation type="vanished">업데이터를 실행하지 못했습니다.</translation>
     </message>
     <message>
-        <location line="+385"/>
-        <source>索引を削除できませんでした</source>
-        <translation>색인을 삭제하지 못했습니다</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>Web版では参照索引を作成できません</source>
-        <translation>웹 버전에서는 참조 색인을 만들 수 없습니다</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>索引の作成を開始できませんでした</source>
-        <translation>색인 생성을 시작하지 못했습니다</translation>
-    </message>
-    <message>
-        <location line="+32"/>
-        <source>索引を作れませんでした: %1</source>
-        <translation>색인을 만들지 못했습니다: %1</translation>
-    </message>
-    <message>
-        <location line="+56"/>
-        <location line="+263"/>
-        <source>使用デバイス: %1</source>
-        <translation>사용 장치: %1</translation>
-    </message>
-    <message>
-        <location line="-252"/>
-        <source>索引を作成中: %1%</source>
-        <translation>색인 생성 중: %1%</translation>
-    </message>
-    <message>
         <source>Web版では設定フォルダを開けません</source>
         <translation type="vanished">웹 버전에서는 설정 폴더를 열지 못합니다</translation>
     </message>
@@ -187,11 +156,6 @@ UTAU 음원의 원음 연결과 프레임 선택에 학습 기반 억양 조정�
         <translation>음원을 추가했습니다.</translation>
     </message>
     <message>
-        <location line="+77"/>
-        <source>Web版では参照索引を作成できないため、波形合成で抑揚を予測します。</source>
-        <translation>웹 버전에서는 참조 색인을 만들 수 없으므로 파형 합성으로 억양을 예측합니다.</translation>
-    </message>
-    <message>
         <location line="+31"/>
         <source>プレビュー用の一時ディレクトリを作成できませんでした</source>
         <translation>미리 듣기용 임시 디렉터리를 만들지 못했습니다</translation>
@@ -201,12 +165,6 @@ UTAU 음원의 원음 연결과 프레임 선택에 학습 기반 억양 조정�
         <location line="+619"/>
         <source>音声合成を開始しました: %1</source>
         <translation>음성 합성을 시작했습니다: %1</translation>
-    </message>
-    <message>
-        <location line="-615"/>
-        <location line="+32"/>
-        <source>方式: %1</source>
-        <translation>방식: %1</translation>
     </message>
     <message>
         <location line="-22"/>
@@ -410,16 +368,6 @@ UTAU 음원의 원음 연결과 프레임 선택에 학습 기반 억양 조정�
         <translation>음원이 선택되지 않았습니다</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>合成方法が指定されていません</source>
-        <translation>합성 방식이 지정되지 않았습니다</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>合成方法「%1」は使えません</source>
-        <translation>합성 방식 &quot;%1&quot;은(는) 사용할 수 없습니다</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <source>音源が見つかりません</source>
         <translation>음원을 찾을 수 없습니다</translation>
@@ -451,21 +399,6 @@ UTAU 음원의 원음 연결과 프레임 선택에 학습 기반 억양 조정�
     </message>
     <message>
         <location line="+4"/>
-        <source>参照合成のモデルが models/%1 にありません</source>
-        <translation>models/%1에 참조 합성 모델이 없습니다</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>参照TTS「%1」がインストールされていません</source>
-        <translation>참조 TTS &quot;%1&quot;이(가) 설치되지 않았습니다</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>%1 では参照合成を使えません</source>
-        <translation>%1에서는 참조 합성을 사용할 수 없습니다</translation>
-    </message>
-    <message>
-        <location line="+4"/>
         <source>音源のZIPを開けませんでした: %1</source>
         <translation>음원 ZIP을 열지 못했습니다: %1</translation>
     </message>
@@ -488,11 +421,6 @@ UTAU 음원의 원음 연결과 프레임 선택에 학습 기반 억양 조정�
         <location line="+2"/>
         <source>合成を中止しました</source>
         <translation>합성을 중단했습니다</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>参照索引を作成中です</source>
-        <translation>참조 색인을 만드는 중입니다</translation>
     </message>
     <message>
         <location line="+5"/>

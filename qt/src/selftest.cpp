@@ -108,12 +108,9 @@ bool captureInterface(QObject *rootObject, QQuickWindow *window, QQuickWindow *s
     };
     for (const QVariant &language : languages) {
         selectLanguage(language);
-        for (const QVariant &method : language.toMap().value("methods").toList()) {
-            QMetaObject::invokeMethod(rootObject, "updateSpeechMethod", Q_ARG(QVariant, method));
-            settle();
-            window->grabWindow().save(output.filePath(QStringLiteral("speech-%1-%2.png").arg(
-                    language.toMap().value("id").toString(), method.toString())));
-        }
+        settle();
+        window->grabWindow().save(output.filePath(
+                QStringLiteral("speech-%1.png").arg(language.toMap().value("id").toString())));
     }
     selectLanguage(languages.first());
     settle();
@@ -153,7 +150,6 @@ bool captureInterface(QObject *rootObject, QQuickWindow *window, QQuickWindow *s
     for (const auto &[page, name] : {
              std::pair{1, QStringLiteral("settings-synthesis.png")},
              std::pair{2, QStringLiteral("settings-shortcuts.png")},
-             std::pair{3, QStringLiteral("settings-index.png")},
              std::pair{0, QStringLiteral("settings-behavior.png")}}) {
         settings->setProperty("currentPage", page);
         settle();
@@ -169,15 +165,6 @@ bool captureInterface(QObject *rootObject, QQuickWindow *window, QQuickWindow *s
             settings->grabWindow().save(output.filePath(QStringLiteral("settings-synthesis-%1.png").arg(index)));
         }
         tabs->setProperty("currentIndex", 0);
-        settings->setProperty("currentPage", 0);
-    }
-    if (QObject *table = settings->findChild<QObject *>(QStringLiteral("referenceIndexTable"))) {
-        settings->setProperty("currentPage", 3);
-        QMetaObject::invokeMethod(table, "sortBy", Q_ARG(QVariant, 3));
-        settle();
-        settings->grabWindow().save(output.filePath(QStringLiteral("settings-index-sorted.png")));
-        table->setProperty("sortColumn", -1);
-        QMetaObject::invokeMethod(table, "rebuildOrder");
         settings->setProperty("currentPage", 0);
     }
     settings->hide();
@@ -317,7 +304,7 @@ int runPerfBench(QObject *rootObject, int count) {
     for (int index = 0; index < count; ++index) {
         utterances.append(QVariantMap{
                 {"text", QStringLiteral("%1番目。").arg(index + 1) + sentences.at(index % sentences.size())},
-                {"language", "ja"}, {"voicebank_id", ""}, {"method", "waveform-synthesis"}});
+                {"language", "ja"}, {"voicebank_id", ""}});
     }
     const QVariantMap project{{"format", "utautts-project"}, {"format_version", 9},
                               {"utterances", utterances}, {"selected_index", 0}};
@@ -669,7 +656,7 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
 
     const QVariantMap commonRequest{
         {"request_id", "self-test-prosody"}, {"text", QStringLiteral("こんにちは")},
-        {"language", "ja"}, {"method", "waveform-synthesis"},
+        {"language", "ja"},
         {"voicebank_id", voicebankID}, {"model_id", modelID},
         {"alias_policy", "auto"}, {"tone", "C4"}, {"mora_duration_ms", 120},
         {"pause_duration_ms", 180}, {"intonation_strength", 1.0}, {"apply_pitch", true}

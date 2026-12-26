@@ -33,12 +33,11 @@ Item {
 
             function defaultLanguages() {
                 return [
-                    { id: "ja", methods: ["waveform-synthesis"], phonemizers: ["ja-kana"] },
-                    { id: "en", methods: ["waveform-synthesis", "reference-matching"],
-                      phonemizers: ["en-arpasing", "en-delta", "en-vccv", "en-cv"] },
-                    { id: "zh", methods: ["waveform-synthesis", "reference-matching"], phonemizers: ["zh-cvvc"] },
-                    { id: "es", methods: ["waveform-synthesis", "reference-matching"], phonemizers: ["es-syllable"] },
-                    { id: "pt", methods: ["reference-matching"], phonemizers: ["pt-syllable"] }
+                    { id: "ja", phonemizers: ["ja-kana"] },
+                    { id: "en", phonemizers: ["en-arpasing", "en-delta", "en-vccv", "en-cv"] },
+                    { id: "zh", phonemizers: ["zh-cvvc"] },
+                    { id: "es", phonemizers: ["es-syllable"] },
+                    { id: "pt", phonemizers: ["pt-syllable"] }
                 ];
             }
 
@@ -55,12 +54,6 @@ Item {
                 testBackend.voicebanks = [];
                 testBackend.models = [];
                 testBackend.languages = defaultLanguages();
-                testBackend.referenceProviders = [
-                    { id: "kokoro-en", language: "en", display_name: "Kokoro-82M" }
-                ];
-                testBackend.referenceIndexes = [];
-                testBackend.referenceIndexJobs = [];
-                testBackend.referenceIndexBuilding = false;
                 testBackend.defaultVoicebankId = "";
                 testBackend.defaultModelId = "none";
                 testBackend.removeUtteranceShortcut = "Delete";
@@ -116,7 +109,6 @@ Item {
                     content: "abc",
                     language: "ja",
                     phonemizer: "auto",
-                    method: "waveform-synthesis",
                     reading: "abc",
                     moraeJson: moraeJson(["a", "b", "c"]),
                     pointsJson: "[10,-20,30]",
@@ -208,7 +200,6 @@ Item {
                 testBackend.models = [{ id: "ja-model", display_name: "JA", language: "ja" }];
                 setFields(0, {
                     language: "ja",
-                    method: "waveform-synthesis",
                     modelId: "none",
                     phonemeOverridesJson: overrides,
                     autoPointsJson: "[1]",
@@ -257,7 +248,6 @@ Item {
                     content: "a",
                     language: "ja",
                     phonemizer: "ja-kana",
-                    method: "waveform-synthesis",
                     modelId: "ja-model",
                     phonemeOverridesJson: overrides
                 });
@@ -276,52 +266,6 @@ Item {
                 compare(model.get(0).phonemizer, "ja-kana");
                 compare(model.get(0).modelId, "ja-model");
                 compare(model.get(0).phonemeOverridesJson, overrides);
-            }
-
-            function test_sameLanguageMethodChangeKeepsModel() {
-                appWindow.addUtterance(false);
-                const model = appWindow.utterancesModel;
-                testBackend.models = [{ id: "en-model", display_name: "EN", language: "en" }];
-                setFields(0, {
-                    language: "en",
-                    phonemizer: "auto",
-                    method: "waveform-synthesis",
-                    modelId: "en-model"
-                });
-                appWindow.selectUtterance(0);
-                appWindow.updateSpeechMethod("reference-matching");
-                compare(model.get(0).method, "reference-matching");
-                compare(model.get(0).modelId, "en-model");
-            }
-
-            function test_methodFallbackPrefersVoicebankLanguage() {
-                appWindow.addUtterance(false);
-                const model = appWindow.utterancesModel;
-                testBackend.voicebanks = [
-                    { id: "en-bank", name: "EN", suggested_language: "en" },
-                    { id: "pt-bank", name: "PT", suggested_language: "pt" }
-                ];
-                setFields(0, {
-                    language: "pt",
-                    phonemizer: "auto",
-                    method: "reference-matching",
-                    voicebankId: "en-bank"
-                });
-                appWindow.selectUtterance(0);
-                appWindow.updateSpeechMethod("waveform-synthesis");
-                compare(model.get(0).language, "en");
-                compare(model.get(0).method, "waveform-synthesis");
-
-                setFields(0, {
-                    language: "pt",
-                    phonemizer: "auto",
-                    method: "reference-matching",
-                    voicebankId: "pt-bank"
-                });
-                appWindow.selectUtterance(0);
-                appWindow.updateSpeechMethod("waveform-synthesis");
-                compare(model.get(0).language, "ja");
-                compare(model.get(0).method, "waveform-synthesis");
             }
 
             function test_modelLanguageNormalization() {
@@ -352,7 +296,6 @@ Item {
             }
 
             function test_projectLoadAndCardAddValidateEnvironment() {
-                testBackend.referenceProviders = [];
                 testBackend.models = [
                     { id: "ja-1", display_name: "JA", language: "ja" },
                     { id: "en-1", display_name: "EN", language: "en" }
@@ -373,13 +316,11 @@ Item {
                 const model = appWindow.utterancesModel;
                 compare(model.count, 1);
                 compare(model.get(0).language, "en");
-                compare(model.get(0).method, "waveform-synthesis");
+                compare(appWindow.buildSynthesisRequest(model.get(0)).method, undefined);
                 compare(model.get(0).modelId, "en-1");
 
-                model.setProperty(0, "method", "reference-matching");
                 model.setProperty(0, "modelId", "ja-1");
                 appWindow.assignDefaultSynthesisSettings(true);
-                compare(model.get(0).method, "waveform-synthesis");
                 compare(model.get(0).modelId, "en-1");
 
                 testBackend.voicebanks = [
@@ -390,7 +331,6 @@ Item {
                 appWindow.selectedIndex = 0;
                 appWindow.addUtterance(false);
                 compare(model.get(0).language, "en");
-                compare(model.get(0).method, "waveform-synthesis");
                 compare(model.get(0).modelId, "en-1");
             }
 
@@ -405,7 +345,6 @@ Item {
                 setFields(0, {
                     language: "en",
                     phonemizer: "auto",
-                    method: "waveform-synthesis",
                     modelId: "none"
                 });
                 appWindow.selectUtterance(0);
@@ -464,14 +403,12 @@ Item {
                 const model = appWindow.utterancesModel;
                 setFields(0, {
                     language: "en",
-                    phonemizer: "auto",
-                    method: "waveform-synthesis"
+                    phonemizer: "auto"
                 });
                 appWindow.selectUtterance(0);
                 const languageCombo = findChild(appWindow.contentItem, "speechLanguageCombo");
-                const methodCombo = findChild(appWindow.contentItem, "methodCombo");
                 const modelCombo = findChild(appWindow.contentItem, "intonationModelCombo");
-                verify(languageCombo !== null && methodCombo !== null && modelCombo !== null);
+                verify(languageCombo !== null && modelCombo !== null);
                 wait(1);
                 compare(languageCombo.currentValue, "en");
 
@@ -480,10 +417,8 @@ Item {
                 wait(1);
                 compare(model.count, 0);
                 compare(languageCombo.currentIndex, -1);
-                compare(methodCombo.currentIndex, -1);
                 compare(modelCombo.currentIndex, -1);
                 verify(!languageCombo.enabled);
-                verify(!methodCombo.enabled);
                 verify(!modelCombo.enabled);
             }
         }

@@ -489,13 +489,13 @@ test("synthesis requests preserve both pitch layers and the frame sample interva
   const host = {
     decodeSequence: QmlCore.decodeSequence, hasManualPitch: () => true,
     hasManualMoraDurations: () => false,
-    normalizeMethod: value => value, normalizeAliasPolicy: value => value,
+    normalizeAliasPolicy: value => value,
     effectiveRenderer: value => value,
     addSynthesisSettings() {}, appBackend: { dictionaryEntries: [] },
   };
   const item = {
     content: "あ、い", reading: "ア、イ", applyPitch: true, autoFrameMs: 20,
-    method: "waveform-synthesis", pointsJson: "[100,999,-50]", pitchFramesJson: "[0,25,0]",
+    pointsJson: "[100,999,-50]", pitchFramesJson: "[0,25,0]",
     moraeJson: '[{"mora":"ア"},{"pause":true},{"mora":"イ"}]',
   };
   const manual = () => JSON.parse(JSON.stringify(synthesis(item, { host }).manual_pitch || null));
@@ -518,7 +518,7 @@ test("pitch history restores pitch application and the saved project state", () 
                       { pitchFramesJson: "[100]", manualPitchEdited: true }, {}]) {
     const item = {
       utteranceId: "a", content: "あ", language: "ja", phonemizer: "auto",
-      method: "waveform-synthesis", reading: "ア", moraeJson: '[{"mora":"ア"}]',
+      reading: "ア", moraeJson: '[{"mora":"ア"}]',
       pointsJson: "[0]", pitchFramesJson: "[]", moraDurationsJson: "[]", moraPositionsJson: "[]",
       autoPointsJson: "[]", autoPitchFramesJson: "[]", autoFrameMs: 10,
       autoMoraDurationsJson: "[]", autoMoraPositionsJson: "[]", phonemeOverridesJson: "[]",
@@ -623,7 +623,7 @@ test("shared controller does not display or play synthesis from an older revisio
   assert.equal(context.autoplayPreview, true);
 });
 
-test("Worker excludes internal cache and inference files from mirroring and stores utsp indexes and voice adaptations", async () => {
+test("Worker excludes the internal cache from mirroring and stores voice adaptations", async () => {
   const vfs = createVirtualFs();
   const messages = [];
   const stored = new Map();
@@ -642,178 +642,22 @@ test("Worker excludes internal cache and inference files from mirroring and stor
       },
     },
     utauttsWasm: { call() {
-      vfs.mountFile("/cache/UtauTTS/reference-index/babble/oto-babble-v1-abc/babble_000.wav", new Uint8Array([1, 2]));
-      vfs.mountFile("/tmp/utautts-inference/0-f16000-abc.f32", new Uint8Array([3, 4, 5, 6]));
-      vfs.mountFile("/cache/UtauTTS/reference-index/bank.utsp", new Uint8Array([9, 8, 7]));
+      vfs.mountFile("/cache/UtauTTS/other/a.wav", new Uint8Array([1, 2]));
       vfs.mountText("/cache/UtauTTS/voice-adaptation/bank.json", "{}");
-      vfs._unlink("/cache/UtauTTS/reference-index/stale.idx");
+      vfs._unlink("/cache/UtauTTS/voice-adaptation/stale.json");
       vfs.mountText("/tmp/output.wav", "wavdata");
       return '{"ok":true,"result":{}}';
     } },
   });
   const worker = source("qt/wasm/engine-worker.js");
   vm.runInContext(worker.slice(0, worker.indexOf("\ninit().catch(")), context);
-  vfs.mountFile("/cache/UtauTTS/reference-index/stale.idx", new Uint8Array([0]));
-  stored.set("https://utautts.invalid/index/stale.idx", new Response(new Uint8Array([0])));
-  vm.runInContext("virtualFs = testFs; referenceInference = {}; runtimePromise = Promise.resolve();", context);
+  vfs.mountText("/cache/UtauTTS/voice-adaptation/stale.json", "{}");
+  stored.set("https://utautts.invalid/voice-adaptation/stale.json", new Response("{}"));
+  vm.runInContext("virtualFs = testFs; runtimePromise = Promise.resolve();", context);
   await context.handleCall(1, "synthesize", "{}");
   const result = messages.find(message => message.type === "callResult");
   assert.deepEqual(Array.from(result.files, file => file.path), ["/tmp/output.wav"]);
-  assert.ok(stored.has("https://utautts.invalid/index/bank.utsp"));
-  assert.ok(stored.has("https://utautts.invalid/voice-adaptation/bank.json"));
-  assert.ok(!stored.has("https://utautts.invalid/index/stale.idx"));
-  assert.ok(!Array.from(stored.keys()).some(k => k.includes("babble")));
-});
-
-test("createReferenceInference routes multiple encoders and stitches Whisper PosInv 2s sliding windows", async () => {
-  const { createReferenceInference } = require("../reference-inference.js");
-  const vfs = createVirtualFs();
-  const sampleCount = 48000;
-  const wave = new Float32Array(sampleCount);
-  for (let i = 0; i < sampleCount; i++) wave[i] = Math.sin(i * 0.01);
-  const rawBytes = new Uint8Array(wave.buffer.slice(0));
-  vfs.mountFile("/tmp/utautts-inference/0-key1.f32", rawBytes.slice());
-  vfs.mountFile("/tmp/utautts-inference/1-key1.f32", rawBytes.slice());
-  vfs.mountFile("/tmp/utautts-inference/2-key1.f32", rawBytes.slice());
-
-  const loadedSessions = [];
-  const whisperInputs = [];
-  globalThis.ort = {
-    env: { wasm: {} },
-    Tensor: class { constructor(type, data, dims) { this.type = type; this.data = data; this.dims = dims; } },
-    InferenceSession: {
-      async create(bytes) {
-        const name = new TextDecoder().decode(bytes);
-        loadedSessions.push(name);
-        return {
-          async run(feeds) {
-            const audio = feeds.audio.data;
-            if (name === "whisper-small-l12-posinv.onnx") {
-              whisperInputs.push(Float32Array.from(audio));
-              const out = new Float32Array(50 * 768);
-              out.fill(whisperInputs.length);
-              return { features: { data: out, dims: [50, 768] } };
-            }
-            const dims = name === "wav2vec2-espeak-l20.onnx" ? 1024 : 768;
-            const out = new Float32Array(149 * dims).fill(dims);
-            return { features: { data: out, dims: [149, dims] } };
-          },
-        };
-      },
-    },
-  };
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async url => ({ ok: true, headers: { get: () => "0" }, body: { getReader() {
-    let sent = false;
-    return { async read() {
-      if (sent) return { done: true };
-      sent = true;
-      return { done: false, value: new TextEncoder().encode(String(url).replace("mock:/", "")) };
-    } };
-  } } });
-  try {
-    const inference = createReferenceInference({ baseURL: "mock:/", virtualFs: vfs, status() {} });
-    const logs = [];
-    let provided = null;
-    const call = (method, body) => {
-      assert.equal(method, "provideInference");
-      provided = JSON.parse(body);
-      return '{"ok":true}';
-    };
-    await inference.run([
-      { kind: "features", encoder_id: "wavlm-base-plus-l6", key: "key1", samples_path: "/tmp/utautts-inference/0-key1.f32" },
-      { kind: "features", encoder_id: "wav2vec2-espeak-l20", key: "key1", samples_path: "/tmp/utautts-inference/1-key1.f32" },
-      { kind: "features", encoder_id: "whisper-small-l12-posinv", key: "key1", samples_path: "/tmp/utautts-inference/2-key1.f32" },
-    ], call, logs);
-    assert.deepEqual(loadedSessions, ["wavlm6.onnx", "wav2vec2-espeak-l20.onnx", "whisper-small-l12-posinv.onnx"]);
-    assert.equal(whisperInputs.length, 3);
-    assert.equal(whisperInputs[0][7999], 0);
-    assert.ok(Math.abs(whisperInputs[0][8000] - wave[0]) < 1e-6);
-    assert.ok(Math.abs(whisperInputs[1][0] - wave[(50 - 25) * 320]) < 1e-6);
-    assert.ok(Math.abs(whisperInputs[2][0] - wave[(100 - 25) * 320]) < 1e-6);
-    assert.equal(provided.features.length, 3);
-    assert.deepEqual(provided.features.map(f => [f.encoder_id, f.key, f.frames, f.dims]), [
-      ["wavlm-base-plus-l6", "key1", 149, 768],
-      ["wav2vec2-espeak-l20", "key1", 149, 1024],
-      ["whisper-small-l12-posinv", "key1", 150, 768],
-    ]);
-    for (let i = 0; i < 3; i++) {
-      const whData = new Float32Array(vfs.readFile(provided.features[2].path).slice().buffer);
-      assert.equal(whData[(i * 50) * 768], i + 1);
-      assert.equal(vfs.readFile(`/tmp/utautts-inference/${i}-key1.f32`), null);
-    }
-  } finally {
-    delete globalThis.ort;
-    globalThis.fetch = originalFetch;
-  }
-});
-
-test("serveOrt prefers WebGPU when available and falls back to WASM per session on failure", async () => {
-  const loadedScripts = [];
-  const createCalls = [];
-  const sent = [];
-  const port = { postMessage(msg) { sent.push(msg); } };
-  const context = vm.createContext({
-    Uint8Array, Map, Object, Error, Boolean, String, Promise,
-    navigator: { hardwareConcurrency: 4, gpu: { async requestAdapter() { return {}; } } },
-    crossOriginIsolated: true,
-    importScripts(url) { loadedScripts.push(url); },
-    ort: {
-      env: { wasm: {} },
-      Tensor: class { constructor(type, data, dims) { this.type = type; this.data = data; this.dims = dims; } },
-      InferenceSession: {
-        async create(_bytes, opts) {
-          createCalls.push(opts.executionProviders);
-          if (opts.executionProviders[0] === "webgpu" && createCalls.length === 2) {
-            throw new Error("unsupported webgpu op");
-          }
-          return { async run() { return {}; } };
-        },
-      },
-    },
-    self: {},
-  });
-  vm.runInContext(source("web/reference-inference.js"), context);
-  context.serveOrt("https://example.test/ort/");
-  assert.deepEqual(loadedScripts, ["https://example.test/ort/ort.webgpu.min.js"]);
-  context.self.onmessage({ ports: [port] });
-  await port.onmessage({ data: { id: 1, op: "create", session: 0, bytes: new Uint8Array([1]).buffer } });
-  await port.onmessage({ data: { id: 2, op: "create", session: 1, bytes: new Uint8Array([2]).buffer } });
-  assert.deepEqual(createCalls.map(eps => Array.from(eps)), [["webgpu", "wasm"], ["webgpu", "wasm"], ["wasm"]]);
-  assert.equal(sent[0].outputs.provider, "webgpu");
-  assert.equal(sent[1].outputs.provider, "wasm");
-});
-
-test("Worker skips waveform prefetchSources for reference-matching and mounts prebuilt utsp indexes", async () => {
-  const vfs = createVirtualFs();
-  const calls = [], messages = [];
-  const context = vm.createContext({
-    importScripts() {}, console, Uint8Array, URL, Array, Promise, Response, testFs: vfs,
-    location: { href: "https://example.test/app/engine-worker.js" }, createUtauTTSAssetPaths,
-    self: { postMessage(message) { messages.push(message); } },
-    caches: { async open() { return { async put() {}, async delete() {} }; } },
-    async fetch(url) {
-      if (String(url).endsWith("indexes/manifest.json")) {
-        return { ok: true, async json() { return { indexes: ["prebuilt.utsp"] }; } };
-      }
-      if (String(url).endsWith("indexes/prebuilt.utsp")) {
-        return { ok: true, async arrayBuffer() { return new Uint8Array([5, 6, 7]).buffer; } };
-      }
-      return { ok: false, status: 404 };
-    },
-    utauttsWasm: {
-      call(method) {
-        calls.push(method);
-        return '{"ok":true,"result":{}}';
-      },
-    },
-  });
-  const worker = source("qt/wasm/engine-worker.js");
-  vm.runInContext(worker.slice(0, worker.indexOf("\ninit().catch(")), context);
-  vm.runInContext("virtualFs = testFs; referenceInference = {}; runtimePromise = Promise.resolve();", context);
-  await context.handleCall(1, "synthesize", JSON.stringify({ method: "reference-matching", language: "ja" }));
-  assert.deepEqual(calls, ["synthesize"]);
-  assert.deepEqual(Array.from(vfs.readFile("/cache/UtauTTS/reference-index/prebuilt.utsp")), [5, 6, 7]);
+  assert.deepEqual(Array.from(stored.keys()), ["https://utautts.invalid/voice-adaptation/bank.json"]);
 });
 
 test("Worker loads MT WORLD with and without legacy .worker.js", async () => {
@@ -1053,9 +897,6 @@ test("sync engine loader mounts bundled voicebank although Window XHR rejects re
   assert.equal(engine.goInstances[0].env.TMPDIR, "/tmp");
   assert.equal(engine.goInstances[0].env.XDG_CACHE_HOME, "/cache");
   assert.equal(engine.goRuns.length, 1);
-  assert.ok(!fetched.some(url => url.includes("/reference/")));
-  assert.equal(context.utauttsFs.readFile("/models/reference/inference.json"), null);
-  assert.equal(context.createReferenceInference, undefined);
 });
 
 test("sync engine loader warns and continues when voice manifest is unavailable", async () => {

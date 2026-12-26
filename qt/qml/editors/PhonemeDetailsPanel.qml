@@ -254,7 +254,7 @@ ColumnLayout {
     ColumnLayout {
         Layout.fillWidth: true
         spacing: 4
-        visible: editor.flagsEnabled && editor.selectedUnitIndex >= 0 && !!editor.selectedUnit
+        visible: editor.selectedUnitIndex >= 0 && !!editor.selectedUnit
                  && editor.flagDescriptors.length > 0
 
         RowLayout {

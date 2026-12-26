@@ -32,7 +32,6 @@ class Platform : public QObject {
     Q_PROPERTY(bool hasExternalTools READ hasExternalTools NOTIFY layoutChanged)
     Q_PROPERTY(bool hasFfmpegBackend READ hasFfmpegBackend NOTIFY layoutChanged)
     Q_PROPERTY(bool supportsUpdateCheck READ supportsUpdateCheck NOTIFY layoutChanged)
-    Q_PROPERTY(bool supportsReferenceIndexBuild READ supportsReferenceIndexBuild NOTIFY layoutChanged)
     Q_PROPERTY(QString name READ name NOTIFY layoutChanged)
 public:
     explicit Platform(QObject *parent = nullptr);
@@ -46,7 +45,6 @@ public:
     bool hasExternalTools() const;
     bool hasFfmpegBackend() const;
     bool supportsUpdateCheck() const;
-    bool supportsReferenceIndexBuild() const;
     QString name() const;
     Q_INVOKABLE void updateViewportWidth(qreal width);
     // セルフテストが、デスクトップ版でモバイルの画面を撮るのに使う。

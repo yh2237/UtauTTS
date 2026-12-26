@@ -19,12 +19,12 @@
 
 Developed by yh
 
-UTAUボイスバンクの原音接続とフレーム選択に、学習ベースのイントネーション調整を用いたTTS</source>
+UTAUボイスバンクの原音接続に、学習ベースのイントネーション調整を用いたTTS</source>
         <translation>UtauTTS %1
 
 Developed by yh
 
-UTAUボイスバンクの原音接続とフレーム選択に、学習ベースのイントネーション調整を用いたTTS</translation>
+UTAUボイスバンクの原音接続に、学習ベースのイントネーション調整を用いたTTS</translation>
     </message>
     <message>
         <location line="+17"/>
@@ -109,37 +109,6 @@ UTAUボイスバンクの原音接続とフレーム選択に、学習ベース�
         <translation type="vanished">アップデーターを起動できませんでした。</translation>
     </message>
     <message>
-        <location line="+385"/>
-        <source>索引を削除できませんでした</source>
-        <translation>索引を削除できませんでした</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>Web版では参照索引を作成できません</source>
-        <translation>Web版では参照索引を作成できません</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>索引の作成を開始できませんでした</source>
-        <translation>索引の作成を開始できませんでした</translation>
-    </message>
-    <message>
-        <location line="+32"/>
-        <source>索引を作れませんでした: %1</source>
-        <translation>索引を作れませんでした: %1</translation>
-    </message>
-    <message>
-        <location line="+56"/>
-        <location line="+263"/>
-        <source>使用デバイス: %1</source>
-        <translation>使用デバイス: %1</translation>
-    </message>
-    <message>
-        <location line="-252"/>
-        <source>索引を作成中: %1%</source>
-        <translation>索引を作成中: %1%</translation>
-    </message>
-    <message>
         <source>Web版では設定フォルダを開けません</source>
         <translation type="vanished">Web版では設定フォルダを開けません</translation>
     </message>
@@ -187,11 +156,6 @@ UTAUボイスバンクの原音接続とフレーム選択に、学習ベース�
         <translation>音源を追加しました。</translation>
     </message>
     <message>
-        <location line="+77"/>
-        <source>Web版では参照索引を作成できないため、波形合成で抑揚を予測します。</source>
-        <translation>Web版では参照索引を作成できないため、波形合成で抑揚を予測します。</translation>
-    </message>
-    <message>
         <location line="+31"/>
         <source>プレビュー用の一時ディレクトリを作成できませんでした</source>
         <translation>プレビュー用の一時ディレクトリを作成できませんでした</translation>
@@ -201,12 +165,6 @@ UTAUボイスバンクの原音接続とフレーム選択に、学習ベース�
         <location line="+619"/>
         <source>音声合成を開始しました: %1</source>
         <translation>音声合成を開始しました: %1</translation>
-    </message>
-    <message>
-        <location line="-615"/>
-        <location line="+32"/>
-        <source>方式: %1</source>
-        <translation>方式: %1</translation>
     </message>
     <message>
         <location line="-22"/>
@@ -410,16 +368,6 @@ UTAUボイスバンクの原音接続とフレーム選択に、学習ベース�
         <translation>音源が選択されていません</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>合成方法が指定されていません</source>
-        <translation>合成方法が指定されていません</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>合成方法「%1」は使えません</source>
-        <translation>合成方法「%1」は使えません</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <source>音源が見つかりません</source>
         <translation>音源が見つかりません</translation>
@@ -451,21 +399,6 @@ UTAUボイスバンクの原音接続とフレーム選択に、学習ベース�
     </message>
     <message>
         <location line="+4"/>
-        <source>参照合成のモデルが models/%1 にありません</source>
-        <translation>参照合成のモデルが models/%1 にありません</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>参照TTS「%1」がインストールされていません</source>
-        <translation>参照TTS「%1」がインストールされていません</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>%1 では参照合成を使えません</source>
-        <translation>%1 では参照合成を使えません</translation>
-    </message>
-    <message>
-        <location line="+4"/>
         <source>音源のZIPを開けませんでした: %1</source>
         <translation>音源のZIPを開けませんでした: %1</translation>
     </message>
@@ -488,11 +421,6 @@ UTAUボイスバンクの原音接続とフレーム選択に、学習ベース�
         <location line="+2"/>
         <source>合成を中止しました</source>
         <translation>合成を中止しました</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>参照索引を作成中です</source>
-        <translation>参照索引を作成中です</translation>
     </message>
     <message>
         <location line="+5"/>

@@ -95,8 +95,6 @@ ApplicationWindow {
     readonly property real defaultIntonationStrength: appBackend.defaultIntonationStrength
     readonly property real maxIntonationStrength: 8.0
     readonly property string defaultLanguage: core.defaultLanguage
-    readonly property string waveformMethod: core.waveformMethod
-    readonly property string referenceMethod: core.referenceMethod
     readonly property string projectDisplayName: {
         const name = window.projectFileName(window.displayPath(window.projectFile));
         return name.length ? name : window.translator.tr("main.untitled") + ".utautts";
@@ -114,8 +112,6 @@ ApplicationWindow {
     property bool metadataReloadActive: false
     property string metadataReloadStage: "voicebanks"
     property int flagRevision: 0
-    // 索引の作成中ダイアログは、作成が始まったときだけ開く。閉じたあとは開き直さない。
-    property bool referenceIndexDialogShown: false
     property var synthesisUnits: []
     property var synthesisWaveformMin: []
     property var synthesisWaveformMax: []
@@ -625,27 +621,6 @@ ApplicationWindow {
                 Qt.callLater(window.initializeIntonationLab);
         }
 
-        function onReferenceIndexJobFinished(jobId, voicebankName, state, error) {
-            if (state === "ready") {
-                window.showStatusNotice(window.translator.tr("log.referenceIndex.completed"));
-                return;
-            }
-            if (state === "canceled" || state === "failed") {
-                window.showStatusNotice(window.translator.tr(
-                    state === "canceled" ? "log.referenceIndex.canceled" : "log.referenceIndex.failed"));
-            }
-        }
-
-        function onReferenceIndexChanged() {
-            if (window.appBackend.referenceIndexBuilding) {
-                window.showReferenceIndexDialog();
-                return;
-            }
-            window.referenceIndexDialogShown = false;
-            if (!window.metadataReloadActive && window.metadataReloadStage === "referenceIndex")
-                dialogs.metadataReloadDialog.close();
-        }
-
         function onAnalysisChanged() {
             const requestId = window.appBackend.analysisRequestId;
             const sourceText = window.appBackend.analysisSourceText;
@@ -690,10 +665,6 @@ ApplicationWindow {
                 window.showStatusNotice(window.appBackend.error);
                 window.pendingProsodyInFlight = false;
                 window.pendingProsodyUtteranceId = "";
-                if (!window.metadataReloadActive && window.metadataReloadStage === "referenceIndex") {
-                    window.referenceIndexDialogShown = false;
-                    dialogs.metadataReloadDialog.close();
-                }
             }
             if (window.metadataReloadActive && window.appBackend.error.length) {
                 window.metadataReloadActive = false;
@@ -1340,15 +1311,11 @@ ApplicationWindow {
 
     function defaultPhonemizer(language) { return core.defaultPhonemizer(language); }
 
-    function normalizeMethod(method, language) { return core.normalizeMethod(method, language); }
     function normalizeModelId(id, language) { return core.normalizeModelId(id, language); }
 
-    function methodOptions() { return core.methodOptions(); }
+    function languageOptions() { return core.languageOptions(); }
 
-    function languageOptions(method) { return core.languageOptions(method); }
-    function referenceLanguages() { return core.referenceLanguages(); }
-
-    function phonemizerOptions(language, method) { return core.phonemizerOptions(language, method); }
+    function phonemizerOptions(language) { return core.phonemizerOptions(language); }
     function modelOptions(language) { return core.modelOptions(language); }
 
     function analyzeUtterance(index) {
@@ -1369,10 +1336,6 @@ ApplicationWindow {
 
     function updateVoicebank(voicebankId) {
         UtteranceEdit.updateVoicebank(window.editContext, voicebankId);
-    }
-
-    function updateSpeechMethod(method) {
-        UtteranceEdit.updateSpeechMethod(window.editContext, method);
     }
 
     function updateUtteranceField(name, value) {
@@ -1685,10 +1648,6 @@ ApplicationWindow {
         return UtteranceEdit.hasExportableText(window.editContext);
     }
 
-    function hasUstxExportableText() {
-        return UtteranceEdit.hasUstxExportableText(window.editContext);
-    }
-
     function startPlaybackQueue(startIndex) {
         SynthesisFlow.startPlaybackQueue(window.synthesisContext, startIndex);
     }
@@ -1742,14 +1701,6 @@ ApplicationWindow {
             host: window,
             voicebankFallback: editorContent.voiceCombo.currentValue
         });
-    }
-
-    function showReferenceIndexDialog() {
-        SynthesisFlow.showReferenceIndexDialog(window.synthesisContext);
-    }
-
-    function cancelActiveReferenceIndexes() {
-        SynthesisFlow.cancelActiveReferenceIndexes(window.synthesisContext);
     }
 
     function requestProsodyPreview(index) {

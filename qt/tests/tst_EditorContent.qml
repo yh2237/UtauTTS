@@ -326,7 +326,7 @@ Item {
                 const copy = model.get(1);
                 verify(copy.utteranceId !== source.utteranceId);
                 for (const key of ["content", "tone", "renderer", "resampler", "wavtool", "flagEntriesJson",
-                                   "phonemeOverridesJson", "voicebankId", "language", "method",
+                                   "phonemeOverridesJson", "voicebankId", "language",
                                    "moraDuration", "pauseDuration", "intonation", "applyPitch"])
                     compare(copy[key], source[key], key);
 
@@ -484,7 +484,7 @@ Item {
             function test_languageChangeDropsMoraEditsAndUndoRestoresThem() {
                 const model = appWindow.utterancesModel;
                 const edited = {
-                    language: "ja", phonemizer: "auto", method: "waveform-synthesis",
+                    language: "ja", phonemizer: "auto",
                     content: "あい", reading: "アイ",
                     moraeJson: JSON.stringify([{ mora: "あ", position: 0 }, { mora: "い", position: 1 }]),
                     pointsJson: "[100,-100]", pitchFramesJson: "[5,5,5]",
@@ -497,9 +497,8 @@ Item {
                 appWindow.selectUtterance(0);
                 verify(appWindow.buildSynthesisRequest(model.get(0)).manual_pitch !== undefined);
 
-                appWindow.updateSpeechMethod("reference-matching");
+                appWindow.updateSpeechLanguage("en", "auto");
                 const switched = model.get(0);
-                compare(switched.method, "reference-matching");
                 compare(switched.language, "en");
                 for (const key of ["moraeJson", "pointsJson", "pitchFramesJson", "moraDurationsJson",
                                    "moraPositionsJson", "autoPointsJson"])
@@ -522,14 +521,13 @@ Item {
                 try {
                     testBackend.models = [{id: "ja1", display_name: "Japanese", language: "ja"},
                                           {id: "en1", display_name: "English", language: "en"}];
-                    const model = manualTimingUtterance("waveform-synthesis", "ja");
+                    const model = manualTimingUtterance("ja");
                     tryCompare(combo, "count", 3);
                     combo.popup.open();
                     tryVerify(() => combo.popup.contentItem.itemAtIndex(2) !== null);
                     verify(!combo.popup.contentItem.itemAtIndex(2).enabled);
                     combo.popup.close();
                     appWindow.updateSpeechLanguage("en", "auto");
-                    compare(model.get(0).method, "waveform-synthesis");
                     compare(combo.model.map(o => o.id), ["none", "ja1", "en1"]);
                     tryVerify(() => combo.model[2].available && !combo.model[1].available);
                     combo.currentIndex = 0;
@@ -542,49 +540,10 @@ Item {
                 }
             }
 
-            function test_methodChangeKeepsMoraEdits() {
-                const model = manualTimingUtterance("waveform-synthesis", "en");
-                const method = findChild(appWindow.contentItem, "methodCombo");
-                tryCompare(method, "count", 2);
-                compare(method.currentValue, "waveform-synthesis");
-                model.setProperty(0, "phonemeOverridesJson", '[{"position":0,"role":"mora","volume":50}]');
-                appWindow.clearEditHistory();
-
-                appWindow.updateSpeechMethod("reference-matching");
-                compare(model.get(0).moraDurationsJson, "[100,200,120]");
-                compare(model.get(0).phonemeOverridesJson, "[]");
-                tryCompare(method, "currentValue", "reference-matching");
-                appWindow.undo();
-                compare(model.get(0).method, "waveform-synthesis");
-                compare(JSON.parse(model.get(0).phonemeOverridesJson).length, 1);
-                tryCompare(method, "currentValue", "waveform-synthesis");
-                verify(!appWindow.canUndo);
-            }
-
-            function test_voicebankKeepsSelectedMethod() {
-                const model = manualTimingUtterance("waveform-synthesis", "en");
-                const banks = testBackend.voicebanks;
-                const bankId = model.get(0).voicebankId;
-                testBackend.voicebanks = [{id: "ja-bank", name: "ja", suggested_language: "ja"},
-                                          {id: "en-bank", name: "en", suggested_language: "en"},
-                                          {id: "en-other", name: "en 2", suggested_language: "en"}];
-                appWindow.updateVoicebank("en-bank");
-                compare(model.get(0).method, "waveform-synthesis");
-                appWindow.updateVoicebank("ja-bank");
-                compare(model.get(0).method, "waveform-synthesis");
-                appWindow.updateVoicebank("en-bank");
-                compare(model.get(0).method, "waveform-synthesis");
-                appWindow.updateSpeechMethod("reference-matching");
-                appWindow.updateVoicebank("en-other");
-                compare(model.get(0).method, "reference-matching");
-                testBackend.voicebanks = banks;
-                model.setProperty(0, "voicebankId", bankId);
-            }
-
-            function manualTimingUtterance(method, language) {
+            function manualTimingUtterance(language) {
                 const model = appWindow.utterancesModel;
                 const values = {
-                    language: language, phonemizer: "auto", method: method, content: "あ、い", reading: "ア、イ",
+                    language: language, phonemizer: "auto", content: "あ、い", reading: "ア、イ",
                     moraeJson: JSON.stringify([{ mora: "あ", position: 0 }, { mora: "、", position: 1, pause: true },
                                                { mora: "い", position: 2 }]),
                     moraDurationsJson: "[100,200,120]", moraPositionsJson: "[0,100,300]",
@@ -597,7 +556,7 @@ Item {
             }
 
             function test_durationParametersScaleManualTiming() {
-                const model = manualTimingUtterance("waveform-synthesis", "ja");
+                const model = manualTimingUtterance("ja");
                 const pitchEditor = findChild(appWindow.contentItem, "pitchEditor");
                 appWindow.updateUtteranceField("moraDuration", 150);
                 compare(JSON.parse(model.get(0).moraDurationsJson), [125, 200, 150]);
@@ -606,15 +565,10 @@ Item {
                 appWindow.updateUtteranceField("pauseDuration", 90);
                 compare(JSON.parse(model.get(0).moraDurationsJson), [125, 100, 150]);
                 compare(JSON.parse(model.get(0).moraPositionsJson), [0, 125, 225]);
-
-                manualTimingUtterance("reference-matching", "en");
-                appWindow.updateUtteranceField("moraDuration", 60);
-                compare(JSON.parse(model.get(0).moraDurationsJson), [50, 100, 60]);
-                compare(JSON.parse(model.get(0).moraPositionsJson), [0, 50, 150]);
             }
 
             function test_rightMenuValuesUndo() {
-                const model = manualTimingUtterance("waveform-synthesis", "ja");
+                const model = manualTimingUtterance("ja");
                 const pitchEditor = findChild(appWindow.contentItem, "pitchEditor");
                 model.setProperty(0, "intonation", 4);
                 model.setProperty(0, "autoPointsJson", "[1,2,3]");
@@ -657,7 +611,7 @@ Item {
             }
 
             function test_parameterEditsResynthesize() {
-                manualTimingUtterance("waveform-synthesis", "ja");
+                manualTimingUtterance("ja");
                 testBackend.synthesisRequests = [];
                 testBackend.autoPreviewEnabled = true;
                 appWindow.updateUtteranceField("resampler", "changed");

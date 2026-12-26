@@ -19,12 +19,12 @@
 
 Developed by yh
 
-UTAUボイスバンクの原音接続とフレーム選択に、学習ベースのイントネーション調整を用いたTTS</source>
+UTAUボイスバンクの原音接続に、学習ベースのイントネーション調整を用いたTTS</source>
         <translation>UtauTTS %1
 
 Developed by yh
 
-Um TTS que aplica ajuste de entonação baseado em aprendizado à concatenação de amostras e à seleção de quadros de voicebanks UTAU</translation>
+Um TTS que aplica ajuste de entonação baseado em aprendizado à concatenação de amostras de voicebanks UTAU</translation>
     </message>
     <message>
         <location line="+17"/>
@@ -109,37 +109,6 @@ Atualize manualmente pela página da versão ou tente novamente mais tarde.</tra
         <translation type="vanished">Não foi possível iniciar o atualizador.</translation>
     </message>
     <message>
-        <location line="+385"/>
-        <source>索引を削除できませんでした</source>
-        <translation>Não foi possível excluir o índice</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>Web版では参照索引を作成できません</source>
-        <translation>A versão web não pode criar índices de referência</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>索引の作成を開始できませんでした</source>
-        <translation>Não foi possível começar a criar o índice</translation>
-    </message>
-    <message>
-        <location line="+32"/>
-        <source>索引を作れませんでした: %1</source>
-        <translation>Não foi possível criar o índice: %1</translation>
-    </message>
-    <message>
-        <location line="+56"/>
-        <location line="+263"/>
-        <source>使用デバイス: %1</source>
-        <translation>Dispositivo: %1</translation>
-    </message>
-    <message>
-        <location line="-252"/>
-        <source>索引を作成中: %1%</source>
-        <translation>Criando índice: %1%</translation>
-    </message>
-    <message>
         <source>Web版では設定フォルダを開けません</source>
         <translation type="vanished">A versão web não pode abrir a pasta de configurações</translation>
     </message>
@@ -187,11 +156,6 @@ Atualize manualmente pela página da versão ou tente novamente mais tarde.</tra
         <translation>Voicebank adicionado.</translation>
     </message>
     <message>
-        <location line="+77"/>
-        <source>Web版では参照索引を作成できないため、波形合成で抑揚を予測します。</source>
-        <translation>A versão web não pode criar índices de referência, então a entonação é prevista com síntese por forma de onda.</translation>
-    </message>
-    <message>
         <location line="+31"/>
         <source>プレビュー用の一時ディレクトリを作成できませんでした</source>
         <translation>Não foi possível criar o diretório temporário para a prévia</translation>
@@ -201,12 +165,6 @@ Atualize manualmente pela página da versão ou tente novamente mais tarde.</tra
         <location line="+619"/>
         <source>音声合成を開始しました: %1</source>
         <translation>Síntese iniciada: %1</translation>
-    </message>
-    <message>
-        <location line="-615"/>
-        <location line="+32"/>
-        <source>方式: %1</source>
-        <translation>Método: %1</translation>
     </message>
     <message>
         <location line="-22"/>
@@ -410,16 +368,6 @@ Atualize manualmente pela página da versão ou tente novamente mais tarde.</tra
         <translation>Nenhum voicebank foi selecionado</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>合成方法が指定されていません</source>
-        <translation>O método de síntese não foi definido</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>合成方法「%1」は使えません</source>
-        <translation>O método de síntese &quot;%1&quot; não está disponível</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <source>音源が見つかりません</source>
         <translation>O voicebank não foi encontrado</translation>
@@ -451,21 +399,6 @@ Atualize manualmente pela página da versão ou tente novamente mais tarde.</tra
     </message>
     <message>
         <location line="+4"/>
-        <source>参照合成のモデルが models/%1 にありません</source>
-        <translation>Os modelos de síntese de referência não estão em models/%1</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>参照TTS「%1」がインストールされていません</source>
-        <translation>O TTS de referência &quot;%1&quot; não está instalado</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>%1 では参照合成を使えません</source>
-        <translation>A síntese de referência não está disponível para %1</translation>
-    </message>
-    <message>
-        <location line="+4"/>
         <source>音源のZIPを開けませんでした: %1</source>
         <translation>Não foi possível abrir o ZIP do voicebank: %1</translation>
     </message>
@@ -488,11 +421,6 @@ Atualize manualmente pela página da versão ou tente novamente mais tarde.</tra
         <location line="+2"/>
         <source>合成を中止しました</source>
         <translation>A síntese foi cancelada</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>参照索引を作成中です</source>
-        <translation>Criando o índice de referência</translation>
     </message>
     <message>
         <location line="+5"/>

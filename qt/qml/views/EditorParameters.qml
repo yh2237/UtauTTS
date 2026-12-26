@@ -106,7 +106,6 @@ ScrollView {
                                               + parameterScroll.ScrollBar.vertical.width
     property alias voiceCombo: voiceCombo
     property alias speechLanguageCombo: speechLanguageCombo
-    property alias methodCombo: methodCombo
     property alias phonemizerCombo: phonemizerCombo
     property alias aliasPolicyCombo: aliasPolicyCombo
     property alias modelCombo: modelCombo
@@ -209,26 +208,6 @@ ScrollView {
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
             Label {
-                text: window.translator.tr("main.param.method")
-                font.pixelSize: editor.labelFontSize
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-            }
-            SpeechCombo {
-                id: methodCombo
-                objectName: "methodCombo"
-                Layout.fillWidth: true
-                Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
-                font.pixelSize: editor.controlFontSize
-                model: window.methodOptions()
-                onChosen: window.updateSpeechMethod(currentValue)
-            }
-        }
-
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Theme.spacingSmall
-            Label {
                 text: window.translator.tr("main.param.language")
                 font.pixelSize: editor.labelFontSize
                 elide: Text.ElideRight
@@ -240,7 +219,7 @@ ScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
                 font.pixelSize: editor.controlFontSize
-                model: window.languageOptions(editor.currentMethod)
+                model: window.languageOptions()
                 onChosen: {
                     if (currentValue !== editor.currentLanguage)
                         window.updateSpeechLanguage(currentValue, "auto");
@@ -353,7 +332,6 @@ ScrollView {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: !editor.referenceMatching
             Label {
                 text: window.translator.tr("main.param.pauseDuration")
                 font.pixelSize: editor.labelFontSize
@@ -379,7 +357,6 @@ ScrollView {
         }
         ParameterSlider {
             id: pauseSlider
-            visible: !editor.referenceMatching
             Layout.fillWidth: true
             Layout.preferredHeight: editor.mobileLayout ? editor.paramSliderHeight : implicitHeight
             from: 0
@@ -519,14 +496,13 @@ ScrollView {
                 Layout.fillWidth: true
                 Layout.preferredHeight: editor.mobileLayout ? editor.paramComboHeight : implicitHeight
                 font.pixelSize: editor.controlFontSize
-                model: window.phonemizerOptions(editor.currentLanguage, editor.currentMethod)
+                model: window.phonemizerOptions(editor.currentLanguage)
                 onChosen: window.updateUtteranceField("phonemizer", currentValue)
             }
         }
 
         ColumnLayout {
             Layout.fillWidth: true
-            visible: !editor.referenceMatching
             spacing: Theme.spacingSmall
             Label {
                 text: window.translator.tr("main.param.aliasPolicy")
@@ -549,7 +525,6 @@ ScrollView {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
-            visible: !editor.referenceMatching
             Label {
                 text: window.translator.tr("main.param.intonationModel")
                 font.pixelSize: editor.labelFontSize
@@ -570,9 +545,8 @@ ScrollView {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
-            visible: !editor.referenceMatching
-                     && (Platform.hasExternalTools
-                         || window.rendererOptionsFor(editor.currentRendererId).length > 1)
+            visible: Platform.hasExternalTools
+                     || window.rendererOptionsFor(editor.currentRendererId).length > 1
             Label {
                 text: window.translator.tr("main.param.renderer")
                 font.pixelSize: editor.labelFontSize
@@ -595,7 +569,7 @@ ScrollView {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
-            visible: !editor.referenceMatching && editor.currentRendererUsesTools
+            visible: editor.currentRendererUsesTools
             Label {
                 text: window.translator.tr("main.param.resampler")
                 font.pixelSize: editor.labelFontSize
@@ -617,7 +591,7 @@ ScrollView {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
-            visible: !editor.referenceMatching && editor.currentRendererUsesTools
+            visible: editor.currentRendererUsesTools
             Label {
                 text: window.translator.tr("main.param.wavtool")
                 font.pixelSize: editor.labelFontSize
@@ -639,7 +613,6 @@ ScrollView {
         ColumnLayout {
             Layout.fillWidth: true
             spacing: Theme.spacingSmall
-            visible: !editor.referenceMatching
 
             Label {
                 text: window.translator.tr("main.param.flags")
@@ -668,7 +641,6 @@ ScrollView {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: !editor.referenceMatching
             Layout.topMargin: Theme.spacing
             Label {
                 text: window.translator.tr("main.param.leadingPreutterance")
@@ -700,7 +672,6 @@ ScrollView {
         }
         ParameterSlider {
             id: leadingPreutteranceSlider
-            visible: !editor.referenceMatching
             Layout.fillWidth: true
             Layout.preferredHeight: editor.mobileLayout ? editor.paramSliderHeight : implicitHeight
             from: 0

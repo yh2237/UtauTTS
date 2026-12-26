@@ -102,7 +102,6 @@
     });
     const pendingCalls = new Set();
     let workerError = null;
-    let inferenceWorker = null;
 
     function complete(id, response) {
       pendingCalls.delete(id);
@@ -122,10 +121,6 @@
       if (workerError) return;
       workerError = String(message);
       worker.terminate();
-      if (inferenceWorker) {
-        inferenceWorker.terminate();
-        inferenceWorker = null;
-      }
       rejectReady(new Error(workerError));
       for (const id of Array.from(pendingCalls))
         complete(id, { ok: false, error: workerError });
@@ -140,22 +135,6 @@
       if (data.type === "error") {
         console.error("engine worker:", data.message);
         failWorker(data.message);
-        return;
-      }
-      if (data.type === "needInferencePort") {
-        try {
-          // 参照照合の推論はページから作ったWorkerで動かす（reference-inference.jsのserveOrt）。
-          const channel = new MessageChannel();
-          const source = "importScripts(" + JSON.stringify(ENGINE_BASE + "reference-inference.js") + "); serveOrt(" +
-            JSON.stringify(ENGINE_BASE + "ort/") + ");";
-          inferenceWorker = new Worker(URL.createObjectURL(new Blob([source], { type: "text/javascript" })));
-          inferenceWorker.onerror = event => failWorker((event && event.message) || "inference worker error");
-          inferenceWorker.onmessageerror = () => failWorker("inference worker message could not be decoded");
-          inferenceWorker.postMessage(null, [channel.port1]);
-          worker.postMessage({ type: "inferencePort", port: channel.port2 }, [channel.port2]);
-        } catch (error) {
-          failWorker(error);
-        }
         return;
       }
       if (data.type === "status") {

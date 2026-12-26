@@ -27,7 +27,7 @@
 namespace {
 
 const QByteArrayList metadataMethods{
-    "voicebanks", "models", "languages", "settings", "referenceProviders", "renderers",
+    "voicebanks", "models", "languages", "settings", "renderers",
 };
 const QByteArrayList metadataReloadStages{"voicebanks", "models", "settings"};
 
@@ -92,16 +92,15 @@ void Backend::initialize() {
     finishInitialization(initializeEngine(platformNativeConfig()));
 }
 
-bool Backend::finishInitialization(const QVariantMap &metadata) {
+void Backend::finishInitialization(const QVariantMap &metadata) {
     if (metadata.contains(QStringLiteral("_error"))) {
         setEngineError(metadata);
-        return false;
+        return;
     }
     m_handle = static_cast<uintptr_t>(metadata.value(QStringLiteral("_handle")).toULongLong());
     emit connectedChanged();
     applyMetadata(metadata);
     setError(m_startupMigrationError);
-    return true;
 }
 
 void Backend::initializeAsync() {
@@ -141,8 +140,7 @@ void Backend::initializeAsync() {
                 }
             });
     connect(watcher, &QFutureWatcher<QVariantMap>::finished, this, [this, watcher]() {
-        if (finishInitialization(watcher->result()))
-            startReferenceIndexTracking();
+        finishInitialization(watcher->result());
         setBusy(false);
         startupTrace("backend metadata applied");
         watcher->deleteLater();
@@ -272,7 +270,6 @@ void Backend::applyMetadata(const QVariantMap &metadata) {
     m_settingDefinitions = metadata.value("settings").toList();
     for (const QVariant &problem : metadata.value("problems").toList())
         appendLog(problem.toString());
-    m_referenceProviders = metadata.value("reference_providers").toList();
     applyRendererCatalog(metadata);
     const auto containsId = [](const QVariantList &items, const QString &id) {
         return std::any_of(items.cbegin(), items.cend(), [&id](const QVariant &item) {
@@ -408,20 +405,10 @@ void Backend::synthesize(const QVariantMap &input) {
     request.insert("output_path", outputPath);
     setLogOperation(QStringLiteral("synthesis"), QStringLiteral("running"));
     appendLog(tr("音声合成を開始しました: %1").arg(request.value("text").toString()));
-    // 方式が要求に入っていれば、合成を始める前に出す。空なら言語で決まるので完了時に出す。
-    const QString requestedMethod = request.value("method").toString();
-    const auto methodName = [](const QString &method) {
-        if (method == QStringLiteral("waveform-synthesis")) return tr("波形合成");
-        if (method == QStringLiteral("reference-matching")) return tr("参照照合");
-        return method;
-    };
-    if (!requestedMethod.isEmpty())
-        appendLog(tr("方式: %1").arg(methodName(requestedMethod)));
     m_synthesisCancelRequested = false;
     setBusy(true);
     setError({});
-    startReferenceIndexTracking();
-    callAsync("synthesize", request, [this, outputPath, previewText, cacheKey, requestedMethod, requestedModelId, methodName](const QVariantMap &result) {
+    callAsync("synthesize", request, [this, outputPath, previewText, cacheKey, requestedModelId](const QVariantMap &result) {
                 const bool canceled = std::exchange(m_synthesisCancelRequested, false);
                 setBusy(false);
                 if (result.contains("_error") && canceled) {
@@ -449,14 +436,6 @@ void Backend::synthesize(const QVariantMap &input) {
                         if (!text.isEmpty())
                             appendLog(text);
                     }
-                    const QString method = result.value("method").toString();
-                    if (requestedMethod.isEmpty() && !method.isEmpty())
-                        appendLog(tr("方式: %1").arg(methodName(method)));
-                    const QString device = result.value("feature_device").toString();
-                    if (!device.isEmpty() && device != m_synthesisDevice) {
-                        m_synthesisDevice = device;
-                        appendLog(tr("使用デバイス: %1").arg(device));
-                    }
                     if (platformIsAndroid()) {
                         qInfo().noquote() << "UtauTTS synthesis completed"
                                           << "model_id=" + requestedModelId
@@ -468,8 +447,6 @@ void Backend::synthesize(const QVariantMap &input) {
                     setLogOperation(QStringLiteral("synthesis"), QStringLiteral("completed"));
                     emit previewReady();
                 }
-                if (m_referenceIndexBuilding || m_referenceIndexBuildPending)
-                    startReferenceIndexTracking();
             });
 }
 

@@ -25,7 +25,6 @@ Item {
     property string resamplerId: ""
     property var flagDescriptors: []
     property var baseFlagEntries: []
-    property bool flagsEnabled: true
     // 編集中の発話のID。
     property string targetKey: ""
     property var selectedUnitIndices: []
@@ -125,8 +124,8 @@ Item {
     readonly property real autoScrollEdge: 40
     readonly property real pixelsPerMs: root.timingEditor && root.timingEditor.durationScale > 0
             ? root.timingEditor.durationScale : 0.5
-    readonly property var numericalFrameDescriptors: root.flagsEnabled ? FlagUtils.filterDescriptorsByScope(
-            root.flagDescriptors, "frame").filter(d => d && String(d.type || "numerical") === "numerical") : []
+    readonly property var numericalFrameDescriptors: FlagUtils.filterDescriptorsByScope(
+            root.flagDescriptors, "frame").filter(d => d && String(d.type || "numerical") === "numerical")
     readonly property var exprLanes: {
         const lanes = [
             {key: "pitch_factor", code: "PIT"},

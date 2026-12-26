@@ -383,10 +383,6 @@ bool Platform::supportsUpdateCheck() const {
     return isDesktop();
 }
 
-bool Platform::supportsReferenceIndexBuild() const {
-    return isDesktop();
-}
-
 QString Platform::name() const {
     if (!m_testPlatform.isEmpty())
         return m_testPlatform;

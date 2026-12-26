@@ -70,7 +70,7 @@ function updateUnitFlags(ctx, targets, before, after) {
     host.scheduleAutoPreview();
 }
 
-function updateSpeechLanguage(ctx, language, phonemizer, method) {
+function updateSpeechLanguage(ctx, language, phonemizer) {
     const host = ctx.window;
     const utterances = ctx.utterances;
     if (!utterances.count)
@@ -79,13 +79,11 @@ function updateSpeechLanguage(ctx, language, phonemizer, method) {
     const targetLanguage = QmlCore.normalizeLanguage(language);
     if (QmlCore.normalizeLanguage(item.language) === targetLanguage)
         return;
-    const nextMethod = method || host.normalizeMethod(item.method, targetLanguage);
-    if (!host.languageOptions(nextMethod).some(option => option.id === targetLanguage && option.available))
+    if (!host.languageOptions().some(option => option.id === targetLanguage))
         return;
     host.beginHistoryChange("speech:" + item.utteranceId, true);
     utterances.setProperty(host.selectedIndex, "language", targetLanguage);
     utterances.setProperty(host.selectedIndex, "phonemizer", phonemizer);
-    utterances.setProperty(host.selectedIndex, "method", nextMethod);
     utterances.setProperty(host.selectedIndex, "modelId", host.defaultModelIdForLanguage(targetLanguage));
     utterances.setProperty(host.selectedIndex, "reading", "");
     utterances.setProperty(host.selectedIndex, "moraeJson", "[]");
@@ -126,30 +124,6 @@ function updateVoicebank(ctx, voicebankId) {
     });
 }
 
-function updateSpeechMethod(ctx, method) {
-    const host = ctx.window;
-    if (!ctx.utterances.count)
-        return;
-    const item = current(ctx);
-    const language = QmlCore.normalizeLanguage(item.language);
-    const available = host.languageOptions(method).filter(option => option.available);
-    if (!available.length || host.normalizeMethod(item.method, language) === method)
-        return;
-    if (!available.some(option => option.id === language)) {
-        const voice = host.voicebankById(item.voicebankId) || host.defaultVoicebank();
-        const suggested = voice && voice.suggested_language
-                ? QmlCore.normalizeLanguage(voice.suggested_language) : "";
-        const preferred = available.find(option => option.id === suggested) || available[0];
-        updateSpeechLanguage(ctx, preferred.id, "auto", method);
-        return;
-    }
-    host.groupHistoryChange("speech:" + item.utteranceId, function() {
-        updateUtteranceField(ctx, "method", method);
-    });
-    host.clearSynthesisView();
-    ctx.qt.callLater(function() { syncSpeechCombos(ctx); });
-}
-
 function syncSpeechCombos(ctx) {
     const host = ctx.window;
     const editorContent = ctx.editorContent;
@@ -158,7 +132,6 @@ function syncSpeechCombos(ctx) {
         selectCombo(editorContent.voiceCombo, "");
         selectCombo(editorContent.colorCombo, "");
         selectCombo(editorContent.speechLanguageCombo, "");
-        selectCombo(editorContent.methodCombo, "");
         selectCombo(editorContent.phonemizerCombo, "");
         selectCombo(editorContent.aliasPolicyCombo, "");
         selectCombo(editorContent.modelCombo, "");
@@ -167,7 +140,6 @@ function syncSpeechCombos(ctx) {
     }
     const language = item.language;
     selectCombo(editorContent.speechLanguageCombo, language);
-    selectCombo(editorContent.methodCombo, host.normalizeMethod(item.method, language));
     selectCombo(editorContent.phonemizerCombo, item.phonemizer || host.defaultPhonemizer(language));
     selectCombo(editorContent.modelCombo, item.modelId);
     editorContent.syncRendererControls();
@@ -192,7 +164,7 @@ function updateUtteranceField(ctx, name, value) {
         utterances.setProperty(host.selectedIndex, "moraPositionsJson", JSON.stringify(timing.positions));
     }
     utterances.setProperty(host.selectedIndex, name, value);
-    if (["voicebankId", "method", "modelId", "aliasPolicy", "phonemizer", "tone", "color", "moraDuration",
+    if (["voicebankId", "modelId", "aliasPolicy", "phonemizer", "tone", "color", "moraDuration",
          "pauseDuration", "intonation", "applyPitch"].indexOf(name) >= 0)
         clearAutomaticProsody(ctx, host.selectedIndex);
     if (name === "moraDuration")
@@ -200,7 +172,7 @@ function updateUtteranceField(ctx, name, value) {
     else if (name === "pauseDuration")
         editorContent.pitchEditor.defaultPauseDuration = value;
     markUtteranceDirty(ctx, host.selectedIndex);
-    if (["method", "aliasPolicy", "phonemizer"].indexOf(name) >= 0)
+    if (["aliasPolicy", "phonemizer"].indexOf(name) >= 0)
         utterances.setProperty(host.selectedIndex, "phonemeOverridesJson", "[]");
     if (name === "phonemizer" || name === "voicebankId") {
         utterances.setProperty(host.selectedIndex, "reading", "");
@@ -209,7 +181,7 @@ function updateUtteranceField(ctx, name, value) {
     }
     if (["renderer", "resampler", "wavtool"].indexOf(name) >= 0)
         host.flagRevision += 1;
-    if (["voicebankId", "method", "aliasPolicy", "modelId", "tone", "color", "moraDuration",
+    if (["voicebankId", "aliasPolicy", "modelId", "tone", "color", "moraDuration",
          "pauseDuration", "intonation", "applyPitch"].indexOf(name) >= 0) {
         host.requestMissingProsodyPreview(host.selectedIndex);
     }
@@ -217,7 +189,6 @@ function updateUtteranceField(ctx, name, value) {
 }
 
 // ノートを動かすと全モーラの長さを手動で持つ。モーラ長と休止の長さを変えたら、その比で手動の長さも伸縮する。
-// 参照照合のモーラ長は話速なので、休止も伸縮する。
 function scaledManualTiming(ctx, item, name, previous, value) {
     const host = ctx.window;
     if (!host.hasManualMoraDurations(item) || !(value >= 0))
@@ -227,10 +198,9 @@ function scaledManualTiming(ctx, item, name, previous, value) {
     if (!morae.length || durations.length !== morae.length)
         return null;
     const editor = ctx.editorContent.pitchEditor;
-    const speed = host.normalizeMethod(item.method, item.language) === host.referenceMethod;
     const scaled = durations.map((duration, index) => {
         const pause = !!morae[index].pause;
-        if (!(Number(duration) > 0) || (name === "moraDuration" ? pause && !speed : !pause))
+        if (!(Number(duration) > 0) || (name === "moraDuration" ? pause : !pause))
             return duration;
         const next = previous > 0 ? Number(duration) * value / previous : value;
         return Math.max(editor.minimumDurationAt(index), Math.min(editor.maximumDurationAt(index), next));
@@ -356,7 +326,6 @@ function applyAutomaticFramePitch(ctx, index, automaticFrames, frameMs) {
     const item = utterances.get(index);
     const step = Number(frameMs) > 0 ? Number(frameMs) : 10;
     const previousStep = Number(item.autoFrameMs) > 0 ? Number(item.autoFrameMs) : 10;
-    // 描いた線は自動の曲線と同じ間隔で持つ。方式によって間隔が違う（参照照合は 5 ms）ので、変わったら同じ時刻に並べ直す。
     let manualFrames = null;
     if (step !== previousStep) {
         const frames = host.decodeSequence(item.pitchFramesJson);
@@ -732,33 +701,14 @@ function resetLeadingPreutterance(ctx) {
     updateUtteranceField(ctx, "leadingPreutterance", value);
 }
 
-function availableMethodForLanguage(host, language) {
-    const target = QmlCore.normalizeLanguage(language);
-    for (const method of [host.waveformMethod, host.referenceMethod]) {
-        if (host.languageOptions(method).some(option => option.id === target && option.available))
-            return method;
-    }
-    return "";
-}
-
 function addUtterance(ctx, markDirty) {
     const host = ctx.window;
     const utterances = ctx.utterances;
     const voice = host.defaultVoicebank();
     const suggestedLanguage = voice && voice.suggested_language
             ? QmlCore.normalizeLanguage(voice.suggested_language) : "";
-    let language = suggestedLanguage || QmlCore.normalizeLanguage(host.defaultLanguage);
-    let method = availableMethodForLanguage(host, language);
-    if (!method) {
-        const fallbackLanguage = QmlCore.normalizeLanguage(host.defaultLanguage);
-        const fallbackMethod = availableMethodForLanguage(host, fallbackLanguage);
-        if (fallbackMethod) {
-            language = fallbackLanguage;
-            method = fallbackMethod;
-        } else {
-            method = host.normalizeMethod("", language);
-        }
-    }
+    const language = host.languageOptions().some(option => option.id === suggestedLanguage)
+            ? suggestedLanguage : QmlCore.normalizeLanguage(host.defaultLanguage);
     const phonemizer = "auto";
     const defaultFlagEntries = FlagUtils.decodeEntries(host.appBackend.defaultFlagEntries);
     const id = host.nextUtteranceId;
@@ -768,7 +718,6 @@ function addUtterance(ctx, markDirty) {
         content: "",
         language: language,
         phonemizer: phonemizer,
-        method: method,
         reading: "",
         moraeJson: "[]",
         pointsJson: "[]",
@@ -909,15 +858,6 @@ function hasExportableText(ctx) {
     return false;
 }
 
-function hasUstxExportableText(ctx) {
-    for (let index = 0; index < ctx.utterances.count; ++index) {
-        const item = ctx.utterances.get(index);
-        if (item.method === ctx.window.waveformMethod && (item.reading.length || item.content.trim().length))
-            return true;
-    }
-    return false;
-}
-
 function markUtteranceDirty(ctx, index, markProject) {
     const host = ctx.window;
     if (index < 0 || index >= ctx.utterances.count)
@@ -949,14 +889,12 @@ function assignDefaultVoicebank(ctx, suppressDirty) {
         } else if (!item.voicebankId) {
             utterances.setProperty(i, "voicebankId", voice.id);
             utterances.setProperty(i, "imagePath", voice.image_path || "");
-            const method = host.normalizeMethod(item.method, item.language);
             const suggested = voice.suggested_language
                     ? QmlCore.normalizeLanguage(voice.suggested_language) : "";
             if (!String(item.content || "").trim().length && suggested
-                    && host.languageOptions(method).some(o => o.available && o.id === suggested)) {
+                    && host.languageOptions().some(o => o.id === suggested)) {
                 utterances.setProperty(i, "language", suggested);
                 utterances.setProperty(i, "phonemizer", "auto");
-                utterances.setProperty(i, "method", method);
                 utterances.setProperty(i, "modelId", host.defaultModelIdForLanguage(suggested));
             }
             markUtteranceDirty(ctx, i, suppressDirty !== true);
@@ -973,11 +911,6 @@ function assignDefaultSynthesisSettings(ctx, suppressDirty) {
     for (let index = 0; index < utterances.count; ++index) {
         const item = utterances.get(index);
         let changed = false;
-        const method = host.normalizeMethod(item.method, item.language);
-        if (item.method !== method) {
-            utterances.setProperty(index, "method", method);
-            changed = true;
-        }
         const currentModelId = String(item.modelId || "");
         let modelId = currentModelId;
         if (currentModelId === "none") {

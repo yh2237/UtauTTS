@@ -31,7 +31,6 @@ void Backend::reloadVoicebanks() {
             m_voicebanks = result.value("voicebanks").toList();
             applyRendererCatalog(result.value(QStringLiteral("renderers")).toMap());
             emit metadataChanged();
-            startReferenceIndexTracking();
         }
     });
 }
@@ -209,7 +208,6 @@ void Backend::installVoicebankArchives(const QVariantList &archives) {
             }
             m_voicebanks = result.value("voicebanks").toList();
             emit metadataChanged();
-            startReferenceIndexTracking();
             appendLog(tr("音源を追加しました。"));
             setLogOperation(QStringLiteral("voicebankInstall"), QStringLiteral("completed"));
             if (platformIsWeb()) {

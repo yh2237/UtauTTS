@@ -531,25 +531,7 @@ Item {
 
             LabeledProgressBar {
                 Layout.fillWidth: true
-                from: 0
-                to: 1
-                indeterminate: root.host.metadataReloadStage !== "referenceIndex"
-                value: root.host.appBackend.referenceIndexProgress
-                text: root.host.metadataReloadStage === "referenceIndex"
-                      ? Math.round(root.host.appBackend.referenceIndexProgress * 100) + "%"
-                      : ""
-            }
-
-            Button {
-                Layout.fillWidth: root.compact
-                Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
-                Layout.alignment: root.compact ? Qt.AlignVCenter : Qt.AlignRight
-                font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
-                visible: root.host.metadataReloadStage === "referenceIndex"
-                enabled: (root.host.appBackend.referenceIndexJobs || []).some(
-                    job => job.state === "queued" || job.state === "building")
-                text: root.host.translator.tr("common.cancel")
-                onClicked: root.host.cancelActiveReferenceIndexes()
+                indeterminate: true
             }
         }
     }

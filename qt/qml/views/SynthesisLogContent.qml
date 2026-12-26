@@ -15,8 +15,6 @@ ColumnLayout {
     readonly property string headerKey: {
         const kind = content.backend.logOperationKind;
         const state = content.backend.logOperationState;
-        if (kind === "referenceIndex")
-            return "log.referenceIndex." + state;
         if (kind === "voicebankInstall")
             return "log.voicebankInstall." + state;
         if (kind === "synthesis")

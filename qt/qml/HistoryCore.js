@@ -8,7 +8,6 @@ function historyUtterance(item) {
         content: item.content,
         language: item.language,
         phonemizer: item.phonemizer,
-        method: item.method,
         reading: item.reading,
         moraeJson: item.moraeJson,
         pointsJson: item.pointsJson,
@@ -49,7 +48,6 @@ function savedUtteranceItem(saved) {
         content: String(saved.content || ""),
         language: String(saved.language || ""),
         phonemizer: String(saved.phonemizer || "auto"),
-        method: String(saved.method || ""),
         reading: String(saved.reading || ""),
         moraeJson: String(saved.moraeJson || "[]"),
         pointsJson: String(saved.pointsJson || "[]"),
@@ -121,7 +119,6 @@ function editableFingerprint(ctx) {
             content: item.content,
             language: item.language,
             phonemizer: item.phonemizer,
-            method: item.method,
             voicebankId: item.voicebankId,
             modelId: item.modelId,
             aliasPolicy: item.aliasPolicy,
@@ -234,7 +231,7 @@ function restoreHistorySnapshot(ctx, snapshot) {
             continue;
         const item = ctx.utterances.get(index);
         const savedApplyPitch = saved.applyPitch === undefined ? true : !!saved.applyPitch;
-        const speechChanged = item.language !== saved.language || item.method !== saved.method;
+        const speechChanged = item.language !== saved.language;
         const textChanged = item.content !== saved.content
                 || item.reading !== (saved.reading || "")
                 || item.moraeJson !== (saved.moraeJson || "[]");
@@ -272,11 +269,9 @@ function restoreHistorySnapshot(ctx, snapshot) {
             ctx.utterances.setProperty(index, key, saved[key]);
         if (settings.some(key => ["renderer", "resampler", "wavtool", "flagEntriesJson"].indexOf(key) >= 0))
             host.flagRevision += 1;
-        // 言語と方式を戻すときは、一緒に変わる項目も控えたものに戻す。
         if (speechChanged) {
             ctx.utterances.setProperty(index, "language", String(saved.language));
             ctx.utterances.setProperty(index, "phonemizer", String(saved.phonemizer));
-            ctx.utterances.setProperty(index, "method", String(saved.method));
             ctx.utterances.setProperty(index, "modelId", String(saved.modelId));
             if (host.synthesisViewUtteranceId === item.utteranceId)
                 host.clearSynthesisView();

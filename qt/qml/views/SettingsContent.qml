@@ -60,20 +60,10 @@ Item {
         return SettingsIO.languageLabels(root.backend, root.translator);
     }
 
-    readonly property bool indexesAvailable: Platform.supportsReferenceIndexBuild
-                                             && (root.backend.referenceProviders || []).length > 0
-    onIndexesAvailableChanged: {
-        if (!indexesAvailable && currentPage > 2)
-            currentPage = 0;
-    }
-
     function settingsPageLabels() {
-        const labels = [root.translator.tr("settings.page.appearance"),
+        return [root.translator.tr("settings.page.appearance"),
             root.translator.tr("settings.page.synthesis"),
             root.translator.tr("settings.page.shortcuts")];
-        if (root.indexesAvailable)
-            labels.push(root.translator.tr("settings.page.indexes"));
-        return labels;
     }
 
     function pendingSynthesisSetting(id, fallback) {
@@ -92,7 +82,6 @@ Item {
         root.draft.synthesisSettings = next;
     }
 
-    // 参照照合でも使う設定。方式ごとの欄の上に並べる。
     readonly property var commonSettingIds: ["intonation_strength", "mora_duration_ms"]
 
     function commonSettings() {
@@ -280,18 +269,7 @@ Item {
         }
     }
 
-    function referenceIndexVoicebankName(voicebank) {
-        const voicebanks = root.backend.voicebanks;
-        for (let index = 0; index < voicebanks.length; ++index) {
-            if (String(voicebanks[index].id) === String(voicebank))
-                return String(voicebanks[index].name);
-        }
-        return String(voicebank || "");
-    }
-
     function loadCurrent() {
-        if (root.indexesAvailable)
-            root.backend.refreshReferenceIndexes();
         SettingsIO.loadCurrent(draftObject, root.backend, {
             voicebank: value => root.validDefaultVoicebankId(value)
         });
@@ -742,8 +720,7 @@ Item {
 
                 SettingsTabs {
                     objectName: "synthesisTabs"
-                    titles: [root.translator.tr("settings.synthesisGeneral"),
-                        root.translator.tr("main.method.waveformSynthesis")].concat(
+                    titles: [root.translator.tr("settings.synthesisGeneral")].concat(
                             root.settingGroups().map(group => root.groupLabel(String(group.id))))
 
                     SettingsSection {
@@ -792,9 +769,6 @@ Item {
                             model: root.commonSettings()
                             delegate: settingRowComponent
                         }
-                    }
-                    SettingsSection {
-                        compact: root.compact
                         RowLayout {
                             Layout.fillWidth: true
                             Label {
@@ -1033,111 +1007,6 @@ Item {
                             translator: root.translator
                             onValueEdited: root.pendingExportAllShortcut = value
                             onResetRequested: root.resetField("exportAllShortcut")
-                        }
-                    }
-                }
-
-                SettingsTabs {
-                    visible: root.indexesAvailable
-                    titles: [root.translator.tr("settings.referenceIndexes.title")]
-
-                    Item {
-                        id: referenceIndexesSettingsPage
-                        readonly property var selectedIndex: referenceIndexTable.selectedRow >= 0
-                                && referenceIndexTable.selectedRow < root.backend.referenceIndexes.length
-                                ? root.backend.referenceIndexes[referenceIndexTable.selectedRow] : undefined
-                        readonly property bool editable: !root.backend.busy && !root.backend.referenceIndexBuilding
-
-                        function deleteSelected() {
-                            if (selectedIndex && editable)
-                                root.backend.deleteReferenceIndex(String(selectedIndex.name));
-                        }
-
-                        ColumnLayout {
-                            anchors.fill: parent
-                            anchors.margins: Theme.spacingLarge
-                            spacing: Theme.spacing
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: Theme.spacingMedium
-                                ComboBox {
-                                    id: referenceIndexVoicebankCombo
-                                    Layout.fillWidth: root.compact
-                                    Layout.preferredWidth: root.compact ? -1 : Theme.fieldWidthLarge
-                                    model: root.backend.voicebanks
-                                    textRole: "name"
-                                    valueRole: "id"
-                                    currentIndex: root.defaultVoicebankIndex()
-                                }
-                                Button {
-                                    text: root.translator.tr("settings.referenceIndexes.create")
-                                    enabled: !!referenceIndexVoicebankCombo.currentValue && referenceIndexesSettingsPage.editable
-                                    onClicked: root.backend.buildReferenceIndex(String(referenceIndexVoicebankCombo.currentValue), "")
-                                }
-                                Button {
-                                    text: root.translator.tr("settings.referenceIndexes.delete")
-                                    enabled: !!referenceIndexesSettingsPage.selectedIndex && referenceIndexesSettingsPage.editable
-                                    onClicked: referenceIndexesSettingsPage.deleteSelected()
-                                }
-                                Item {
-                                    Layout.fillWidth: !root.compact
-                                }
-                            }
-                            ReferenceIndexProgress {
-                                Layout.fillWidth: true
-                                compact: root.compact
-                                backend: root.backend
-                                translator: root.translator
-                            }
-                            DataTable {
-                                id: referenceIndexTable
-                                objectName: "referenceIndexTable"
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                compact: root.compact
-                                columns: [
-                                    {title: root.translator.tr("settings.referenceIndexes.voicebank"), width: 160},
-                                    {title: root.translator.tr("settings.referenceIndexes.model"), width: 190},
-                                    {title: root.translator.tr("settings.referenceIndexes.version"), width: 100},
-                                    {title: root.translator.tr("settings.referenceIndexes.size"), width: 80},
-                                    {title: root.translator.tr("settings.referenceIndexes.modified"), width: 160}
-                                ]
-                                model: root.backend.referenceIndexes
-                                cellValue: (row, column) => {
-                                    const item = row || {};
-                                    switch (column) {
-                                    case 0: {
-                                        const name = root.referenceIndexVoicebankName(item.voicebank);
-                                        const detail = [item.color, item.tone].filter(value => !!value).join(" / ");
-                                        return detail ? name + " (" + detail + ")" : name;
-                                    }
-                                    case 1: {
-                                        const poolMode = String(item.pool_mode || "");
-                                        const pool = poolMode + (poolMode && item.reversed ? "+rev" : "");
-                                        const model = String(item.model || "");
-                                        return pool ? pool + (model ? " · " + model : "") : model;
-                                    }
-                                    case 2: return item.stale === true
-                                                    ? root.translator.tr("settings.referenceIndexes.stale")
-                                                    : "v" + String(item.version ?? "")
-                                                      + (Number(item.frames || 0) > 0 ? " · " + item.frames + "f" : "");
-                                    case 3: return root.translator.tr("settings.referenceIndexes.sizeMb",
-                                                                      (Number(item.size_bytes || 0) / (1024 * 1024)).toFixed(1));
-                                    default: return Qt.formatDateTime(new Date(Number(item.modified_ms)), Qt.DefaultLocaleShortDate);
-                                    }
-                                }
-                                sortValue: (row, column) => {
-                                    switch (column) {
-                                    case 2: return row.stale === true ? -1 : Number(row.version ?? 0);
-                                    case 3: return Number(row.size_bytes || 0);
-                                    case 4: return Number(row.modified_ms || 0);
-                                    default: return referenceIndexTable.cellValue(row, column);
-                                    }
-                                }
-                                emptyText: root.translator.tr("settings.referenceIndexes.empty")
-                                onDeleteRequested: referenceIndexesSettingsPage.deleteSelected()
-                            }
                         }
                     }
                 }

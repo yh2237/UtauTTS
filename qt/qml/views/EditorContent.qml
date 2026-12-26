@@ -19,9 +19,6 @@ import UtauTTS.Platform 1.0
         readonly property bool extendedPitchEditorVisible: pitchModeTabs.currentIndex === 1
         readonly property string currentLanguage: window.utterancesModel.count
                 ? window.current().language : window.defaultLanguage
-        readonly property string currentMethod: window.normalizeMethod(
-                window.utterancesModel.count ? window.current().method : "", currentLanguage)
-        readonly property bool referenceMatching: currentMethod === window.referenceMethod
         readonly property var volumeUnits: window.hasCurrentSynthesisLayout() && window.synthesisUnits.length
                                            ? window.synthesisUnits : phonemeEditor.units
 
@@ -30,7 +27,6 @@ import UtauTTS.Platform 1.0
         property alias utteranceList: utteranceList
         property alias voiceCombo: parameters.voiceCombo
         property alias speechLanguageCombo: parameters.speechLanguageCombo
-        property alias methodCombo: parameters.methodCombo
         property alias phonemizerCombo: parameters.phonemizerCombo
         property alias aliasPolicyCombo: parameters.aliasPolicyCombo
         property alias modelCombo: parameters.modelCombo
@@ -556,7 +552,6 @@ import UtauTTS.Platform 1.0
                             rendererId: editorSplitView.currentRendererId
                             resamplerId: editorSplitView.currentResamplerId
                             flagDescriptors: editorSplitView.activeFlagList
-                            flagsEnabled: !editorSplitView.referenceMatching
                             targetKey: editorSplitView.currentUtteranceId
                             baseFlagEntries: editorSplitView.currentFlagEntries
                             showTimelineFrame: false

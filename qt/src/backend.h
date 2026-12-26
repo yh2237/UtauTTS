@@ -34,10 +34,6 @@ class Backend final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
-    Q_PROPERTY(QVariantList referenceIndexes READ referenceIndexes NOTIFY referenceIndexesChanged)
-    Q_PROPERTY(QVariantList referenceIndexJobs READ referenceIndexJobs NOTIFY referenceIndexChanged)
-    Q_PROPERTY(bool referenceIndexBuilding READ referenceIndexBuilding NOTIFY referenceIndexChanged)
-    Q_PROPERTY(double referenceIndexProgress READ referenceIndexProgress NOTIFY referenceIndexChanged)
     Q_PROPERTY(QString logOperationKind READ logOperationKind NOTIFY logOperationChanged)
     Q_PROPERTY(QString logOperationState READ logOperationState NOTIFY logOperationChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
@@ -48,7 +44,6 @@ class Backend final : public QObject {
     Q_PROPERTY(QVariantList resamplers READ resamplers NOTIFY metadataChanged)
     Q_PROPERTY(QVariantList wavtools READ wavtools NOTIFY metadataChanged)
     Q_PROPERTY(QVariantMap retiredModels READ retiredModels NOTIFY metadataChanged)
-    Q_PROPERTY(QVariantList referenceProviders READ referenceProviders NOTIFY metadataChanged)
     Q_PROPERTY(QVariantList settingDefinitions READ settingDefinitions NOTIFY metadataChanged)
     Q_PROPERTY(QVariantList dictionaryEntries READ dictionaryEntries NOTIFY dictionaryChanged)
     Q_PROPERTY(QString defaultModelId READ defaultModelId NOTIFY synthesisDefaultsChanged)
@@ -116,7 +111,6 @@ public:
     QVariantList resamplers() const { return m_resamplers; }
     QVariantList wavtools() const { return m_wavtools; }
     QVariantMap retiredModels() const { return m_retiredModels; }
-    QVariantList referenceProviders() const { return m_referenceProviders; }
     QVariantList settingDefinitions() const { return m_settingDefinitions; }
     QVariantList dictionaryEntries() const { return m_dictionaryEntries; }
     QString defaultModelId() const { return m_defaultModelId; }
@@ -128,10 +122,6 @@ public:
     QString prosodyJson() const { return m_prosodyJson; }
     QString synthesisJson() const { return m_synthesisJson; }
     QUrl previewUrl() const { return m_previewUrl; }
-    QVariantList referenceIndexes() const { return m_referenceIndexes; }
-    QVariantList referenceIndexJobs() const { return m_referenceIndexJobs; }
-    bool referenceIndexBuilding() const { return m_referenceIndexBuilding; }
-    double referenceIndexProgress() const { return m_referenceIndexProgress; }
     QString logOperationKind() const { return m_logOperationKind; }
     QString logOperationState() const { return m_logOperationState; }
     bool darkMode() const { return m_darkMode; }
@@ -182,10 +172,6 @@ public:
     void initializeAsync();
     Q_INVOKABLE void reloadVoicebanks();
     Q_INVOKABLE void reloadRenderers();
-    Q_INVOKABLE void refreshReferenceIndexes();
-    Q_INVOKABLE void deleteReferenceIndex(const QString &name);
-    Q_INVOKABLE void buildReferenceIndex(const QString &voicebankId, const QString &color);
-    Q_INVOKABLE void cancelReferenceIndex(const QString &jobId);
     void refreshMetadataFromWasm();
     Q_INVOKABLE bool openVoiceDirectory();
     Q_INVOKABLE bool openToolDirectory(const QString &name);
@@ -283,11 +269,7 @@ signals:
     void errorChanged();
     void metadataReloadStarted();
     void metadataReloadStageChanged(const QString &stage);
-    void referenceIndexChanged();
-    void referenceIndexJobFinished(const QString &jobId, const QString &voicebankName,
-                                   const QString &state, const QString &error);
     void logOperationChanged();
-    void referenceIndexesChanged();
     void metadataChanged();
     void flagsParsed(const QString &requestId, const QVariantMap &result);
     void analysisChanged();
@@ -338,7 +320,7 @@ private:
     void fetchMetadata(std::function<void(const QVariantMap &)> completed,
                        const QVariantMap &metadata = {}, qsizetype index = 0);
     void applyMetadata(const QVariantMap &metadata);
-    bool finishInitialization(const QVariantMap &metadata);
+    void finishInitialization(const QVariantMap &metadata);
     void setBusy(bool value);
     void setError(const QString &value);
     // Goエンジンは英語のメッセージだけを返すため、既知のものを訳す。
@@ -354,27 +336,13 @@ private:
     void clearPreviewCache();
     void applyRendererCatalog(const QVariantMap &catalog);
     bool openResourceDirectory(const QString &name, const QString &createError, const QString &openError);
-    void checkReferenceIndexes();
-    void startReferenceIndexTracking();
-    void applyReferenceIndexSnapshot(const QVariantMap &result);
     void setLogOperation(const QString &kind, const QString &state);
     uintptr_t m_handle = 0;
     bool m_busy = false;
     bool m_shuttingDown = false;
     bool m_synthesisCancelRequested = false;
-    QVariantList m_referenceIndexes;
-    QVariantList m_referenceIndexJobs;
-    bool m_referenceIndexBuildPending = false;
-    bool m_referenceIndexBuilding = false;
-    double m_referenceIndexProgress = 0;
-    QTimer *m_referenceIndexTimer = nullptr;
-    bool m_referenceIndexPollInFlight = false;
-    QHash<QString, QString> m_referenceIndexLoggedProgress;
-    QSet<QString> m_referenceIndexTrackedJobs;
-    QSet<QString> m_referenceIndexFinishedJobs;
     QString m_logOperationKind;
     QString m_logOperationState;
-    QString m_synthesisDevice;
     QString m_error;
     QString m_previewPath;
     QString m_previewText;
@@ -402,7 +370,6 @@ private:
     QVariantList m_voicebanks, m_models, m_languages, m_settingDefinitions, m_dictionaryEntries;
     QVariantList m_renderers, m_resamplers, m_wavtools;
     QVariantMap m_retiredModels;
-    QVariantList m_referenceProviders;
     QString m_defaultModelId;
     QString m_defaultVoicebankId;
     QString m_analysisRequestId, m_analysisSourceText, m_analysisJson;

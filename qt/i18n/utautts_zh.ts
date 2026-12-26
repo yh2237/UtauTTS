@@ -19,12 +19,12 @@
 
 Developed by yh
 
-UTAUボイスバンクの原音接続とフレーム選択に、学習ベースのイントネーション調整を用いたTTS</source>
+UTAUボイスバンクの原音接続に、学習ベースのイントネーション調整を用いたTTS</source>
         <translation>UtauTTS %1
 
 Developed by yh
 
-将基于学习的语调调整用于 UTAU 音源的原音连接与帧选择的 TTS</translation>
+将基于学习的语调调整用于 UTAU 音源的原音连接的 TTS</translation>
     </message>
     <message>
         <location line="+17"/>
@@ -109,37 +109,6 @@ Developed by yh
         <translation type="vanished">无法启动更新程序。</translation>
     </message>
     <message>
-        <location line="+385"/>
-        <source>索引を削除できませんでした</source>
-        <translation>无法删除索引</translation>
-    </message>
-    <message>
-        <location line="+13"/>
-        <source>Web版では参照索引を作成できません</source>
-        <translation>Web 版无法创建参考索引</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>索引の作成を開始できませんでした</source>
-        <translation>无法开始创建索引</translation>
-    </message>
-    <message>
-        <location line="+32"/>
-        <source>索引を作れませんでした: %1</source>
-        <translation>无法创建索引: %1</translation>
-    </message>
-    <message>
-        <location line="+56"/>
-        <location line="+263"/>
-        <source>使用デバイス: %1</source>
-        <translation>使用设备: %1</translation>
-    </message>
-    <message>
-        <location line="-252"/>
-        <source>索引を作成中: %1%</source>
-        <translation>正在创建索引: %1%</translation>
-    </message>
-    <message>
         <source>Web版では設定フォルダを開けません</source>
         <translation type="vanished">Web 版无法打开设置文件夹</translation>
     </message>
@@ -187,11 +156,6 @@ Developed by yh
         <translation>已添加音源。</translation>
     </message>
     <message>
-        <location line="+77"/>
-        <source>Web版では参照索引を作成できないため、波形合成で抑揚を予測します。</source>
-        <translation>Web 版无法创建参考索引，因此使用波形合成预测语调。</translation>
-    </message>
-    <message>
         <location line="+31"/>
         <source>プレビュー用の一時ディレクトリを作成できませんでした</source>
         <translation>无法创建预览用的临时目录</translation>
@@ -201,12 +165,6 @@ Developed by yh
         <location line="+619"/>
         <source>音声合成を開始しました: %1</source>
         <translation>开始语音合成: %1</translation>
-    </message>
-    <message>
-        <location line="-615"/>
-        <location line="+32"/>
-        <source>方式: %1</source>
-        <translation>合成方式: %1</translation>
     </message>
     <message>
         <location line="-22"/>
@@ -410,16 +368,6 @@ Developed by yh
         <translation>未选择音源</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>合成方法が指定されていません</source>
-        <translation>未指定合成方式</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>合成方法「%1」は使えません</source>
-        <translation>无法使用合成方式“%1”</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <source>音源が見つかりません</source>
         <translation>找不到音源</translation>
@@ -451,21 +399,6 @@ Developed by yh
     </message>
     <message>
         <location line="+4"/>
-        <source>参照合成のモデルが models/%1 にありません</source>
-        <translation>models/%1 中没有参考合成的模型</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>参照TTS「%1」がインストールされていません</source>
-        <translation>未安装参考 TTS“%1”</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>%1 では参照合成を使えません</source>
-        <translation>%1 无法使用参考合成</translation>
-    </message>
-    <message>
-        <location line="+4"/>
         <source>音源のZIPを開けませんでした: %1</source>
         <translation>无法打开音源 ZIP: %1</translation>
     </message>
@@ -488,11 +421,6 @@ Developed by yh
         <location line="+2"/>
         <source>合成を中止しました</source>
         <translation>已中止合成</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>参照索引を作成中です</source>
-        <translation>正在创建参考索引</translation>
     </message>
     <message>
         <location line="+5"/>

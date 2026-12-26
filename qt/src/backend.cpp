@@ -15,9 +15,6 @@
 
 Backend::~Backend() {
     m_shuttingDown = true;
-    if (m_referenceIndexTimer) {
-        m_referenceIndexTimer->stop();
-    }
     if (m_filePickTimer) {
         m_filePickTimer->stop();
     }
@@ -59,7 +56,7 @@ bool Backend::showNativeAboutDialog() {
     const QString text = tr(
         "UtauTTS %1\n\n"
         "Developed by yh\n\n"
-        "UTAUボイスバンクの原音接続とフレーム選択に、学習ベースのイントネーション調整を用いたTTS"
+        "UTAUボイスバンクの原音接続に、学習ベースのイントネーション調整を用いたTTS"
         ).arg(QCoreApplication::applicationVersion());
     return platformShowMessageBox(title, text, false);
 }

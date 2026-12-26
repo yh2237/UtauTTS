@@ -6,13 +6,8 @@ const paths = createUtauTTSAssetPaths(location.href, config);
 const ENGINE_BASE = paths.engineBaseURL;
 importScripts(...[
   "wasm_exec.js", "fs-shim.js", "openjtalk-bridge.js", "world-bridge.js",
-  "openjtalk/utautts-openjtalk.js", "world/utautts-world.js", "reference-inference.js",
+  "openjtalk/utautts-openjtalk.js", "world/utautts-world.js",
 ].map(file => paths.engine(file)));
-const REFERENCE_BASE = paths.referenceBaseURL;
-const INDEXES = {
-  dir: "/cache/UtauTTS/reference-index/", extension: ".utsp",
-  cache: "utautts-reference-index-v1", url: "https://utautts.invalid/index/",
-};
 const VOICE_ADAPTATIONS = {
   dir: "/cache/UtauTTS/voice-adaptation/", extension: ".json",
   cache: "utautts-voice-adaptation-v1", url: "https://utautts.invalid/voice-adaptation/",
@@ -23,16 +18,6 @@ const MIRROR_EXTENSIONS = new Set([
 ]);
 
 let virtualFs = null;
-let referenceInference = null;
-let resolveInferencePort = null;
-
-// requestInferencePortは、ページに推論用のWorkerを作ってもらい、そのMessagePortを受け取る。
-function requestInferencePort() {
-  return new Promise(resolve => {
-    resolveInferencePort = resolve;
-    self.postMessage({ type: "needInferencePort" });
-  });
-}
 
 async function fetchAsset(url) {
   const response = await fetch(url);
@@ -70,7 +55,7 @@ function changedFiles(before) {
     if (!MIRROR_EXTENSIONS.has(ext)) {
       continue;
     }
-    if (path.startsWith("/cache/") || path.startsWith("/tmp/utautts-inference/")) continue;
+    if (path.startsWith("/cache/")) continue;
     if (path.startsWith("/voice/") && ext === "wav") continue;
     const data = virtualFs.readFile(path);
     if (!data) continue;
@@ -142,34 +127,13 @@ async function loadWorld() {
 
 async function loadModels() {
   status("モデルを読み込み中…");
-  await Promise.all([
-    (async () => {
-      const manifest = await (await fetchAsset(ENGINE_BASE + "models/manifest.json")).json();
-      await Promise.all((manifest.models || []).map(async name => {
-        virtualFs.mountFile(
-          "/models/" + name,
-          new Uint8Array(await (await fetchAsset(ENGINE_BASE + "models/" + encodeURIComponent(name))).arrayBuffer())
-        );
-      }));
-    })(),
-  ]);
-}
-
-// mountReferenceFilesは、Goが参照照合で読む設定を置く。モデルはONNX Runtime Webが読むので置かない。
-async function mountReferenceFiles() {
-  let listed;
-  try {
-    listed = await (await fetchAsset(REFERENCE_BASE + "fs/inference.json")).arrayBuffer();
-  } catch (error) {
-    return;
-  }
-  virtualFs.mountFile("/models/reference/inference.json", new Uint8Array(listed));
-  const configs = ["config.json"];
-  if (JSON.parse(new TextDecoder().decode(listed)).models.includes("kokoro-v1_1-zh")) configs.push("kokoro-zh/config.json");
-  await Promise.all(configs.map(async name => {
-    virtualFs.mountFile("/models/reference/" + name, new Uint8Array(await (await fetchAsset(REFERENCE_BASE + "fs/" + name)).arrayBuffer()));
+  const manifest = await (await fetchAsset(ENGINE_BASE + "models/manifest.json")).json();
+  await Promise.all((manifest.models || []).map(async name => {
+    virtualFs.mountFile(
+      "/models/" + name,
+      new Uint8Array(await (await fetchAsset(ENGINE_BASE + "models/" + encodeURIComponent(name))).arrayBuffer())
+    );
   }));
-  referenceInference = createReferenceInference({ baseURL: REFERENCE_BASE, virtualFs, status, requestPort: requestInferencePort });
 }
 
 async function restoreFiles(store) {
@@ -202,40 +166,6 @@ async function storeFiles(store, before) {
   }
 }
 
-let prebuiltIndexesPromise = null;
-function mountPrebuiltIndexes() {
-  if (!prebuiltIndexesPromise) {
-    prebuiltIndexesPromise = (async () => {
-      try {
-        const res = await fetch(REFERENCE_BASE + "indexes/manifest.json");
-        if (!res.ok) return;
-        const manifest = await res.json();
-        const files = Array.isArray(manifest.indexes) ? manifest.indexes : [];
-        for (const name of files) {
-          if (typeof name !== "string" || !name.endsWith(".utsp") || name.includes("/") || name.includes("\\")) continue;
-          const guest = INDEXES.dir + name;
-          if (virtualFs.readFile(guest)) continue;
-          status("参照照合の索引をダウンロード中…");
-          const fileRes = await fetch(REFERENCE_BASE + "indexes/" + encodeURIComponent(name));
-          if (!fileRes.ok) continue;
-          virtualFs.mountFile(guest, new Uint8Array(await fileRes.arrayBuffer()));
-        }
-      } catch (error) {
-        // 事前構築済みの索引がなければ通常の構築へ進む。
-      }
-    })();
-  }
-  return prebuiltIndexesPromise;
-}
-
-function requestField(requestJSON, key) {
-  try {
-    return JSON.parse(requestJSON || "{}")[key] || "";
-  } catch (error) {
-    return "";
-  }
-}
-
 async function init() {
   status("エンジンを初期化中…");
   const go = new Go();
@@ -261,8 +191,7 @@ async function init() {
         files: voiceManifest.files,
       } : null,
     });
-    await Promise.all([loadModels(), mountReferenceFiles(), restoreFiles(VOICE_ADAPTATIONS)]);
-    if (referenceInference) await restoreFiles(INDEXES);
+    await Promise.all([loadModels(), restoreFiles(VOICE_ADAPTATIONS)]);
   })();
   const [{ instance }] = await Promise.all([wasm, assets]);
   go.run(instance);
@@ -309,28 +238,13 @@ async function handleCall(id, method, requestJSON) {
   const before = snapshot();
   let response;
   try {
-    const synthMethod = method === "synthesize" ? requestField(requestJSON, "method") : "";
-    if (method === "synthesize" && synthMethod !== "reference-matching") {
+    if (method === "synthesize") {
       const prepared = JSON.parse(globalThis.utauttsWasm.call("prefetchSources", requestJSON || "{}"));
       if (prepared.ok && Array.isArray(prepared.result)) {
         await virtualFs.prefetchFiles(prepared.result);
       }
     }
-    if (referenceInference && synthMethod === "reference-matching") await mountPrebuiltIndexes();
-    const call = (name, json) => globalThis.utauttsWasm.call(name, json || "{}");
-    response = JSON.parse(call(method, requestJSON));
-    // 参照照合の推論はGoの中で待てないため、ここで求めて渡し、同じ呼び出しをやり直す。
-    // 読み、索引の特徴量、照合の特徴量の順に頼まれることがある。
-    const logs = [];
-    for (let round = 0; referenceInference && response && Array.isArray(response.need) && round < 8; round++) {
-      await referenceInference.run(response.need, call, logs);
-      response = JSON.parse(call(method, requestJSON));
-    }
-    if (logs.length > 0 && response && response.ok && response.result) {
-      response.result.logs = logs.concat(response.result.logs || []);
-    } else if (logs.length > 0 && response && !response.ok) {
-      response.error = logs.concat(response.error).join("\n");
-    }
+    response = JSON.parse(globalThis.utauttsWasm.call(method, requestJSON || "{}"));
   } catch (error) {
     response = { ok: false, error: String((error && error.message) || error) };
   }
@@ -343,7 +257,6 @@ async function handleCall(id, method, requestJSON) {
     }
   }
   if (method === "synthesize") await storeFiles(VOICE_ADAPTATIONS, before);
-  if (referenceInference) await storeFiles(INDEXES, before);
   const files = changedFiles(before);
   const after = virtualFs.fileVersions();
   const removed = Array.from(before.keys()).filter(path => !after.has(path));
@@ -363,9 +276,7 @@ let callChain = Promise.resolve();
 self.onmessage = (event) => {
   const data = event.data || {};
   try {
-    if (data.type === "inferencePort") {
-      resolveInferencePort(data.port);
-    } else if (data.type === "mountFile") {
+    if (data.type === "mountFile") {
       callChain = callChain.then(() => handleMountFile(data.path, data.bytes))
         .catch(error => self.postMessage({ type: "error", message: String(error) }));
     } else if (data.type === "removeFile") {

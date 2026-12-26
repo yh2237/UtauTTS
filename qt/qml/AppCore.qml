@@ -10,8 +10,6 @@ QtObject {
     required property var backend
     required property var translator
     readonly property string defaultLanguage: "ja"
-    readonly property string waveformMethod: "waveform-synthesis"
-    readonly property string referenceMethod: "reference-matching"
 
     function voicebankById(id) {
         for (let i = 0; i < core.backend.voicebanks.length; ++i)
@@ -212,10 +210,6 @@ QtObject {
         return Array.from(core.backend.languages || []);
     }
 
-    function languageMethods(language) {
-        return Array.from(core.languages().find(entry => entry.id === language)?.methods || []);
-    }
-
     function languagePhonemizers(language) {
         return Array.from(core.languages().find(entry => entry.id === language)?.phonemizers || []);
     }
@@ -230,48 +224,15 @@ QtObject {
         return String(core.languagePhonemizers(language)[0] || "");
     }
 
-    function referenceLanguages() {
-        const provided = Array.from(core.backend.referenceProviders || []).map(provider => provider.language);
-        return core.languages().map(language => language.id).filter(
-                    id => provided.indexOf(id) >= 0
-                          && core.languageMethods(id).indexOf(core.referenceMethod) >= 0);
-    }
-
-    function methodAvailable(method, language) {
-        return method !== core.referenceMethod || core.referenceLanguages().indexOf(language) >= 0;
-    }
-
-    // 保存済みのプロジェクトには古い識別子が入っているため、今の名前へ直す。
-    function normalizeMethod(method, language) {
-        const value = method === "reference" ? core.referenceMethod : String(method || "");
-        const methods = core.languageMethods(language);
-        if (!methods.length)
-            return value;
-        if (methods.indexOf(value) >= 0 && core.methodAvailable(value, language))
-            return value;
-        const available = methods.find(candidate => core.methodAvailable(candidate, language));
-        return available !== undefined ? available : methods[0];
-    }
-
-    function methodOptions() {
-        return [core.waveformMethod, core.referenceMethod].map(method => {
-            const label = core.idLabel("main.method.", method);
-            return { id: method, display_name: method === core.referenceMethod
-                        ? core.translator.tr("main.param.beta", label) : label,
-                     available: core.languageOptions(method).some(option => option.available) };
-        });
-    }
-
-    function languageOptions(method) {
-        return core.languages().filter(entry => entry.methods.indexOf(method) >= 0).map(entry => ({
-            id: entry.id, display_name: core.idLabel("main.language.", entry.id),
-            available: core.methodAvailable(method, entry.id)
+    function languageOptions() {
+        return core.languages().map(entry => ({
+            id: entry.id, display_name: core.idLabel("main.language.", entry.id), available: true
         }));
     }
 
-    function phonemizerOptions(language, method) {
+    function phonemizerOptions(language) {
         const ids = ["auto"];
-        for (const entry of core.languageOptions(method)) {
+        for (const entry of core.languages()) {
             for (const id of core.languagePhonemizers(entry.id)) {
                 if (ids.indexOf(id) < 0)
                     ids.push(id);

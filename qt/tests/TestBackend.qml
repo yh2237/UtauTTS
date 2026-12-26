@@ -16,12 +16,11 @@ QtObject {
     property var voicebanks: []
     property var models: []
     property var languages: [
-        { id: "ja", methods: ["waveform-synthesis"], phonemizers: ["ja-kana"] },
-        { id: "en", methods: ["waveform-synthesis", "reference-matching"],
-          phonemizers: ["en-arpasing", "en-delta", "en-vccv", "en-cv"] },
-        { id: "zh", methods: ["waveform-synthesis", "reference-matching"], phonemizers: ["zh-cvvc"] },
-        { id: "es", methods: ["waveform-synthesis", "reference-matching"], phonemizers: ["es-syllable"] },
-        { id: "pt", methods: ["reference-matching"], phonemizers: ["pt-syllable"] }
+        { id: "ja", phonemizers: ["ja-kana"] },
+        { id: "en", phonemizers: ["en-arpasing", "en-delta", "en-vccv", "en-cv"] },
+        { id: "zh", phonemizers: ["zh-cvvc"] },
+        { id: "es", phonemizers: ["es-syllable"] },
+        { id: "pt", phonemizers: ["pt-syllable"] }
     ]
     property var renderers: [{ id: "world", display_name: "UtauTTS WORLD", available: true, flags: [] }]
     property var resamplers: []
@@ -32,11 +31,6 @@ QtObject {
     property var retiredModels: ({})
     property var settingDefinitions: []
     property var synthesisSettings: ({})
-    property var referenceProviders: [{id: "kokoro-en", language: "en", display_name: "Kokoro-82M"}]
-    property var referenceIndexes: []
-    property var referenceIndexJobs: []
-    property bool referenceIndexBuilding: false
-    property real referenceIndexProgress: 0
     property string defaultVoicebankId: ""
     property string defaultModelId: "none"
     property string defaultAliasPolicy: "auto"
@@ -76,8 +70,6 @@ QtObject {
     signal updateDownloadFinished(bool success, string downloadedPath)
     signal metadataReloadStarted()
     signal metadataReloadStageChanged(string stage)
-    signal referenceIndexChanged()
-    signal referenceIndexJobFinished(string jobId, string voicebankName, string state, string error)
     signal metadataChanged()
     signal analysisChanged()
     signal prosodyChanged()

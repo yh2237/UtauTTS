@@ -13,7 +13,6 @@ ListFrame {
     property var columns: []
     property var model: []
     property var cellValue: (row, column) => ""
-    property var sortValue: (row, column) => root.cellValue(row, column)
     property var filter: null
     property var placeholders: []
     property bool editable: false
@@ -23,7 +22,6 @@ ListFrame {
     property int editingColumn: -1
     property int sortColumn: -1
     property bool sortDescending: false
-    property string emptyText: ""
     property var order: []
     property bool _refreshPending: false
     readonly property bool listModel: !!root.model && typeof root.model.get === "function"
@@ -48,14 +46,10 @@ ListFrame {
                 rows.push(row);
         }
         if (root.sortColumn >= 0) {
-            const keys = rows.map(row => root.sortValue(root.rowAt(row), root.sortColumn));
+            const keys = rows.map(row => root.cellValue(root.rowAt(row), root.sortColumn));
             const positions = rows.map((row, position) => position);
             positions.sort((a, b) => {
-                const left = keys[a];
-                const right = keys[b];
-                const compared = typeof left === "number" && typeof right === "number"
-                        ? left - right
-                        : String(left ?? "").localeCompare(String(right ?? ""), undefined, {numeric: true});
+                const compared = String(keys[a] ?? "").localeCompare(String(keys[b] ?? ""), undefined, {numeric: true});
                 return (root.sortDescending ? -compared : compared) || a - b;
             });
             root.order = positions.map(position => rows[position]);
@@ -365,15 +359,6 @@ ListFrame {
                             }
                         }
                     }
-                }
-
-                Label {
-                    x: list.textPadding
-                    y: Theme.spacingSmall
-                    width: list.width - 2 * x
-                    visible: list.count === 0 && root.emptyText.length > 0
-                    text: root.emptyText
-                    wrapMode: Text.WordWrap
                 }
         }
     }
