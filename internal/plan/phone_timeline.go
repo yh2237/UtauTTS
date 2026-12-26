@@ -103,12 +103,7 @@ type phoneUnit struct {
 
 func (cfg Config) placeOnPhones(bank *voicebank.Bank, result *Plan, selections map[int]voicebank.Selection) error {
 	morae := result.Morae
-	result.MoraTimings = make([]prosody.MoraTiming, len(morae))
-	for position := range morae {
-		timing := prosody.MoraTiming{StartMS: result.DurationMS, DurationMS: cfg.durationAt(morae, position)}
-		result.MoraTimings[position] = timing
-		result.DurationMS += timing.DurationMS
-	}
+	result.MoraTimings, result.DurationMS = cfg.moraTimings(morae)
 	result.PhoneTimings = VowelAlignedPhones(morae, cfg.PhoneLengthsMS, result.MoraTimings)
 
 	phones := result.PhoneTimings

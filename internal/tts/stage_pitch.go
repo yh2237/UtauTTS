@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
 )
@@ -17,50 +16,56 @@ type synthesisPitch struct {
 }
 
 // 自動輪郭に境界音調を加え、最後に手動補正を適用する。
-func resolveSynthesisPitch(cfg Config, profile languageProfile, loadedProsody *prosody.Model, morae []linguistics.Mora, prosodyFeatures []prosody.FeatureFrame, reading, language string, synthesisPlan *plan.Plan) (synthesisPitch, error) {
-	pitchCurve := cfg.PitchCurve
-	applyPitch := applyPitchEnabled(cfg)
-	curveTimings := moraTimings(morae, synthesisPlan)
-	curveDurationMS := synthesisPlan.DurationMS + cfg.ReleaseMS
-	predictFramePitch := pitchCurve == nil && applyPitchEnabled(cfg)
-	f0Head := unifiedF0Head(loadedProsody)
-	predictEnergy := f0Head != nil && loadedProsody.F0HeadEnergy && !cfg.ProsodyPitchOnly
-	var unified unifiedProsodyPrediction
-	if f0Head != nil && (predictFramePitch || predictEnergy) {
-		unified = predictUnifiedProsody(cfg.Context, f0Head, language, prosodyFeatures, curveTimings, curveDurationMS, synthesisPlan, finalPhraseIsQuestion(cfg.Text), predictEnergy)
-	}
-	if predictFramePitch {
-		pitchCurve = f0HeadPitchCurve(cfg, loadedProsody, morae, prosodyFeatures, curveTimings, curveDurationMS, unified.contour)
-		if pitchCurve == nil && shouldPredictFrameContour(cfg, loadedProsody) {
-			question := finalPhraseIsQuestion(cfg.Text)
-			if contour := loadedProsody.PredictFrameContour(morae, prosodyFeatures, curveTimings, curveDurationMS, question); contour != nil {
-				pitchCurve = &render.PitchCurve{FrameMS: contour.FrameMS, Cents: contour.Cents}
-				pitchCurve = scaleAutomaticPitchCurve(pitchCurve, cfg.IntonationStrength)
-			}
+func resolveSynthesisPitch(cfg Config, planned waveformPlan, utterance linguistics.Utterance) (synthesisPitch, error) {
+	timings, durationMS := planned.timings(cfg, utterance)
+	automatic := cfg.PitchCurve
+	if automatic == nil && applyPitchEnabled(cfg) {
+		curve, err := automaticPitchCurve(cfg, planned, utterance)
+		if err != nil {
+			return synthesisPitch{}, err
 		}
-		if pitchCurve == nil {
-			curve, err := profile.DefaultPitchCurve(cfg, morae, curveTimings, curveDurationMS, finalPhraseIsQuestion(cfg.Text))
-			if err != nil {
-				return synthesisPitch{}, err
-			}
-			pitchCurve = curve
-		}
+		automatic = planned.profile.ApplyBoundaryTone(cfg, curve, finalPhraseEndMS(utterance.Morae, timings), finalPhraseIsQuestion(cfg.Text))
 	}
-	unified.applyEnergy(f0Head, synthesisPlan)
-	// 境界音調は自動輪郭だけに加える。
-	if cfg.PitchCurve == nil {
-		pitchCurve = profile.ApplyBoundaryTone(cfg, pitchCurve, finalPhraseEndMS(morae, curveTimings), finalPhraseIsQuestion(cfg.Text))
-	}
-	automaticPitchCurve := pitchCurve
-	manualContour, manualMode, err := ResolveManualPitchCurve(cfg, reading, morae, curveTimings, curveDurationMS)
+	curve := automatic
+	manual, mode, err := ResolveManualPitchCurve(cfg, utterance.Reading, utterance.Morae, timings, durationMS)
 	if err != nil {
 		return synthesisPitch{}, err
 	}
-	if manualContour != nil {
-		pitchCurve = mergeManualPitchCurve(pitchCurve, manualContour, manualMode)
+	if manual != nil {
+		curve = mergeManualPitchCurve(curve, manual, mode)
 	}
-	intonationStrength := rendererIntonationStrength(cfg, automaticPitchCurve)
-	return synthesisPitch{Curve: pitchCurve, Automatic: automaticPitchCurve, Apply: applyPitch, RendererStrength: intonationStrength}, nil
+	return synthesisPitch{Curve: curve, Automatic: automatic, Apply: applyPitchEnabled(cfg), RendererStrength: rendererIntonationStrength(cfg, automatic)}, nil
+}
+
+func automaticPitchCurve(cfg Config, planned waveformPlan, utterance linguistics.Utterance) (*render.PitchCurve, error) {
+	timings, durationMS := planned.timings(cfg, utterance)
+	question := finalPhraseIsQuestion(cfg.Text)
+	if curve := f0HeadPitchCurve(cfg, planned.prosody, utterance.Morae, planned.features, timings, durationMS, planned.unifiedProsody(cfg, utterance, false).contour); curve != nil {
+		return curve, nil
+	}
+	if shouldPredictFrameContour(cfg, planned.prosody) {
+		if contour := planned.prosody.PredictFrameContour(utterance.Morae, planned.features, timings, durationMS, question); contour != nil {
+			if curve := scaleAutomaticPitchCurve(&render.PitchCurve{FrameMS: contour.FrameMS, Cents: contour.Cents}, cfg.IntonationStrength); curve != nil {
+				return curve, nil
+			}
+		}
+	}
+	return planned.profile.DefaultPitchCurve(cfg, utterance.Morae, timings, durationMS, question)
+}
+
+func applyPredictedEnergy(cfg Config, planned waveformPlan, utterance linguistics.Utterance) {
+	if head := unifiedF0Head(planned.prosody); head != nil && planned.prosody.F0HeadEnergy && !cfg.ProsodyPitchOnly {
+		planned.unifiedProsody(cfg, utterance, true).applyEnergy(head, planned.plan)
+	}
+}
+
+func (p waveformPlan) timings(cfg Config, utterance linguistics.Utterance) ([]prosody.MoraTiming, float64) {
+	return moraTimings(utterance.Morae, p.plan), p.plan.DurationMS + cfg.ReleaseMS
+}
+
+func (p waveformPlan) unifiedProsody(cfg Config, utterance linguistics.Utterance, includeEnergy bool) unifiedProsodyPrediction {
+	timings, durationMS := p.timings(cfg, utterance)
+	return predictUnifiedProsody(cfg.Context, unifiedF0Head(p.prosody), p.features, timings, durationMS, p.plan, finalPhraseIsQuestion(cfg.Text), includeEnergy)
 }
 
 // F0ヘッドの曲線へ強さ、基準モデルとの混合、高さの補正を適用する。

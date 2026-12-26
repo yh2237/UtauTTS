@@ -20,11 +20,11 @@ func (japaneseProfile) TimingTarget(cfg Config) (render.TimingTarget, error) {
 		return nil, fmt.Errorf("load timing warp model: %w", err)
 	}
 	return func(p *plan.Plan, frames int) *render.TimingWarp {
-		return &render.TimingWarp{Model: model, Timeline: japaneseTimeline(p, frames)}
+		return &render.TimingWarp{Model: model, Timeline: speechtimeline.PhoneTimelineWithSilentGaps(japaneseMorae(p), p.LeadingMarginMS, frames)}
 	}, nil
 }
 
-func japaneseTimeline(p *plan.Plan, frames int) speechtiming.Timeline {
+func japaneseMorae(p *plan.Plan) []speechtiming.Mora {
 	transition := map[int]float64{}
 	for _, unit := range p.Units {
 		if unit.Role == "transition" && !unit.Silent {
@@ -46,5 +46,5 @@ func japaneseTimeline(p *plan.Plan, frames int) speechtiming.Timeline {
 			EffectivePreutteranceMS: math.Max(unit.EffectivePreutteranceMS, transition[unit.Position]),
 		})
 	}
-	return speechtimeline.PhoneTimelineWithSilentGaps(morae, p.LeadingMarginMS, frames)
+	return morae
 }

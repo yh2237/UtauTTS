@@ -11,7 +11,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/prosody"
 )
 
-func unifiedProsodyFixture(t *testing.T) (*prosody.Model, []linguistics.Mora, []prosody.FeatureFrame, *plan.Plan) {
+func unifiedProsodyFixture(t *testing.T) (waveformPlan, linguistics.Utterance) {
 	t.Helper()
 	model, err := prosody.LoadModel(filepath.Join("..", "..", "models", "frame-intonation-tcn-v12.json"))
 	if err != nil {
@@ -28,20 +28,19 @@ func unifiedProsodyFixture(t *testing.T) (*prosody.Model, []linguistics.Mora, []
 		{"accent_phrase_start": 1, "word_start": 1, "pos=名詞": 1},
 		{"accent_phrase_end": 1, "word_end": 1, "pos=名詞": 1},
 	}
-	timings := []prosody.MoraTiming{
-		{StartMS: 0, DurationMS: 120}, {StartMS: 120, DurationMS: 120},
-		{StartMS: 240, DurationMS: 180}, {StartMS: 420, DurationMS: 120}, {StartMS: 540, DurationMS: 120},
-	}
-	return model, morae, features, previewPlan(morae, timings, 660)
+	return waveformPlan{
+		plan: plan.Outline(morae, plan.Config{MoraDurationsMS: []float64{120, 120, 180, 120, 120}}), profile: japaneseProfile{}, prosody: model, features: features,
+	}, linguistics.Utterance{Language: "ja", Reading: "あか、さな", Morae: morae}
 }
 
 func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
-	model, morae, features, synthesisPlan := unifiedProsodyFixture(t)
+	planned, utterance := unifiedProsodyFixture(t)
 	cfg := Config{ApplyPitch: true, IntonationStrength: 4}
-	pitch, err := resolveSynthesisPitch(cfg, japaneseProfile{}, model, morae, features, "あか、さな", "ja", synthesisPlan)
+	pitch, err := resolveSynthesisPitch(cfg, planned, utterance)
 	if err != nil {
 		t.Fatal(err)
 	}
+	applyPredictedEnergy(cfg, planned, utterance)
 	if pitch.Curve == nil || len(pitch.Curve.Cents) != 66 {
 		t.Fatalf("curve = %+v", pitch.Curve)
 	}
@@ -55,11 +54,11 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 		}
 	}
 	for index, want := range []float64{1.3, 1.3, 0.75, 1.3} {
-		if got := synthesisPlan.Units[index].EnergyFactor; math.Abs(got-want) > 1e-9 {
+		if got := planned.plan.Units[index].EnergyFactor; math.Abs(got-want) > 1e-9 {
 			t.Fatalf("energy[%d] = %g, want %g", index, got, want)
 		}
 	}
-	preview, err := PredictProsody(Config{Reading: "あか、さな", ProsodyModel: model, ProsodyFeatures: features,
+	preview, err := PredictProsody(Config{Reading: "あか、さな", ProsodyModel: planned.prosody, ProsodyFeatures: planned.features,
 		ApplyPitch: true, IntonationStrength: 4,
 		ReleaseSet: true})
 	if err != nil {
@@ -74,13 +73,11 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 		}
 	}
 	cfg.ProsodyPitchOnly = true
-	for index := range synthesisPlan.Units {
-		synthesisPlan.Units[index].EnergyFactor = 1
+	for index := range planned.plan.Units {
+		planned.plan.Units[index].EnergyFactor = 1
 	}
-	if _, err := resolveSynthesisPitch(cfg, japaneseProfile{}, model, morae, features, "あか、さな", "ja", synthesisPlan); err != nil {
-		t.Fatal(err)
-	}
-	for _, unit := range synthesisPlan.Units {
+	applyPredictedEnergy(cfg, planned, utterance)
+	for _, unit := range planned.plan.Units {
 		if unit.EnergyFactor != 1 {
 			t.Fatalf("pitch-only mode changed energy: %g", unit.EnergyFactor)
 		}
@@ -88,20 +85,17 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 }
 
 func TestUnifiedProsodyEnergyPreservesExistingEnergyFactor(t *testing.T) {
-	model, morae, features, synthesisPlan := unifiedProsodyFixture(t)
+	planned, utterance := unifiedProsodyFixture(t)
 	cfg := Config{ApplyPitch: true, IntonationStrength: 4}
-	synthesisPlan.Units[0].EnergyFactor = 0.5
-	if _, err := resolveSynthesisPitch(cfg, japaneseProfile{}, model, morae, features, "あか、さな", "ja", synthesisPlan); err != nil {
-		t.Fatal(err)
-	}
-	if got := synthesisPlan.Units[0].EnergyFactor; math.Abs(got-0.65) > 1e-9 {
+	planned.plan.Units[0].EnergyFactor = 0.5
+	applyPredictedEnergy(cfg, planned, utterance)
+	if got := planned.plan.Units[0].EnergyFactor; math.Abs(got-0.65) > 1e-9 {
 		t.Fatalf("energy with model = %g, want 0.5 * 1.3", got)
 	}
-	synthesisPlan.Units[0].EnergyFactor = 0.5
-	if _, err := resolveSynthesisPitch(cfg, japaneseProfile{}, nil, morae, features, "あか、さな", "ja", synthesisPlan); err != nil {
-		t.Fatal(err)
-	}
-	if got := synthesisPlan.Units[0].EnergyFactor; got != 0.5 {
+	planned.plan.Units[0].EnergyFactor = 0.5
+	planned.prosody = nil
+	applyPredictedEnergy(cfg, planned, utterance)
+	if got := planned.plan.Units[0].EnergyFactor; got != 0.5 {
 		t.Fatalf("energy without model = %g, want override preserved", got)
 	}
 }
@@ -111,16 +105,15 @@ func TestUnifiedProsodyIncludesSokuonWithAndWithoutSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	timings := []prosody.MoraTiming{{StartMS: 0, DurationMS: 120}, {StartMS: 120, DurationMS: 120}, {StartMS: 240, DurationMS: 120}}
-	preview := unifiedProsodyMorae(previewPlan(morae, timings, 360))
+	outline := japaneseMorae(plan.Outline(morae, plan.Config{MoraDurationMS: 120}))
 	for _, silent := range []bool{false, true} {
 		synthesis := &plan.Plan{Morae: morae, Units: []plan.Unit{
 			{Position: 0, Role: "mora", Mora: "あ", NoteStartMS: 0, DurationMS: 120},
 			{Position: 1, Role: "mora", Mora: "っ", Silent: silent, NoteStartMS: 120, DurationMS: 120},
 			{Position: 2, Role: "mora", Mora: "か", NoteStartMS: 240, DurationMS: 120},
 		}}
-		if got := unifiedProsodyMorae(synthesis); !reflect.DeepEqual(preview, got) {
-			t.Fatalf("silent=%v preview=%+v synthesis=%+v", silent, preview, got)
+		if got := japaneseMorae(synthesis); !reflect.DeepEqual(outline, got) {
+			t.Fatalf("silent=%v outline=%+v synthesis=%+v", silent, outline, got)
 		}
 	}
 }
@@ -190,7 +183,7 @@ func TestUnifiedProsodyPreviewMatchesSynthesisForCVVC(t *testing.T) {
 	if !hasTransition {
 		t.Fatalf("CVVC plan has no transition: %+v", planned.plan.Units)
 	}
-	pitch, err := resolveSynthesisPitch(resolved, planned.profile, planned.prosody, utterance.Morae, planned.features, utterance.Reading, utterance.Language, planned.plan)
+	pitch, err := resolveSynthesisPitch(resolved, planned, utterance)
 	if err != nil {
 		t.Fatal(err)
 	}

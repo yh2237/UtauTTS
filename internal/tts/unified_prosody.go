@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
@@ -141,43 +140,9 @@ func unifiedProsodyExtraVector(frame prosody.FeatureFrame, width int, pos, group
 	return extra
 }
 
-// unifiedProsodyMoraeは、日本語タイムラインと同じ規則でモーラを選ぶ。
-// CVVCの遷移ユニットは子音の先行長に含め、録音のない促音も閉鎖として残す。
-func unifiedProsodyMorae(synthesisPlan *plan.Plan) []speechtiming.Mora {
-	transition := map[int]float64{}
-	for _, unit := range synthesisPlan.Units {
-		if unit.Role == "transition" && !unit.Silent {
-			transition[unit.Position] = unit.DurationMS
-		}
-	}
-	var morae []speechtiming.Mora
-	for _, unit := range synthesisPlan.Units {
-		if unit.Role != "mora" || unit.Mora == "" {
-			continue
-		}
-		if unit.Silent {
-			sokuon := unit.Mora == "っ" || unit.Mora == "ッ"
-			if unit.Position >= 0 && unit.Position < len(synthesisPlan.Morae) {
-				sokuon = !synthesisPlan.Morae[unit.Position].Pause && synthesisPlan.Morae[unit.Position].Vowel == "cl"
-			}
-			if !sokuon {
-				continue
-			}
-		}
-		morae = append(morae, speechtiming.Mora{
-			Text: unit.Mora, NoteStartMS: unit.NoteStartMS, DurationMS: unit.DurationMS,
-			EffectivePreutteranceMS: math.Max(unit.EffectivePreutteranceMS, transition[unit.Position]),
-		})
-	}
-	return morae
-}
-
 // unifiedProsodyContextはjaのプランからタイムラインとアクセント特徴を組み、文脈トランクの入力と発話マスクを返す。
-func unifiedProsodyContext(model *speechtiming.TCN, language string, features []prosody.FeatureFrame, timings []prosody.MoraTiming, durationMS float64, synthesisPlan *plan.Plan, question bool) ([][3]int, [][]float32, []bool, error) {
-	if model == nil || synthesisPlan == nil || linguistics.NormalizeLanguage(language) != "ja" {
-		return nil, nil, nil, fmt.Errorf("unified prosody unavailable")
-	}
-	morae := unifiedProsodyMorae(synthesisPlan)
+func unifiedProsodyContext(model *speechtiming.TCN, features []prosody.FeatureFrame, timings []prosody.MoraTiming, durationMS float64, synthesisPlan *plan.Plan, question bool) ([][3]int, [][]float32, []bool, error) {
+	morae := japaneseMorae(synthesisPlan)
 	if len(morae) == 0 {
 		return nil, nil, nil, fmt.Errorf("unified prosody unavailable")
 	}
@@ -234,11 +199,11 @@ type unifiedProsodyPrediction struct {
 	ids     [][3]int
 }
 
-func predictUnifiedProsody(ctx context.Context, model *speechtiming.TCN, language string, features []prosody.FeatureFrame, timings []prosody.MoraTiming, durationMS float64, synthesisPlan *plan.Plan, question, includeEnergy bool) unifiedProsodyPrediction {
+func predictUnifiedProsody(ctx context.Context, model *speechtiming.TCN, features []prosody.FeatureFrame, timings []prosody.MoraTiming, durationMS float64, synthesisPlan *plan.Plan, question, includeEnergy bool) unifiedProsodyPrediction {
 	if model == nil || !model.HasF0Head() {
 		return unifiedProsodyPrediction{}
 	}
-	ids, cont, speech, err := unifiedProsodyContext(model, language, features, timings, durationMS, synthesisPlan, question)
+	ids, cont, speech, err := unifiedProsodyContext(model, features, timings, durationMS, synthesisPlan, question)
 	if err != nil {
 		return unifiedProsodyPrediction{}
 	}
@@ -273,22 +238,6 @@ func predictUnifiedProsody(ctx context.Context, model *speechtiming.TCN, languag
 	prediction := unifiedProsodyPrediction{contour: &render.PitchCurve{FrameMS: 10, Cents: cents}, energy: energy, ids: ids}
 	cache.storeUnified(key, prediction)
 	return prediction.copy(includeEnergy)
-}
-
-// previewPlanは音源を読まないプレビュー用に、モーラの時刻からF0ヘッドの入力に足りるプランを組む。
-// 休止だけを除き、促音は原音の有無に関わらず合成と同じくモデルへ渡す。
-func previewPlan(morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64) *plan.Plan {
-	result := &plan.Plan{DurationMS: durationMS, Morae: append([]linguistics.Mora(nil), morae...)}
-	for index, mora := range morae {
-		if index >= len(timings) || mora.Pause {
-			continue
-		}
-		result.Units = append(result.Units, plan.Unit{
-			Position: index, Role: "mora", Mora: mora.Text,
-			NoteStartMS: timings[index].StartMS, DurationMS: timings[index].DurationMS,
-		})
-	}
-	return result
 }
 
 func (prediction unifiedProsodyPrediction) applyEnergy(model *speechtiming.TCN, synthesisPlan *plan.Plan) {

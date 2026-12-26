@@ -11,14 +11,15 @@ import (
 )
 
 func TestUnifiedProsodyCacheSharesPreviewAndEnergyWithoutMutation(t *testing.T) {
-	model, morae, features, synthesisPlan := unifiedProsodyFixture(t)
+	planned, utterance := unifiedProsodyFixture(t)
+	head, features, synthesisPlan := planned.prosody.F0Head, planned.features, planned.plan
 	scope := lifecycle.New()
 	t.Cleanup(func() { _ = scope.Close() })
 	ctx := scope.Bind(context.Background())
-	timings := moraTimings(morae, synthesisPlan)
+	timings := moraTimings(utterance.Morae, synthesisPlan)
 	duration := synthesisPlan.DurationMS + 20
-	preview := predictUnifiedProsody(ctx, model.F0Head, "ja", features, timings, duration, synthesisPlan, false, false)
-	full := predictUnifiedProsody(ctx, model.F0Head, "ja", features, timings, duration, synthesisPlan, false, true)
+	preview := predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false, false)
+	full := predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false, true)
 	if preview.contour == nil || !reflect.DeepEqual(preview.contour, full.contour) || len(full.energy) == 0 {
 		t.Fatal("preview and synthesis predictions differ")
 	}
@@ -26,35 +27,35 @@ func TestUnifiedProsodyCacheSharesPreviewAndEnergyWithoutMutation(t *testing.T) 
 	if err != nil || len(cache.unified) != 1 {
 		t.Fatalf("cache entries=%d, err=%v", len(cache.unified), err)
 	}
-	ids, cont, _, err := unifiedProsodyContext(model.F0Head, "ja", features, timings, duration, synthesisPlan, false)
+	ids, cont, _, err := unifiedProsodyContext(head, features, timings, duration, synthesisPlan, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, energy, err := model.F0Head.PredictProsody(ids, cont)
+	_, energy, err := head.PredictProsody(ids, cont)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(full.energy, energy) {
 		t.Fatal("energy differs")
 	}
-	full.applyEnergy(model.F0Head, synthesisPlan)
+	full.applyEnergy(head, synthesisPlan)
 	full.contour.Cents[0] = 999
-	again := predictUnifiedProsody(ctx, model.F0Head, "ja", features, timings, duration, synthesisPlan, false, true)
+	again := predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false, true)
 	if !reflect.DeepEqual(again.energy, energy) || !reflect.DeepEqual(again.contour, preview.contour) {
 		t.Fatal("caller mutated cached prediction")
 	}
 	features[0]["accent_high"] = 1
-	predictUnifiedProsody(ctx, model.F0Head, "ja", features, timings, duration, synthesisPlan, false, true)
+	predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false, true)
 	if len(cache.unified) != 2 {
 		t.Fatal("changed accent reused prediction")
 	}
-	copyOfModel := *model.F0Head
-	predictUnifiedProsody(ctx, &copyOfModel, "ja", features, timings, duration, synthesisPlan, false, true)
+	copyOfHead := *head
+	predictUnifiedProsody(ctx, &copyOfHead, features, timings, duration, synthesisPlan, false, true)
 	if len(cache.unified) != 3 {
 		t.Fatal("changed model reused prediction")
 	}
 	cache.Lock()
-	cache.forgetUnifiedModelLocked(model.F0Head)
+	cache.forgetUnifiedModelLocked(head)
 	cache.Unlock()
 	if len(cache.unified) != 1 {
 		t.Fatal("old model predictions retained")
@@ -66,26 +67,27 @@ func TestUnifiedProsodyCacheSharesPreviewAndEnergyWithoutMutation(t *testing.T) 
 }
 
 func TestUnifiedProsodyCacheKeyTracksTimingAndMask(t *testing.T) {
-	model, morae, features, synthesisPlan := unifiedProsodyFixture(t)
-	timings := moraTimings(morae, synthesisPlan)
-	ids, cont, speech, err := unifiedProsodyContext(model.F0Head, "ja", features, timings, 680, synthesisPlan, false)
+	planned, utterance := unifiedProsodyFixture(t)
+	head, features, synthesisPlan := planned.prosody.F0Head, planned.features, planned.plan
+	timings := moraTimings(utterance.Morae, synthesisPlan)
+	ids, cont, speech, err := unifiedProsodyContext(head, features, timings, 680, synthesisPlan, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := unifiedProsodyKey(model.F0Head, ids, cont, speech)
+	key := unifiedProsodyKey(head, ids, cont, speech)
 	cont[0][1] += .1
-	if key == unifiedProsodyKey(model.F0Head, ids, cont, speech) {
+	if key == unifiedProsodyKey(head, ids, cont, speech) {
 		t.Fatal("length not included")
 	}
 	cont[0][1] -= .1
-	key = unifiedProsodyKey(model.F0Head, ids, cont, speech)
+	key = unifiedProsodyKey(head, ids, cont, speech)
 	ids[0][0]++
-	if key == unifiedProsodyKey(model.F0Head, ids, cont, speech) {
+	if key == unifiedProsodyKey(head, ids, cont, speech) {
 		t.Fatal("phone not included")
 	}
 	ids[0][0]--
 	speech[0] = !speech[0]
-	if key == unifiedProsodyKey(model.F0Head, ids, cont, speech) {
+	if key == unifiedProsodyKey(head, ids, cont, speech) {
 		t.Fatal("mask not included")
 	}
 }
@@ -108,17 +110,18 @@ func TestUnifiedProsodyCacheLimits(t *testing.T) {
 }
 
 func TestUnifiedProsodyCacheConcurrentPredictions(t *testing.T) {
-	model, morae, features, synthesisPlan := unifiedProsodyFixture(t)
+	planned, utterance := unifiedProsodyFixture(t)
+	head, features, synthesisPlan := planned.prosody.F0Head, planned.features, planned.plan
 	scope := lifecycle.New()
 	t.Cleanup(func() { _ = scope.Close() })
 	ctx := scope.Bind(context.Background())
-	timings := moraTimings(morae, synthesisPlan)
+	timings := moraTimings(utterance.Morae, synthesisPlan)
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			prediction := predictUnifiedProsody(ctx, model.F0Head, "ja", features, timings, 680, synthesisPlan, false, true)
+			prediction := predictUnifiedProsody(ctx, head, features, timings, 680, synthesisPlan, false, true)
 			if prediction.contour == nil {
 				t.Error("prediction failed")
 				return

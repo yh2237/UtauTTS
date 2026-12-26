@@ -11,11 +11,9 @@ import (
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
-type englishProfile struct{}
+type englishProfile struct{ defaultWaveformProfile }
 
 func (englishProfile) Language() string { return linguistics.LanguageEnglish }
-
-func (englishProfile) SupportsStretchAdapt() bool { return false }
 
 func (englishProfile) LevelsSourcePitch() bool { return true }
 
@@ -27,10 +25,6 @@ func (englishProfile) InnerPauseFactors() map[string]float64 {
 		linguistics.PauseKindPeriod:   2,
 		linguistics.PauseKindQuestion: 2,
 	}
-}
-
-func (englishProfile) PhoneTiming(_ Config, _ []linguistics.Mora, _ bool) ([][]float64, string) {
-	return nil, ""
 }
 
 func (englishProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error) {
@@ -69,14 +63,6 @@ func (englishProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, ti
 	}
 	return englishPitchCurve(cfg, morae, timings, durationMS)
 }
-
-func (englishProfile) ApplyBoundaryTone(_ Config, curve *render.PitchCurve, _ float64, _ bool) *render.PitchCurve {
-	return curve
-}
-
-func (englishProfile) TimingTarget(Config) (render.TimingTarget, error) { return nil, nil }
-
-func (englishProfile) PitchDetails(Config, *plan.Plan) []render.PitchDetail { return nil }
 
 var englishFunctionWords = map[string]bool{
 	"a": true, "an": true, "the": true,

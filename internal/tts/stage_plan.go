@@ -6,8 +6,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
-	"github.com/yh2237/UtauTTS/internal/render"
-	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
@@ -15,7 +13,22 @@ func pauseContext(cfg Config, profile languageProfile) plan.PauseContext {
 	return plan.PauseContext{Enabled: cfg.PauseContext, Strength: cfg.PauseContextStrength, Inner: profile.InnerPauseFactors()}
 }
 
-func buildSynthesisPlan(cfg Config, profile languageProfile, bank *voicebank.Bank, reading, language, phonemizer string, morae []linguistics.Mora, selections []voicebank.Selection, predictions []prosody.Prediction, requestedAliasPolicy voicebank.AliasPolicy) (*plan.Plan, bool, error) {
+func planConfig(cfg Config, profile languageProfile, predictions []prosody.Prediction) plan.Config {
+	return plan.Config{
+		PauseDurationSet: cfg.PauseDurationSet,
+		MoraDurationMS:   cfg.MoraDurationMS,
+		PauseDurationMS:  cfg.PauseDurationMS,
+		PauseContext:     pauseContext(cfg, profile),
+		MoraDurationsMS:  cfg.MoraDurationsMS,
+		Predictions:      predictions,
+		AliasPolicy:      cfg.AliasPolicy,
+		Tone:             cfg.Tone,
+		Color:            cfg.Color,
+	}
+}
+
+func buildSynthesisPlan(cfg Config, profile languageProfile, utterance linguistics.Utterance, selections []voicebank.Selection, predictions []prosody.Prediction, metadataOnly bool) (*plan.Plan, bool, error) {
+	morae := utterance.Morae
 	singleCV := profile.SingleCV(selections)
 	phoneWeights, phoneTimingSource := profile.PhoneTiming(cfg, morae, singleCV)
 	if len(cfg.PitchFactors) > 0 {
@@ -45,24 +58,14 @@ func buildSynthesisPlan(cfg Config, profile languageProfile, bank *voicebank.Ban
 	}
 	// 短いモーラでは不要な原音解析を避ける。
 	stretchAdapt := stretchAdaptEnabled(cfg) && profile.SupportsStretchAdapt()
-	synthesisPlan, err := plan.Build(bank, reading, morae, selections, plan.Config{
-		PauseDurationSet:   cfg.PauseDurationSet,
-		MoraDurationMS:     cfg.MoraDurationMS,
-		PauseDurationMS:    cfg.PauseDurationMS,
-		PauseContext:       pauseContext(cfg, profile),
-		MoraDurationsMS:    cfg.MoraDurationsMS,
-		PhoneWeights:       phoneWeights,
-		PhoneWeightsSource: phoneTimingSource,
-		Predictions:        predictions,
-		AliasPolicy:        cfg.AliasPolicy,
-		Tone:               cfg.Tone,
-		Color:              cfg.Color,
-		MetadataOnly:       settings.NormalizeRenderer(cfg.Renderer) == render.RendererClassic,
-		SingleCV:           singleCV,
-		StretchAdapt:       stretchAdapt,
-		PhoneLengthsMS:     phoneLengths,
-		FitConsonants:      linguistics.Approximate(phonemizer),
-	})
+	config := planConfig(cfg, profile, predictions)
+	config.PhoneWeights, config.PhoneWeightsSource = phoneWeights, phoneTimingSource
+	config.PhoneLengthsMS = phoneLengths
+	config.SingleCV = singleCV
+	config.StretchAdapt = stretchAdapt
+	config.FitConsonants = linguistics.Approximate(utterance.Phonemizer)
+	config.MetadataOnly = metadataOnly
+	synthesisPlan, err := plan.Build(cfg.Voicebank, utterance.Reading, morae, selections, config)
 	if err != nil {
 		return nil, false, fmt.Errorf("build synthesis plan: %w", err)
 	}
@@ -81,9 +84,9 @@ func buildSynthesisPlan(cfg Config, profile languageProfile, bank *voicebank.Ban
 		return nil, false, fmt.Errorf("synthesis duration exceeds %d ms", MaxOutputDurationMS)
 	}
 	synthesisPlan.Text = cfg.Text
-	synthesisPlan.Language = language
-	synthesisPlan.Phonemizer = phonemizer
-	synthesisPlan.RequestedAliasPolicy = string(requestedAliasPolicy)
+	synthesisPlan.Language = utterance.Language
+	synthesisPlan.Phonemizer = utterance.Phonemizer
+	synthesisPlan.RequestedAliasPolicy = string(cfg.requestedAliasPolicy)
 	synthesisPlan.CVVCTiming = cfg.CVVCTiming
 	synthesisPlan.CVVCTransitionGain = cfg.CVVCTransitionGain
 	synthesisPlan.CVVCPreBoundaryFade = cfg.CVVCPreBoundaryFade

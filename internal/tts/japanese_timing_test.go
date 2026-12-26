@@ -7,15 +7,17 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/speechtimeline"
 )
 
 func TestJapaneseTimelineBuildsPhraseTimeline(t *testing.T) {
-	timeline := japaneseTimeline(&plan.Plan{LeadingMarginMS: 20, Units: []plan.Unit{
+	p := &plan.Plan{LeadingMarginMS: 20, Units: []plan.Unit{
 		{Position: 0, Role: "mora", Mora: "あ", NoteStartMS: 0, DurationMS: 120},
 		{Position: 1, Role: "transition", Mora: "す", NoteStartMS: 120, DurationMS: 90, EffectivePreutteranceMS: 90},
 		{Position: 1, Role: "mora", Mora: "す", NoteStartMS: 120, DurationMS: 120, EffectivePreutteranceMS: 72},
 		{Position: 2, Role: "mora", Mora: "か", NoteStartMS: 240, DurationMS: 120, EffectivePreutteranceMS: 60},
-	}}, 40)
+	}}
+	timeline := speechtimeline.PhoneTimelineWithSilentGaps(japaneseMorae(p), p.LeadingMarginMS, 40)
 	if len(timeline.Spans) != 7 || timeline.Spans[0].Label != "sil" || timeline.Spans[1].Label != "a" || timeline.Spans[6].Label != "sil" {
 		t.Fatalf("spans = %+v", timeline.Spans)
 	}
@@ -42,12 +44,13 @@ func TestJapaneseTimelineLabelsPauseAndSilentSokuon(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	timeline := japaneseTimeline(&plan.Plan{LeadingMarginMS: 20, Morae: morae, Units: []plan.Unit{
+	p := &plan.Plan{LeadingMarginMS: 20, Morae: morae, Units: []plan.Unit{
 		{Position: 0, Role: "mora", Mora: "き", NoteStartMS: 0, DurationMS: 120, EffectivePreutteranceMS: 40},
 		{Position: 1, Role: "mora", Mora: "っ", Silent: true, NoteStartMS: 120, DurationMS: 120},
 		{Position: 2, Role: "mora", Mora: "て", NoteStartMS: 240, DurationMS: 120, EffectivePreutteranceMS: 40},
 		{Position: 4, Role: "mora", Mora: "あ", NoteStartMS: 480, DurationMS: 120},
-	}}, 65)
+	}}
+	timeline := speechtimeline.PhoneTimelineWithSilentGaps(japaneseMorae(p), p.LeadingMarginMS, 65)
 	var labels []string
 	for _, span := range timeline.Spans {
 		labels = append(labels, span.Label)

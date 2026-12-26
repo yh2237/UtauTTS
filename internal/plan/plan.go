@@ -348,14 +348,34 @@ func (cfg Config) predictionAt(position int) prosody.Prediction {
 }
 
 func (cfg Config) durationAt(morae []linguistics.Mora, position int) float64 {
-	if duration, manuallySet := ConfiguredMoraDuration(position, cfg.MoraDurationsMS); manuallySet {
+	if duration, manuallySet := configuredMoraDuration(position, cfg.MoraDurationsMS); manuallySet {
 		return duration
 	}
 	base := cfg.MoraDurationMS * morae[position].LengthScale()
 	if morae[position].Pause {
 		base = cfg.PauseDurationMS * cfg.PauseContext.Factor(morae, position)
 	}
-	return PredictedDuration(base, cfg.predictionAt(position))
+	return predictedDuration(base, cfg.predictionAt(position))
+}
+
+func (cfg Config) moraTimings(morae []linguistics.Mora) ([]prosody.MoraTiming, float64) {
+	timings, end := make([]prosody.MoraTiming, len(morae)), 0.0
+	for position := range morae {
+		timings[position] = prosody.MoraTiming{StartMS: end, DurationMS: cfg.durationAt(morae, position)}
+		end += timings[position].DurationMS
+	}
+	return timings, end
+}
+
+func Outline(morae []linguistics.Mora, cfg Config) *Plan {
+	result := &Plan{Morae: append([]linguistics.Mora(nil), morae...)}
+	result.MoraTimings, result.DurationMS = cfg.moraTimings(morae)
+	for position, mora := range morae {
+		if timing := result.MoraTimings[position]; !mora.Pause {
+			result.Units = append(result.Units, Unit{Position: position, Role: "mora", Mora: mora.Text, NoteStartMS: timing.StartMS, DurationMS: timing.DurationMS})
+		}
+	}
+	return result
 }
 
 const MaxPlanDurationMS = 600000
@@ -607,8 +627,7 @@ func transitionTarget(alias string) string {
 	return ""
 }
 
-// ConfiguredMoraDurationは手動指定のモーラ長を返す。
-func ConfiguredMoraDuration(position int, durations []float64) (float64, bool) {
+func configuredMoraDuration(position int, durations []float64) (float64, bool) {
 	if position < 0 || position >= len(durations) {
 		return 0, false
 	}
@@ -619,7 +638,7 @@ func ConfiguredMoraDuration(position int, durations []float64) (float64, bool) {
 	return duration, true
 }
 
-func PredictedDuration(base float64, prediction prosody.Prediction) float64 {
+func predictedDuration(base float64, prediction prosody.Prediction) float64 {
 	if prediction.DurationMS > 0 {
 		return prediction.DurationMS
 	}
