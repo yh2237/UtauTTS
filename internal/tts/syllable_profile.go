@@ -17,8 +17,6 @@ import (
 
 type syllableProfile struct {
 	defaultWaveformProfile
-	prosody            func(path string) (*phoneprosody.Model, error)
-	acoustic           func(path string) (*acousticmodel.Model, error)
 	interrogatives     map[string]bool
 	weakInterrogatives bool
 	voiceless          map[string]bool
@@ -63,7 +61,7 @@ func (p syllableProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([
 }
 
 func (p syllableProfile) predictLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error) {
-	model, err := p.prosody(cfg.ProsodyModelPath)
+	model, err := phoneprosody.FromFile(p.language, cfg.ProsodyModelPath)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +96,7 @@ func (p syllableProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora,
 	if len(morae) == 0 || len(timings) != len(morae) || durationMS <= 0 || cfg.NoDefaultPitch || cfg.IntonationStrength <= 0 {
 		return nil, nil
 	}
-	model, err := p.prosody(cfg.ProsodyModelPath)
+	model, err := phoneprosody.FromFile(p.language, cfg.ProsodyModelPath)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +155,7 @@ func (p syllableProfile) phones(morae []linguistics.Mora) ([]phoneprosody.Phone,
 }
 
 func (p syllableProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error) {
-	model, err := p.acoustic(cfg.AcousticModelPath)
+	model, err := acousticmodel.FromFile(p.language, cfg.AcousticModelPath)
 	if err != nil {
 		return nil, fmt.Errorf("load acoustic model: %w", err)
 	}

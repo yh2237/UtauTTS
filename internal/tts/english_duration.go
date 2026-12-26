@@ -7,12 +7,8 @@ import (
 	"github.com/yh2237/UtauTTS/internal/phoneprosody"
 )
 
-func englishProsodyModel(cfg Config) (*phoneprosody.Model, error) {
-	return phoneprosody.EnglishFromFile(cfg.ProsodyModelPath)
-}
-
 func englishPhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error) {
-	model, err := englishProsodyModel(cfg)
+	model, err := phoneprosody.FromFile(linguistics.LanguageEnglish, cfg.ProsodyModelPath)
 	if err != nil {
 		return nil, err
 	}

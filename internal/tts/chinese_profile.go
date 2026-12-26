@@ -78,7 +78,7 @@ func (chineseProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, ti
 	if len(morae) == 0 || len(timings) != len(morae) || durationMS <= 0 || cfg.NoDefaultPitch || cfg.IntonationStrength <= 0 {
 		return nil, nil
 	}
-	model, err := phoneprosody.ChineseFromFile(cfg.ProsodyModelPath)
+	model, err := phoneprosody.FromFile(linguistics.LanguageChinese, cfg.ProsodyModelPath)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (chineseProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, ti
 }
 
 func chinesePhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error) {
-	model, err := phoneprosody.ChineseFromFile(cfg.ProsodyModelPath)
+	model, err := phoneprosody.FromFile(linguistics.LanguageChinese, cfg.ProsodyModelPath)
 	if err != nil {
 		return nil, err
 	}

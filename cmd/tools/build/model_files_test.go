@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauTTS/internal/plugin"
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 )
 
 func testSafetensors(metadata string) string {
@@ -23,8 +23,8 @@ func testSafetensors(metadata string) string {
 func writeRequiredModels(t *testing.T, dir, notice string) []string {
 	t.Helper()
 	var names []string
-	for _, role := range plugin.RequiredModelRoles() {
-		if role.Kind == modelKindProsody && role.Language == linguistics.LanguageJapanese {
+	for _, role := range modelstore.Roles {
+		if role.Kind == modelstore.KindProsody && role.Language == linguistics.LanguageJapanese {
 			continue
 		}
 		id := role.Kind + "-" + role.Language + "-v1"
@@ -96,15 +96,15 @@ func TestValidateModelDirectoryRejectsMissingOrUnsupportedModels(t *testing.T) {
 
 func TestDefaultModel(t *testing.T) {
 	models := []modelFile{
-		{ID: "old", Kind: modelKindProsody, Language: "ja", DefaultPriority: 10},
-		{ID: "new", Kind: modelKindProsody, Language: "ja", DefaultPriority: 140},
-		{ID: "english", Kind: modelKindProsody, Language: "en", DefaultPriority: 200},
-		{ID: "timing", Kind: modelKindTiming, Language: "ja", DefaultPriority: 200},
+		{ID: "old", Kind: modelstore.KindProsody, Language: "ja", DefaultPriority: 10},
+		{ID: "new", Kind: modelstore.KindProsody, Language: "ja", DefaultPriority: 140},
+		{ID: "english", Kind: modelstore.KindProsody, Language: "en", DefaultPriority: 200},
+		{ID: "timing", Kind: modelstore.KindTiming, Language: "ja", DefaultPriority: 200},
 	}
-	if model, err := defaultModel(models, modelKindProsody, "ja"); err != nil || model.ID != "new" {
+	if model, err := defaultModel(models, modelstore.KindProsody, "ja"); err != nil || model.ID != "new" {
 		t.Errorf("default = %q, %v", model.ID, err)
 	}
-	if model, err := defaultModel(models, modelKindAcoustic, "ja"); err == nil {
+	if model, err := defaultModel(models, modelstore.KindAcoustic, "ja"); err == nil {
 		t.Errorf("default = %q, want an error", model.ID)
 	}
 }

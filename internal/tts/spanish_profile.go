@@ -1,16 +1,12 @@
 package tts
 
 import (
-	"github.com/yh2237/UtauTTS/internal/acousticmodel"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauTTS/internal/phoneprosody"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 )
 
 var spanishProfile = syllableProfile{
 	defaultWaveformProfile: defaultWaveformProfile{language: linguistics.LanguageSpanish},
-	prosody:                phoneprosody.SpanishFromFile,
-	acoustic:               acousticmodel.SpanishFromFile,
 	interrogatives: map[string]bool{
 		"ke": true, "kjen": true, "kjem": true, "kjeŋ": true, "kjenes": true, "komo": true, "donde": true, "adonde": true, "kwando": true,
 		"kwal": true, "kwales": true, "kwanto": true, "kwanta": true, "kwantos": true, "kwantas": true,

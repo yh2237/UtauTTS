@@ -24,7 +24,7 @@ func TestEnglishMatchesPyTorch(t *testing.T) {
 	if err := json.Unmarshal(data, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	model, err := English()
+	model, err := FromFile("en", "")
 	if err != nil {
 		t.Fatal(err)
 	}

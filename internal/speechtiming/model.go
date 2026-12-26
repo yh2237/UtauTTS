@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/modelstore"
 	"github.com/yh2237/UtauTTS/internal/safetensors"
 )
@@ -22,9 +23,9 @@ type Predictor interface {
 	Mels() int
 }
 
-var DefaultTargetFromFile = modelstore.Loader("speech-timing-target-v1", "timing", "ja", LoadTCN)
+var FromFile = modelstore.Loader(modelstore.KindTiming, LoadTCN)
 
-func DefaultTarget() (*TCN, error) { return DefaultTargetFromFile("") }
+func DefaultTarget() (*TCN, error) { return FromFile(linguistics.LanguageJapanese, "") }
 
 type tensor struct {
 	shape []int

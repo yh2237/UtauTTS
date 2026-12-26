@@ -9,6 +9,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/lifecycle"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/plugin"
 	"github.com/yh2237/UtauTTS/internal/prosody"
@@ -416,7 +417,7 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 	}
 	modelPath := strings.TrimSpace(request.ModelPath)
 	if modelPath == "" && request.ModelID == "" {
-		modelPath = s.catalog.DefaultTensorPath("prosody", language)
+		modelPath = s.catalog.DefaultTensorPath(modelstore.KindProsody, language)
 	}
 	if modelPath == "" {
 		var err error
@@ -451,8 +452,8 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		ReleaseMS:               request.ReleaseMS,
 		ReleaseSet:              request.ReleaseSet,
 		ProsodyModelPath:        modelPath,
-		AcousticModelPath:       s.catalog.DefaultTensorPath("acoustic", language),
-		TimingModelPath:         s.catalog.DefaultTensorPath("timing", language),
+		AcousticModelPath:       s.catalog.DefaultTensorPath(modelstore.KindAcoustic, language),
+		TimingModelPath:         s.catalog.DefaultTensorPath(modelstore.KindTiming, language),
 		NoDefaultPitch:          strings.TrimSpace(request.ModelID) == "none",
 		ManualPitchPath:         request.ManualPitchPath,
 		ManualPitch:             request.ManualPitch,

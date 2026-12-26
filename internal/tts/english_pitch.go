@@ -1,10 +1,6 @@
 package tts
 
 import (
-	"fmt"
-	"path/filepath"
-	"strings"
-
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/phoneprosody"
 	"github.com/yh2237/UtauTTS/internal/prosody"
@@ -21,17 +17,7 @@ func englishPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.M
 	if cfg.NoDefaultPitch || cfg.IntonationStrength <= 0 {
 		return nil, nil
 	}
-	if cfg.ProsodyModel != nil && !cfg.ProsodyModel.SupportsLanguage(linguistics.LanguageEnglish) {
-		language := cfg.ProsodyModel.Language
-		if language == "" {
-			language = linguistics.LanguageJapanese
-		}
-		return nil, fmt.Errorf("prosody model %q supports language %q, not %q", cfg.ProsodyModel.ID, language, linguistics.LanguageEnglish)
-	}
-	if path := cfg.ProsodyModelPath; path != "" && !strings.EqualFold(filepath.Ext(path), ".safetensors") {
-		return nil, fmt.Errorf("prosody model %q is not an English prosody model", path)
-	}
-	model, err := englishProsodyModel(cfg)
+	model, err := phoneprosody.FromFile(linguistics.LanguageEnglish, cfg.ProsodyModelPath)
 	if err != nil {
 		return nil, err
 	}

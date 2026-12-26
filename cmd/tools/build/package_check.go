@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 )
 
 const packageSmokeText = "こんにちは"
@@ -469,7 +471,7 @@ func (t *packageCheck) runCLI() error {
 	if err != nil {
 		return err
 	}
-	model, err := defaultModel(t.models, modelKindProsody, "ja")
+	model, err := defaultModel(t.models, modelstore.KindProsody, "ja")
 	if err != nil {
 		return err
 	}
@@ -573,7 +575,7 @@ func (t *packageCheck) runServer() error {
 }
 
 func (t *packageCheck) exerciseServer(base string) error {
-	model, err := defaultModel(t.models, modelKindProsody, "ja")
+	model, err := defaultModel(t.models, modelstore.KindProsody, "ja")
 	if err != nil {
 		return err
 	}

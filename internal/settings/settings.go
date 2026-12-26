@@ -1,7 +1,11 @@
 // Package settingsは合成設定の既定値・範囲・表示・適用先を定義する。
 package settings
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/yh2237/UtauTTS/internal/modelstore"
+)
 
 type Option struct {
 	Value string `json:"value"`
@@ -40,7 +44,7 @@ var Table = []Setting{
 	{ID: "stretch_adapt", Type: "boolean", Group: "correction", Default: true, Label: "settings.stretchAdapt", Renderers: []string{"world"}, Languages: []string{"ja"}},
 	{ID: "pause_context", Type: "boolean", Group: "correction", Default: true, Label: "settings.pauseContext"},
 	{ID: "timing_warp", Type: "boolean", Group: "correction", Default: true, Label: "settings.timingWarp", Renderers: []string{"world"}, Languages: []string{"ja"}},
-	{ID: "pronunciation_correction", Type: "boolean", Group: "correction", Default: true, Label: "settings.pronunciationCorrection", Renderers: []string{"world"}, Languages: []string{"en", "zh", "es", "pt"}},
+	{ID: "pronunciation_correction", Type: "boolean", Group: "correction", Default: true, Label: "settings.pronunciationCorrection", Renderers: []string{"world"}, Languages: modelstore.Languages(modelstore.KindAcoustic)},
 	{ID: "microprosody", Type: "boolean", Group: "prosody", Default: true, Label: "settings.microprosody", Renderers: []string{"world"}, Languages: []string{"ja"}},
 	// GUIに出さない設定。強度の0は既定1.0として扱う。
 	{ID: "context_duration", Type: "boolean", Default: false, Hidden: true, Languages: []string{"ja"}},

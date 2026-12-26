@@ -88,25 +88,22 @@ func PathKey(path string) string {
 	return cleaned
 }
 
-func Loader[T any](id, kind, language string, decode func([]byte) (*T, error)) func(string) (*T, error) {
+type loadedModel[T any] struct {
+	path     string
+	modified time.Time
+	size     int64
+	value    *T
+}
+
+func Loader[T any](kind string, decode func([]byte) (*T, error)) func(language, path string) (*T, error) {
 	var mu sync.Mutex
-	var last string
-	var modified time.Time
-	var size int64
-	var value *T
-	expectedKind := strings.ToLower(strings.TrimSpace(kind))
-	expectedLanguage := linguistics.NormalizeLanguage(language)
-	return func(path string) (*T, error) {
+	loaded := map[string]loadedModel[T]{}
+	return func(language, path string) (*T, error) {
+		language = linguistics.NormalizeLanguage(language)
 		if path == "" {
-			for _, dir := range DefaultModelDirectories() {
-				candidate := filepath.Join(dir, id+".safetensors")
-				if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-					path = candidate
-					break
-				}
-			}
-			if path == "" {
-				return nil, fmt.Errorf("%s model %q for %s not found", expectedKind, id, expectedLanguage)
+			id := DefaultID(kind, language)
+			if path = defaultPath(id); path == "" {
+				return nil, fmt.Errorf("%s model %q for %s not found", kind, id, language)
 			}
 		}
 		info, err := os.Stat(path)
@@ -115,8 +112,8 @@ func Loader[T any](id, kind, language string, decode func([]byte) (*T, error)) f
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		if value != nil && path == last && info.ModTime() == modified && info.Size() == size {
-			return value, nil
+		if last := loaded[language]; last.value != nil && path == last.path && info.ModTime() == last.modified && info.Size() == last.size {
+			return last.value, nil
 		}
 		meta, err := safetensors.ReadMetadata(path)
 		if err != nil {
@@ -127,8 +124,8 @@ func Loader[T any](id, kind, language string, decode func([]byte) (*T, error)) f
 		if language := strings.TrimSpace(meta["language"]); language != "" {
 			modelLanguage = linguistics.NormalizeLanguage(language)
 		}
-		if modelKind != expectedKind || modelLanguage != expectedLanguage {
-			return nil, fmt.Errorf("%s: expected %s model for %s (got %s/%s)", path, expectedKind, expectedLanguage, modelKind, modelLanguage)
+		if modelKind != kind || modelLanguage != language {
+			return nil, fmt.Errorf("%s: expected %s model for %s (got %s/%s)", path, kind, language, modelKind, modelLanguage)
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -138,7 +135,20 @@ func Loader[T any](id, kind, language string, decode func([]byte) (*T, error)) f
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-		last, modified, size, value = path, info.ModTime(), info.Size(), model
+		loaded[language] = loadedModel[T]{path: path, modified: info.ModTime(), size: info.Size(), value: model}
 		return model, nil
 	}
+}
+
+func defaultPath(id string) string {
+	if id == "" {
+		return ""
+	}
+	for _, dir := range DefaultModelDirectories() {
+		candidate := filepath.Join(dir, id+".safetensors")
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
+			return candidate
+		}
+	}
+	return ""
 }

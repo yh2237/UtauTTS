@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yh2237/UtauTTS/internal/plugin"
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 )
 
 func installDoctorModels(t *testing.T, root, repoModels string) {
@@ -16,7 +16,7 @@ func installDoctorModels(t *testing.T, root, repoModels string) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, role := range plugin.RequiredModelRoles() {
+	for _, role := range modelstore.Roles {
 		found, err := filepath.Glob(filepath.Join(repoModels, role.DefaultID+".*"))
 		if err != nil || len(found) != 1 {
 			t.Fatalf("model %s: %v, %v", role.DefaultID, found, err)

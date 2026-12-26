@@ -1,16 +1,12 @@
 package tts
 
 import (
-	"github.com/yh2237/UtauTTS/internal/acousticmodel"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauTTS/internal/phoneprosody"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 )
 
 var portugueseProfile = syllableProfile{
 	defaultWaveformProfile: defaultWaveformProfile{language: linguistics.LanguagePortuguese},
-	prosody:                phoneprosody.PortugueseFromFile,
-	acoustic:               acousticmodel.PortugueseFromFile,
 	interrogatives: map[string]bool{
 		"ke": true, "ki": true, "ke\u0303j\u0303": true, "komu": true, "o\u0303ʤi": true, "ao\u0303ʤi": true, "kwɐ\u0303du": true,
 		"kwaw": true, "kwajs": true, "kwɐ\u0303tu": true, "kwɐ\u0303tɐ": true, "kwɐ\u0303tus": true, "kwɐ\u0303tɐs": true, "kwɐ\u0303tuz": true, "kwɐ\u0303tɐz": true,

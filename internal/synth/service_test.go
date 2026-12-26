@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 	"github.com/yh2237/UtauTTS/internal/plugin"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/tts"
@@ -210,7 +211,7 @@ func TestResolveSynthesisRejectsModelLanguageMismatch(t *testing.T) {
 
 func TestEnglishPitchModelCanBeTurnedOff(t *testing.T) {
 	service := NewService(plugin.DiscoverWithDefaults(nil), "", "", nil)
-	for id, off := range map[string]bool{"": false, plugin.EnglishProsodyID: false, "none": true} {
+	for id, off := range map[string]bool{"": false, modelstore.DefaultID("prosody", "en"): false, "none": true} {
 		preview, err := service.PredictProsodyContext(t.Context(), Request{
 			Text: "Hello world.", ModelID: id, Language: "en",
 			IntonationStrength: 4, ApplyPitch: true,

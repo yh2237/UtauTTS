@@ -8,8 +8,8 @@ import (
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/appinfo"
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 	"github.com/yh2237/UtauTTS/internal/openjtalk"
-	"github.com/yh2237/UtauTTS/internal/plugin"
 	"github.com/yh2237/UtauTTS/internal/synth"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
@@ -64,7 +64,7 @@ func inspectEnvironment(voicePath, modelID string, config synth.RuntimeConfig) (
 		modelMessage = "no prosody model selected"
 	}
 	add("model", modelPath, modelMessage, err, true)
-	for _, status := range rt.Catalog.RoleStatuses(plugin.RequiredModelRoles()) {
+	for _, status := range rt.Catalog.RoleStatuses(modelstore.Roles) {
 		id := "model_" + status.Kind + "_" + status.Language
 		if status.Found {
 			add(id, status.Path, status.ID, nil, true)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/speechtimeline"
@@ -14,7 +15,7 @@ func (japaneseProfile) TimingTarget(cfg Config) (render.TimingTarget, error) {
 	if !cfg.TimingWarp {
 		return nil, nil
 	}
-	model, err := speechtiming.DefaultTargetFromFile(cfg.TimingModelPath)
+	model, err := speechtiming.FromFile(linguistics.LanguageJapanese, cfg.TimingModelPath)
 	if err != nil {
 		return nil, fmt.Errorf("load timing warp model: %w", err)
 	}

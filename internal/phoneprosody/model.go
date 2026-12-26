@@ -14,21 +14,10 @@ import (
 	"github.com/yh2237/UtauTTS/internal/safetensors"
 )
 
-var (
-	EnglishFromFile    = modelstore.Loader("english-prosody-v6", "prosody", "en", load)
-	ChineseFromFile    = modelstore.Loader("chinese-prosody-v1", "prosody", "zh", load)
-	SpanishFromFile    = modelstore.Loader("spanish-prosody-v1", "prosody", "es", load)
-	PortugueseFromFile = modelstore.Loader("portuguese-prosody-v1", "prosody", "pt", load)
-)
-
-func English() (*Model, error) { return EnglishFromFile("") }
+var FromFile = modelstore.Loader(modelstore.KindProsody, load)
 
 func Supports(language string) bool {
-	switch linguistics.NormalizeLanguage(language) {
-	case linguistics.LanguageEnglish, linguistics.LanguageChinese, linguistics.LanguageSpanish, linguistics.LanguagePortuguese:
-		return true
-	}
-	return false
+	return linguistics.NormalizeLanguage(language) != linguistics.LanguageJapanese && modelstore.DefaultID(modelstore.KindProsody, language) != ""
 }
 
 const (

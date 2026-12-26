@@ -8,20 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 	"github.com/yh2237/UtauTTS/internal/phoneprosody"
-	"github.com/yh2237/UtauTTS/internal/plugin"
 	"github.com/yh2237/UtauTTS/internal/safetensors"
-)
-
-const (
-	modelKindProsody  = "prosody"
-	modelKindAcoustic = "acoustic"
-	modelKindTiming   = "timing"
 )
 
 var modelIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
@@ -109,7 +102,7 @@ func readModelFile(path string) (modelFile, error) {
 	}
 	// kindとlanguageのないJSONは、日本語の抑揚モデルとして扱う。
 	model.ID, model.DisplayName = strings.TrimSpace(model.ID), strings.TrimSpace(model.DisplayName)
-	model.Kind = cmp.Or(strings.ToLower(strings.TrimSpace(model.Kind)), modelKindProsody)
+	model.Kind = cmp.Or(strings.ToLower(strings.TrimSpace(model.Kind)), modelstore.KindProsody)
 	model.Language = linguistics.NormalizeLanguage(model.Language)
 	if len(model.LicenseNotices) == 0 && model.LicenseNotice != "" {
 		model.LicenseNotices = []string{model.LicenseNotice}
@@ -125,7 +118,7 @@ func (m modelFile) validate() error {
 		return errors.New("display_name is required")
 	}
 	kind := strings.ToLower(strings.TrimSpace(m.Kind))
-	if !slices.Contains([]string{modelKindProsody, modelKindAcoustic, modelKindTiming}, kind) {
+	if !modelstore.ValidKind(kind) {
 		return fmt.Errorf("unknown model kind: %q", m.Kind)
 	}
 	rawLanguage := strings.TrimSpace(m.Language)
@@ -133,13 +126,10 @@ func (m modelFile) validate() error {
 		return errors.New("language is required")
 	}
 	language := linguistics.NormalizeLanguage(rawLanguage)
-	if !slices.Contains([]string{
-		linguistics.LanguageJapanese, linguistics.LanguageEnglish, linguistics.LanguageChinese,
-		linguistics.LanguageSpanish, linguistics.LanguagePortuguese,
-	}, language) {
+	if !linguistics.SupportsLanguage(language) {
 		return fmt.Errorf("unsupported model language: %q", m.Language)
 	}
-	if kind == modelKindProsody && strings.EqualFold(filepath.Ext(m.Name), ".safetensors") && !phoneprosody.Supports(language) {
+	if kind == modelstore.KindProsody && strings.EqualFold(filepath.Ext(m.Name), ".safetensors") && !phoneprosody.Supports(language) {
 		return fmt.Errorf("prosody safetensors models do not support language %q", language)
 	}
 	return m.validateLicense()
@@ -174,7 +164,7 @@ func validateModelDirectory(dir string) ([]modelFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, role := range plugin.RequiredModelRoles() {
+	for _, role := range modelstore.Roles {
 		if _, err := defaultModel(models, role.Kind, role.Language); err != nil {
 			if role.DefaultID != "" {
 				return nil, fmt.Errorf("required model is missing under %s: %w (expected %s)", dir, err, role.DefaultID)

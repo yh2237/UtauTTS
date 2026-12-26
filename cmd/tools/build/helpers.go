@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/yh2237/UtauTTS/internal/modelstore"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/safetensors"
 )
@@ -103,7 +104,7 @@ func installModel(opts installModelOptions) (string, modelFile, error) {
 	if err == nil {
 		err = model.validate()
 	}
-	if err == nil && ext == ".json" && model.Kind == modelKindProsody {
+	if err == nil && ext == ".json" && model.Kind == modelstore.KindProsody {
 		_, err = prosody.LoadModel(tmp.Name())
 	}
 	if err != nil {
