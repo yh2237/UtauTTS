@@ -29,7 +29,7 @@ func microprosodyClass(consonant string) string {
 		return ""
 	case manner == phonetics.Nasal:
 		return "nasal"
-	case phonetics.IsSonorant(sound), consonant == "v":
+	case phonetics.IsSonorant(sound):
 		return "liquid_glide"
 	case manner == phonetics.Stop && phonetics.IsVoiced(sound):
 		return "voiced_stop"
