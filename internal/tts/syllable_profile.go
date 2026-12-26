@@ -177,7 +177,7 @@ func (p syllableProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, erro
 				targets[i].Manner = manner
 			}
 		}
-		return &spectralenvelope.Target{Track: model.Envelope(phones, adaptation), Phones: targets, Approximate: linguistics.KanaApproximation(synthesis.Phonemizer)}
+		return &spectralenvelope.Target{Track: model.Envelope(phones, adaptation), Phones: targets, Approximate: linguistics.Approximate(synthesis.Phonemizer)}
 	}, nil
 }
 

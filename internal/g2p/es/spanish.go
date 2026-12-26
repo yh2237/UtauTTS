@@ -29,7 +29,7 @@ func init() {
 func (analyzer) Language() string          { return linguistics.LanguageSpanish }
 func (analyzer) DefaultPhonemizer() string { return linguistics.PhonemizerSpanish }
 func (analyzer) Phonemizers() []string {
-	return []string{linguistics.PhonemizerSpanish, linguistics.PhonemizerSpanishKana}
+	return []string{linguistics.PhonemizerSpanish, linguistics.PhonemizerSpanishApproximate}
 }
 func (analyzer) Normalize(text string) string {
 	return Normalize(text)
@@ -40,7 +40,7 @@ func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utteran
 	if phonemizer == "" {
 		phonemizer = linguistics.PhonemizerSpanish
 	}
-	if phonemizer != linguistics.PhonemizerSpanish && phonemizer != linguistics.PhonemizerSpanishKana {
+	if phonemizer != linguistics.PhonemizerSpanish && phonemizer != linguistics.PhonemizerSpanishApproximate {
 		return linguistics.Utterance{}, fmt.Errorf("unsupported phonemizer %q for language %q", phonemizer, linguistics.LanguageSpanish)
 	}
 	utterance, err := Parse(input.Text, input.Reading, input.Dictionary)

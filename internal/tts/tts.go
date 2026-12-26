@@ -167,7 +167,6 @@ func Analyze(cfg Config) (*ProsodyPreview, error) {
 	}, nil
 }
 
-// 明示指定、音源の推定、言語既定の順に選ぶ。言語に合わない推定は使わない。
 func resolveLanguagePhonemizer(cfg Config) (string, string, error) {
 	if phonemizer := strings.TrimSpace(cfg.Phonemizer); phonemizer != "" && phonemizer != "auto" {
 		return g2p.ResolveLanguage(cfg.Language, phonemizer)
@@ -184,13 +183,10 @@ func resolveLanguagePhonemizer(cfg Config) (string, string, error) {
 		if strings.TrimSpace(cfg.Language) == "" {
 			return g2p.ResolveLanguage(suggestedLanguage, suggestedPhonemizer)
 		}
-		if suggestedLanguage == linguistics.LanguageJapanese {
-			if language, phonemizer, err := g2p.ResolveLanguage(cfg.Language, linguistics.NormalizeLanguage(cfg.Language)+"-ja"); err == nil {
+		for _, candidate := range []string{suggestedPhonemizer, linguistics.ApproximatePhonemizer(cfg.Language)} {
+			if language, phonemizer, err := g2p.ResolveLanguage(cfg.Language, candidate); err == nil {
 				return language, phonemizer, nil
 			}
-		}
-		if language, phonemizer, err := g2p.ResolveLanguage(cfg.Language, suggestedPhonemizer); err == nil {
-			return language, phonemizer, nil
 		}
 	}
 	return g2p.ResolveLanguage(cfg.Language, "")

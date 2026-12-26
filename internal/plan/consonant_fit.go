@@ -28,6 +28,9 @@ func (cfg Config) fitConsonant(bank *voicebank.Bank, item *phoneUnit, language s
 	if !cfg.FitConsonants || item.unit.Silent || item.first >= item.boundary || item.release {
 		return nil
 	}
+	if role := phones[item.first].Role; role != "onset" && role != "coda" {
+		return nil
+	}
 	symbol := phones[item.first].Symbol
 	closed := ClosedPhone(language, symbol) || language == linguistics.LanguageEnglish && (symbol == "ch" || symbol == "jh")
 	span, ok := bank.ConsonantSpan(item.entry, closed)

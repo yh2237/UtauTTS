@@ -23,7 +23,7 @@ func (analyzer) Phonemizers() []string {
 		linguistics.PhonemizerEnglishDelta,
 		linguistics.PhonemizerEnglishVCCV,
 		linguistics.PhonemizerEnglishCV,
-		linguistics.PhonemizerEnglishKana,
+		linguistics.PhonemizerEnglishApproximate,
 	}
 }
 func (analyzer) Normalize(text string) string { return Normalize(text) }
@@ -67,7 +67,7 @@ func Parse(phonemizer, text, reading string, dictionary map[string]string) (ling
 		morae, err = buildPhoneMorae(parsedWords, false)
 	case linguistics.PhonemizerEnglishCV:
 		morae, err = buildPhoneMorae(parsedWords, true)
-	case linguistics.PhonemizerEnglishDelta, linguistics.PhonemizerEnglishVCCV, linguistics.PhonemizerEnglishKana:
+	case linguistics.PhonemizerEnglishDelta, linguistics.PhonemizerEnglishVCCV, linguistics.PhonemizerEnglishApproximate:
 		morae, err = buildSyllableMorae(parsedWords)
 	default:
 		return linguistics.Utterance{}, fmt.Errorf("unsupported phonemizer %q for language %q", phonemizer, linguistics.LanguageEnglish)

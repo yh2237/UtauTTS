@@ -41,8 +41,9 @@ func TestResolvePronunciationChoosesPhonemizer(t *testing.T) {
 		{"suggested by the voicebank path", Config{Language: "en", Reading: reading, VoicebankPath: root}, linguistics.PhonemizerEnglishDelta},
 		{"explicit phonemizer", Config{Language: "en", Reading: reading, Voicebank: delta, Phonemizer: linguistics.PhonemizerEnglishVCCV}, linguistics.PhonemizerEnglishVCCV},
 		{"automatic", Config{Language: "en", Reading: reading, Voicebank: delta, Phonemizer: "auto"}, linguistics.PhonemizerEnglishDelta},
-		{"English on a Japanese voicebank", Config{Language: "en", Reading: reading, Voicebank: kana}, linguistics.PhonemizerEnglishKana},
-		{"Chinese on a Japanese voicebank", Config{Language: "zh", Reading: "ni3 hao3", Voicebank: kana}, linguistics.PhonemizerChineseKana},
+		{"English on a Japanese voicebank", Config{Language: "en", Reading: reading, Voicebank: kana}, linguistics.PhonemizerEnglishApproximate},
+		{"Chinese on a Japanese voicebank", Config{Language: "zh", Reading: "ni3 hao3", Voicebank: kana}, linguistics.PhonemizerChineseApproximate},
+		{"Spanish on an English voicebank", Config{Language: "es", Text: "hola", Voicebank: delta}, linguistics.PhonemizerSpanishApproximate},
 		{"voicebank for another language", Config{Language: "ja", Reading: "アカ", Voicebank: delta}, linguistics.PhonemizerJapanese},
 	} {
 		language, phonemizer, _, _, err := ResolvePronunciation(test.cfg)

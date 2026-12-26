@@ -35,4 +35,5 @@ type AliasConfig struct {
 	Replacements map[string]string
 	Endings      []string
 	Has          func(alias string) bool
+	Inventory    func() (phonemizer string, aliases, others []string)
 }

@@ -36,7 +36,7 @@ func (englishProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error) 
 	}
 	return func(p *plan.Plan) *spectralenvelope.Target {
 		phones := englishAcousticPhones(p)
-		return &spectralenvelope.Target{Track: model.Envelope(phones, adaptation), Phones: englishEnvelopePhones(phones), Approximate: linguistics.KanaApproximation(p.Phonemizer)}
+		return &spectralenvelope.Target{Track: model.Envelope(phones, adaptation), Phones: englishEnvelopePhones(phones), Approximate: linguistics.Approximate(p.Phonemizer)}
 	}, nil
 }
 

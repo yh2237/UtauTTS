@@ -9,23 +9,38 @@ const (
 	LanguageSpanish    = "es"
 	LanguagePortuguese = "pt"
 
-	PhonemizerJapanese       = "ja-kana"
-	PhonemizerEnglish        = "en-arpasing"
-	PhonemizerEnglishDelta   = "en-delta"
-	PhonemizerEnglishVCCV    = "en-vccv"
-	PhonemizerEnglishCV      = "en-cv"
-	PhonemizerEnglishKana    = "en-ja"
-	PhonemizerChinese        = "zh-cvvc"
-	PhonemizerChineseKana    = "zh-ja"
-	PhonemizerSpanish        = "es-syllable"
-	PhonemizerSpanishKana    = "es-ja"
-	PhonemizerPortuguese     = "pt-syllable"
-	PhonemizerPortugueseKana = "pt-ja"
+	PhonemizerJapanese     = "ja-kana"
+	PhonemizerEnglish      = "en-arpasing"
+	PhonemizerEnglishDelta = "en-delta"
+	PhonemizerEnglishVCCV  = "en-vccv"
+	PhonemizerEnglishCV    = "en-cv"
+	PhonemizerChinese      = "zh-cvvc"
+	PhonemizerSpanish      = "es-syllable"
+	PhonemizerPortuguese   = "pt-syllable"
+
+	PhonemizerEnglishApproximate    = "en-approx"
+	PhonemizerChineseApproximate    = "zh-approx"
+	PhonemizerSpanishApproximate    = "es-approx"
+	PhonemizerPortugueseApproximate = "pt-approx"
 )
 
-func KanaApproximation(phonemizer string) bool {
+func ApproximatePhonemizer(language string) string {
+	switch NormalizeLanguage(language) {
+	case LanguageEnglish:
+		return PhonemizerEnglishApproximate
+	case LanguageChinese:
+		return PhonemizerChineseApproximate
+	case LanguageSpanish:
+		return PhonemizerSpanishApproximate
+	case LanguagePortuguese:
+		return PhonemizerPortugueseApproximate
+	}
+	return ""
+}
+
+func Approximate(phonemizer string) bool {
 	switch phonemizer {
-	case PhonemizerEnglishKana, PhonemizerChineseKana, PhonemizerSpanishKana, PhonemizerPortugueseKana:
+	case PhonemizerEnglishApproximate, PhonemizerChineseApproximate, PhonemizerSpanishApproximate, PhonemizerPortugueseApproximate:
 		return true
 	}
 	return false

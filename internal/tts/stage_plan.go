@@ -61,7 +61,7 @@ func buildSynthesisPlan(cfg Config, profile languageProfile, bank *voicebank.Ban
 		SingleCV:           singleCV,
 		StretchAdapt:       stretchAdapt,
 		PhoneLengthsMS:     phoneLengths,
-		FitConsonants:      linguistics.KanaApproximation(phonemizer),
+		FitConsonants:      linguistics.Approximate(phonemizer),
 	})
 	if err != nil {
 		return nil, false, fmt.Errorf("build synthesis plan: %w", err)

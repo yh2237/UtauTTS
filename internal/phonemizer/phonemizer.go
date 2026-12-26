@@ -26,10 +26,10 @@ var phonemizers = []Phonemizer{
 	chineseCVVCPhonemizer{},
 	syllablePhonemizer{id: linguistics.PhonemizerSpanish, language: linguistics.LanguageSpanish, spelling: spanishSpelling},
 	syllablePhonemizer{id: linguistics.PhonemizerPortuguese, language: linguistics.LanguagePortuguese, spelling: portugueseSpelling},
-	kanaPhonemizer{id: linguistics.PhonemizerEnglishKana, language: linguistics.LanguageEnglish, sounds: englishKanaSounds},
-	kanaPhonemizer{id: linguistics.PhonemizerChineseKana, language: linguistics.LanguageChinese, sounds: chineseKanaSounds},
-	kanaPhonemizer{id: linguistics.PhonemizerSpanishKana, language: linguistics.LanguageSpanish, sounds: spanishKanaSounds},
-	kanaPhonemizer{id: linguistics.PhonemizerPortugueseKana, language: linguistics.LanguagePortuguese, sounds: portugueseKanaSounds},
+	approximatePhonemizer{id: linguistics.PhonemizerEnglishApproximate, language: linguistics.LanguageEnglish, sounds: englishSounds},
+	approximatePhonemizer{id: linguistics.PhonemizerChineseApproximate, language: linguistics.LanguageChinese, sounds: chineseSounds},
+	approximatePhonemizer{id: linguistics.PhonemizerSpanishApproximate, language: linguistics.LanguageSpanish, sounds: spanishSounds},
+	approximatePhonemizer{id: linguistics.PhonemizerPortugueseApproximate, language: linguistics.LanguagePortuguese, sounds: syllableSounds},
 }
 
 func Languages() []string {
