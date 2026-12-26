@@ -401,8 +401,7 @@ func SingleCVProtectedOnset(synthesisPlan *plan.Plan, unit plan.Unit) bool {
 
 func onsetSound(synthesisPlan *plan.Plan, unit plan.Unit) string {
 	onset := SingleCVOnset(synthesisPlan, unit)
-	switch onset {
-	case "", "hy", "my", "ry":
+	if onset == "" {
 		return ""
 	}
 	return linguistics.ConsonantSound(synthesisPlan.Language, onset)
