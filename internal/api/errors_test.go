@@ -23,7 +23,6 @@ func TestInputErrorsNameFieldAndExpected(t *testing.T) {
 	base := `"method":"waveform-synthesis","language":"ja","voicebank_id":"test","reading":"あ"`
 	for _, test := range []struct{ name, body, field, expected string }{
 		{"no text", `{"method":"waveform-synthesis","language":"ja","voicebank_id":"test"}`, "text", "text, reading, or kana with 1-500 characters"},
-		{"no method", `{"language":"ja","voicebank_id":"test","reading":"あ"}`, "method", `"waveform-synthesis" or "reference-matching"`},
 		{"unknown method", `{"method":"sing","language":"ja","voicebank_id":"test","reading":"あ"}`, "method", `"waveform-synthesis" or "reference-matching"`},
 		{"no language", `{"method":"waveform-synthesis","voicebank_id":"test","reading":"あ"}`, "language", "ja, en, zh, es, or pt"},
 		{"no voicebank", `{"method":"waveform-synthesis","language":"ja","reading":"あ"}`, "voicebank_id", "a registered voicebank ID from GET /api/voicebanks"},

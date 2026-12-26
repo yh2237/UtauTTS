@@ -124,8 +124,7 @@ type Request struct {
 	Color            string `json:"color"`
 	ModelID          string `json:"model_id"`
 	ModelPath        string `json:"model_path"`
-	// Methodは合成の方法。省略できない。tts.MethodWaveformSynthesisかtts.MethodReferenceMatching。
-	Method string `json:"method"`
+	Method           string `json:"method"`
 	render.RenderSettings
 	Classic     render.ClassicOptions `json:"-"`
 	AliasPolicy voicebank.AliasPolicy `json:"alias_policy"`
@@ -404,6 +403,9 @@ func (s *Service) begin(ctx context.Context) (context.Context, func(), error) {
 
 func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []render.RenderDiagnostic, error) {
 	request = request.Normalized()
+	if request.Method == "" {
+		request.Method = tts.MethodWaveformSynthesis
+	}
 	if err := tts.ValidateMethod(request.Method); err != nil {
 		return tts.Config{}, nil, err
 	}

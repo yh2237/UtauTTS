@@ -109,14 +109,13 @@ type Request struct {
 	Text, Reading, Language, Phonemizer string
 	VoicebankID, ModelID                string
 	Tone, Color                         string
-	// Methodは合成の方法。省略できない。`waveform-synthesis`か`reference-matching`。
-	Method     string
-	Renderer   string
-	Resampler  string
-	Wavtool    string
-	Flags      string
-	Dictionary []DictionaryEntry
-	Options    Options
+	Method                              string
+	Renderer                            string
+	Resampler                           string
+	Wavtool                             string
+	Flags                               string
+	Dictionary                          []DictionaryEntry
+	Options                             Options
 	// SettingsはOptionsにない設定をIDで指定する。IDはHTTPの/api/settingsと同じ。
 	Settings map[string]json.RawMessage
 }
