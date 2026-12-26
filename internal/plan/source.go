@@ -85,6 +85,12 @@ func ClosedPhone(language, phone string) bool {
 			return true
 		}
 		return false
+	case linguistics.LanguagePortuguese:
+		switch phone {
+		case "p", "t", "k", "b", "d", "ɡ", "ʧ", "ʤ":
+			return true
+		}
+		return false
 	}
 	return stopPhone(phone)
 }

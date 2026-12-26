@@ -45,7 +45,7 @@ var Table = []Setting{
 	{ID: "stretch_adapt", Type: "boolean", Group: "correction", Default: true, Label: "settings.stretchAdapt", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"ja"}},
 	{ID: "pause_context", Type: "boolean", Group: "correction", Default: true, Label: "settings.pauseContext", Methods: []string{waveform}},
 	{ID: "timing_warp", Type: "boolean", Group: "correction", Default: true, Label: "settings.timingWarp", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"ja"}},
-	{ID: "pronunciation_correction", Type: "boolean", Group: "correction", Default: true, Label: "settings.pronunciationCorrection", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"en", "zh", "es"}},
+	{ID: "pronunciation_correction", Type: "boolean", Group: "correction", Default: true, Label: "settings.pronunciationCorrection", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"en", "zh", "es", "pt"}},
 	{ID: "microprosody", Type: "boolean", Group: "prosody", Default: true, Label: "settings.microprosody", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"ja"}},
 	// GUIに出さない設定。強度の0は既定1.0として扱う。
 	{ID: "context_duration", Type: "boolean", Default: false, Hidden: true, Methods: []string{waveform}, Languages: []string{"ja"}},

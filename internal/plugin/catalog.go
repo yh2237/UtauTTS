@@ -65,10 +65,12 @@ var requiredModelRoles = []ModelRole{
 	{Kind: "prosody", Language: linguistics.LanguageEnglish, DefaultID: EnglishProsodyID},
 	{Kind: "prosody", Language: linguistics.LanguageChinese, DefaultID: "chinese-prosody-v1"},
 	{Kind: "prosody", Language: linguistics.LanguageSpanish, DefaultID: "spanish-prosody-v1"},
+	{Kind: "prosody", Language: linguistics.LanguagePortuguese, DefaultID: "portuguese-prosody-v1"},
 	{Kind: "timing", Language: linguistics.LanguageJapanese, DefaultID: "speech-timing-target-v1"},
 	{Kind: "acoustic", Language: linguistics.LanguageEnglish, DefaultID: "english-acoustic-v1"},
 	{Kind: "acoustic", Language: linguistics.LanguageChinese, DefaultID: "chinese-acoustic-v1"},
 	{Kind: "acoustic", Language: linguistics.LanguageSpanish, DefaultID: "spanish-acoustic-v1"},
+	{Kind: "acoustic", Language: linguistics.LanguagePortuguese, DefaultID: "portuguese-acoustic-v1"},
 }
 
 // RequiredModelRolesは、同梱またはインストールが必須のモデル用途を返す。

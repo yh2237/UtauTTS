@@ -17,15 +17,16 @@ import (
 
 type syllableProfile struct {
 	defaultWaveformProfile
-	prosody         func(path string) (*phoneprosody.Model, error)
-	acoustic        func(path string) (*acousticmodel.Model, error)
-	interrogatives  map[string]bool
-	voiceless       map[string]bool
-	open            map[string]bool
-	manners         map[string]spectralenvelope.Manner
-	loudness        map[string]float64
-	levels          syllableLevels
-	adaptationTexts []string
+	prosody            func(path string) (*phoneprosody.Model, error)
+	acoustic           func(path string) (*acousticmodel.Model, error)
+	interrogatives     map[string]bool
+	weakInterrogatives bool
+	voiceless          map[string]bool
+	open               map[string]bool
+	manners            map[string]spectralenvelope.Manner
+	loudness           map[string]float64
+	levels             syllableLevels
+	adaptationTexts    []string
 }
 
 type syllableLevels struct {
@@ -147,7 +148,7 @@ func (p syllableProfile) phones(morae []linguistics.Mora) ([]phoneprosody.Phone,
 		}
 		for j := range phones[first:] {
 			phones[first+j].Function = stress == 0
-			phones[first+j].Interrogative = stress == 1 && p.interrogatives[symbols.String()]
+			phones[first+j].Interrogative = (stress == 1 || p.weakInterrogatives) && p.interrogatives[symbols.String()]
 		}
 	}
 	starts[len(morae)] = len(phones)

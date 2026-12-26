@@ -1,38 +1,24 @@
 package tts
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
-func TestMethodCapabilityGating(t *testing.T) {
-	cfg := Config{Method: MethodWaveformSynthesis, Language: linguistics.LanguagePortuguese, Reading: "ˈo.lɐ"}
-	if _, err := PredictProsody(cfg); err == nil || !strings.Contains(err.Error(), "does not support method") {
-		t.Errorf("PredictProsody(%+v) = %v, want waveform capability error", cfg, err)
-	}
-
-	if _, err := Synthesize(Config{
-		Method:    MethodWaveformSynthesis,
-		Language:  linguistics.LanguagePortuguese,
-		Reading:   "ˈo.lɐ",
-		Voicebank: &voicebank.Bank{Root: t.TempDir()},
-	}); err == nil || !strings.Contains(err.Error(), "does not support method") {
-		t.Fatalf("Synthesize pt waveform error = %v", err)
-	}
-
-	preview, err := PredictProsody(Config{
-		Method:     MethodWaveformSynthesis,
-		Language:   linguistics.LanguageEnglish,
-		Phonemizer: linguistics.PhonemizerEnglishDelta,
-		Reading:    "HH AH0 L OW1",
-	})
-	if err != nil {
-		t.Fatalf("PredictProsody en waveform = %v", err)
-	}
-	if len(preview.Morae) != 2 {
-		t.Fatalf("en morae = %d, want 2", len(preview.Morae))
+func TestPredictProsodyWaveform(t *testing.T) {
+	for _, cfg := range []Config{
+		{Language: linguistics.LanguageEnglish, Phonemizer: linguistics.PhonemizerEnglishDelta, Reading: "HH AH0 L OW1"},
+		{Language: linguistics.LanguageSpanish, Reading: "ˈo.la"},
+		{Language: linguistics.LanguagePortuguese, Reading: "ˈɔ.læ"},
+	} {
+		cfg.Method = MethodWaveformSynthesis
+		preview, err := PredictProsody(cfg)
+		if err != nil {
+			t.Fatalf("PredictProsody %s waveform = %v", cfg.Language, err)
+		}
+		if len(preview.Morae) != 2 {
+			t.Fatalf("%s morae = %d, want 2", cfg.Language, len(preview.Morae))
+		}
 	}
 }

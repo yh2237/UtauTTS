@@ -53,7 +53,7 @@ func phoneManner(language, symbol string) (stop, sonorant bool) {
 	switch strings.ToLower(symbol) {
 	case "p", "t", "k", "b", "d", "g", "ch", "jh", "dx":
 		return true, false
-	case "m", "n", "ng", "l", "r", "w", "y", "ŋ", "ɲ", "ɾ", "j", "ʎ", "ʝ", "β", "ð", "ɣ":
+	case "m", "n", "ng", "l", "r", "w", "y", "ŋ", "ɲ", "ɾ", "j", "ʎ", "ʝ", "β", "ð", "ɣ", "j\u0303", "w\u0303":
 		return false, true
 	}
 	return false, false

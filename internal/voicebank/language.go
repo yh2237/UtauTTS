@@ -14,6 +14,9 @@ func (b *Bank) SuggestedLanguage() (string, string) {
 	if strings.Contains(configured, "spanish") {
 		return linguistics.LanguageSpanish, linguistics.PhonemizerSpanish
 	}
+	if strings.Contains(configured, "portuguese") {
+		return linguistics.LanguagePortuguese, linguistics.PhonemizerPortuguese
+	}
 	if strings.Contains(configured, "englishvccv") {
 		return linguistics.LanguageEnglish, linguistics.PhonemizerEnglishVCCV
 	}
@@ -90,6 +93,9 @@ func (b *Bank) SuggestedLanguage() (string, string) {
 	}
 	if has("rra", "rre", "- rra", "- rre") && has("lla", "lle", "ña", "nna", "- lla", "- ña") {
 		return linguistics.LanguageSpanish, linguistics.PhonemizerSpanish
+	}
+	if has("6~", "- 6~", "an p", "- an") && has("tSi", "dZi", "lh a", "nh a") {
+		return linguistics.LanguagePortuguese, linguistics.PhonemizerPortuguese
 	}
 	return linguistics.LanguageJapanese, linguistics.PhonemizerJapanese
 }

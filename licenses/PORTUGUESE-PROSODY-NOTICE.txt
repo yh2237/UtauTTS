@@ -1,0 +1,74 @@
+Portuguese prosody v1, Portuguese acoustic v1, Portuguese phone levels and
+Portuguese stressed vowels
+=========================================================================
+
+UtauTTS distributes portuguese-prosody-v1
+(models/portuguese-prosody-v1.safetensors) and portuguese-acoustic-v1
+(models/portuguese-acoustic-v1.safetensors), and embeds a table of Portuguese
+phone levels (internal/tts/portuguese_profile.go) and a table of open and closed
+stressed vowels (internal/g2p/pt/mid_vowels.txt). The prosody model was trained
+on relative pitch, phone durations and pauses, the acoustic model on spectral
+envelopes, and the table of phone levels was fitted to phone levels, all
+measured from the corpora below. The table of stressed vowels was derived from
+the dictionary below and from the vowels heard in the corpora. UtauTTS
+redistributes only the trained weights, the fitted values and the derived table,
+not the audio, the texts, the alignments, or the dictionary.
+
+CML-TTS (Portuguese)
+    Frederico S. Oliveira, Edresson Casanova, Arnaldo Candido Junior,
+    Anderson S. Soares, and Arlindo R. Galvao Filho,
+    "CML-TTS: A Multilingual Dataset for Speech Synthesis in Low-Resource
+    Languages," 2023.
+    https://arxiv.org/abs/2306.10097
+    https://www.openslr.org/146/
+    License: Creative Commons Attribution 4.0 International
+    https://creativecommons.org/licenses/by/4.0/
+    Changes: relative pitch, phone and pause durations, phone levels, spectral
+    envelopes and stressed vowels were extracted from a selection of the
+    recordings. The recordings come from LibriVox audiobooks.
+TTS-Portuguese Corpus
+    Edresson Casanova, Arnaldo Candido Junior, Christopher Shulby, Frederico
+    Santos de Oliveira, Joao Paulo Teixeira, Moacir Antonelli Ponti, and Sandra
+    Maria Aluisio,
+    "TTS-Portuguese Corpus: a corpus for speech synthesis in Brazilian
+    Portuguese," 2020.
+    https://arxiv.org/abs/2005.05144
+    https://github.com/Edresson/TTS-Portuguese-Corpus
+    License: Creative Commons Attribution 4.0 International
+    https://creativecommons.org/licenses/by/4.0/
+    Changes: as above.
+FLEURS (Brazilian Portuguese)
+    Alexis Conneau, Min Ma, Simran Khanuja, Yu Zhang, Vera Axelrod, Siddharth
+    Dalmia, Jason Riesa, Clara Rivera, and Ankur Bapna,
+    "FLEURS: Few-shot Learning Evaluation of Universal Representations of
+    Speech," 2022.
+    https://arxiv.org/abs/2205.12446
+    https://huggingface.co/datasets/google/fleurs
+    License: Creative Commons Attribution 4.0 International
+    https://creativecommons.org/licenses/by/4.0/
+    Changes: relative pitch, phone and pause durations and stressed vowels were
+    extracted from a selection of the recordings.
+Portuguese (Brazil) MFA dictionary v2.0.0a
+    Michael McAuliffe and Morgan Sonderegger, Montreal Forced Aligner models,
+    2022.
+    https://mfa-models.readthedocs.io/en/latest/dictionary/Portuguese/Portuguese%20%28Brazil%29%20MFA%20dictionary%20v2_0_0a.html
+    License: Creative Commons Attribution 4.0 International
+    https://creativecommons.org/licenses/by/4.0/
+    Changes: only whether a stressed e or o is open or closed was taken from the
+    dictionary, corrected with the recordings, and generalized to word endings.
+English acoustic v1 (initial weights of portuguese-acoustic-v1)
+    portuguese-acoustic-v1 was trained further from the weights of
+    english-acoustic-v1, which was trained on LibriTTS-R (Creative Commons
+    Attribution 4.0 International) and on speech generated with Kokoro-82M
+    (Apache License 2.0). See licenses/ENGLISH-ACOUSTIC-MODEL-NOTICE.txt.
+Montreal Forced Aligner 3.x
+    https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner
+    License: MIT License
+    Used locally to train an aligner on the corpora above and to find the phone
+    boundaries. The aligner and the alignment files are not bundled.
+
+The prosody model learns relative pitch (intonation) and durations and does not
+intentionally reproduce any speaker's voice. UtauTTS converts the envelope
+predicted by the acoustic model to the voice of each voicebank and uses it to
+correct the envelope of the voicebank recordings. No corpus audio is mixed into
+the output.
