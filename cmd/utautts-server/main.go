@@ -17,6 +17,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/api"
 	"github.com/yh2237/UtauTTS/internal/appinfo"
+	"github.com/yh2237/UtauTTS/internal/synth"
 )
 
 func localListenAddress(host string, port int) (string, error) {
@@ -82,6 +83,7 @@ func run() (runErr error) {
 		return err
 	}
 	defer func() { runErr = errors.Join(runErr, apiServer.Close()) }()
+	go synth.RemoveRetiredCaches()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	url := "http://" + listener.Addr().String()

@@ -12,6 +12,7 @@ const VOICE_ADAPTATIONS = {
   dir: "/cache/UtauTTS/voice-adaptation/", extension: ".json",
   cache: "utautts-voice-adaptation-v1", url: "https://utautts.invalid/voice-adaptation/",
 };
+const RETIRED_CACHES = ["utautts-reference-index-v1", "utautts-reference-v1"];
 const DICT_PATH = "/dict";
 const MIRROR_EXTENSIONS = new Set([
   "wav", "txt", "lab", "ustx", "exo", "png", "jpg", "jpeg", "bmp", "gif",
@@ -168,6 +169,7 @@ async function storeFiles(store, before) {
 
 async function init() {
   status("エンジンを初期化中…");
+  for (const name of RETIRED_CACHES) self.caches?.delete(name).catch(() => {});
   const go = new Go();
   go.env = { ...go.env, TMPDIR: "/tmp", XDG_CACHE_HOME: "/cache" };
   const wasm = (async () => {

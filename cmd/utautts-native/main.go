@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	"github.com/yh2237/UtauTTS/internal/native"
+	"github.com/yh2237/UtauTTS/internal/synth"
 )
 
 type response struct {
@@ -52,6 +53,7 @@ func UtauTTSCreate(configJSON *C.char) (handle C.uintptr_t) {
 		setLastCreateError(err.Error())
 		return 0
 	}
+	go synth.RemoveRetiredCaches()
 	return C.uintptr_t(cgo.NewHandle(engine))
 }
 
