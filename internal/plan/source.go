@@ -59,5 +59,5 @@ func HasBurst(language, consonant string) bool {
 }
 
 func IsStop(language, consonant string) bool {
-	return consonant != "ɡ" && phonetics.MannerOf(linguistics.ConsonantSound(language, consonant)) == phonetics.Stop
+	return phonetics.MannerOf(linguistics.ConsonantSound(language, consonant)) == phonetics.Stop
 }
