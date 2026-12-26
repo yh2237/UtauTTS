@@ -1,6 +1,8 @@
 package phonemizer
 
 import (
+	"strings"
+
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
@@ -98,7 +100,7 @@ func (b *kanaBuilder) build(sounds []kanaSound) {
 		switch s.row {
 		case "m", "n", "ng":
 			if b.previous != "" && b.previous != "n" {
-				b.add("ん", "n", s.phone, s.phone, s.phone, 0)
+				b.add("ん", "n", s.phone, s.phone, s.phone, s.part)
 				continue
 			}
 		}
@@ -224,6 +226,33 @@ func spanishKanaSounds(morae []linguistics.Mora) []kanaSound {
 				sounds = append(sounds, kanaSound{row: row, phone: index})
 			}
 			index, previous = index+1, phone.Symbol
+		}
+	}
+	return sounds
+}
+
+var portugueseKanaRows = map[string]string{
+	"p": "p", "t": "t", "k": "k", "b": "b", "d": "d", "ɡ": "g", "ʧ": "ch", "ʤ": "j", "f": "f", "v": "v", "s": "s", "z": "z", "ʃ": "sh", "ʒ": "j",
+	"x": "h", "m": "m", "n": "n", "ɲ": "ny", "l": "r", "ʎ": "ry", "ɾ": "r", "w": "w", "j": "y",
+}
+
+var portugueseKanaVowels = map[string]string{"a": "a", "ɐ": "a", "e": "e", "ɛ": "e", "i": "i", "o": "o", "ɔ": "o", "u": "u", "j": "i", "w": "u"}
+
+func portugueseKanaSounds(morae []linguistics.Mora) []kanaSound {
+	var phones []linguistics.Phone
+	for _, mora := range morae {
+		phones = append(phones, mora.Phones...)
+	}
+	var sounds []kanaSound
+	for i, phone := range phones {
+		symbol, nasal := strings.CutSuffix(phone.Symbol, "\u0303")
+		if phone.Role == "onset" || portugueseKanaVowels[symbol] == "" {
+			sounds = append(sounds, kanaSound{row: portugueseKanaRows[symbol], phone: i})
+			continue
+		}
+		sounds = append(sounds, kanaSound{vowel: portugueseKanaVowels[symbol], phone: i, nucleus: phone.Role == "nucleus"})
+		if nasal && (i+1 == len(phones) || portugueseKanaVowels[strings.TrimSuffix(phones[i+1].Symbol, "\u0303")] == "") {
+			sounds = append(sounds, kanaSound{row: "ng", phone: i, part: 0.5})
 		}
 	}
 	return sounds

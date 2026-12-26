@@ -9,22 +9,23 @@ const (
 	LanguageSpanish    = "es"
 	LanguagePortuguese = "pt"
 
-	PhonemizerJapanese     = "ja-kana"
-	PhonemizerEnglish      = "en-arpasing"
-	PhonemizerEnglishDelta = "en-delta"
-	PhonemizerEnglishVCCV  = "en-vccv"
-	PhonemizerEnglishCV    = "en-cv"
-	PhonemizerEnglishKana  = "en-ja"
-	PhonemizerChinese      = "zh-cvvc"
-	PhonemizerChineseKana  = "zh-ja"
-	PhonemizerSpanish      = "es-syllable"
-	PhonemizerSpanishKana  = "es-ja"
-	PhonemizerPortuguese   = "pt-syllable"
+	PhonemizerJapanese       = "ja-kana"
+	PhonemizerEnglish        = "en-arpasing"
+	PhonemizerEnglishDelta   = "en-delta"
+	PhonemizerEnglishVCCV    = "en-vccv"
+	PhonemizerEnglishCV      = "en-cv"
+	PhonemizerEnglishKana    = "en-ja"
+	PhonemizerChinese        = "zh-cvvc"
+	PhonemizerChineseKana    = "zh-ja"
+	PhonemizerSpanish        = "es-syllable"
+	PhonemizerSpanishKana    = "es-ja"
+	PhonemizerPortuguese     = "pt-syllable"
+	PhonemizerPortugueseKana = "pt-ja"
 )
 
 func KanaApproximation(phonemizer string) bool {
 	switch phonemizer {
-	case PhonemizerEnglishKana, PhonemizerChineseKana, PhonemizerSpanishKana:
+	case PhonemizerEnglishKana, PhonemizerChineseKana, PhonemizerSpanishKana, PhonemizerPortugueseKana:
 		return true
 	}
 	return false

@@ -90,6 +90,7 @@
     "main.phonemizer.esSyllable": "스페인어 음절",
     "main.phonemizer.esJa": "스페인어 가나",
     "main.phonemizer.ptSyllable": "포르투갈어 음절",
+    "main.phonemizer.ptJa": "포르투갈어 가나",
     "main.param.aliasPolicy": "원음 형식",
     "main.aliasPolicy.auto": "자동",
     "main.aliasPolicy.vcvPrefer": "VCV 우선",

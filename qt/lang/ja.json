@@ -90,6 +90,7 @@
     "main.phonemizer.esSyllable": "スペイン語 音節",
     "main.phonemizer.esJa": "スペイン語 かな",
     "main.phonemizer.ptSyllable": "ポルトガル語 音節",
+    "main.phonemizer.ptJa": "ポルトガル語 かな",
     "main.param.aliasPolicy": "原音形式",
     "main.aliasPolicy.auto": "自動",
     "main.aliasPolicy.vcvPrefer": "VCV優先",

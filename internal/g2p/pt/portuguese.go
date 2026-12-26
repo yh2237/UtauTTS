@@ -35,7 +35,9 @@ func init() {
 
 func (analyzer) Language() string          { return linguistics.LanguagePortuguese }
 func (analyzer) DefaultPhonemizer() string { return linguistics.PhonemizerPortuguese }
-func (analyzer) Phonemizers() []string     { return []string{linguistics.PhonemizerPortuguese} }
+func (analyzer) Phonemizers() []string {
+	return []string{linguistics.PhonemizerPortuguese, linguistics.PhonemizerPortugueseKana}
+}
 func (analyzer) Normalize(text string) string {
 	return Normalize(text)
 }
@@ -45,10 +47,15 @@ func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utteran
 	if phonemizer == "" {
 		phonemizer = linguistics.PhonemizerPortuguese
 	}
-	if phonemizer != linguistics.PhonemizerPortuguese {
+	if phonemizer != linguistics.PhonemizerPortuguese && phonemizer != linguistics.PhonemizerPortugueseKana {
 		return linguistics.Utterance{}, fmt.Errorf("unsupported phonemizer %q for language %q", phonemizer, linguistics.LanguagePortuguese)
 	}
-	return Parse(input.Text, input.Reading, input.Dictionary)
+	utterance, err := Parse(input.Text, input.Reading, input.Dictionary)
+	if err != nil {
+		return linguistics.Utterance{}, err
+	}
+	utterance.Phonemizer = phonemizer
+	return utterance, nil
 }
 
 // Parseは文または読みからポルトガル語の共通中間表現を返す。

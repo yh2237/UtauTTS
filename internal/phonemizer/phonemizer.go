@@ -29,6 +29,7 @@ var phonemizers = []Phonemizer{
 	kanaPhonemizer{id: linguistics.PhonemizerEnglishKana, language: linguistics.LanguageEnglish, sounds: englishKanaSounds},
 	kanaPhonemizer{id: linguistics.PhonemizerChineseKana, language: linguistics.LanguageChinese, sounds: chineseKanaSounds},
 	kanaPhonemizer{id: linguistics.PhonemizerSpanishKana, language: linguistics.LanguageSpanish, sounds: spanishKanaSounds},
+	kanaPhonemizer{id: linguistics.PhonemizerPortugueseKana, language: linguistics.LanguagePortuguese, sounds: portugueseKanaSounds},
 }
 
 func Languages() []string {

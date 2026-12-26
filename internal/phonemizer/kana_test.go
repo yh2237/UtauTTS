@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/g2p/en"
+	"github.com/yh2237/UtauTTS/internal/g2p/pt"
 	"github.com/yh2237/UtauTTS/internal/g2p/zh"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
@@ -16,6 +17,7 @@ func TestKanaPhonemizer(t *testing.T) {
 		return en.Parse(linguistics.PhonemizerEnglishKana, "", reading, nil)
 	}
 	chinese := func(reading string) (linguistics.Utterance, error) { return zh.Parse("", reading, nil) }
+	portuguese := func(reading string) (linguistics.Utterance, error) { return pt.Parse("", reading, nil) }
 	for _, tc := range []struct {
 		id, reading, missing, want string
 		parse                      func(string) (linguistics.Utterance, error)
@@ -25,6 +27,7 @@ func TestKanaPhonemizer(t *testing.T) {
 		{linguistics.PhonemizerEnglishKana, "K Y UW1", "", "[きゅ]", english},
 		{linguistics.PhonemizerChineseKana, "tian1 xia4", "", "[てぃ] え ん | [しゃ]", chinese},
 		{linguistics.PhonemizerChineseKana, "tian1", "てぃ ティ", "と [い] え ん", chinese},
+		{linguistics.PhonemizerPortugueseKana, "kˌom.prˈɐ̃.mʊs", "", "[こ] ん | ぷ [ら] ん | [む] す", portuguese},
 	} {
 		utterance, err := tc.parse(tc.reading)
 		if err != nil {

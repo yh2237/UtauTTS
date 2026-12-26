@@ -90,6 +90,7 @@
     "main.phonemizer.esSyllable": "Spanish Syllables",
     "main.phonemizer.esJa": "Spanish Kana",
     "main.phonemizer.ptSyllable": "Portuguese Syllables",
+    "main.phonemizer.ptJa": "Portuguese Kana",
     "main.param.aliasPolicy": "Voicebank Format",
     "main.aliasPolicy.auto": "Automatic",
     "main.aliasPolicy.vcvPrefer": "Prefer VCV",

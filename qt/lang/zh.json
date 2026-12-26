@@ -90,6 +90,7 @@
     "main.phonemizer.esSyllable": "西班牙语 音节",
     "main.phonemizer.esJa": "西班牙语假名",
     "main.phonemizer.ptSyllable": "葡萄牙语 音节",
+    "main.phonemizer.ptJa": "葡萄牙语假名",
     "main.param.aliasPolicy": "音源格式",
     "main.aliasPolicy.auto": "自动",
     "main.aliasPolicy.vcvPrefer": "优先VCV",
