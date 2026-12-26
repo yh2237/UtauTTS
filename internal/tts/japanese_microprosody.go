@@ -2,6 +2,7 @@ package tts
 
 import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/phonetics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render"
 )
@@ -21,21 +22,23 @@ var microprosodyTemplates = map[string][]float64{
 }
 
 func microprosodyClass(consonant string) string {
-	switch consonant {
-	case "k", "t", "p", "ky", "py", "ty":
-		return "voiceless_stop"
-	case "s", "sh", "h", "f", "hy", "ch", "ts":
-		return "voiceless_fricative"
-	case "g", "d", "b", "gy", "by", "dy":
-		return "voiced_stop"
-	case "z", "j":
-		return "voiced_fricative"
-	case "m", "n", "my", "ny":
+	sound := linguistics.ConsonantSound(linguistics.LanguageJapanese, consonant)
+	manner := phonetics.MannerOf(sound)
+	switch {
+	case manner == phonetics.NotConsonant:
+		return ""
+	case manner == phonetics.Nasal:
 		return "nasal"
-	case "r", "ry", "y", "w", "v":
+	case phonetics.IsSonorant(sound), consonant == "v":
 		return "liquid_glide"
+	case manner == phonetics.Stop && phonetics.IsVoiced(sound):
+		return "voiced_stop"
+	case manner == phonetics.Stop:
+		return "voiceless_stop"
+	case phonetics.IsVoiced(sound):
+		return "voiced_fricative"
 	}
-	return ""
+	return "voiceless_fricative"
 }
 
 func (japaneseProfile) PitchDetails(cfg Config, synthesisPlan *plan.Plan) []render.PitchDetail {

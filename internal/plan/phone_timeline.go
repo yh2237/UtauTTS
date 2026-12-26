@@ -131,7 +131,7 @@ func (cfg Config) placeOnPhones(bank *voicebank.Bank, result *Plan, selections m
 		}
 		for i := range units {
 			units[i].fit = cfg.fitConsonant(bank, &units[i], morae[start].Language, phones)
-			if item := &units[i]; item.unit.Role != "mora" && !item.unit.Silent && item.boundary <= item.last && ClosedPhone(morae[start].Language, phones[item.boundary].Symbol) {
+			if item := &units[i]; item.unit.Role != "mora" && !item.unit.Silent && item.boundary <= item.last && closesBoundary(morae[start].Language, phones[item.boundary].Symbol) {
 				if morae[start].Language == linguistics.LanguageChinese {
 					if entry := bank.ExtendToClosure(item.entry); entry.Blank != item.entry.Blank {
 						item.entry = entry
@@ -155,6 +155,13 @@ func (cfg Config) placeOnPhones(bank *voicebank.Bank, result *Plan, selections m
 		result.DurationMS = max(result.DurationMS, last.NoteStartMS+last.DurationMS)
 	}
 	return nil
+}
+
+func closesBoundary(language, consonant string) bool {
+	if language == linguistics.LanguageEnglish {
+		return IsStop(language, consonant)
+	}
+	return HasBurst(language, consonant)
 }
 
 func (cfg Config) phraseUnits(bank *voicebank.Bank, morae []linguistics.Mora, selections map[int]voicebank.Selection, start, end int) ([]phoneUnit, error) {

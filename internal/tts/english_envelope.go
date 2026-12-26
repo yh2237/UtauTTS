@@ -46,7 +46,7 @@ func englishAcousticPhones(p *plan.Plan) []acousticmodel.Phone {
 		mora, start := p.Morae[timing.Position], p.LeadingMarginMS+timing.StartMS
 		symbol := englishPhoneSymbol(timing.Symbol)
 		phones[i] = acousticmodel.Phone{
-			Symbol: symbol, Role: timing.Role, Stress: mora.Stress, Word: mora.WordIndex, Voiced: !englishVoicelessObstruents[symbol],
+			Symbol: symbol, Role: timing.Role, Stress: mora.Stress, Word: mora.WordIndex, Voiced: !isVoiceless(linguistics.LanguageEnglish, symbol),
 			StartMS: start, EndMS: start + timing.DurationMS,
 		}
 	}
@@ -56,22 +56,9 @@ func englishAcousticPhones(p *plan.Plan) []acousticmodel.Phone {
 func englishEnvelopePhones(phones []acousticmodel.Phone) []spectralenvelope.Phone {
 	result := make([]spectralenvelope.Phone, len(phones))
 	for i, phone := range phones {
-		manner, consonant := englishManners[phone.Symbol]
-		if !consonant {
-			manner = spectralenvelope.Vowel
-		}
 		result[i] = spectralenvelope.Phone{
-			StartMS: phone.StartMS, EndMS: phone.EndMS, Manner: manner, Voiced: phone.Voiced, Loudness: englishPhoneLoudness[phone.Symbol],
+			StartMS: phone.StartMS, EndMS: phone.EndMS, Manner: envelopeManner(linguistics.LanguageEnglish, phone.Symbol), Voiced: phone.Voiced, Loudness: englishPhoneLoudness[phone.Symbol],
 		}
 	}
 	return result
-}
-
-var englishManners = map[string]spectralenvelope.Manner{
-	"m": spectralenvelope.Nasal, "n": spectralenvelope.Nasal, "ng": spectralenvelope.Nasal,
-	"l": spectralenvelope.Approximant, "r": spectralenvelope.Approximant, "w": spectralenvelope.Approximant, "y": spectralenvelope.Approximant,
-	"f": spectralenvelope.Fricative, "th": spectralenvelope.Fricative, "s": spectralenvelope.Fricative, "sh": spectralenvelope.Fricative, "hh": spectralenvelope.Fricative,
-	"v": spectralenvelope.Fricative, "dh": spectralenvelope.Fricative, "z": spectralenvelope.Fricative, "zh": spectralenvelope.Fricative,
-	"p": spectralenvelope.Stop, "t": spectralenvelope.Stop, "k": spectralenvelope.Stop, "b": spectralenvelope.Stop, "d": spectralenvelope.Stop, "g": spectralenvelope.Stop,
-	"ch": spectralenvelope.Affricate, "jh": spectralenvelope.Affricate,
 }

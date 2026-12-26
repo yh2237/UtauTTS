@@ -280,7 +280,7 @@ func worldStopProtection(synthesisPlan *plan.Plan, unit plan.Unit) bool {
 		return false
 	}
 	if unit.Role == "ending" || len(unit.CodaPhones) > 0 {
-		return CodaReleaseStop(unit) && profile.ReleaseTransientMS > 0 && profile.ReleaseTransientConfidence >= stopReleaseTransientFloor
+		return codaReleaseStop(synthesisPlan, unit) && profile.ReleaseTransientMS > 0 && profile.ReleaseTransientConfidence >= stopReleaseTransientFloor
 	}
 	format := FormatProfileFor(synthesisPlan)
 	floor := format.StopTransientFloor

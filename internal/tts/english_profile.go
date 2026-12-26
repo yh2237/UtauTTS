@@ -99,14 +99,6 @@ var englishWhWords = map[string]bool{
 	"where": true, "when": true, "why": true, "how": true,
 }
 
-var englishVoicelessObstruents = map[string]bool{
-	"p": true, "t": true, "k": true, "f": true, "th": true, "s": true, "sh": true, "ch": true, "hh": true,
-}
-
-var englishVoicedObstruents = map[string]bool{
-	"b": true, "d": true, "g": true, "v": true, "dh": true, "z": true, "zh": true, "jh": true,
-}
-
 func englishTextWords(text string) []string {
 	var words []string
 	for _, word := range en.Words(text) {

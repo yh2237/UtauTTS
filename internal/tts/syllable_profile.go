@@ -19,9 +19,7 @@ type syllableProfile struct {
 	defaultWaveformProfile
 	interrogatives     map[string]bool
 	weakInterrogatives bool
-	voiceless          map[string]bool
 	open               map[string]bool
-	manners            map[string]spectralenvelope.Manner
 	loudness           map[string]float64
 	levels             syllableLevels
 	adaptationTexts    []string
@@ -168,11 +166,11 @@ func (p syllableProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, erro
 		targets := make([]spectralenvelope.Phone, len(phones))
 		for i, timing := range synthesis.PhoneTimings {
 			mora, start := synthesis.Morae[timing.Position], synthesis.LeadingMarginMS+timing.StartMS
-			end, voiced := start+timing.DurationMS, !p.voiceless[timing.Symbol]
+			end, voiced := start+timing.DurationMS, !isVoiceless(p.language, timing.Symbol)
 			phones[i] = acousticmodel.Phone{Symbol: timing.Symbol, Role: timing.Role, Stress: mora.Stress, Word: mora.WordIndex, Voiced: voiced, StartMS: start, EndMS: end}
-			targets[i] = spectralenvelope.Phone{StartMS: start, EndMS: end, Manner: spectralenvelope.Vowel, Voiced: voiced, Open: p.open[timing.Symbol], Loudness: p.loudness[timing.Symbol]}
-			if manner, ok := p.manners[timing.Symbol]; ok {
-				targets[i].Manner = manner
+			targets[i] = spectralenvelope.Phone{StartMS: start, EndMS: end, Manner: envelopeManner(p.language, timing.Symbol), Voiced: voiced, Open: p.open[timing.Symbol], Loudness: p.loudness[timing.Symbol]}
+			if isObstruent(p.language, timing.Symbol) {
+				targets[i].Manner = spectralenvelope.Recorded
 			}
 		}
 		return &spectralenvelope.Target{Track: model.Envelope(phones, adaptation), Phones: targets, Approximate: linguistics.Approximate(synthesis.Phonemizer)}

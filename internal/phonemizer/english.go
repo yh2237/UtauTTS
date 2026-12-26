@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/phonetics"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
@@ -100,7 +101,7 @@ func (englishCVPhonemizer) Aliases(utterance linguistics.Utterance, _ voicebank.
 		}
 		if end {
 			tail := []string{symbol + " -", symbol + "-"}
-			if m.Vowel == "" && cvStop(symbol) {
+			if m.Vowel == "" && phonetics.HasBurst(linguistics.ConsonantSound(m.Language, symbol)) {
 				if !start && morae[i-1].Vowel != "" {
 					v := morae[i-1].Vowel
 					tail = append([]string{v + " " + symbol + "-", v + symbol + " -"}, tail...)
@@ -114,14 +115,6 @@ func (englishCVPhonemizer) Aliases(utterance linguistics.Utterance, _ voicebank.
 		h.MainFirstAvailable = true
 	}
 	return hints, nil
-}
-
-func cvStop(symbol string) bool {
-	switch symbol {
-	case "p", "b", "t", "d", "k", "g", "ch", "jh", "dx", "q":
-		return true
-	}
-	return false
 }
 
 func cvVowelAliases(vowel string, phraseStart bool) []string {

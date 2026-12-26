@@ -1,9 +1,6 @@
 package tts
 
-import (
-	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
-)
+import "github.com/yh2237/UtauTTS/internal/linguistics"
 
 var portugueseProfile = syllableProfile{
 	defaultWaveformProfile: defaultWaveformProfile{language: linguistics.LanguagePortuguese},
@@ -12,17 +9,7 @@ var portugueseProfile = syllableProfile{
 		"kwaw": true, "kwajs": true, "kwɐ\u0303tu": true, "kwɐ\u0303tɐ": true, "kwɐ\u0303tus": true, "kwɐ\u0303tɐs": true, "kwɐ\u0303tuz": true, "kwɐ\u0303tɐz": true,
 	},
 	weakInterrogatives: true,
-	voiceless:          map[string]bool{"p": true, "t": true, "k": true, "f": true, "s": true, "ʃ": true, "x": true, "ʧ": true},
-	manners: map[string]spectralenvelope.Manner{
-		"p": spectralenvelope.Recorded, "t": spectralenvelope.Recorded, "k": spectralenvelope.Recorded,
-		"b": spectralenvelope.Recorded, "d": spectralenvelope.Recorded, "ɡ": spectralenvelope.Recorded,
-		"f": spectralenvelope.Recorded, "v": spectralenvelope.Recorded, "s": spectralenvelope.Recorded, "z": spectralenvelope.Recorded,
-		"ʃ": spectralenvelope.Recorded, "ʒ": spectralenvelope.Recorded, "x": spectralenvelope.Recorded, "ʧ": spectralenvelope.Recorded, "ʤ": spectralenvelope.Recorded,
-		"m": spectralenvelope.Nasal, "n": spectralenvelope.Nasal, "ɲ": spectralenvelope.Nasal,
-		"l": spectralenvelope.Approximant, "ʎ": spectralenvelope.Approximant, "ɾ": spectralenvelope.Approximant,
-		"j": spectralenvelope.Approximant, "w": spectralenvelope.Approximant, "j\u0303": spectralenvelope.Approximant, "w\u0303": spectralenvelope.Approximant,
-	},
-	loudness: map[string]float64{"p": 0.36, "t": 0.46, "k": 0.43, "f": 0.5, "s": 0.8, "ʃ": 0.9, "x": 0.72, "ʧ": 0.85},
+	loudness:           map[string]float64{"p": 0.36, "t": 0.46, "k": 0.43, "f": 0.5, "s": 0.8, "ʃ": 0.9, "x": 0.72, "ʧ": 0.85},
 	levels: syllableLevels{
 		phoneDB: map[string]float64{
 			"a": 1.3, "ɐ": -0.1, "e": 0.3, "ɛ": 0.9, "i": -3.3, "o": 0.5, "ɔ": 1.7, "u": -3.0,

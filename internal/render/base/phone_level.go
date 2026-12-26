@@ -1,9 +1,8 @@
 package base
 
 import (
-	"strings"
-
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/phonetics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
@@ -21,7 +20,8 @@ func phoneLevels(p *plan.Plan, phrase *RenderPhrase) []worldrender.PhoneLevel {
 		}
 		from, end := phone.StartMS, phone.StartMS+phone.DurationMS
 		vowel := phone.Role == "nucleus"
-		stop, sonorant := phoneManner(p.Language, phone.Symbol)
+		sound := linguistics.ConsonantSound(p.Language, phone.Symbol)
+		stop, sonorant := phonetics.HasBurst(sound), phonetics.IsSonorant(sound)
 		for unit+1 < len(p.Units) && start(unit+1) <= from+5 {
 			unit++
 		}
@@ -44,17 +44,4 @@ func phoneLevels(p *plan.Plan, phrase *RenderPhrase) []worldrender.PhoneLevel {
 		}
 	}
 	return levels
-}
-
-func phoneManner(language, symbol string) (stop, sonorant bool) {
-	if language != linguistics.LanguageEnglish && plan.ClosedPhone(language, symbol) {
-		return true, false
-	}
-	switch strings.ToLower(symbol) {
-	case "p", "t", "k", "b", "d", "g", "ch", "jh", "dx":
-		return true, false
-	case "m", "n", "ng", "l", "r", "w", "y", "ŋ", "ɲ", "ɾ", "j", "ʎ", "ʝ", "β", "ð", "ɣ", "j\u0303", "w\u0303":
-		return false, true
-	}
-	return false, false
 }

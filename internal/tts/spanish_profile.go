@@ -1,9 +1,6 @@
 package tts
 
-import (
-	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
-)
+import "github.com/yh2237/UtauTTS/internal/linguistics"
 
 var spanishProfile = syllableProfile{
 	defaultWaveformProfile: defaultWaveformProfile{language: linguistics.LanguageSpanish},
@@ -11,17 +8,7 @@ var spanishProfile = syllableProfile{
 		"ke": true, "kjen": true, "kjem": true, "kjeŋ": true, "kjenes": true, "komo": true, "donde": true, "adonde": true, "kwando": true,
 		"kwal": true, "kwales": true, "kwanto": true, "kwanta": true, "kwantos": true, "kwantas": true,
 	},
-	voiceless: map[string]bool{"p": true, "t": true, "k": true, "f": true, "θ": true, "s": true, "x": true, "ʧ": true},
-	open:      map[string]bool{"β": true, "ð": true, "ɣ": true},
-	manners: map[string]spectralenvelope.Manner{
-		"p": spectralenvelope.Recorded, "t": spectralenvelope.Recorded, "k": spectralenvelope.Recorded,
-		"b": spectralenvelope.Recorded, "d": spectralenvelope.Recorded, "ɡ": spectralenvelope.Recorded,
-		"f": spectralenvelope.Recorded, "θ": spectralenvelope.Recorded, "s": spectralenvelope.Recorded, "x": spectralenvelope.Recorded, "ʧ": spectralenvelope.Recorded,
-		"m": spectralenvelope.Nasal, "n": spectralenvelope.Nasal, "ŋ": spectralenvelope.Nasal, "ɲ": spectralenvelope.Nasal,
-		"β": spectralenvelope.Approximant, "ð": spectralenvelope.Approximant, "ɣ": spectralenvelope.Approximant,
-		"l": spectralenvelope.Approximant, "ɾ": spectralenvelope.Approximant, "r": spectralenvelope.Approximant, "ʎ": spectralenvelope.Approximant,
-		"ʝ": spectralenvelope.Approximant, "j": spectralenvelope.Approximant, "w": spectralenvelope.Approximant,
-	},
+	open:     map[string]bool{"β": true, "ð": true, "ɣ": true},
 	loudness: map[string]float64{"p": 0.43, "t": 0.5, "k": 0.5, "f": 0.51, "θ": 0.62, "s": 0.73, "x": 0.54, "ʧ": 0.85},
 	levels: syllableLevels{
 		phoneDB: map[string]float64{

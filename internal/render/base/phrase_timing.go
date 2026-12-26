@@ -3,6 +3,8 @@ package base
 import (
 	"math"
 
+	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/phonetics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 )
 
@@ -96,11 +98,8 @@ func followsObstruent(p *plan.Plan, i int) bool {
 	if i == 0 || p.Units[i-1].Silent || p.Units[i-1].Position+1 != p.Units[i].Position || p.Units[i].Position >= len(p.Morae) || p.Morae[p.Units[i].Position].Vowel == "" {
 		return false
 	}
-	switch p.Morae[p.Units[i-1].Position].Text {
-	case "p", "b", "t", "d", "k", "g", "ch", "jh", "dx", "s", "sh", "f", "th", "hh":
-		return true
-	}
-	return false
+	sound := linguistics.ConsonantSound(p.Language, p.Morae[p.Units[i-1].Position].Text)
+	return phonetics.HasBurst(sound) || phonetics.IsObstruent(sound) && !phonetics.IsVoiced(sound)
 }
 
 func (worldTiming) resolveTiming(p *plan.Plan, i int, phone *RenderPhone, cfg Config) EffectiveTiming {

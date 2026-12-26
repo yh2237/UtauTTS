@@ -5,7 +5,10 @@ import (
 	"strings"
 )
 
-const nasalization = "\u0303"
+const (
+	nasalization = "\u0303"
+	secondary    = "ʰʲ" + nasalization
+)
 
 type vowel struct {
 	f1, f2 float64
@@ -25,45 +28,47 @@ var vowels = map[string]vowel{
 
 var glides = map[string]string{"j": "i", "w": "u", "ɥ": "y"}
 
-type manner int
+type Manner int
 
 const (
-	stop manner = iota
-	affricate
-	fricative
-	nasal
-	lateral
-	tap
-	trill
-	approximant
+	NotConsonant Manner = iota
+	Stop
+	Affricate
+	Fricative
+	Nasal
+	Lateral
+	Tap
+	Trill
+	Approximant
 )
 
 type consonant struct {
 	place  float64
-	manner manner
+	manner Manner
 	voiced bool
 }
 
 var consonants = map[string]consonant{
-	"p": {0, stop, false}, "b": {0, stop, true}, "b̥": {0, stop, true}, "t": {2.3, stop, false}, "d": {2.3, stop, true}, "d̥": {2.3, stop, true},
-	"k": {5.5, stop, false}, "ɡ": {5.5, stop, true}, "ɡ̊": {5.5, stop, true}, "ʔ": {7, stop, false},
-	"ts": {2.3, affricate, false}, "dz": {2.3, affricate, true}, "tʃ": {3.3, affricate, false}, "dʒ": {3.3, affricate, true},
-	"tʂ": {3.3, affricate, false}, "dʐ": {3.3, affricate, true}, "tɕ": {3.7, affricate, false}, "dʑ": {3.7, affricate, true},
-	"ɸ": {0, fricative, false}, "f": {.6, fricative, false}, "v": {.6, fricative, true}, "β": {0, fricative, true}, "θ": {2, fricative, false}, "ð": {2, fricative, true},
-	"s": {2.3, fricative, false}, "z": {2.3, fricative, true}, "ʃ": {3.3, fricative, false}, "ʒ": {3.3, fricative, true}, "ʂ": {3.3, fricative, false}, "ɕ": {3.7, fricative, false},
-	"ç": {4.2, fricative, false}, "ʝ": {4.2, fricative, true}, "x": {5.5, fricative, false}, "ɣ": {5.5, fricative, true}, "ʁ": {6, fricative, true}, "h": {7, fricative, false},
-	"m": {0, nasal, true}, "n": {2.3, nasal, true}, "ɲ": {4.2, nasal, true}, "ŋ": {5.5, nasal, true}, "ɴ": {5.5, nasal, true},
-	"l": {2.3, lateral, true}, "ɫ": {2.3, lateral, true}, "ʎ": {4.2, lateral, true},
-	"ɾ": {2.3, tap, true}, "r": {2.3, trill, true}, "ɹ": {2.6, approximant, true}, "ɻ": {3, approximant, true},
-	"j": {4.2, approximant, true}, "w": {3, approximant, true}, "ɥ": {4, approximant, true},
+	"p": {0, Stop, false}, "b": {0, Stop, true}, "b̥": {0, Stop, true}, "t": {2.3, Stop, false}, "d": {2.3, Stop, true}, "d̥": {2.3, Stop, true},
+	"k": {5.5, Stop, false}, "ɡ": {5.5, Stop, true}, "ɡ̊": {5.5, Stop, true}, "ʔ": {7, Stop, false},
+	"ts": {2.3, Affricate, false}, "dz": {2.3, Affricate, true}, "tʃ": {3.3, Affricate, false}, "dʒ": {3.3, Affricate, true},
+	"tʂ": {3.3, Affricate, false}, "dʐ": {3.3, Affricate, true}, "tɕ": {3.7, Affricate, false}, "dʑ": {3.7, Affricate, true},
+	"ɸ": {0, Fricative, false}, "f": {.6, Fricative, false}, "v": {.6, Fricative, true}, "β": {0, Fricative, true}, "θ": {2, Fricative, false}, "ð": {2, Fricative, true},
+	"s": {2.3, Fricative, false}, "z": {2.3, Fricative, true}, "ʃ": {3.3, Fricative, false}, "ʒ": {3.3, Fricative, true}, "ʂ": {3.3, Fricative, false}, "ɕ": {3.7, Fricative, false},
+	"ç": {4.2, Fricative, false}, "ʝ": {4.2, Fricative, true}, "x": {5.5, Fricative, false}, "ɣ": {5.5, Fricative, true}, "ʁ": {6, Fricative, true}, "h": {7, Fricative, false},
+	"m": {0, Nasal, true}, "n": {2.3, Nasal, true}, "ɲ": {4.2, Nasal, true}, "ŋ": {5.5, Nasal, true}, "ɴ": {5.5, Nasal, true},
+	"l": {2.3, Lateral, true}, "ɫ": {2.3, Lateral, true}, "ʎ": {4.2, Lateral, true},
+	"ɾ": {2.3, Tap, true}, "r": {2.3, Trill, true}, "ɹ": {2.6, Approximant, true}, "ɻ": {3, Approximant, true},
+	"β̞": {0, Approximant, true}, "ð̞": {2, Approximant, true}, "ɣ̞": {5.5, Approximant, true}, "ʝ̞": {4.2, Approximant, true},
+	"j": {4.2, Approximant, true}, "w": {3, Approximant, true}, "ɥ": {4, Approximant, true},
 }
 
-var mannerDistance = map[[2]manner]float64{
-	{stop, affricate}: .35, {stop, fricative}: .5, {stop, nasal}: .5, {stop, lateral}: .6, {stop, tap}: .45, {stop, trill}: .6, {stop, approximant}: .7,
-	{affricate, fricative}: .3, {affricate, nasal}: .7, {affricate, lateral}: .7, {affricate, tap}: .6, {affricate, trill}: .6, {affricate, approximant}: .7,
-	{fricative, nasal}: .7, {fricative, lateral}: .6, {fricative, tap}: .5, {fricative, trill}: .5, {fricative, approximant}: .5,
-	{nasal, lateral}: .35, {nasal, tap}: .45, {nasal, trill}: .5, {nasal, approximant}: .5,
-	{lateral, tap}: .2, {lateral, trill}: .35, {lateral, approximant}: .35, {tap, trill}: .1, {tap, approximant}: .4, {trill, approximant}: .4,
+var mannerDistance = map[[2]Manner]float64{
+	{Stop, Affricate}: .35, {Stop, Fricative}: .5, {Stop, Nasal}: .5, {Stop, Lateral}: .6, {Stop, Tap}: .45, {Stop, Trill}: .6, {Stop, Approximant}: .7,
+	{Affricate, Fricative}: .3, {Affricate, Nasal}: .7, {Affricate, Lateral}: .7, {Affricate, Tap}: .6, {Affricate, Trill}: .6, {Affricate, Approximant}: .7,
+	{Fricative, Nasal}: .7, {Fricative, Lateral}: .6, {Fricative, Tap}: .5, {Fricative, Trill}: .5, {Fricative, Approximant}: .5,
+	{Nasal, Lateral}: .35, {Nasal, Tap}: .45, {Nasal, Trill}: .5, {Nasal, Approximant}: .5,
+	{Lateral, Tap}: .2, {Lateral, Trill}: .35, {Lateral, Approximant}: .35, {Tap, Trill}: .1, {Tap, Approximant}: .4, {Trill, Approximant}: .4,
 }
 
 var perceived = map[[2]string]float64{
@@ -96,12 +101,27 @@ func IsGlide(sound string) bool { return glides[sound] != "" }
 
 func IsNasalVowel(sound string) bool { return IsVowel(sound) && strings.HasSuffix(sound, nasalization) }
 
-func IsNasal(sound string) bool { return consonants[sound].manner == nasal && consonants[sound].voiced }
+func consonantOf(sound string) consonant {
+	if c, ok := consonants[sound]; ok {
+		return c
+	}
+	return consonants[strings.TrimRight(sound, secondary)]
+}
+
+func MannerOf(sound string) Manner { return consonantOf(sound).manner }
+
+func IsNasal(sound string) bool { return MannerOf(sound) == Nasal }
+
+func IsVoiced(sound string) bool { return consonantOf(sound).voiced }
 
 func HasBurst(sound string) bool {
-	c, ok := consonants[sound]
-	return ok && (c.manner == stop || c.manner == affricate)
+	manner := MannerOf(sound)
+	return manner == Stop || manner == Affricate
 }
+
+func IsObstruent(sound string) bool { return HasBurst(sound) || MannerOf(sound) == Fricative }
+
+func IsSonorant(sound string) bool { return MannerOf(sound) >= Nasal }
 
 func Known(sound string) bool {
 	_, ok := consonants[sound]
@@ -162,10 +182,10 @@ func consonantDistance(a, b consonant) float64 {
 		distance += contrastPart
 	}
 	if a.manner != b.manner {
-		if value, ok := mannerDistance[[2]manner{a.manner, b.manner}]; ok {
+		if value, ok := mannerDistance[[2]Manner{a.manner, b.manner}]; ok {
 			distance += value
 		} else {
-			distance += mannerDistance[[2]manner{b.manner, a.manner}]
+			distance += mannerDistance[[2]Manner{b.manner, a.manner}]
 		}
 	}
 	if a.voiced != b.voiced {

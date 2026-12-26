@@ -497,7 +497,7 @@ func unitFromSelection(selection *voicebank.Selection, position int, noteStart, 
 }
 
 func standaloneStopClosureMS(mora linguistics.Mora, unit *Unit) float64 {
-	if !mora.SingleConsonant() || !startsWithClosure(mora.Text) {
+	if !mora.SingleConsonant() || !HasBurst(mora.Language, mora.Text) {
 		return 0
 	}
 	if parts := strings.Fields(unit.Alias); len(parts) == 0 || !strings.HasPrefix(parts[0], mora.Text) {
@@ -509,14 +509,6 @@ func standaloneStopClosureMS(mora linguistics.Mora, unit *Unit) float64 {
 	}
 	release = math.Min(90, release-unit.PreutteranceMS)
 	return math.Max(0, math.Min(unit.DurationMS*.55, unit.DurationMS-release))
-}
-
-func startsWithClosure(consonant string) bool {
-	switch consonant {
-	case "p", "b", "t", "d", "k", "g", "ch", "jh", "dx":
-		return true
-	}
-	return false
 }
 
 func endingLayoutForSelection(mora linguistics.Mora, moraDuration float64, endings []voicebank.Selection, phraseFinal bool) (durations []float64, splitMain bool, appendTotal float64) {

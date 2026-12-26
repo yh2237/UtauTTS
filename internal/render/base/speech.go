@@ -1,32 +1,28 @@
 package base
 
 import (
-	"strings"
+	"slices"
 
 	"github.com/yh2237/UtauTTS/internal/plan"
 )
 
 func SpeechStop(p *plan.Plan, unit plan.Unit) bool {
 	// 語末の破裂音は親モーラのonsetとは独立に保護対象にする。
-	if CodaReleaseStop(unit) {
+	if codaReleaseStop(p, unit) {
 		return true
 	}
 	if unit.Position < 0 || unit.Position >= len(p.Morae) {
 		return false
 	}
-	if isStopPhone(p.Morae[unit.Position].Consonant) {
+	if plan.IsStop(p.Language, p.Morae[unit.Position].Consonant) {
 		return true
 	}
 	for _, phone := range p.Morae[unit.Position].Phones {
-		if phone.Role == "onset" && isStopPhone(phone.Symbol) {
+		if phone.Role == "onset" && plan.IsStop(p.Language, phone.Symbol) {
 			return true
 		}
 	}
 	return false
-}
-
-func isStopPhone(phone string) bool {
-	return strings.Contains(" p py b by t d k ky g gy ", " "+strings.ToLower(strings.TrimSpace(phone))+" ")
 }
 
 // SpeechVowelJoinは自動補正が同母音の連続だけに限られるかを返す。
@@ -59,11 +55,6 @@ func SpeechVowelJoin(p *plan.Plan, previous, current RenderedUnit) bool {
 	return true
 }
 
-func CodaReleaseStop(u plan.Unit) bool {
-	for _, phone := range u.CodaPhones {
-		if strings.Contains(" p b t d k g ch jh ", " "+strings.ToLower(phone)+" ") {
-			return true
-		}
-	}
-	return false
+func codaReleaseStop(p *plan.Plan, u plan.Unit) bool {
+	return slices.ContainsFunc(u.CodaPhones, func(phone string) bool { return plan.HasBurst(p.Language, phone) })
 }

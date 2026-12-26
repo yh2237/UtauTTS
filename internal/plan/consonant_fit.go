@@ -1,9 +1,6 @@
 package plan
 
-import (
-	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauTTS/internal/voicebank"
-)
+import "github.com/yh2237/UtauTTS/internal/voicebank"
 
 const (
 	consonantLeadMS     = phoneJoinWidthMS / 2
@@ -32,7 +29,7 @@ func (cfg Config) fitConsonant(bank *voicebank.Bank, item *phoneUnit, language s
 		return nil
 	}
 	symbol := phones[item.first].Symbol
-	closed := ClosedPhone(language, symbol) || language == linguistics.LanguageEnglish && (symbol == "ch" || symbol == "jh")
+	closed := HasBurst(language, symbol)
 	span, ok := bank.ConsonantSpan(item.entry, closed)
 	if !ok {
 		return nil

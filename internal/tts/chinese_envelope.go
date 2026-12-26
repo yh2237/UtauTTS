@@ -49,7 +49,7 @@ func chineseAcousticPhones(p *plan.Plan) []acousticmodel.Phone {
 		initial, final := chineseInitialFinal(mora)
 		phone := acousticmodel.Phone{Symbol: final, Role: "nucleus", Word: mora.WordIndex, Voiced: true, StartMS: start, EndMS: start + timing.DurationMS}
 		if timing.Role == "onset" && initial != "" {
-			phone.Symbol, phone.Role, phone.Voiced = initial, "onset", !chineseObstruents[initial]
+			phone.Symbol, phone.Role, phone.Voiced = initial, "onset", !isObstruent(linguistics.LanguageChinese, initial)
 		} else if last == timing.Position && phones[len(phones)-1].Role == phone.Role {
 			phones[len(phones)-1].EndMS = phone.EndMS
 			continue
@@ -66,14 +66,9 @@ func chineseEnvelopePhones(p *plan.Plan) []spectralenvelope.Phone {
 	for i, timing := range p.PhoneTimings {
 		start := p.LeadingMarginMS + timing.StartMS
 		phones[i] = spectralenvelope.Phone{StartMS: start, EndMS: start + timing.DurationMS, Manner: spectralenvelope.Vowel, Voiced: true}
-		if chineseObstruents[timing.Symbol] {
+		if isObstruent(linguistics.LanguageChinese, timing.Symbol) {
 			phones[i].Manner = spectralenvelope.Recorded
 		}
 	}
 	return phones
-}
-
-var chineseObstruents = map[string]bool{
-	"b": true, "p": true, "d": true, "t": true, "g": true, "k": true, "f": true, "h": true, "x": true, "s": true, "sh": true,
-	"j": true, "q": true, "z": true, "c": true, "zh": true, "ch": true,
 }

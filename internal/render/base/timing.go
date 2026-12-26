@@ -4,6 +4,8 @@ import (
 	"math"
 	"strings"
 
+	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/phonetics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 )
 
@@ -84,25 +86,14 @@ func AdaptStretchTiming(unit plan.Unit, timing EffectiveTiming, releaseMS float6
 	return timing
 }
 
-func onsetOverlapClass(onset string) string {
-	switch strings.ToLower(strings.TrimSpace(onset)) {
-	case "p", "b", "t", "d", "k", "g", "q", "py", "by", "ty", "dy", "ky", "gy",
-		"ch", "jh", "ts", "dz", "c", "j":
-		return "stop"
-	case "m", "n", "ny", "r", "l", "w", "y":
-		return "sonorant"
-	}
-	return ""
-}
-
 // 破裂・破擦音は重ねを抑え、鼻音・流音は前の母音につなぐ。
-func OnsetOverlapMS(onset string, preutterance, overlap float64) float64 {
-	switch onsetOverlapClass(onset) {
-	case "stop":
+func OnsetOverlapMS(sound string, preutterance, overlap float64) float64 {
+	switch {
+	case phonetics.HasBurst(sound):
 		if limit := preutterance * 0.1; overlap > limit {
 			overlap = limit
 		}
-	case "sonorant":
+	case phonetics.IsSonorant(sound):
 		if target := preutterance * 0.5; overlap < target {
 			overlap = target
 		}
@@ -147,7 +138,7 @@ func NormalizePlanTiming(synthesisPlan *plan.Plan, unit plan.Unit, releaseMS flo
 	if strings.EqualFold(strings.TrimSpace(unit.AliasKind), "VCV") {
 		timing = normalizeVCVTiming(unit, timing, releaseMS)
 	}
-	timing.OverlapMS = OnsetOverlapMS(SingleCVOnset(synthesisPlan, unit), timing.PreutteranceMS, timing.OverlapMS)
+	timing.OverlapMS = OnsetOverlapMS(onsetSound(synthesisPlan, unit), timing.PreutteranceMS, timing.OverlapMS)
 	return timing
 }
 
@@ -324,19 +315,20 @@ func normalizeSingleCVTiming(synthesisPlan *plan.Plan, unit plan.Unit, timing Ef
 }
 
 func singleCVOnsetFadeInMS(synthesisPlan *plan.Plan, unit plan.Unit) float64 {
-	onset := SingleCVOnset(synthesisPlan, unit)
-	switch strings.ToLower(strings.TrimSpace(onset)) {
-	case "p", "b", "t", "d", "k", "g", "q", "py", "by", "ty", "dy", "ky", "gy", "cl":
+	if SingleCVOnset(synthesisPlan, unit) == "cl" {
 		return 18
-	case "ch", "jh", "ts", "dz", "c", "j":
-		return 24
-	case "s", "sh", "f", "h", "z", "zh", "x", "v":
-		return 32
-	case "m", "n", "ny", "r", "l", "w", "y":
-		return 40
-	default:
-		return 36
 	}
+	switch sound := onsetSound(synthesisPlan, unit); phonetics.MannerOf(sound) {
+	case phonetics.NotConsonant:
+		return 36
+	case phonetics.Stop:
+		return 18
+	case phonetics.Affricate:
+		return 24
+	case phonetics.Fricative:
+		return 32
+	}
+	return 40
 }
 
 func SingleCVOverlapMS(synthesisPlan *plan.Plan, unit plan.Unit, preutteranceMS float64) float64 {
@@ -404,13 +396,16 @@ func SingleCVMoraBoundaryEligible(synthesisPlan *plan.Plan, position int) bool {
 }
 
 func SingleCVProtectedOnset(synthesisPlan *plan.Plan, unit plan.Unit) bool {
-	symbol := strings.ToLower(strings.TrimSpace(SingleCVOnset(synthesisPlan, unit)))
-	switch symbol {
-	case "p", "b", "t", "d", "k", "g", "q", "py", "by", "ty", "dy", "ky", "gy", "ch", "jh", "ts", "dz", "c", "j":
-		return true
-	default:
-		return false
+	return phonetics.HasBurst(onsetSound(synthesisPlan, unit))
+}
+
+func onsetSound(synthesisPlan *plan.Plan, unit plan.Unit) string {
+	onset := SingleCVOnset(synthesisPlan, unit)
+	switch onset {
+	case "", "hy", "my", "ry":
+		return ""
 	}
+	return linguistics.ConsonantSound(synthesisPlan.Language, onset)
 }
 
 func uniqueTimingWarnings(values []string) []string {
