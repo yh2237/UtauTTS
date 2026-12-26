@@ -9,7 +9,7 @@ import (
 
 func TestCopyAndCheckModelNotices(t *testing.T) {
 	repository := t.TempDir()
-	notices := []string{"JSON-NOTICE.txt", "LEGACY.txt", "FOLDER-NOTICE.txt", "SAFETENSORS-A.txt", "SAFETENSORS-B.txt"}
+	notices := []string{"JSON-NOTICE.txt", "LEGACY.txt", "SAFETENSORS-A.txt", "SAFETENSORS-B.txt"}
 	for _, name := range notices {
 		writeTestFile(t, filepath.Join(repository, "licenses", name), name)
 	}
@@ -17,8 +17,6 @@ func TestCopyAndCheckModelNotices(t *testing.T) {
 	writeTestFile(t, filepath.Join(models, "voice-v1.json"), `{"license":"CC0","license_notices":["licenses/JSON-NOTICE.txt"]}`)
 	writeTestFile(t, filepath.Join(models, "legacy-v1.json"), `{"license":"CC0","license_notice":"licenses/LEGACY.txt"}`)
 	writeTestFile(t, filepath.Join(models, "timing-v1.safetensors"), testSafetensors(`{"license":"CC BY 4.0","license_notices":"licenses/SAFETENSORS-A.txt licenses/SAFETENSORS-B.txt"}`))
-	writeTestFile(t, filepath.Join(models, "reference", "notices.json"), `{"license":"Apache-2.0","license_notices":["licenses/FOLDER-NOTICE.txt"]}`)
-	writeTestFile(t, filepath.Join(models, "reference", "config.json"), `{"vocab":{}}`)
 
 	packageRoot := t.TempDir()
 	if err := copyModelNotices(models, packageRoot, repository, false); err != nil {

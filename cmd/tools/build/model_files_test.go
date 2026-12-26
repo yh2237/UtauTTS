@@ -46,7 +46,7 @@ func TestStageModels(t *testing.T) {
 	writeTestFile(t, filepath.Join(models, "reference", "config.json"), "{}")
 
 	gui, server := filepath.Join(root, "gui"), filepath.Join(root, "server")
-	if err := stageModels(root, "Japanese", gui, server); err != nil {
+	if err := stageModels(root, gui, server); err != nil {
 		t.Fatal(err)
 	}
 	for _, pkg := range []string{gui, server} {

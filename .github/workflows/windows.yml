@@ -118,30 +118,9 @@ jobs:
           }
           "MSYS2_ROOT=$msys2Root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Cache English reference models
-        id: models-cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            models/reference/kokoro-v1_0.pth
-            models/reference/config.json
-            models/reference/af_heart.pt
-            models/reference/ef_dora.pt
-            models/reference/pf_dora.pt
-            models/reference/wavlm/wavlm-base-plus.safetensors
-            models/reference/wavlm/config.json
-            models/reference/kokoro-zh/kokoro-v1_1-zh.pth
-            models/reference/kokoro-zh/config.json
-            models/reference/kokoro-zh/zf_001.pt
-          key: reference-models-${{ hashFiles('cmd/tools/build/manifest.go') }}
-
-      - name: Fetch English reference models
-        shell: pwsh
-        run: go run ./cmd/tools/build models
-
       - name: Build and smoke-test Windows packages
         shell: pwsh
-        run: go run ./cmd/tools/build win -profile Full
+        run: go run ./cmd/tools/build win
 
       - name: Test update from the previous release
         if: inputs.upgrade_from != '' || (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'release-candidate'))

@@ -31,8 +31,7 @@ aqtinstall.log
 %SystemDrive%/
 voice/*/
 AGENTS.md
-/models/reference/*
-!/models/reference/notices.json
+/models/reference/
 /models/xls-r/
 /models/wavlm/
 /resamplers/*

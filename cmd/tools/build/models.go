@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 )
 
 func resolvePython(root, configured string) (string, error) {
@@ -52,7 +51,7 @@ func ensureOpenJTalkDictionary(cacheDir, dstParentDir string) (string, error) {
 	if err := os.MkdirAll(dstParentDir, 0o755); err != nil {
 		return "", err
 	}
-	if err := extractTarGz(archive, dstParentDir, 0, nil); err != nil {
+	if err := extractTarGz(archive, dstParentDir); err != nil {
 		return "", fmt.Errorf("extracting Open JTalk dictionary: %w", err)
 	}
 	if !fileExists(filepath.Join(dictDir, "sys.dic")) {
@@ -75,65 +74,5 @@ func cmdDict(root string, args []string) error {
 		return err
 	}
 	fmt.Printf("Open JTalk dictionary ready: %s\n", dictDir)
-	return nil
-}
-
-func cmdModels(root string, args []string) error {
-	fs := flag.NewFlagSet("models", flag.ContinueOnError)
-	defaultDst := filepath.Join(root, "models", "reference")
-	dst := defaultDst
-	fs.StringVar(&dst, "out", dst, "destination directory for reference models")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if fs.NArg() > 0 {
-		dst = fs.Arg(0)
-	}
-	absDst, err := filepath.Abs(dst)
-	if err != nil {
-		return err
-	}
-	absDefault, _ := filepath.Abs(defaultDst)
-
-	legacyDir := filepath.Join(root, "models", "english-reference")
-	if strings.EqualFold(absDst, absDefault) && dirExists(legacyDir) && !fileExists(filepath.Join(absDst, "kokoro-v1_0.pth")) {
-		if err := copyDir(legacyDir, absDst); err != nil {
-			return fmt.Errorf("migrating legacy reference models: %w", err)
-		}
-		_ = os.RemoveAll(legacyDir)
-	}
-
-	if err := os.MkdirAll(absDst, 0o755); err != nil {
-		return err
-	}
-	for _, asset := range referenceModelAssets {
-		target := filepath.Join(absDst, filepath.FromSlash(asset.Name))
-		if err := downloadVerified(asset.URL, target, asset.SHA256); err != nil {
-			return err
-		}
-	}
-
-	wavlmConfigTarget := filepath.Join(absDst, filepath.FromSlash(wavlmConfigAsset.Name))
-	if err := downloadVerified(wavlmConfigAsset.URL, wavlmConfigTarget, wavlmConfigAsset.SHA256); err != nil {
-		return err
-	}
-	safetensorsPath := filepath.Join(absDst, "wavlm", "wavlm-base-plus.safetensors")
-	if !fileExists(safetensorsPath) {
-		binPath := filepath.Join(absDst, filepath.FromSlash(wavlmWeightsAsset.Name))
-		if err := downloadVerified(wavlmWeightsAsset.URL, binPath, wavlmWeightsAsset.SHA256); err != nil {
-			return err
-		}
-		fmt.Printf("Converting %s to safetensors\n", binPath)
-		if err := convertTorchCheckpoint(binPath, safetensorsPath, unusedWavLMTensor); err != nil {
-			return fmt.Errorf("WavLM conversion failed: %w", err)
-		}
-	}
-	if removed, err := pruneSafetensors(safetensorsPath, unusedWavLMTensor); err != nil {
-		return fmt.Errorf("pruning WavLM layers: %w", err)
-	} else if removed > 0 {
-		fmt.Printf("Removed %d tensors of WavLM layers after layer %d\n", removed, wavlmUsedLayers)
-	}
-
-	fmt.Printf("Reference models ready: %s\n", absDst)
 	return nil
 }

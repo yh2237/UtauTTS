@@ -129,7 +129,7 @@ func copyFile(src, dst string) error { return toolutil.CopyFile(src, dst) }
 
 func copyDir(src, dst string) error { return toolutil.CopyDir(src, dst) }
 
-func extractTarGz(archivePath, dstDir string, stripComponents int, onlyFiles []string) error {
+func extractTarGz(archivePath, dstDir string) error {
 	f, err := os.Open(archivePath)
 	if err != nil {
 		return err
@@ -141,10 +141,6 @@ func extractTarGz(archivePath, dstDir string, stripComponents int, onlyFiles []s
 	}
 	defer gz.Close()
 
-	allow := map[string]bool{}
-	for _, name := range onlyFiles {
-		allow[path.Clean(name)] = true
-	}
 	tr := tar.NewReader(gz)
 	for {
 		hdr, err := tr.Next()
@@ -154,15 +150,7 @@ func extractTarGz(archivePath, dstDir string, stripComponents int, onlyFiles []s
 		if err != nil {
 			return err
 		}
-		clean := path.Clean(strings.ReplaceAll(hdr.Name, "\\", "/"))
-		if len(allow) > 0 && !allow[clean] {
-			continue
-		}
-		parts := strings.Split(clean, "/")
-		if len(parts) <= stripComponents {
-			continue
-		}
-		rel := path.Clean(strings.Join(parts[stripComponents:], "/"))
+		rel := path.Clean(strings.ReplaceAll(hdr.Name, "\\", "/"))
 		if rel == "." || rel == ".." || strings.HasPrefix(rel, "../") || path.IsAbs(rel) {
 			return fmt.Errorf("unsafe tar path: %s", hdr.Name)
 		}

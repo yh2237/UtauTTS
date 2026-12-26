@@ -1,0 +1,16 @@
+English pronunciation lexicon (misaki)
+======================================
+
+UtauTTS embeds the US English gold lexicon of misaki for English pronunciation.
+The JSON file is compressed with gzip and embedded in the UtauTTS binaries as
+internal/g2p/en/lexicon/us_gold.json.gz; its content is not modified.
+
+- Original project: misaki by hexgrad
+  https://github.com/hexgrad/misaki
+- Revision: fba1236595f2d2bf21d414ba6e57d25256afada3
+- File: misaki/data/us_gold.json
+- Uncompressed file SHA-256:
+  DC414872A49A28AE6C141463D502FD945F3B2FDE040484FDC47D00CC4612686F
+
+License: Apache License 2.0. The complete license text is included as
+licenses/APACHE-2.0.txt in each release package.

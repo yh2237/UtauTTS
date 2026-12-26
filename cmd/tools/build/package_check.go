@@ -45,7 +45,6 @@ type packageLayout struct {
 
 type packageCheck struct {
 	root       string
-	profile    string
 	layout     packageLayout
 	models     []modelFile
 	guiRoot    string
@@ -57,21 +56,17 @@ type packageCheck struct {
 func cmdTestPackage(root string, args []string) error {
 	fs := flag.NewFlagSet("test-package", flag.ContinueOnError)
 	releaseRoot := fs.String("release-root", filepath.Join(root, "release"), "directory that contains the release zips")
-	profile := fs.String("profile", "Full", "packaging profile: Full or Japanese")
 	if err := fs.Parse(args); err != nil {
 		return err
-	}
-	if *profile != "Full" && *profile != "Japanese" {
-		return fmt.Errorf("invalid profile %q: expected Full or Japanese", *profile)
 	}
 	abs, err := filepath.Abs(*releaseRoot)
 	if err != nil {
 		return err
 	}
-	return testReleasePackages(root, abs, *profile)
+	return testReleasePackages(root, abs)
 }
 
-func testReleasePackages(root, releaseRoot, profile string) error {
+func testReleasePackages(root, releaseRoot string) error {
 	layout, err := hostPackageLayout()
 	if err != nil {
 		return err
@@ -90,7 +85,6 @@ func testReleasePackages(root, releaseRoot, profile string) error {
 	}
 	t := &packageCheck{
 		root:       root,
-		profile:    profile,
 		layout:     layout,
 		models:     models,
 		guiRoot:    filepath.Join(work, "gui"),
@@ -248,6 +242,8 @@ func (t *packageCheck) checkPackage(pkg string, gui bool) error {
 	l := t.layout
 	required := []string{
 		"LICENSE", "LICENSE-SCOPE.md", "THIRD_PARTY_NOTICES.txt",
+		"licenses/APACHE-2.0.txt",
+		"licenses/MISAKI-LEXICON-NOTICE.txt",
 		"licenses/OpenJTalk/MECAB_COPYING.txt",
 		"licenses/OpenJTalk/MECAB_NAIST_JDIC_COPYING.txt",
 		"licenses/OpenJTalk/OPENJTALK_COPYING.txt",
@@ -268,6 +264,7 @@ func (t *packageCheck) checkPackage(pkg string, gui bool) error {
 	absent := []string{
 		"Dependencies",
 		"renderer",
+		"models/reference",
 		"licenses/OpenJTalk/DICTIONARY_COPYING.txt",
 		"runtime/licenses/OPENSSL-NOTICE.txt",
 		"runtime/licenses/OPENSSL-LICENSE.txt",
@@ -284,14 +281,6 @@ func (t *packageCheck) checkPackage(pkg string, gui bool) error {
 		} else {
 			absent = append(absent, notice)
 		}
-	}
-	if t.profile == "Full" {
-		for _, rel := range referencePackageFiles {
-			required = append(required, "models/reference/"+rel)
-		}
-		required = append(required, "licenses/REFERENCE-MODELS.txt", "licenses/CHINESE-REFERENCE-MODEL.txt")
-	} else {
-		absent = append(absent, "models/reference")
 	}
 	if gui {
 		required = append(required, l.guiRequired...)
@@ -485,7 +474,7 @@ func (t *packageCheck) runCLI() error {
 		return err
 	}
 	cli := filepath.Join(t.guiRoot, "tools", "utautts-cli"+t.layout.exe)
-	base := []string{"--voicebank", voicebank, "--text", packageSmokeText, "--method", "waveform-synthesis"}
+	base := []string{"--voicebank", voicebank, "--text", packageSmokeText}
 	for _, run := range []struct {
 		name  string
 		extra []string
@@ -613,7 +602,7 @@ func (t *packageCheck) exerciseServer(base string) error {
 		return fmt.Errorf("packaged server analysis returned no reading")
 	}
 	request := func(extra map[string]any) map[string]any {
-		body := map[string]any{"text": packageSmokeText, "voicebank_id": voicebankID, "language": "ja", "method": "waveform-synthesis"}
+		body := map[string]any{"text": packageSmokeText, "voicebank_id": voicebankID, "language": "ja"}
 		maps.Copy(body, extra)
 		return body
 	}

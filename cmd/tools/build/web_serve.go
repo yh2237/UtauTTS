@@ -65,10 +65,6 @@ func cmdWebServe(root string, args []string) error {
 func newWebServeHandler(dir string, coop bool) http.Handler {
 	_ = mime.AddExtensionType(".wasm", "application/wasm")
 	_ = mime.AddExtensionType(".js", "application/javascript")
-	_ = mime.AddExtensionType(".mjs", "application/javascript")
-	_ = mime.AddExtensionType(".onnx", "application/octet-stream")
-	_ = mime.AddExtensionType(".f32", "application/octet-stream")
-	_ = mime.AddExtensionType(".utsp", "application/octet-stream")
 
 	fileServer := http.FileServer(http.Dir(dir))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

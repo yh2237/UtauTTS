@@ -109,24 +109,18 @@ func copyModelNotices(modelsRoot, packageRoot, repositoryRoot string, checkOnly 
 	return nil
 }
 
-// loadModelNoticesは、モデルファイルとフォルダごとのnotices.jsonから、ライセンスの項目を読む。
 func loadModelNotices(modelsRoot string) ([]modelFile, error) {
 	paths, err := listModelFiles(modelsRoot)
 	if err != nil {
 		return nil, err
 	}
-	folders, err := filepath.Glob(filepath.Join(modelsRoot, "*", "notices.json"))
-	if err != nil {
-		return nil, err
-	}
 	var models []modelFile
-	for _, modelPath := range append(paths, folders...) {
+	for _, modelPath := range paths {
 		model, err := readModelFile(modelPath)
 		if err == nil {
 			err = model.validateLicense()
 		}
-		name, _ := filepath.Rel(modelsRoot, modelPath)
-		model.Name = filepath.ToSlash(name)
+		model.Name = filepath.Base(modelPath)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", model.Name, err)
 		}

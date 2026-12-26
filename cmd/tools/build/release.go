@@ -14,7 +14,6 @@ import (
 )
 
 type releaseOptions struct {
-	Profile                 string
 	OutDir                  string
 	ExpectedVersion         string
 	PreviousVersion         string
@@ -28,13 +27,11 @@ type releaseOptions struct {
 func parseReleaseFlags(name string, args []string) (releaseOptions, error) {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	opts := releaseOptions{
-		Profile:         "Full",
 		ExpectedVersion: os.Getenv("UTAUTTS_RELEASE_VERSION"),
 		PreviousVersion: os.Getenv("UTAUTTS_PREVIOUS_VERSION"),
 		SkipTests:       os.Getenv("UTAUTTS_SKIP_TESTS") == "1",
 		SkipPackageTest: os.Getenv("UTAUTTS_SKIP_PACKAGE_TEST") == "1",
 	}
-	fs.StringVar(&opts.Profile, "profile", opts.Profile, "packaging profile: Full or Japanese")
 	fs.StringVar(&opts.OutDir, "out", "", "release output directory (default: release/)")
 	fs.StringVar(&opts.ExpectedVersion, "expected-version", opts.ExpectedVersion, "expected release tag")
 	fs.StringVar(&opts.PreviousVersion, "previous-version", opts.PreviousVersion, "previous release tag")
@@ -48,9 +45,6 @@ func parseReleaseFlags(name string, args []string) (releaseOptions, error) {
 	}
 	if opts.OutDir == "" && fs.NArg() > 0 {
 		opts.OutDir = fs.Arg(0)
-	}
-	if opts.Profile != "Full" && opts.Profile != "Japanese" {
-		return opts, fmt.Errorf("invalid profile %q: expected Full or Japanese", opts.Profile)
 	}
 	return opts, nil
 }
@@ -125,7 +119,7 @@ func stageNativeRuntime(root, guiDir, serverDir string, opts nativeOptions) erro
 }
 
 func stageReleaseCommon(root string, opts releaseOptions, guiDir, serverDir, guiNotice string) error {
-	if err := stageModels(root, opts.Profile, guiDir, serverDir); err != nil {
+	if err := stageModels(root, guiDir, serverDir); err != nil {
 		return err
 	}
 	if err := stageToolFolders(root, guiDir, serverDir); err != nil {
@@ -179,7 +173,7 @@ func cmdTest(root string, args []string) error {
 	return runGoChecks(root, "go", env)
 }
 
-func stageModels(root, profile string, packageDirs ...string) error {
+func stageModels(root string, packageDirs ...string) error {
 	sourceModels := filepath.Join(root, "models")
 	readmePath := filepath.Join(sourceModels, "README.md")
 	if !fileExists(readmePath) {
@@ -196,19 +190,6 @@ func stageModels(root, profile string, packageDirs ...string) error {
 		}
 		if err := copyFile(readmePath, filepath.Join(dstModels, "README.md")); err != nil {
 			return err
-		}
-		if profile == "Full" {
-			refSrc := filepath.Join(sourceModels, "reference")
-			refDst := filepath.Join(dstModels, "reference")
-			for _, rel := range referencePackageFiles {
-				src := filepath.Join(refSrc, filepath.FromSlash(rel))
-				if !fileExists(src) {
-					return fmt.Errorf("reference model is missing: %s (run `go run ./cmd/tools/build models`)", src)
-				}
-				if err := copyFile(src, filepath.Join(refDst, filepath.FromSlash(rel))); err != nil {
-					return err
-				}
-			}
 		}
 		if err := copyModelNotices(dstModels, pkgDir, root, false); err != nil {
 			return err
@@ -544,7 +525,7 @@ func cmdWin(root string, args []string) error {
 		timer.step("Test release packages (skipped)")
 	} else {
 		timer.step("Test release packages")
-		if err := testReleasePackages(root, releaseRoot, opts.Profile); err != nil {
+		if err := testReleasePackages(root, releaseRoot); err != nil {
 			return fmt.Errorf("release package smoke test failed: %w", err)
 		}
 	}
@@ -733,7 +714,7 @@ func cmdLinux(root string, args []string) error {
 		timer.step("Release smoke test (skipped)")
 	} else {
 		timer.step("Release smoke test")
-		if err := testReleasePackages(root, releaseRoot, opts.Profile); err != nil {
+		if err := testReleasePackages(root, releaseRoot); err != nil {
 			return fmt.Errorf("release package smoke test failed: %w", err)
 		}
 	}
@@ -980,7 +961,7 @@ func cmdMacOS(root string, args []string) error {
 		timer.step("Release smoke test (skipped)")
 	} else {
 		timer.step("Release smoke test")
-		if err := testReleasePackages(root, releaseRoot, opts.Profile); err != nil {
+		if err := testReleasePackages(root, releaseRoot); err != nil {
 			return fmt.Errorf("release package smoke test failed: %w", err)
 		}
 	}

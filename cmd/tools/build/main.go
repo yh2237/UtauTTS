@@ -61,7 +61,7 @@ Release & Desktop:
 
 Web (WebAssembly):
   web            Build all WebAssembly components (Go, WORLD, Open JTalk, Qt)
-  web-go         Build Go WASM, JS shims, ONNX Runtime Web, models, and voicebank
+  web-go         Build Go WASM, JS shims, models, and voicebank
   web-world      Build WORLD WASM bridge (requires emsdk)
   web-openjtalk  Build Open JTalk WASM bridge and stage dictionary (requires emsdk)
   web-qt         Build Qt WebAssembly UI and assemble build/web-release (requires emsdk)
@@ -71,7 +71,6 @@ Android:
   android        Build native WORLD/Open JTalk, the Go engine, and release/UtauTTS-android-arm64.apk
 
 Assets & Checks:
-  models              Download and verify reference-matching models into models/reference
   dict                Download and verify the Open JTalk dictionary
   licenses            Collect third-party and Qt licenses into a package directory
   collect-go-licenses Collect Go runtime and module licenses into a package directory
@@ -150,8 +149,6 @@ func main() {
 		err = cmdInstallModel(root, args)
 	case "subset-icons":
 		err = cmdSubsetIcons(root, args)
-	case "models":
-		err = cmdModels(root, args)
 	case "dict":
 		err = cmdDict(root, args)
 	case "native":

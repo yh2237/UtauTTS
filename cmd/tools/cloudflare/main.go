@@ -32,10 +32,6 @@ var (
 
 const immutableCache = "public, max-age=31536000, immutable"
 
-// referencePrefixは、参照照合のモデル（tools/web-reference/export.pyの出力）を置くR2の場所。
-// モデルは大きいので配信ごとには置かず、書き出し直したときだけ版を上げる。
-const referencePrefix = "utautts/reference/2026-11-03"
-
 type asset struct {
 	Path         string `json:"path"`
 	Key          string `json:"key"`
@@ -152,7 +148,7 @@ func checkedFile(root, relative string) (string, error) {
 }
 func assetFiles(source string) ([]string, error) {
 	files := []string{"utautts.wasm"}
-	for _, name := range []string{"utautts.wasm", "wasm_exec.js", "fs-shim.js", "openjtalk-bridge.js", "world-bridge.js", "openjtalk/utautts-openjtalk.js", "openjtalk/utautts-openjtalk.wasm", "world/utautts-world.js", "world/utautts-world.wasm", "world/utautts-world-mt.js", "world/utautts-world-mt.wasm", "reference-inference.js", "ort/ort.wasm.min.js", "ort/ort-wasm-simd-threaded.mjs", "ort/ort-wasm-simd-threaded.wasm", "ort/ort.webgpu.min.js", "ort/ort-wasm-simd-threaded.asyncify.mjs", "ort/ort-wasm-simd-threaded.asyncify.wasm", "openjtalk/dict-manifest.json", "models/manifest.json", "voice/manifest.json"} {
+	for _, name := range []string{"utautts.wasm", "wasm_exec.js", "fs-shim.js", "openjtalk-bridge.js", "world-bridge.js", "openjtalk/utautts-openjtalk.js", "openjtalk/utautts-openjtalk.wasm", "world/utautts-world.js", "world/utautts-world.wasm", "world/utautts-world-mt.js", "world/utautts-world-mt.wasm", "openjtalk/dict-manifest.json", "models/manifest.json", "voice/manifest.json"} {
 		files = append(files, "web/dist/"+name)
 	}
 	// Emscripten 3.1.56は .worker.js を出力するが、Emscripten 6系は出力しないため存在時のみ含める。
@@ -193,7 +189,7 @@ func contentType(file string) string {
 	switch strings.ToLower(filepath.Ext(file)) {
 	case ".wasm":
 		return "application/wasm"
-	case ".js", ".mjs":
+	case ".js":
 		return "application/javascript"
 	case ".json":
 		return "application/json"
@@ -267,8 +263,7 @@ func assemble(source, output, publicURL, id, alias, version, revision, channel s
 		result.Assets = append(result.Assets, asset{Path: name, Key: result.R2Prefix + "/" + name, Size: int64(len(data)), SHA256: toolutil.SHA256Hex(data), ContentType: contentType(name)})
 		return nil
 	}
-	config, _ := json.Marshal(map[string]string{"assetBaseURL": result.AssetBaseURL,
-		"referenceBaseURL": strings.TrimRight(publicURL, "/") + "/" + referencePrefix + "/"})
+	config, _ := json.Marshal(map[string]string{"assetBaseURL": result.AssetBaseURL})
 	for _, name := range hostFiles {
 		data := []byte("globalThis.UtauTTSConfig = " + strings.ReplaceAll(string(config), `":"`, `": "`) + ";\n")
 		if name != "config.js" {
@@ -431,7 +426,7 @@ func checkPublic(output, siteURL string, client *http.Client) error {
 
 func run(args []string) error {
 	if len(args) == 0 {
-		return errors.New("expected plan, package, package-reference, upload, publish, verify, or verify-assets")
+		return errors.New("expected plan, package, upload, publish, verify, or verify-assets")
 	}
 	f := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	switch args[0] {
@@ -472,13 +467,6 @@ func run(args []string) error {
 		}
 		_, err := assemble(*source, *output, *publicURL, *id, *alias, *version, *revision, *channel)
 		return err
-	case "package-reference":
-		source := f.String("source", "web/dist/reference", "")
-		output := f.String("output", "out/cloudflare-reference", "")
-		if err := f.Parse(args[1:]); err != nil {
-			return err
-		}
-		return packageReference(*source, *output)
 	case "upload", "publish", "verify", "verify-assets":
 		output := f.String("output", "out/cloudflare", "")
 		bucket := f.String("bucket", os.Getenv("CF_R2_BUCKET"), "")
@@ -508,46 +496,4 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-}
-
-// packageReferenceは、参照照合のモデルをreferencePrefixに置くための荷物をoutputに作る。uploadでR2へ送る。
-func packageReference(source, output string) error {
-	if err := toolutil.RequireUnderOut(output, "output", false); err != nil {
-		return err
-	}
-	if _, err := os.Stat(output); err == nil {
-		return fmt.Errorf("refusing to overwrite %s", output)
-	}
-	result := manifest{Channel: "reference", R2Prefix: referencePrefix}
-	err := filepath.Walk(source, func(file string, info os.FileInfo, err error) error {
-		if err != nil || !info.Mode().IsRegular() {
-			return err
-		}
-		rel, err := filepath.Rel(source, file)
-		if err != nil {
-			return err
-		}
-		name := filepath.ToSlash(rel)
-		data, err := os.ReadFile(file)
-		if err != nil {
-			return err
-		}
-		dst := filepath.Join(output, "r2", filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(dst, data, 0644); err != nil {
-			return err
-		}
-		result.Assets = append(result.Assets, asset{Path: name, Key: referencePrefix + "/" + name, Size: int64(len(data)), SHA256: toolutil.SHA256Hex(data), ContentType: contentType(file)})
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	if len(result.Assets) == 0 {
-		return fmt.Errorf("no reference files in %s", source)
-	}
-	fmt.Printf("R2: %d files under %s\n", len(result.Assets), referencePrefix)
-	return writeJSON(filepath.Join(output, "upload-manifest.json"), result)
 }
