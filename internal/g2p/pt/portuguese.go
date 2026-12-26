@@ -13,8 +13,7 @@ import (
 )
 
 // ポルトガル語（ブラジル）の読みは、スペイン語と同じ形（音節を「.」で、語を空白でつなぐ）。
-// 記号はmisakiがespeak-ng（pt-br）の出力を直したものに合わせる。強勢のe、oの開き方は語ごとに
-// 決まるので、規則では近い方を選ぶ。
+// 記号はmisakiがespeak-ng（pt-br）の出力を直したものに合わせる。
 
 const (
 	esPrimary   = linguistics.SyllablePrimaryStress
@@ -23,6 +22,7 @@ const (
 
 type syllableToken struct {
 	word     string
+	spelled  bool
 	pause    string
 	joinNext bool
 }
@@ -84,10 +84,12 @@ var ptUnstressed = map[string]bool{
 
 // ptWordsは規則に合わない語の読み（音節を「.」で区切る）。
 var ptWords = map[string]string{
-	"muito": "mwˈiŋ.tʊ", "muitos": "mwˈiŋ.tʊs", "muita": "mwˈiŋ.tæ", "muitas": "mwˈiŋ.tæs",
+	"muito": "mˈũj.tʊ", "muitos": "mˈũj.tʊs", "muita": "mˈũj.tæ", "muitas": "mˈũj.tæs", "mui": "mˈũj",
+	"porque": "poɾə.ky", "somente": "sˌɔ.mˈAŋ.ʧy", "sozinho": "sˌɔ.zˈi.ɲʊ", "sozinhos": "sˌɔ.zˈi.ɲʊs", "sozinha": "sˌɔ.zˈi.ɲæ", "sozinhas": "sˌɔ.zˈi.ɲæs",
 	"ruim": "xu.ˈiŋ", "quer": "kˈɛr", "mulher": "mu.ljˈɛr", "à": "ˌaː", "a": "a",
 	"um": "ũŋ", "ou": "ow", "uma": "ˌu.mæ", "onde": "ˌoŋ.ʤy", "ao": "W", "aos": "Ws", "às": "aːs",
 	"e": "i", "é": "ɛ", "há": "a",
+	"pizza": "pˈi.tsæ", "pizzas": "pˈi.tsæs", "pizzaria": "pˌi.tsa.ɾˈi.æ", "pizzarias": "pˌi.tsa.ɾˈi.æs",
 }
 
 // ptSecondaryWordsは、文の中で第2強勢になる語。
@@ -122,7 +124,7 @@ func PortugueseReading(text string, dictionary map[string]string) (string, error
 			join = false
 			continue
 		}
-		text, err := ptWordReading(token.word, dictionary, words > 1)
+		text, err := ptWordReading(token, dictionary, words > 1)
 		if err != nil {
 			return "", err
 		}
@@ -139,12 +141,20 @@ func PortugueseReading(text string, dictionary map[string]string) (string, error
 }
 
 // ptWordReadingは1語の読みを返す。inSentenceなら機能語の強勢を弱める。
-func ptWordReading(word string, dictionary map[string]string, inSentence bool) (string, error) {
+func ptWordReading(token syllableToken, dictionary map[string]string, inSentence bool) (string, error) {
+	word := token.word
 	if value := dictionary[word]; value != "" {
 		return value, nil
 	}
 	if value, ok := g2p.ForeignReading(g2p.Portuguese, word); ok {
 		return value, nil
+	}
+	if token.spelled {
+		syllables, err := spelledSyllables(word)
+		if err != nil {
+			return "", err
+		}
+		return ptRender(syllables), nil
 	}
 	if value := ptWords[word]; value != "" {
 		return value, nil
@@ -172,12 +182,13 @@ func ptWordReading(word string, dictionary map[string]string, inSentence bool) (
 }
 
 func ptTokens(text string) []syllableToken {
-	text = norm.NFC.String(strings.ToLower(text))
+	text = norm.NFC.String(text)
+	mixedCase := strings.ToUpper(text) != text
 	var tokens []syllableToken
 	var word strings.Builder
 	flush := func() {
 		if word.Len() > 0 {
-			tokens = append(tokens, syllableToken{word: word.String()})
+			tokens = append(tokens, syllableToken{word: strings.ToLower(word.String()), spelled: spelledOut(word.String(), mixedCase)})
 			word.Reset()
 		}
 	}
@@ -188,14 +199,23 @@ func ptTokens(text string) []syllableToken {
 		case r == '-' && word.Len() > 0:
 			flush()
 			tokens[len(tokens)-1].joinNext = true
+		case r == '\'' || r == '’':
 		default:
 			flush()
-			if pause := linguistics.SyllablePauseSymbol(r); pause != "" {
-				if len(tokens) > 0 && tokens[len(tokens)-1].pause != "" {
-					continue
-				}
-				tokens = append(tokens, syllableToken{pause: pause})
+			pause := linguistics.SyllablePauseSymbol(r)
+			if strings.ContainsRune("—–()[]", r) {
+				pause = ","
 			}
+			if pause == "" {
+				continue
+			}
+			if last := len(tokens) - 1; last >= 0 && tokens[last].pause != "" {
+				if tokens[last].pause == "," {
+					tokens[last].pause = pause
+				}
+				continue
+			}
+			tokens = append(tokens, syllableToken{pause: pause})
 		}
 	}
 	flush()
@@ -217,7 +237,10 @@ type ptPhone struct {
 	// rは、rの種類（'x'強い、'r'子音の後、'ɾ'弱い、'c'音節末、'f'語末）。
 	r rune
 	// lCodaは、音節末のl（ʊになる）。
-	lCoda bool
+	lCoda    bool
+	at       int
+	open     bool
+	inserted bool
 }
 
 type ptSyllable struct {
@@ -227,6 +250,7 @@ type ptSyllable struct {
 	stress  int
 	// demotedは、文の中で第1強勢を第2強勢に弱めた音節。母音の質は第1強勢のままにする。
 	demoted bool
+	final   bool
 }
 
 func ptIsVowelLetter(r rune) bool { return strings.ContainsRune("aeiouáàâãéêíóôõúü", r) }
@@ -260,7 +284,7 @@ func ptVowel(r rune) (string, rune) {
 }
 
 func ptLetters(word string) ([]ptPhone, error) {
-	runes := []rune(word)
+	runes := []rune(ptSpelling(word))
 	at := func(i int) rune {
 		if i < 0 || i >= len(runes) {
 			return 0
@@ -292,12 +316,11 @@ func ptLetters(word string) ([]ptPhone, error) {
 				i++
 				continue
 			}
-			phone := ptPhone{symbol: base, vowel: true, accent: accent, nasal: accent == '~'}
+			phone := ptPhone{symbol: base, vowel: true, accent: accent, nasal: accent == '~', at: i}
 			// 前の母音に続く強勢のないi、uは二重母音の後半（leite、pouco）。
 			if (base == "i" || base == "u") && accent == 0 && len(phones) > 0 && phones[len(phones)-1].vowel &&
 				phones[len(phones)-1].nucleus == "" && !phones[len(phones)-1].glide {
-				// 語末のrの前（sair、cair）は二重母音にしない。
-				phone.glide = !(next == 'r' && at(i+2) == 0)
+				phone.glide = !ptHiatus(base, runes[i-1], next, at(i+2))
 			}
 			// 母音の後のm、nは、子音の前と語末で鼻母音にする。
 			if (next == 'm' || next == 'n') && (at(i+2) == 0 || consonantAfter(i+2)) && at(i+2) != 'h' {
@@ -350,7 +373,7 @@ func ptLetters(word string) ([]ptPhone, error) {
 			case next == 'u' && front(at(i+2)):
 				add("ɡ")
 				i++
-			case next == 'u' && ptIsVowelLetter(at(i+2)):
+			case (next == 'u' || next == 'ü') && ptIsVowelLetter(at(i+2)):
 				add("ɡ")
 				phones = append(phones, ptPhone{symbol: "w"})
 				i++
@@ -384,13 +407,12 @@ func ptLetters(word string) ([]ptPhone, error) {
 			add("p")
 		case 'q':
 			add("k")
-			if at(i+1) == 'u' {
-				if front(at(i + 2)) {
-					i++
-				} else if ptIsVowelLetter(at(i + 2)) {
-					phones = append(phones, ptPhone{symbol: "w"})
-					i++
-				}
+			switch next := at(i + 1); {
+			case next == 'u' && front(at(i+2)):
+				i++
+			case (next == 'u' || next == 'ü') && ptIsVowelLetter(at(i+2)):
+				phones = append(phones, ptPhone{symbol: "w"})
+				i++
 			}
 		case 'r':
 			kind := 'ɾ'
@@ -432,22 +454,14 @@ func ptLetters(word string) ([]ptPhone, error) {
 		case 'w':
 			add("w")
 		case 'x':
-			previous := at(i - 1)
 			switch {
-			case i == 0:
-				add("ʃ")
-			case i == 1 && previous == 'e' && ptIsVowelLetter(at(i+1)):
-				add("z")
-			case i == 1 && previous == 'e':
-				add("s")
-			case strings.ContainsRune("iu", previous) && i >= 2 && ptIsVowelLetter(at(i-2)):
-				add("ʃ")
-			case i >= 1 && ptIsVowelLetter(previous) && at(i+1) == 0:
+			case at(i+1) == 0:
 				add("k")
+				add("s")
+			case i > 0 && ptIsVowelLetter(at(i-1)) && consonantAfter(i+1):
 				add("s")
 			default:
-				add("k")
-				add("s")
+				add("ʃ")
 			}
 		case 'y':
 			phones = append(phones, ptPhone{symbol: "i", vowel: true})
@@ -511,20 +525,50 @@ func ptSyllabify(phones []ptPhone) []ptSyllable {
 }
 
 func portugueseWord(word string) ([]ptSyllable, error) {
+	if stem, suffix, ok := ptCompound(word); ok {
+		syllables, err := portugueseWord(stem)
+		if err != nil {
+			return nil, err
+		}
+		for i := range syllables {
+			syllables[i].demoted = syllables[i].stress == 1
+			syllables[i].stress = 0
+			if syllables[i].demoted {
+				syllables[i].stress = 2
+			}
+		}
+		syllables[len(syllables)-1].final = true
+		tail, err := portugueseWord(suffix)
+		return append(syllables, tail...), err
+	}
 	phones, err := ptLetters(word)
 	if err != nil {
 		return nil, err
 	}
-	syllables := ptSyllabify(phones)
+	syllables := ptSyllabify(ptInsertVowels(phones))
 	if len(syllables) == 0 {
 		return nil, fmt.Errorf("Portuguese word %q has no vowel", word)
 	}
 	ptAssignStress(word, syllables)
-	return ptMergePostTonicI(syllables), nil
+	syllables = ptMergePostTonic(syllables)
+	ptMarkMidVowels(word, syllables)
+	syllables[len(syllables)-1].final = true
+	return syllables, nil
 }
 
-// ptMergePostTonicIは、強勢の後のiが次の母音と続くとき、半母音jとして次の音節にまとめる（infância → ˈɐ̃ŋ.sjæ）。
-func ptMergePostTonicI(syllables []ptSyllable) []ptSyllable {
+func ptHiatus(base string, previous, next, after rune) bool {
+	switch {
+	case (next == 'm' || next == 'n') && (after == 0 || after == 'h' || !ptIsVowelLetter(after)):
+		return true
+	case strings.ContainsRune("rlz", next) && (after == 0 || next == 'r' && !ptIsVowelLetter(after)):
+		return true
+	case base == "i" && next == 'u' && after == 0:
+		return true
+	}
+	return base == "u" && previous == 'i' && next != 0
+}
+
+func ptMergePostTonic(syllables []ptSyllable) []ptSyllable {
 	primary := -1
 	for i, syllable := range syllables {
 		if syllable.stress == 1 {
@@ -533,19 +577,56 @@ func ptMergePostTonicI(syllables []ptSyllable) []ptSyllable {
 	}
 	for i := len(syllables) - 2; i > primary && i >= 0; i-- {
 		syllable, next := syllables[i], syllables[i+1]
-		if len(syllable.nucleus) != 1 || syllable.nucleus[0].symbol != "i" || len(syllable.coda) > 0 || len(next.onset) > 0 || next.nucleus[0].nucleus != "" {
+		glide := map[string]string{"i": "j", "e": "j", "o": "w", "u": "w"}[syllable.nucleus[0].symbol]
+		if len(syllable.nucleus) != 1 || glide == "" || len(syllable.coda) > 0 || len(next.onset) > 0 || next.nucleus[0].nucleus != "" {
 			continue
 		}
 		merged := ptSyllable{stress: next.stress, coda: next.coda,
-			onset:   append(append([]ptPhone(nil), syllable.onset...), ptPhone{symbol: "j"}),
+			onset:   append(append([]ptPhone(nil), syllable.onset...), ptPhone{symbol: glide}),
 			nucleus: next.nucleus}
 		syllables = append(syllables[:i], append([]ptSyllable{merged}, syllables[i+2:]...)...)
 	}
 	return syllables
 }
 
+func ptInsertVowels(phones []ptPhone) []ptPhone {
+	var result []ptPhone
+	for i, phone := range phones {
+		result = append(result, phone)
+		if i == 0 || phone.codaNasal {
+			continue
+		}
+		next := ""
+		if i+1 < len(phones) {
+			if phones[i+1].vowel {
+				continue
+			}
+			next = phones[i+1].symbol
+		}
+		if strings.Contains(ptSplitBefore[phone.symbol], "|"+next+"|") {
+			result = append(result, ptPhone{symbol: "i", vowel: true, inserted: true})
+		}
+	}
+	return result
+}
+
+var ptSplitBefore = map[string]string{
+	"t": "||p|b|d|k|ɡ|f|v|s|z|ʃ|ʒ|m|n|",
+	"d": "||p|b|t|k|ɡ|f|v|s|z|ʃ|ʒ|m|n|l|",
+	"ɡ": "||p|b|t|d|k|f|v|s|z|ʃ|ʒ|m|n|",
+	"b": "||t|d|k|ɡ|f|ʒ|n|",
+	"p": "||n|",
+	"k": "||m|n|",
+}
+
 // ptAssignStressは強勢を決める。綴りの記号、なければ語末の文字で決め、3音節以上の語の頭に第2強勢を置く。
-func ptAssignStress(word string, syllables []ptSyllable) {
+func ptAssignStress(word string, all []ptSyllable) {
+	var syllables []*ptSyllable
+	for i := range all {
+		if !all[i].nucleus[0].inserted {
+			syllables = append(syllables, &all[i])
+		}
+	}
 	primary := -1
 	tilde := -1
 	for i, syllable := range syllables {
@@ -579,8 +660,7 @@ func ptAssignStress(word string, syllables []ptSyllable) {
 func ptPenultimateStress(word string) bool {
 	for _, ending := range []string{"a", "e", "o", "as", "es", "os", "am", "em", "ens"} {
 		if strings.HasSuffix(word, ending) {
-			// 二重母音で終わる語（-ei、-ou、-ai）と-ui は最後の音節。
-			return !strings.HasSuffix(word, "ue") || strings.HasSuffix(word, "que") || strings.HasSuffix(word, "gue")
+			return true
 		}
 	}
 	return false
@@ -642,7 +722,7 @@ func ptNucleus(syllable ptSyllable, index, primary, last int, syllables []ptSyll
 	if index+1 < len(syllables) && len(syllables[index+1].onset) > 0 {
 		nextOnset = syllables[index+1].onset[0].symbol
 	}
-	final := index == last && reducible && len(syllable.nucleus) == 1 &&
+	final := syllable.final && reducible && len(syllable.nucleus) == 1 &&
 		(len(syllable.coda) == 0 || (len(syllable.coda) == 1 && syllable.coda[0].symbol == "s"))
 	postTonic := primary >= 0 && index > primary
 	var v string
@@ -653,7 +733,7 @@ func ptNucleus(syllable ptSyllable, index, primary, last int, syllables []ptSyll
 			v = "ɐ̃"
 		case len(syllable.coda) == 0 && nextOnset == "ɲ":
 			v = "ɐ̃"
-		case stressed && len(syllable.coda) == 0 && (nextOnset == "m" || nextOnset == "n"):
+		case stressed && len(syllable.nucleus) == 1 && len(syllable.coda) == 0 && (nextOnset == "m" || nextOnset == "n"):
 			v = "ɐ̃"
 		case stressed:
 			v = "a"
@@ -670,12 +750,10 @@ func ptNucleus(syllable ptSyllable, index, primary, last int, syllables []ptSyll
 		switch {
 		case head.nasal:
 			v = "A"
-		case head.accent == '´':
+		case head.accent == '´' || stressed && head.open:
 			v = "ɛ"
-		case head.accent == '^':
+		case head.accent == '^' || stressed:
 			v = "e"
-		case stressed:
-			v = ptStressedE(syllable, index, last, syllables)
 		case final:
 			v = "y"
 		default:
@@ -689,12 +767,10 @@ func ptNucleus(syllable ptSyllable, index, primary, last int, syllables []ptSyll
 			} else {
 				v = "õ"
 			}
-		case head.accent == '´':
+		case head.accent == '´' || stressed && head.open:
 			v = "ɔ"
-		case head.accent == '^':
+		case head.accent == '^' || stressed:
 			v = "o"
-		case stressed:
-			v = ptStressedO(syllable, index, last, syllables)
 		case final:
 			v = "ʊ"
 		default:
@@ -743,42 +819,6 @@ func ptDiphthong(v, glide string) string {
 	return v + map[string]string{"i": "j", "u": "w"}[glide]
 }
 
-// ptStressedEは記号のない強勢のeの開き方を選ぶ。不定詞の-erは狭いe、それ以外は広いɛ。
-func ptStressedE(syllable ptSyllable, index, last int, syllables []ptSyllable) string {
-	if index == last && len(syllable.coda) > 0 && syllable.coda[0].symbol == "r" {
-		return "e"
-	}
-	if ptBeforeVowelOrNasal(syllable, index, syllables) {
-		return "e"
-	}
-	if len(syllable.nucleus) > 1 {
-		return "e"
-	}
-	return "ɛ"
-}
-
-// ptStressedOは記号のない強勢のoの開き方を選ぶ。語末の-o、-orは狭いo、-a、-e、-os、-ol、子音の前は広いɔ。
-func ptStressedO(syllable ptSyllable, index, last int, syllables []ptSyllable) string {
-	if len(syllable.nucleus) > 1 || ptBeforeVowelOrNasal(syllable, index, syllables) {
-		return "o"
-	}
-	if index == last {
-		if len(syllable.coda) > 0 && syllable.coda[0].symbol == "l" {
-			return "ɔ"
-		}
-		return "o"
-	}
-	if index == last-1 {
-		final := syllables[last]
-		ending := final.nucleus[0].symbol
-		plural := len(final.coda) > 0 && final.coda[len(final.coda)-1].symbol == "s"
-		if ending == "o" && !plural && len(syllable.coda) == 0 {
-			return "o"
-		}
-	}
-	return "ɔ"
-}
-
 // ptBeforeVowelOrNasalは、音節末の子音がなく、次の音節が母音かm、n、ɲで始まるかを返す。
 func ptBeforeVowelOrNasal(syllable ptSyllable, index int, syllables []ptSyllable) bool {
 	if len(syllable.coda) > 0 || index+1 >= len(syllables) {
@@ -790,7 +830,7 @@ func ptBeforeVowelOrNasal(syllable ptSyllable, index int, syllables []ptSyllable
 
 // ptConsonantは音節の頭の子音を書く。tとdはiの前でʧとʤになる。
 func ptConsonant(phone ptPhone, onset []ptPhone, i int, vowel string) string {
-	nextIsI := i == len(onset)-1 && (strings.HasPrefix(vowel, "i") || strings.HasPrefix(vowel, "y") || strings.HasPrefix(vowel, "ĩ"))
+	nextIsI := i == len(onset)-2 && onset[i+1].symbol == "j" || i == len(onset)-1 && (strings.HasPrefix(vowel, "i") || strings.HasPrefix(vowel, "y") || strings.HasPrefix(vowel, "ĩ"))
 	switch phone.symbol {
 	case "t":
 		if nextIsI {

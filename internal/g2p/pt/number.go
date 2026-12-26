@@ -9,7 +9,21 @@ import (
 var (
 	ptCurrencyPattern = regexp.MustCompile(`(?i)(US\$|R\$|€|£)\s*(-?[0-9]+(?:[.,][0-9]+)*)`)
 	ptPercentPattern  = regexp.MustCompile(`(-?[0-9]+(?:[.,][0-9]+)*)\s*%`)
-	ptNumberPattern   = regexp.MustCompile(`-?\b[0-9]+(?:[.,][0-9]+)*\b`)
+	ptNumberPattern   = regexp.MustCompile(`(-?\b[0-9]+(?:[.,][0-9]+)*)\b(\s+\pL+)?`)
+	ptOrdinalPattern  = regexp.MustCompile(`\b([0-9]{1,2})\.?([ºª°])(C)?`)
+	ptTimePattern     = regexp.MustCompile(`\b([01]?[0-9]|2[0-4])(?:(?:h|:)([0-5][0-9])|h)\b`)
+	ptUnitPattern     = regexp.MustCompile(`([0-9])\s*(km/h|km|kg|cm|mm|ml|°C|°|m²|m|g)([^\pL]|$)`)
+)
+
+var ptMeasures = map[string][2]string{
+	"km/h": {"quilômetro por hora", "quilômetros por hora"}, "km": {"quilômetro", "quilômetros"}, "kg": {"quilo", "quilos"},
+	"cm": {"centímetro", "centímetros"}, "mm": {"milímetro", "milímetros"}, "ml": {"mililitro", "mililitros"},
+	"m": {"metro", "metros"}, "m²": {"metro quadrado", "metros quadrados"}, "g": {"grama", "gramas"}, "°C": {"grau", "graus"}, "°": {"grau", "graus"},
+}
+
+var (
+	ptOrdinals    = []string{"", "primeiro", "segundo", "terceiro", "quarto", "quinto", "sexto", "sétimo", "oitavo", "nono"}
+	ptOrdinalTens = []string{"", "décimo", "vigésimo", "trigésimo", "quadragésimo", "quinquagésimo", "sexagésimo", "septuagésimo", "octogésimo", "nonagésimo"}
 )
 
 var ptUnits = []string{
@@ -23,6 +37,7 @@ var ptHundreds = []string{"", "cento", "duzentos", "trezentos", "quatrocentos", 
 	"seiscentos", "setecentos", "oitocentos", "novecentos"}
 
 func Normalize(text string) string {
+	text = expandAbbreviations(text)
 	text = ptCurrencyPattern.ReplaceAllStringFunc(text, func(match string) string {
 		parts := ptCurrencyPattern.FindStringSubmatch(match)
 		return ptCurrencyWords(parts[1], parts[2])
@@ -31,8 +46,73 @@ func Normalize(text string) string {
 		parts := ptPercentPattern.FindStringSubmatch(match)
 		return ptPercentWords(parts[1])
 	})
-	text = ptNumberPattern.ReplaceAllStringFunc(text, ptNumberTokenWords)
-	return text
+	text = ptTimePattern.ReplaceAllStringFunc(text, func(match string) string {
+		parts := ptTimePattern.FindStringSubmatch(match)
+		hour := ptFeminine(ptNumberWords(parts[1]))
+		switch {
+		case parts[2] == "" || parts[2] == "00":
+			if isPtOne(parts[1]) {
+				return hour + " hora"
+			}
+			return hour + " horas"
+		}
+		return hour + " e " + ptNumberWords(parts[2])
+	})
+	text = ptUnitPattern.ReplaceAllStringFunc(text, func(match string) string {
+		parts := ptUnitPattern.FindStringSubmatch(match)
+		return parts[1] + " " + ptMeasures[parts[2]][1] + parts[3]
+	})
+	text = ptOrdinalPattern.ReplaceAllStringFunc(text, func(match string) string {
+		parts := ptOrdinalPattern.FindStringSubmatch(match)
+		value, _ := strconv.Atoi(parts[1])
+		words := strings.TrimSpace(ptOrdinalTens[value/10] + " " + ptOrdinals[value%10])
+		if parts[2] == "ª" {
+			words = strings.NewReplacer("o ", "a ").Replace(words + " ")
+		}
+		return strings.TrimSpace(words)
+	})
+	return ptNumberPattern.ReplaceAllStringFunc(text, func(match string) string {
+		parts := ptNumberPattern.FindStringSubmatch(match)
+		words, next := ptNumberTokenWords(parts[1]), strings.ToLower(strings.TrimSpace(parts[2]))
+		if singular, ok := ptSingularMeasures[next]; ok && isPtOne(parts[1]) {
+			parts[2] = " " + singular
+		}
+		if ptFeminineNoun(next) {
+			words = ptFeminine(words)
+		}
+		return words + parts[2]
+	})
+}
+
+var ptSingularMeasures = func() map[string]string {
+	units := map[string]string{}
+	for _, forms := range ptMeasures {
+		singular, _, _ := strings.Cut(forms[0], " ")
+		plural, _, _ := strings.Cut(forms[1], " ")
+		units[plural] = singular
+	}
+	return units
+}()
+
+func ptFeminineNoun(next string) bool {
+	stem := strings.TrimSuffix(next, "s")
+	switch stem {
+	case "", "a", "da", "na", "dia", "mapa", "grama", "para", "uma", "era", "seria":
+		return false
+	}
+	return strings.HasSuffix(stem, "a") && !strings.HasSuffix(stem, "ma") || strings.HasSuffix(next, "ção") || strings.HasSuffix(next, "ções") ||
+		strings.HasSuffix(stem, "dade") || stem == "vez" || next == "vezes" || strings.HasSuffix(next, "gens")
+}
+
+func ptFeminine(words string) string {
+	words = strings.ReplaceAll(words, "entos", "entas")
+	switch {
+	case words == "um" || strings.HasSuffix(words, " um"):
+		return words + "a"
+	case words == "dois" || strings.HasSuffix(words, " dois"):
+		return strings.TrimSuffix(words, "dois") + "duas"
+	}
+	return words
 }
 
 func ptNumberTokenWords(token string) string {
@@ -79,6 +159,9 @@ func ptCurrencyWords(symbol, amount string) string {
 	var words string
 	if integer != "0" || fraction == "" {
 		words = ptNumberWords(integer)
+		if singular == "libra" {
+			words = ptFeminine(words)
+		}
 		if isPtOne(integer) {
 			words += " " + singular
 		} else {

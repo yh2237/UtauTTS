@@ -7,7 +7,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 )
 
-// 期待値はmisakiのEspeakG2P（espeak-ng pt-br）の出力に、音節の区切りを足したもの。
 func TestPortugueseReadingMatchesKokoroPhonemes(t *testing.T) {
 	cases := map[string]string{
 		"obrigado":                        "ˌo.bri.ɡˈa.dʊ",
@@ -20,6 +19,11 @@ func TestPortugueseReadingMatchesKokoroPhonemes(t *testing.T) {
 		"exame":                           "ˌe.zˈɐ̃.my",
 		"infância":                        "ˌiŋ.fˈɐ̃ŋ.sjæ",
 		"arco-íris":                       "ˈaɾə.kʊ.ˈi.ɾis",
+		"advogado":                        "ˌa.ʤi.vo.ɡˈa.dʊ",
+		"ritmo":                           "xˈi.ʧi.mʊ",
+		"novo":                            "nˈo.vʊ",
+		"novos":                           "nˈɔ.vʊs",
+		"certamente":                      "sˌɛɾə.tæ.mˈAŋ.ʧy",
 		"Você quer tomar um café comigo?": "vo.sˌe kˈɛr to.mˈaɾ ũŋ ka.fˈɛ kˌo.mˈi.ɡʊ ?",
 		"O avião sai às oito horas.":      "u ˌa.vi.ˈɐ̃ʊ̃ sˈI aːz ˈoɪ.tw ˈɔ.ɾæs .",
 	}
@@ -36,11 +40,14 @@ func TestPortugueseReadingMatchesKokoroPhonemes(t *testing.T) {
 
 func TestPortugueseNumbersAndCurrency(t *testing.T) {
 	cases := map[string][]string{
-		"O preço é R$ 3,50.":  {"trˈes xe.ˈIz", "sˌiŋ.kˈAŋ.tæ"},
+		"O preço é R$ 3,50.":  {"trˈes xe.ˈIz", "sˌiŋ.kwˈAŋ.tæ"},
 		"Custa R$ 1.000,00.":  {"mˈiʊ xe.ˈIs"},
-		"O preço é US$ 3,50.": {"trˈez dˈɔ.læ.ɾyz", "sˌiŋ.kˈAŋ.tæ"},
-		"São 3,50 metros.":    {"vˈiɾə.ɡu.læ", "sˌiŋ.kˈAŋ.tæ"},
+		"O preço é US$ 3,50.": {"trˈez dˈɔ.læ.ɾyz", "sˌiŋ.kwˈAŋ.tæ"},
+		"São 3,50 metros.":    {"vˈiɾə.ɡu.læ", "sˌiŋ.kwˈAŋ.tæ"},
 		"Estamos em 2026.":    {"mˈiʊ", "vˈiŋ"},
+		"São 14h30.":          {"kˌa.tˈoɾə.zj i trˈiŋ.tæ"},
+		"No séc. XX.":         {"sˈɛ.ku.lʊ vˈiŋ.ʧy"},
+		"Moro no 2º andar.":   {"nʊ sˌe.ɡ", "dw"},
 	}
 	for text, wants := range cases {
 		got, err := Parse(text, "", nil)
