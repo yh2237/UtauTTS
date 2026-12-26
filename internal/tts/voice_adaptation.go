@@ -20,7 +20,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
-const voiceAdaptationRevision = 2
+const voiceAdaptationRevision = 3
 
 type voiceAdaptationKey struct {
 	model, phonemizer string
