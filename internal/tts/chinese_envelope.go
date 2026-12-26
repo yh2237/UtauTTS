@@ -35,17 +35,17 @@ func (chineseProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error) 
 	if err != nil {
 		return nil, err
 	}
-	return func(p *plan.Plan) *spectralenvelope.Target {
-		return &spectralenvelope.Target{Track: model.Envelope(chineseAcousticPhones(p), adaptation), Phones: chineseEnvelopePhones(p), Approximate: linguistics.Approximate(p.Phonemizer)}
+	return func(p *plan.Plan, leadingMS float64) *spectralenvelope.Target {
+		return &spectralenvelope.Target{Track: model.Envelope(chineseAcousticPhones(p, leadingMS), adaptation), Phones: chineseEnvelopePhones(p, leadingMS), Approximate: linguistics.Approximate(p.Phonemizer)}
 	}, nil
 }
 
-func chineseAcousticPhones(p *plan.Plan) []acousticmodel.Phone {
+func chineseAcousticPhones(p *plan.Plan, leadingMS float64) []acousticmodel.Phone {
 	tones := zh.SurfaceTones(p.Morae)
 	var phones []acousticmodel.Phone
 	last := -1
 	for _, timing := range p.PhoneTimings {
-		mora, start := p.Morae[timing.Position], p.LeadingMarginMS+timing.StartMS
+		mora, start := p.Morae[timing.Position], leadingMS+timing.StartMS
 		initial, final := chineseInitialFinal(mora)
 		phone := acousticmodel.Phone{Symbol: final, Role: "nucleus", Word: mora.WordIndex, Voiced: true, StartMS: start, EndMS: start + timing.DurationMS}
 		if timing.Role == "onset" && initial != "" {
@@ -61,10 +61,10 @@ func chineseAcousticPhones(p *plan.Plan) []acousticmodel.Phone {
 	return phones
 }
 
-func chineseEnvelopePhones(p *plan.Plan) []spectralenvelope.Phone {
+func chineseEnvelopePhones(p *plan.Plan, leadingMS float64) []spectralenvelope.Phone {
 	phones := make([]spectralenvelope.Phone, len(p.PhoneTimings))
 	for i, timing := range p.PhoneTimings {
-		start := p.LeadingMarginMS + timing.StartMS
+		start := leadingMS + timing.StartMS
 		phones[i] = spectralenvelope.Phone{StartMS: start, EndMS: start + timing.DurationMS, Manner: spectralenvelope.Vowel, Voiced: true}
 		if isObstruent(linguistics.LanguageChinese, timing.Symbol) {
 			phones[i].Manner = spectralenvelope.Recorded

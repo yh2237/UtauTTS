@@ -19,12 +19,16 @@ func (japaneseProfile) TimingTarget(cfg Config) (render.TimingTarget, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load timing warp model: %w", err)
 	}
-	return func(p *plan.Plan, frames int) *render.TimingWarp {
-		return &render.TimingWarp{Model: model, Timeline: speechtimeline.PhoneTimelineWithSilentGaps(japaneseMorae(p), p.LeadingMarginMS, frames)}
+	return func(p *plan.Plan, phrase *render.RenderPhrase, frames int) *render.TimingWarp {
+		preutterancesMS := make([]float64, len(phrase.Phones))
+		for i, phone := range phrase.Phones {
+			preutterancesMS[i] = phone.Timing.PreutteranceMS
+		}
+		return &render.TimingWarp{Model: model, Timeline: speechtimeline.PhoneTimelineWithSilentGaps(japaneseMorae(p, preutterancesMS), phrase.LeadingMS, frames)}
 	}, nil
 }
 
-func japaneseMorae(p *plan.Plan) []speechtiming.Mora {
+func japaneseMorae(p *plan.Plan, preutterancesMS []float64) []speechtiming.Mora {
 	transition := map[int]float64{}
 	for _, unit := range p.Units {
 		if unit.Role == "transition" && !unit.Silent {
@@ -32,7 +36,7 @@ func japaneseMorae(p *plan.Plan) []speechtiming.Mora {
 		}
 	}
 	var morae []speechtiming.Mora
-	for _, unit := range p.Units {
+	for i, unit := range p.Units {
 		if unit.Role != "mora" || unit.Mora == "" {
 			continue
 		}
@@ -40,11 +44,11 @@ func japaneseMorae(p *plan.Plan) []speechtiming.Mora {
 		if unit.Silent && (unit.Position < 0 || unit.Position >= len(p.Morae) || p.Morae[unit.Position].Vowel != "cl") {
 			continue
 		}
-		morae = append(morae, speechtiming.Mora{
-			Text: unit.Mora, NoteStartMS: unit.NoteStartMS, DurationMS: unit.DurationMS,
-			// CVVCの子音長にはVCを含める。
-			EffectivePreutteranceMS: math.Max(unit.EffectivePreutteranceMS, transition[unit.Position]),
-		})
+		consonantMS := transition[unit.Position]
+		if i < len(preutterancesMS) {
+			consonantMS = math.Max(consonantMS, preutterancesMS[i])
+		}
+		morae = append(morae, speechtiming.Mora{Text: unit.Mora, NoteStartMS: unit.NoteStartMS, DurationMS: unit.DurationMS, EffectivePreutteranceMS: consonantMS})
 	}
 	return morae
 }

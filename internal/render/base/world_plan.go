@@ -45,20 +45,14 @@ func (b worldPlanner) prepare() {
 	synthesisPlan := b.plan
 	b.timing.LegacyMix = b.format.ContinuousMix
 	if b.cfg.TimingTarget != nil {
-		b.timing.TimingWarp = b.cfg.TimingTarget(synthesisPlan, len(b.timing.F0.Hz))
+		b.timing.TimingWarp = b.cfg.TimingTarget(synthesisPlan, b.timing.RenderPhrase, len(b.timing.F0.Hz))
 	}
 	for i := range synthesisPlan.Units {
 		unit := &synthesisPlan.Units[i]
-		unit.SpeechRetimeApplied = false
-		unit.SpeechJoinApplied = false
-		unit.StopBurstApplied = false
-		unit.StopBurstGain = 0
-		unit.StopBurstReason = "not-required"
-		unit.WorldRenderMode = plan.WorldRenderModeAdaptive
-		unit.WorldRenderReason = "adaptive-default"
-		unit.WorldGapRepairEligible = false
-		unit.WorldGapRepairReason = "not-required"
-
+		report := &b.timing.report.Units[i]
+		report.StopBurstReason = "not-required"
+		report.WorldRenderMode, report.WorldRenderReason = WorldRenderModeAdaptive, "adaptive-default"
+		report.WorldGapRepairReason = "not-required"
 		if unit.Silent {
 			continue
 		}
@@ -72,17 +66,21 @@ func (b worldPlanner) prepare() {
 		}
 		proc.prepareWorldRange(phone, singleCVUnit)
 		proc.FadeOutMS = phone.Envelope[4].XMS - phone.Envelope[3].XMS
-		strategy := b.resolveWorldSpeechStrategy(i, singleCVUnit)
+		strategy := b.resolveWorldSpeechStrategy(i, phone, singleCVUnit)
+		if strategy.stopProtected {
+			report.StopBurstReason = "transient-detected"
+		} else if SpeechStop(synthesisPlan, *unit) {
+			report.StopBurstReason = "transient-unreliable"
+		}
 		proc.Speech = b.speechTiming(i, phone, strategy)
 		gapRepair := b.format.ContinuousMix && worldGapRepairEligible(synthesisPlan, i)
 		if b.format.ContinuousMix {
-			unit.WorldRenderMode = plan.WorldRenderModeV13Compatible
-			unit.WorldRenderReason = "japanese-continuous-low-processing"
+			report.WorldRenderMode, report.WorldRenderReason = WorldRenderModeV13Compatible, "japanese-continuous-low-processing"
 		}
 		proc.GapRepair = gapRepair
-		unit.WorldGapRepairEligible = gapRepair
+		report.WorldGapRepairEligible = gapRepair
 		if gapRepair {
-			unit.WorldGapRepairReason = "same-vowel-voiced-boundary"
+			report.WorldGapRepairReason = "same-vowel-voiced-boundary"
 		}
 	}
 }
@@ -111,24 +109,17 @@ type worldSpeechStrategy struct {
 	stretch          bool
 }
 
-func (b worldPlanner) resolveWorldSpeechStrategy(i int, singleCVUnit bool) worldSpeechStrategy {
+func (b worldPlanner) resolveWorldSpeechStrategy(i int, phone *RenderPhone, singleCVUnit bool) worldSpeechStrategy {
 	synthesisPlan := b.plan
 	unit := &synthesisPlan.Units[i]
 	strategy := worldSpeechStrategy{
 		singleCV:      singleCVUnit,
 		stopProtected: worldStopProtection(synthesisPlan, *unit),
 	}
-	if SpeechStop(synthesisPlan, *unit) {
-		if strategy.stopProtected {
-			unit.StopBurstReason = "transient-detected"
-		} else {
-			unit.StopBurstReason = "transient-unreliable"
-		}
-	}
 	strategy.preserveStopOnly = unit.Role == "mora" && !singleCVUnit && strategy.stopProtected &&
 		(b.format.ContinuousMix || !IsVCVUnit(*unit))
 	// 固定部の補正をbridgeにも渡し、母音の伸びを抑える。
-	strategy.stretch = unit.Role == "mora" && unit.StretchAdapted
+	strategy.stretch = unit.Role == "mora" && phone.Timing.StretchAdapted
 	return strategy
 }
 
@@ -158,8 +149,7 @@ func (b worldPlanner) speechTiming(i int, phone *RenderPhone, strategy worldSpee
 				speech.VowelJoin = !SingleCVProtectedOnset(synthesisPlan, *unit)
 				speech.TargetJoinMS = timing.PreutteranceMS
 			} else {
-				speech.VowelJoin = !synthesisPlan.Units[i-1].Silent && SpeechVowelJoin(synthesisPlan,
-					RenderedUnit{Index: i - 1, Unit: synthesisPlan.Units[i-1]}, RenderedUnit{Index: i, Unit: *unit})
+				speech.VowelJoin = !synthesisPlan.Units[i-1].Silent && SpeechVowelJoin(synthesisPlan, synthesisPlan.Units[i-1], *unit)
 			}
 		}
 	}
@@ -290,23 +280,23 @@ func worldStopProtection(synthesisPlan *plan.Plan, unit plan.Unit) bool {
 	return profile.TransientMS > 0 && profile.TransientConfidence >= floor
 }
 
-func applySpeechResults(synthesisPlan *plan.Plan, speechResults []worldrender.SpeechResult) error {
+func (r *RenderPhrase) applySpeechResults(speechResults []worldrender.SpeechResult) error {
 	for _, result := range speechResults {
-		if result.UnitIndex < 0 || result.UnitIndex >= len(synthesisPlan.Units) {
+		if result.UnitIndex < 0 || result.UnitIndex >= len(r.report.Units) {
 			return fmt.Errorf("invalid WORLD speech report unit %d", result.UnitIndex)
 		}
-		unit := &synthesisPlan.Units[result.UnitIndex]
-		unit.SpeechRetimeApplied = result.RetimeApplied
-		unit.SpeechJoinApplied = result.JoinApplied
-		unit.StopBurstApplied = result.StopBurstApplied
-		unit.StopBurstGain = result.StopBurstGain
+		report := &r.report.Units[result.UnitIndex]
+		report.SpeechRetimeApplied = result.RetimeApplied
+		report.SpeechJoinApplied = result.JoinApplied
+		report.StopBurstApplied = result.StopBurstApplied
+		report.StopBurstGain = result.StopBurstGain
 		if result.StopBurstApplied {
-			unit.StopBurstReason = "transient-preserved"
-		} else if unit.StopBurstReason == "transient-detected" {
-			unit.StopBurstReason = "transient-outside-output"
+			report.StopBurstReason = "transient-preserved"
+		} else if report.StopBurstReason == "transient-detected" {
+			report.StopBurstReason = "transient-outside-output"
 		}
 		if result.RetimeApplied {
-			unit.EffectiveConsonantMS = result.TargetFixedMS
+			report.EffectiveConsonantMS = result.TargetFixedMS
 		}
 	}
 	return nil

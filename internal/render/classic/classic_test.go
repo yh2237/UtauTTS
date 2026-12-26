@@ -242,17 +242,16 @@ func TestClassicRendererWithFakeResamplerAndWavtool(t *testing.T) {
 	}
 
 	renderer := New([]string{dir})
-	panned := plan.Clone(p)
-	panned.Units[0].Pan, panned.Units[1].Pan = -100, 100
+	p.Units[0].Pan, p.Units[1].Pan = -100, 100
 	for _, wavtool := range []string{base.WavtoolConvergence, "fakewt.bat"} {
-		stereo, err := base.RenderPlan(renderer, plan.Clone(panned), base.Config{
+		stereo, err := base.RenderPlan(renderer, p, base.Config{
 			RenderSettings: base.RenderSettings{Renderer: base.RendererClassic, Resampler: "fake.bat", Wavtool: wavtool},
 		})
 		if err != nil {
 			t.Fatalf("classic render (%s, panned) failed: %v", wavtool, err)
 		}
-		if stereo.Channels != 2 || len(stereo.Data) == 0 || len(stereo.Data)%2 != 0 {
-			t.Fatalf("panned %s render = %d channels, %d samples", wavtool, stereo.Channels, len(stereo.Data))
+		if audio := stereo.Audio; audio.Channels != 2 || len(audio.Data) == 0 || len(audio.Data)%2 != 0 {
+			t.Fatalf("panned %s render = %d channels, %d samples", wavtool, audio.Channels, len(audio.Data))
 		}
 	}
 	if data, err := os.ReadFile(frq); err != nil || string(data) != "original" {
@@ -309,18 +308,16 @@ func TestClassicUnitPitchHoldsAcrossTheMora(t *testing.T) {
 			{Position: 2, Role: "mora", Alias: "u", Source: srcWAV, NoteStartMS: 200, DurationMS: 100, PreutteranceMS: 20, OverlapMS: 10, ConsonantMS: 30, EnergyFactor: 1, PitchFactor: 1},
 		},
 	}
-	target, pitchBase := &base.F0Track{}, &base.F0Track{}
-	_, err := base.RenderPlan(New([]string{dir}), p, base.Config{
+	result, err := base.RenderPlan(New([]string{dir}), p, base.Config{
 		RenderSettings: base.RenderSettings{Renderer: base.RendererClassic, Resampler: "fake.bat", Wavtool: base.WavtoolConvergence},
 		ApplyPitch:     true,
-		TargetF0:       target,
-		PitchBase:      pitchBase,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Units[0].SourceF0Hz != 0 || math.Abs(pitchBase.Hz[0]-440) > 0.01 {
-		t.Fatalf("source F0=%v, base=%v", p.Units[0].SourceF0Hz, pitchBase.Hz[0])
+	target, pitchBase := result.Report.TargetF0, result.Report.PitchBase
+	if source := result.Report.Units[0].SourceF0Hz; source != 0 || math.Abs(pitchBase.Hz[0]-440) > 0.01 {
+		t.Fatalf("source F0=%v, base=%v", source, pitchBase.Hz[0])
 	}
 	ratioAt := func(timeMS float64) float64 {
 		frame := int(math.Round((timeMS - target.StartMS) / target.FrameMS))
@@ -402,12 +399,8 @@ func TestClassicResamplerDiskCacheAndLeadingRest(t *testing.T) {
 	}
 
 	// 先頭位置 40ms > 1ms のため外部WavtoolにRが入る。
-	p1 := plan.Clone(p)
-	if _, err := base.RenderPlan(renderer, p1, cfg); err != nil {
+	if _, err := base.RenderPlan(renderer, p, cfg); err != nil {
 		t.Fatalf("first render failed: %v", err)
-	}
-	if p1.Units[0].Flags != "" || p1.Units[1].Flags != "Mt+20" {
-		t.Fatalf("unit.Flags mutated: %q, %q", p1.Units[0].Flags, p1.Units[1].Flags)
 	}
 	countCalls := func() int {
 		entries, err := os.ReadDir(callDir)
@@ -437,16 +430,15 @@ func TestClassicResamplerDiskCacheAndLeadingRest(t *testing.T) {
 		t.Fatalf("expected leading R rest in wavtool calls, got %v", wtCalls)
 	}
 
-	if _, err := base.RenderPlan(renderer, plan.Clone(p), cfg); err != nil {
+	if _, err := base.RenderPlan(renderer, p, cfg); err != nil {
 		t.Fatalf("second render failed: %v", err)
 	}
 	if calls := countCalls(); calls != 2 {
 		t.Fatalf("second render should hit cache; calls = %d, want 2", calls)
 	}
 
-	p3 := plan.Clone(p)
-	p3.Units[1].Flags = "Mt+35"
-	if _, err := base.RenderPlan(renderer, p3, cfg); err != nil {
+	p.Units[1].Flags = "Mt+35"
+	if _, err := base.RenderPlan(renderer, p, cfg); err != nil {
 		t.Fatalf("third render failed: %v", err)
 	}
 	if calls := countCalls(); calls != 3 {

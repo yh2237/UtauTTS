@@ -21,8 +21,8 @@ func TestSpeechStopUsesMoraConsonantWithoutPhoneMetadata(t *testing.T) {
 
 func TestSpeechJoinProtectsConsonantsAndUnknownProfiles(t *testing.T) {
 	p := &plan.Plan{Morae: []linguistics.Mora{{Vowel: "a"}, {Vowel: "a"}}}
-	left := RenderedUnit{Index: 0, Unit: plan.Unit{Role: "mora", Position: 0, SpeechProfile: &voicebank.SpeechProfile{Applied: true}}}
-	right := RenderedUnit{Index: 1, Unit: plan.Unit{Role: "mora", Position: 1, SpeechProfile: &voicebank.SpeechProfile{Applied: true}}}
+	left := plan.Unit{Role: "mora", Position: 0, SpeechProfile: &voicebank.SpeechProfile{Applied: true}}
+	right := plan.Unit{Role: "mora", Position: 1, SpeechProfile: &voicebank.SpeechProfile{Applied: true}}
 	if !SpeechVowelJoin(p, left, right) {
 		t.Fatal("repeated vowel rejected")
 	}
@@ -41,7 +41,7 @@ func TestSpeechJoinProtectsConsonantsAndUnknownProfiles(t *testing.T) {
 		t.Fatal("different vowel accepted")
 	}
 	p.Morae[1].Vowel = "a"
-	right.Unit.SpeechProfile.Applied = false
+	right.SpeechProfile.Applied = false
 	if SpeechVowelJoin(p, left, right) {
 		t.Fatal("uncertain profile accepted")
 	}

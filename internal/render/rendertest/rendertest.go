@@ -18,7 +18,7 @@ func init() {
 	base.TestRenderer = renderConcat
 }
 
-func renderConcat(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
+func renderConcat(synthesisPlan *plan.Plan, cfg base.Config) (*base.Result, error) {
 	if synthesisPlan == nil || len(synthesisPlan.Units) == 0 {
 		return nil, errors.New("empty synthesis plan")
 	}
@@ -67,12 +67,13 @@ func renderConcat(synthesisPlan *plan.Plan, cfg base.Config) (*wav.PCM, error) {
 	for frame, value := range mix {
 		mix[frame] = math.Max(-1, math.Min(1, value))
 	}
-	if frequency, ok := voicebank.ToneFrequency(synthesisPlan.Tone); ok && cfg.TargetF0 != nil {
+	result := &base.Result{Audio: &wav.PCM{SampleRate: sampleRate, Channels: 1, Data: base.FloatPCM(mix)}}
+	if frequency, ok := voicebank.ToneFrequency(synthesisPlan.Tone); ok {
 		hz := make([]float64, int(math.Ceil(synthesisPlan.DurationMS/10))+1)
 		for frame := range hz {
 			hz[frame] = frequency
 		}
-		*cfg.TargetF0 = base.F0Track{FrameMS: 10, Hz: hz}
+		result.Report.TargetF0 = &base.F0Track{FrameMS: 10, Hz: hz}
 	}
-	return &wav.PCM{SampleRate: sampleRate, Channels: 1, Data: base.FloatPCM(mix)}, nil
+	return result, nil
 }

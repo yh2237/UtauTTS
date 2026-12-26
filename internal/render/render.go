@@ -10,16 +10,14 @@ import (
 	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
-	"github.com/yh2237/audiodsp/wav"
 )
 
-func renderMutable(synthesisPlan *plan.Plan, cfg Config) (*wav.PCM, error) {
+func Render(synthesisPlan *plan.Plan, cfg Config) (*Result, error) {
 	cfg, err := normalizeConfig(cfg)
 	if err != nil {
 		return nil, err
 	}
 	if base.TestRenderer != nil {
-		base.ApplyEffectiveUnitFlags(synthesisPlan, cfg.Flags, nil)
 		return base.TestRenderer(synthesisPlan, cfg)
 	}
 	renderer, err := registryOf(cfg).Lookup(cfg.Renderer)
@@ -41,7 +39,7 @@ func MeasureEnvelope(synthesisPlan *plan.Plan, cfg Config) (spectralenvelope.Tra
 	if err != nil {
 		return spectralenvelope.Track{}, err
 	}
-	return base.MeasureEnvelope(renderer, plan.Clone(synthesisPlan), cfg)
+	return base.MeasureEnvelope(renderer, synthesisPlan, cfg)
 }
 
 func normalizeConfig(cfg Config) (Config, error) {

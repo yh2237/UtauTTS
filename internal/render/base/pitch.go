@@ -317,8 +317,6 @@ func AnalyzeIntonationFromPitches(synthesisPlan *plan.Plan, phones []RenderPhone
 				semitones += 0.25
 			}
 			target := reference * math.Pow(2, semitones/12)
-			unit := &synthesisPlan.Units[i]
-			unit.SourceF0Hz = pitches[i]
 			if pitches[i] > 0 {
 				effectiveStrength := strength
 				if phones[i].Timing.Scale < 1 {
@@ -327,13 +325,7 @@ func AnalyzeIntonationFromPitches(synthesisPlan *plan.Plan, phones []RenderPhone
 				factor := math.Pow(target/pitches[i], effectiveStrength)
 				maxShift := 0.08 * math.Max(1, strength)
 				factors[i] = math.Max(1-maxShift, math.Min(1+maxShift, factor))
-				pitchFactor := unit.PitchFactor
-				if pitchFactor <= 0 {
-					pitchFactor = 1
-				}
-				unit.TargetF0Hz = pitches[i] * factors[i] * pitchFactor
 			}
-			unit.IntonationFactor = factors[i]
 			moraIndex++
 		}
 		start = end

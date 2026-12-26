@@ -34,16 +34,16 @@ func (englishProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error) 
 	if err != nil {
 		return nil, err
 	}
-	return func(p *plan.Plan) *spectralenvelope.Target {
-		phones := englishAcousticPhones(p)
+	return func(p *plan.Plan, leadingMS float64) *spectralenvelope.Target {
+		phones := englishAcousticPhones(p, leadingMS)
 		return &spectralenvelope.Target{Track: model.Envelope(phones, adaptation), Phones: englishEnvelopePhones(phones), Approximate: linguistics.Approximate(p.Phonemizer)}
 	}, nil
 }
 
-func englishAcousticPhones(p *plan.Plan) []acousticmodel.Phone {
+func englishAcousticPhones(p *plan.Plan, leadingMS float64) []acousticmodel.Phone {
 	phones := make([]acousticmodel.Phone, len(p.PhoneTimings))
 	for i, timing := range p.PhoneTimings {
-		mora, start := p.Morae[timing.Position], p.LeadingMarginMS+timing.StartMS
+		mora, start := p.Morae[timing.Position], leadingMS+timing.StartMS
 		symbol := englishPhoneSymbol(timing.Symbol)
 		phones[i] = acousticmodel.Phone{
 			Symbol: symbol, Role: timing.Role, Stress: mora.Stress, Word: mora.WordIndex, Voiced: !isVoiceless(linguistics.LanguageEnglish, symbol),

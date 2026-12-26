@@ -32,11 +32,7 @@ func NewResult(result *tts.Result) (*Result, error) {
 }
 
 func (r *Result) Diagnostics() []render.RenderDiagnostic {
-	diagnostics := append(make([]render.RenderDiagnostic, 0), r.SettingDiagnostics...)
-	if r.RenderReport != nil {
-		diagnostics = append(diagnostics, r.RenderReport.Diagnostics...)
-	}
-	return diagnostics
+	return append(make([]render.RenderDiagnostic, 0), r.SettingDiagnostics...)
 }
 
 // ReportはPCMを含まないCLI・HTTP共通の結果情報。

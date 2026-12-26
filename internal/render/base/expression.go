@@ -53,18 +53,16 @@ func prepareClassic(p *plan.Plan, cfg Config) *ClassicPhrase {
 		Tone:     max(0, min(127, int(math.Round(69+12*math.Log2(reference/440))))),
 		TargetAt: pitch.at, Processing: make([]ClassicPhone, len(common.Phones))}
 	for i := range common.Phones {
-		phone, u := &common.Phones[i], &p.Units[i]
+		phone, u, report := &common.Phones[i], &p.Units[i], &common.report.Units[i]
 		if phone.Silent {
 			continue
 		}
 		hz := pitch.at(phone.NoteStartMS)
 		phrase.Processing[i] = ClassicPhone{OtoPath: u.OtoPath, HasOnset: HasCVOnset(p, i), TargetF0Hz: hz}
 		phone.Volume = math.Round(EffectiveVolumePercent(*u, p.CVVCTransitionGain))
-		u.ResamplerVolume = int(phone.Volume)
-		u.SourceF0Hz = 0
-		u.TargetF0Hz = hz
+		report.EffectiveVolume, report.TargetF0Hz = int(phone.Volume), hz
 	}
-	phrase.prepareTracks(cfg, pitch)
+	phrase.prepareTracks(pitch)
 	return phrase
 }
 
@@ -92,21 +90,24 @@ func prepareWorld(p *plan.Plan, cfg Config) (*WorldPhrase, error) {
 	ApplyTonePitch(p, pitch.factors, pitch.reference)
 	phrase := &WorldPhrase{RenderPhrase: common, Processing: processing, SampleRate: rate, Cache: &cache}
 	for i := range common.Phones {
-		phone, u := &common.Phones[i], &p.Units[i]
+		phone, report := &common.Phones[i], &common.report.Units[i]
+		report.CVTimingApplied, report.CVTimingWarnings = phone.Timing.CVApplied, phone.Timing.CVWarnings
+		report.StretchAdapted, report.StretchLimitReason = phone.Timing.StretchAdapted, phone.Timing.StretchLimitReason
 		if phone.Silent {
 			continue
 		}
-		phone.Volume = basePhoneVolume(u, p.CVVCTransitionGain)
-		u.SourceF0Hz = sourcePitches[i]
+		report.CodaBoundaryLimited = phone.Placement.CodaLimited
+		phone.Volume = basePhoneVolume(&p.Units[i], p.CVVCTransitionGain)
+		report.SourceF0Hz = sourcePitches[i]
 		hz := pitches[i]
 		if hz <= 0 {
 			hz = pitch.reference
 		}
-		u.TargetF0Hz = hz * pitch.factors[i] * pitch.edits.FactorAt(phone.NoteStartMS+phone.DurationMS/2) * PitchCurveFactorAt(cfg.PitchCurve, phone.NoteStartMS)
+		report.TargetF0Hz = hz * pitch.factors[i] * pitch.edits.FactorAt(phone.NoteStartMS+phone.DurationMS/2) * PitchCurveFactorAt(cfg.PitchCurve, phone.NoteStartMS)
 	}
 	phrase.Levels = phoneLevels(p, common)
 	if cfg.EnvelopeTarget != nil {
-		phrase.Envelope = cfg.EnvelopeTarget(p)
+		phrase.Envelope = cfg.EnvelopeTarget(p, common.LeadingMS)
 	}
 	phrase.prepareTracks(cfg, pitch)
 	planner := worldPlanner{plan: p, timing: phrase, cfg: cfg, format: FormatProfileFor(p)}
@@ -121,7 +122,7 @@ func (r *RenderPhrase) preparePitch(p *plan.Plan, cfg Config, pitches []float64)
 	}
 	for i := range r.Phones {
 		if !r.Phones[i].Silent {
-			p.Units[i].IntonationFactor = factors[i]
+			r.report.Units[i].IntonationFactor = factors[i]
 		}
 	}
 	return phrasePitch{phones: r.Phones, pitches: pitches, factors: factors, edits: NewUnitPitch(p, cfg.ApplyPitch), curve: cfg.PitchCurve}
@@ -195,20 +196,12 @@ func (r *RenderPhrase) pitchTracks(pitch phrasePitch, frameMS float64, targetHz 
 	return base, target
 }
 
-func (r *ClassicPhrase) prepareTracks(cfg Config, pitch phrasePitch) {
-	if cfg.PitchBase == nil && cfg.TargetF0 == nil {
-		return
-	}
+func (r *ClassicPhrase) prepareTracks(pitch phrasePitch) {
 	base, target := r.pitchTracks(pitch, 10.0, func(hz, ms float64) float64 {
 		edits, curve := pitch.editFactors(ms)
 		return hz * edits * curve
 	})
-	if cfg.PitchBase != nil {
-		*cfg.PitchBase = base
-	}
-	if cfg.TargetF0 != nil {
-		*cfg.TargetF0 = target
-	}
+	r.report.PitchBase, r.report.TargetF0 = &base, &target
 }
 
 func (r *WorldPhrase) prepareTracks(cfg Config, pitch phrasePitch) {
@@ -216,16 +209,11 @@ func (r *WorldPhrase) prepareTracks(cfg Config, pitch phrasePitch) {
 		edits, curve := pitch.editFactors(ms)
 		return hz * (edits * curve)
 	})
-	if cfg.PitchBase != nil {
-		*cfg.PitchBase = base
-	}
 	if cfg.ApplyPitch {
 		for _, detail := range cfg.PitchDetails {
 			detail.applyTo(target)
 		}
 	}
 	r.F0 = target
-	if cfg.TargetF0 != nil {
-		*cfg.TargetF0 = target
-	}
+	r.report.PitchBase, r.report.TargetF0 = &base, &target
 }

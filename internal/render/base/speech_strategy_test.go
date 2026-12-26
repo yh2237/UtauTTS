@@ -15,22 +15,23 @@ func TestResolveWorldSpeechStrategy(t *testing.T) {
 			Units: []plan.Unit{{Role: "mora", AliasKind: aliasKind, SpeechProfile: profile}}}
 	}
 	cases := []struct {
-		name string
-		plan *plan.Plan
-		want worldSpeechStrategy
+		name  string
+		plan  *plan.Plan
+		phone RenderPhone
+		want  worldSpeechStrategy
 	}{
-		{"japanese CV stop", stop("ja-kana", "CV", false), worldSpeechStrategy{stopProtected: true, preserveStopOnly: true}},
-		{"japanese VCV stop", stop("ja-kana", "VCV", false), worldSpeechStrategy{stopProtected: true, preserveStopOnly: true}},
-		{"single CV stop", stop("ja-kana", "CV", true), worldSpeechStrategy{singleCV: true, stopProtected: true}},
-		{"english CV stop", stop("en-delta", "CV", false), worldSpeechStrategy{stopProtected: true, preserveStopOnly: true}},
-		{"english VCV stop", stop("en-delta", "VCV", false), worldSpeechStrategy{stopProtected: true}},
+		{"japanese CV stop", stop("ja-kana", "CV", false), RenderPhone{}, worldSpeechStrategy{stopProtected: true, preserveStopOnly: true}},
+		{"japanese VCV stop", stop("ja-kana", "VCV", false), RenderPhone{}, worldSpeechStrategy{stopProtected: true, preserveStopOnly: true}},
+		{"single CV stop", stop("ja-kana", "CV", true), RenderPhone{}, worldSpeechStrategy{singleCV: true, stopProtected: true}},
+		{"english CV stop", stop("en-delta", "CV", false), RenderPhone{}, worldSpeechStrategy{stopProtected: true, preserveStopOnly: true}},
+		{"english VCV stop", stop("en-delta", "VCV", false), RenderPhone{}, worldSpeechStrategy{stopProtected: true}},
 		{"stretch adapted mora", &plan.Plan{Phonemizer: "ja-kana", Morae: []linguistics.Mora{{Vowel: "a"}},
-			Units: []plan.Unit{{Role: "mora", StretchAdapted: true}}}, worldSpeechStrategy{stretch: true}},
+			Units: []plan.Unit{{Role: "mora"}}}, RenderPhone{Timing: EffectiveTiming{StretchAdapted: true}}, worldSpeechStrategy{stretch: true}},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			builder := worldPlanner{plan: test.plan, format: FormatProfileFor(test.plan)}
-			got := builder.resolveWorldSpeechStrategy(0, test.plan.SingleCV)
+			got := builder.resolveWorldSpeechStrategy(0, &test.phone, test.plan.SingleCV)
 			if got != test.want {
 				t.Fatalf("strategy = %+v, want %+v", got, test.want)
 			}

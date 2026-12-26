@@ -3,7 +3,6 @@ package base
 import (
 	"math"
 
-	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
 
@@ -59,11 +58,6 @@ type EffectiveTiming struct {
 	CVWarnings         []string
 	StretchAdapted     bool
 	StretchLimitReason string
-}
-
-type RenderedUnit struct {
-	Index int
-	Unit  plan.Unit
 }
 
 type EnvelopePoint = worldrender.EnvelopePoint

@@ -59,7 +59,6 @@ type Plan struct {
 	CVVCTiming           string             `json:"cvvc_timing,omitempty"`
 	CVVCTransitionGain   float64            `json:"cvvc_transition_gain"`
 	CVVCPreBoundaryFade  bool               `json:"cvvc_pre_boundary_fade,omitempty"`
-	LeadingMarginMS      float64            `json:"leading_margin_ms,omitempty"`
 	DurationMS           float64            `json:"duration_ms"`
 	Units                []Unit             `json:"units"`
 	Morae                []linguistics.Mora `json:"linguistic_units,omitempty"`
@@ -69,78 +68,14 @@ type Plan struct {
 
 func (p *Plan) PhoneAligned() bool { return p.MoraTimings != nil }
 
-// Cloneはレンダラー用の独立したコピーを返す。診断結果を選択計画へ戻さない。
-func Clone(source *Plan) *Plan {
-	if source == nil {
-		return nil
-	}
-	result := *source
-	result.PhoneTimings = append([]PhoneTiming(nil), source.PhoneTimings...)
-	result.Units = append([]Unit(nil), source.Units...)
-	for index := range result.Units {
-		result.Units[index].SpeechSourceAnchorsMS = append([]float64(nil), source.Units[index].SpeechSourceAnchorsMS...)
-		result.Units[index].SpeechTargetAnchorsMS = append([]float64(nil), source.Units[index].SpeechTargetAnchorsMS...)
-		if source.Units[index].SourceFixedMS != nil {
-			fixed := *source.Units[index].SourceFixedMS
-			result.Units[index].SourceFixedMS = &fixed
-		}
-		if source.Units[index].Join != nil {
-			join := *source.Units[index].Join
-			result.Units[index].Join = &join
-		}
-		result.Units[index].CodaPhones = append([]string(nil), source.Units[index].CodaPhones...)
-		result.Units[index].CVTimingWarnings = append([]string(nil), source.Units[index].CVTimingWarnings...)
-		if source.Units[index].SpeechProfile != nil {
-			profile := *source.Units[index].SpeechProfile
-			result.Units[index].SpeechProfile = &profile
-		}
-		result.Units[index].EntryValidation = append([]string(nil), source.Units[index].EntryValidation...)
-		result.Units[index].CandidateRejections = append([]voicebank.CandidateRejection(nil), source.Units[index].CandidateRejections...)
-	}
-	if source.Morae != nil {
-		result.Morae = make([]linguistics.Mora, len(source.Morae))
-		for index, mora := range source.Morae {
-			result.Morae[index] = cloneMora(mora)
-		}
-	}
-	return &result
-}
-
-func cloneMora(mora linguistics.Mora) linguistics.Mora {
-	mora.Phones = append([]linguistics.Phone(nil), mora.Phones...)
-	return mora
-}
-
-type WorldRenderMode string
-
-const (
-	WorldRenderModeAdaptive      WorldRenderMode = "adaptive"
-	WorldRenderModeV13Compatible WorldRenderMode = "v1.3-compatible"
-)
-
 type Unit struct {
 	originalTiming    *SourceTiming
 	PlacementOverride bool `json:"-"`
 	// 原音の固定部と単位開始からの目標母音時刻を分ける。
 	SourceFixedMS           *float64                       `json:"source_fixed_ms,omitempty"`
-	SpeechMapping           string                         `json:"speech_mapping,omitempty"`
 	SpeechSourceAnchorsMS   []float64                      `json:"speech_source_anchors_ms,omitempty"`
 	SpeechTargetAnchorsMS   []float64                      `json:"speech_target_anchors_ms,omitempty"`
 	CodaPhones              []string                       `json:"coda_phones,omitempty"`
-	CodaBoundaryLimited     bool                           `json:"coda_boundary_limited,omitempty"`
-	WorldRenderMode         WorldRenderMode                `json:"world_render_mode,omitempty"`
-	WorldRenderReason       string                         `json:"world_render_reason,omitempty"`
-	WorldGapRepairEligible  bool                           `json:"world_gap_repair_eligible,omitempty"`
-	WorldGapRepairReason    string                         `json:"world_gap_repair_reason,omitempty"`
-	SpeechRetimeApplied     bool                           `json:"speech_retime_applied,omitempty"`
-	SpeechJoinApplied       bool                           `json:"speech_join_applied,omitempty"`
-	StopBurstApplied        bool                           `json:"stop_burst_applied,omitempty"`
-	StopBurstGain           float64                        `json:"stop_burst_gain,omitempty"`
-	StopBurstReason         string                         `json:"stop_burst_reason,omitempty"`
-	CVTimingApplied         bool                           `json:"cv_timing_applied,omitempty"`
-	CVTimingWarnings        []string                       `json:"cv_timing_warnings,omitempty"`
-	StretchAdapted          bool                           `json:"stretch_adapted,omitempty"`
-	StretchLimitReason      string                         `json:"stretch_limit_reason,omitempty"`
 	SpeechProfile           *voicebank.SpeechProfile       `json:"speech_profile,omitempty"`
 	Position                int                            `json:"position"`
 	Role                    string                         `json:"role"`
@@ -170,14 +105,6 @@ type Unit struct {
 	ResamplerVolumeOverride bool                           `json:"-"`
 	Pan                     int                            `json:"pan,omitempty"`
 	Flags                   string                         `json:"flags,omitempty"`
-	EffectiveFlags          string                         `json:"effective_flags,omitempty"`
-	TimingScale             float64                        `json:"timing_scale"`
-	EffectivePreutteranceMS float64                        `json:"effective_preutterance_ms"`
-	EffectiveConsonantMS    float64                        `json:"effective_consonant_ms"`
-	EffectiveOverlapMS      float64                        `json:"effective_overlap_ms"`
-	SourceF0Hz              float64                        `json:"source_f0_hz,omitempty"`
-	TargetF0Hz              float64                        `json:"target_f0_hz,omitempty"`
-	IntonationFactor        float64                        `json:"intonation_factor"`
 	CandidateCount          int                            `json:"candidate_count"`
 	TargetScore             float64                        `json:"target_score"`
 	JoinScore               float64                        `json:"join_score"`

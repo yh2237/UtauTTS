@@ -169,7 +169,7 @@ func (r *Registry) toolProviders() []ToolProvider {
 	return providers
 }
 
-type RenderFunc func(*plan.Plan, Config) (*wav.PCM, error)
+type RenderFunc func(*plan.Plan, Config) (*Result, error)
 
 // TestRendererを設定すると、登録済みレンダラーの代わりにこれで描画する。rendertestが設定する。
 var TestRenderer RenderFunc

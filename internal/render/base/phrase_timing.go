@@ -104,15 +104,7 @@ func followsObstruent(p *plan.Plan, i int) bool {
 
 func (worldTiming) resolveTiming(p *plan.Plan, i int, phone *RenderPhone, cfg Config) EffectiveTiming {
 	u := &p.Units[i]
-	t := AdaptStretchTiming(*u, phone.Timing, cfg.ReleaseMS, cfg.StretchAdapt, cfg.StretchAdaptStrength)
-	if !u.Silent {
-		u.CodaBoundaryLimited = phone.Placement.CodaLimited
-	}
-	u.CVTimingApplied = t.CVApplied
-	u.CVTimingWarnings = append([]string(nil), t.CVWarnings...)
-	u.StretchAdapted = t.StretchAdapted
-	u.StretchLimitReason = t.StretchLimitReason
-	return resolveFixedRange(u, t, p.SingleCV)
+	return resolveFixedRange(u, AdaptStretchTiming(*u, phone.Timing, cfg.ReleaseMS, cfg.StretchAdapt, cfg.StretchAdaptStrength), p.SingleCV)
 }
 
 func resolveFixedRange(u *plan.Unit, t EffectiveTiming, keepAdjusted bool) EffectiveTiming {

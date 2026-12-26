@@ -26,14 +26,14 @@ func SpeechStop(p *plan.Plan, unit plan.Unit) bool {
 }
 
 // SpeechVowelJoinは自動補正が同母音の連続だけに限られるかを返す。
-func SpeechVowelJoin(p *plan.Plan, previous, current RenderedUnit) bool {
-	if previous.Index+1 != current.Index || previous.Unit.Role != "mora" || current.Unit.Role != "mora" || previous.Unit.Position+1 != current.Unit.Position {
+func SpeechVowelJoin(p *plan.Plan, previous, current plan.Unit) bool {
+	if previous.Role != "mora" || current.Role != "mora" || previous.Position+1 != current.Position {
 		return false
 	}
-	if previous.Unit.Position < 0 || current.Unit.Position >= len(p.Morae) {
+	if previous.Position < 0 || current.Position >= len(p.Morae) {
 		return false
 	}
-	a, b := p.Morae[previous.Unit.Position], p.Morae[current.Unit.Position]
+	a, b := p.Morae[previous.Position], p.Morae[current.Position]
 	if a.Pause || b.Pause || a.Vowel == "" || a.Vowel != b.Vowel || a.Vowel == "cl" || a.Vowel == "n" || b.Consonant != "" {
 		return false
 	}
@@ -47,7 +47,7 @@ func SpeechVowelJoin(p *plan.Plan, previous, current RenderedUnit) bool {
 			return false
 		}
 	}
-	for _, unit := range []plan.Unit{previous.Unit, current.Unit} {
+	for _, unit := range []plan.Unit{previous, current} {
 		if unit.SpeechProfile == nil || !unit.SpeechProfile.Applied {
 			return false
 		}

@@ -22,7 +22,7 @@ func TestRenditionFromResultUsesTargetF0AndUnitAdjustments(t *testing.T) {
 			{Position: 1, Role: "mora", Alias: "a き", OtoPath: "oto.ini", OtoLine: 2},
 			{Position: 1, Role: "ending", Alias: "i R", OtoPath: "oto.ini", OtoLine: 3, ResamplerVolume: 50, ResamplerVolumeOverride: true},
 		}},
-		RenderReport:    &render.RenderReport{TargetF0: &render.F0Track{StartMS: -50, FrameMS: 10, Hz: []float64{440, 0, 880}}},
+		RenderReport:    &render.Report{TargetF0: &render.F0Track{StartMS: -50, FrameMS: 10, Hz: []float64{440, 0, 880}}},
 		MoraDurationsMS: []float64{100, 120},
 		MoraPositionsMS: []float64{50, 160},
 	}
@@ -60,7 +60,7 @@ func TestRenditionFromResultReflectsEffectiveEnergyAndOverrideVolume(t *testing.
 			{Position: 2, Role: "mora", ResamplerVolume: 120, ResamplerVolumeOverride: true, EnergyFactor: 1.25},
 			{Position: 3, Role: "mora", EnergyFactor: 1},
 		}},
-		RenderReport:    &render.RenderReport{TargetF0: &render.F0Track{StartMS: 0, FrameMS: 10, Hz: []float64{440}}},
+		RenderReport:    &render.Report{TargetF0: &render.F0Track{StartMS: 0, FrameMS: 10, Hz: []float64{440}}},
 		MoraDurationsMS: []float64{100, 100, 100, 100},
 		MoraPositionsMS: []float64{50, 150, 250, 350},
 	}

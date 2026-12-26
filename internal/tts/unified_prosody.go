@@ -142,7 +142,7 @@ func unifiedProsodyExtraVector(frame prosody.FeatureFrame, width int, pos, group
 
 // unifiedProsodyContextはjaのプランからタイムラインとアクセント特徴を組み、文脈トランクの入力と発話マスクを返す。
 func unifiedProsodyContext(model *speechtiming.TCN, features []prosody.FeatureFrame, timings []prosody.MoraTiming, durationMS float64, synthesisPlan *plan.Plan, question bool) ([][3]int, [][]float32, []bool, error) {
-	morae := japaneseMorae(synthesisPlan)
+	morae := japaneseMorae(synthesisPlan, nil)
 	if len(morae) == 0 {
 		return nil, nil, nil, fmt.Errorf("unified prosody unavailable")
 	}
@@ -150,7 +150,7 @@ func unifiedProsodyContext(model *speechtiming.TCN, features []prosody.FeatureFr
 	if frames < 2 {
 		return nil, nil, nil, fmt.Errorf("unified prosody unavailable")
 	}
-	timeline := speechtimeline.PhoneTimeline(morae, synthesisPlan.LeadingMarginMS, frames)
+	timeline := speechtimeline.PhoneTimeline(morae, 0, frames)
 	extras := make([][]float32, frames)
 	var positions [][speechtiming.PositionFeatures]float32
 	if model.F0Position() {

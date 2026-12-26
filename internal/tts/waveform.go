@@ -116,7 +116,7 @@ func synthesizeUtterance(cfg Config, utterance linguistics.Utterance) (*Result, 
 	if err != nil {
 		return nil, err
 	}
-	rendered, err := render.RenderWithReport(synthesisPlan, render.Config{
+	rendered, err := render.Render(synthesisPlan, render.Config{
 		RenderSettings:        cfg.RenderSettings,
 		Renderers:             cfg.Renderers,
 		Classic:               cfg.Classic,

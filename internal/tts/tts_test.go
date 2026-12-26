@@ -605,12 +605,6 @@ func TestSynthesizePropagatesAliasPolicyIntoPlan(t *testing.T) {
 			t.Fatalf("cv-only unit = %#v", unit)
 		}
 	}
-	if result.RenderReport == nil || result.Plan.LeadingMarginMS != 0 {
-		t.Fatalf("selection plan retained renderer diagnostics: report=%#v plan=%#v", result.RenderReport, result.Plan)
-	}
-	if result.RenderedPlan() == nil {
-		t.Fatal("rendered plan is missing")
-	}
 }
 
 func TestSynthesizeUsesCVVCTransitionInAutoMode(t *testing.T) {

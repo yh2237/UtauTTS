@@ -47,8 +47,6 @@ type Config struct {
 	// Renderersがnilなら既定のレジストリを使う。
 	Renderers             *Registry
 	Classic               ClassicOptions
-	TargetF0              *F0Track
-	PitchBase             *F0Track
 	Context               context.Context
 	WorldEnginePath       string
 	ReleaseMS             float64
@@ -73,8 +71,7 @@ type ClassicOptions struct {
 	WavtoolPath   string
 }
 
-// TimingTargetは文頭の余白を入れた計画と出力のフレーム数から、時間伸縮の目標を作る。
-type TimingTarget func(p *plan.Plan, frames int) *worldrender.TimingWarp
+type TimingTarget func(p *plan.Plan, phrase *RenderPhrase, frames int) *worldrender.TimingWarp
 
 const CVVCTimingSequential = plan.CVVCTimingSequential
 

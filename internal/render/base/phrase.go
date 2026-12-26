@@ -6,12 +6,13 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/flags"
-	"github.com/yh2237/audiodsp/wav"
 )
 
 type RenderPhrase struct {
 	OutputDurationMS, LeadingMS float64
 	Phones                      []RenderPhone
+
+	report Report
 }
 
 type RenderPhone struct {
@@ -27,17 +28,12 @@ type RenderPhone struct {
 	Envelope                            []EnvelopePoint
 }
 
-func ApplyEffectiveUnitFlags(synthesisPlan *plan.Plan, utteranceFlags string, descriptors []flags.Descriptor) {
-	if synthesisPlan == nil {
-		return
-	}
-	for i := range synthesisPlan.Units {
-		unit := &synthesisPlan.Units[i]
-		if unit.Silent {
-			unit.EffectiveFlags = ""
-			continue
+func (r *RenderPhrase) applyFlags(p *plan.Plan, utteranceFlags string, descriptors []flags.Descriptor) {
+	for i, unit := range p.Units {
+		if !unit.Silent {
+			merged := flags.MergeUnit(descriptors, utteranceFlags, unit.Flags)
+			r.Phones[i].EffectiveFlags, r.report.Units[i].EffectiveFlags = merged, merged
 		}
-		unit.EffectiveFlags = flags.MergeUnit(descriptors, utteranceFlags, unit.Flags)
 	}
 }
 
@@ -51,29 +47,33 @@ func checkPlan(p *plan.Plan, cfg Config) error {
 	return plan.ValidateCVVC(p.CVVCTiming, p.CVVCTransitionGain)
 }
 
-func RenderPlan(renderer Renderer, p *plan.Plan, cfg Config) (*wav.PCM, error) {
+func RenderPlan(renderer Renderer, p *plan.Plan, cfg Config) (*Result, error) {
 	if err := checkPlan(p, cfg); err != nil {
 		return nil, err
 	}
 	switch engine := renderer.(type) {
 	case ClassicRenderer:
-		ApplyEffectiveUnitFlags(p, cfg.Flags, engine.FlagDescriptors(cfg.classicConfig()))
 		phrase := prepareClassic(p, cfg)
-		return engine.Render(phrase, cfg.classicConfig())
+		phrase.applyFlags(p, cfg.Flags, engine.FlagDescriptors(cfg.classicConfig()))
+		audio, err := engine.Render(phrase, cfg.classicConfig())
+		if err != nil {
+			return nil, err
+		}
+		return &Result{Audio: audio, Report: phrase.report}, nil
 	case WorldRenderer:
-		ApplyEffectiveUnitFlags(p, cfg.Flags, engine.FlagDescriptors())
 		phrase, err := prepareWorld(p, cfg)
 		if err != nil {
 			return nil, err
 		}
+		phrase.applyFlags(p, cfg.Flags, engine.FlagDescriptors())
 		out, err := engine.Render(phrase, cfg.worldConfig())
 		if err != nil {
 			return nil, err
 		}
-		if err := applySpeechResults(p, out.Speech); err != nil {
+		if err := phrase.applySpeechResults(out.Speech); err != nil {
 			return nil, err
 		}
-		return out.Audio, nil
+		return &Result{Audio: out.Audio, Report: phrase.report}, nil
 	default:
 		return nil, errors.New("unsupported renderer input")
 	}
@@ -95,8 +95,7 @@ func preparePhrase(p *plan.Plan, cfg Config, rules timingRules) *RenderPhrase {
 		t := NormalizePlanTiming(p, u, cfg.ReleaseMS)
 		phones[i] = RenderPhone{
 			Alias: u.Alias, Path: u.Source, Silent: u.Silent,
-			EffectiveFlags: u.EffectiveFlags, Pan: u.Pan,
-			Input:       u.InputTiming(),
+			Pan: u.Pan, Input: u.InputTiming(),
 			NoteStartMS: u.NoteStartMS, DurationMS: u.DurationMS, Timing: t,
 		}
 		if u.Silent {
@@ -114,7 +113,7 @@ func preparePhrase(p *plan.Plan, cfg Config, rules timingRules) *RenderPhrase {
 	}
 	placements, start := OpenUtauPhoneTimingsWithCoda(units, p.CVVCTiming, true)
 	leading := LimitLeadingPreutterance(math.Max(0, -start), cfg.LeadingPreutteranceMS)
-	p.LeadingMarginMS = leading
+	report := Report{LeadingMarginMS: leading, Units: make([]UnitReport, len(phones))}
 	for i := range phones {
 		u, phone := &p.Units[i], &phones[i]
 		placement := placements[i]
@@ -129,14 +128,14 @@ func preparePhrase(p *plan.Plan, cfg Config, rules timingRules) *RenderPhrase {
 			}
 		}
 		phone.Timing = t
-		u.TimingScale = t.Scale
-		u.EffectivePreutteranceMS = t.PreutteranceMS
-		u.EffectiveConsonantMS = t.ConsonantMS
-		u.EffectiveOverlapMS = t.OverlapMS
-		u.IntonationFactor = 1
+		report.Units[i] = UnitReport{
+			TimingScale: t.Scale, EffectivePreutteranceMS: t.PreutteranceMS, EffectiveConsonantMS: t.ConsonantMS,
+			EffectiveOverlapMS: t.OverlapMS, EffectiveVolume: u.ResamplerVolume, IntonationFactor: 1,
+		}
 	}
 	return &RenderPhrase{
 		Phones: phones, LeadingMS: leading,
 		OutputDurationMS: p.DurationMS + cfg.ReleaseMS + leading,
+		report:           report,
 	}
 }

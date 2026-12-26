@@ -161,11 +161,11 @@ func (p syllableProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, erro
 	if err != nil {
 		return nil, err
 	}
-	return func(synthesis *plan.Plan) *spectralenvelope.Target {
+	return func(synthesis *plan.Plan, leadingMS float64) *spectralenvelope.Target {
 		phones := make([]acousticmodel.Phone, len(synthesis.PhoneTimings))
 		targets := make([]spectralenvelope.Phone, len(phones))
 		for i, timing := range synthesis.PhoneTimings {
-			mora, start := synthesis.Morae[timing.Position], synthesis.LeadingMarginMS+timing.StartMS
+			mora, start := synthesis.Morae[timing.Position], leadingMS+timing.StartMS
 			end, voiced := start+timing.DurationMS, !isVoiceless(p.language, timing.Symbol)
 			phones[i] = acousticmodel.Phone{Symbol: timing.Symbol, Role: timing.Role, Stress: mora.Stress, Word: mora.WordIndex, Voiced: voiced, StartMS: start, EndMS: end}
 			targets[i] = spectralenvelope.Phone{StartMS: start, EndMS: end, Manner: envelopeManner(p.language, timing.Symbol), Voiced: voiced, Open: p.open[timing.Symbol], Loudness: p.loudness[timing.Symbol]}

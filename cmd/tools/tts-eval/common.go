@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/synth"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
@@ -112,14 +113,14 @@ func selectionPlanDigest(p *plan.Plan) string {
 	return fmt.Sprintf("%x", sha256.Sum256(encoded))
 }
 
-func fillMeasurement(row *measurement, result *synth.Result) *plan.Plan {
+func fillMeasurement(row *measurement, result *synth.Result) *render.RenderedPlan {
 	row.AudioMS = result.DurationMS
 	renderedPlan := result.RenderedPlan()
 	for _, unit := range renderedPlan.Units {
 		switch unit.WorldRenderMode {
-		case plan.WorldRenderModeV13Compatible:
+		case render.WorldRenderModeV13Compatible:
 			row.V13CompatibleUnits++
-		case plan.WorldRenderModeAdaptive:
+		case render.WorldRenderModeAdaptive:
 			row.AdaptiveUnits++
 		}
 		if unit.WorldGapRepairEligible {

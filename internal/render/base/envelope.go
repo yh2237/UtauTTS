@@ -7,7 +7,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 )
 
-type EnvelopeTarget func(*plan.Plan) *spectralenvelope.Target
+type EnvelopeTarget func(p *plan.Plan, leadingMS float64) *spectralenvelope.Target
 
 func MeasureEnvelope(renderer Renderer, p *plan.Plan, cfg Config) (spectralenvelope.Track, error) {
 	engine, ok := renderer.(WorldRenderer)

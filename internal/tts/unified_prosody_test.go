@@ -105,14 +105,14 @@ func TestUnifiedProsodyIncludesSokuonWithAndWithoutSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	outline := japaneseMorae(plan.Outline(morae, plan.Config{MoraDurationMS: 120}))
+	outline := japaneseMorae(plan.Outline(morae, plan.Config{MoraDurationMS: 120}), nil)
 	for _, silent := range []bool{false, true} {
 		synthesis := &plan.Plan{Morae: morae, Units: []plan.Unit{
 			{Position: 0, Role: "mora", Mora: "あ", NoteStartMS: 0, DurationMS: 120},
 			{Position: 1, Role: "mora", Mora: "っ", Silent: silent, NoteStartMS: 120, DurationMS: 120},
 			{Position: 2, Role: "mora", Mora: "か", NoteStartMS: 240, DurationMS: 120},
 		}}
-		if got := japaneseMorae(synthesis); !reflect.DeepEqual(outline, got) {
+		if got := japaneseMorae(synthesis, nil); !reflect.DeepEqual(outline, got) {
 			t.Fatalf("silent=%v outline=%+v synthesis=%+v", silent, outline, got)
 		}
 	}

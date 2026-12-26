@@ -101,7 +101,7 @@ type Result struct {
 	Voicebank       *voicebank.Bank
 	Plan            *plan.Plan
 	Audio           *wav.PCM
-	RenderReport    *render.RenderReport
+	RenderReport    *render.Report
 	MoraDurationsMS []float64
 	MoraPositionsMS []float64
 	PitchPoints     []float64
@@ -109,16 +109,15 @@ type Result struct {
 	ProsodyModelApplied bool
 }
 
-// RenderedPlanはレンダラー診断を含む出力用コピーを返す。元の選択計画は変えない。
-func (result *Result) RenderedPlan() *plan.Plan {
-	if result == nil {
+func (result *Result) RenderedPlan() *render.RenderedPlan {
+	if result == nil || result.Plan == nil {
 		return nil
 	}
-	rendered := plan.Clone(result.Plan)
-	if rendered != nil && result.RenderReport != nil {
-		result.RenderReport.ApplyTo(rendered)
+	var report render.Report
+	if result.RenderReport != nil {
+		report = *result.RenderReport
 	}
-	return rendered
+	return report.Rendered(result.Plan)
 }
 
 type ProsodyPreview struct {

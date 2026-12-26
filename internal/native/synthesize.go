@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/yh2237/UtauTTS/internal/entryinput"
-	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/synth"
 )
 
@@ -34,13 +34,10 @@ func decodeSynthesizeRequest(data []byte) (synthesizeRequest, error) {
 	return request, nil
 }
 
-func synthesisUnits(synthesisPlan *plan.Plan) []map[string]any {
-	if synthesisPlan == nil {
-		return nil
-	}
-	units := make([]map[string]any, 0, len(synthesisPlan.Units))
-	for index, unit := range synthesisPlan.Units {
-		renderStart := unit.NoteStartMS + unit.ClosureMS - math.Max(0, unit.EffectivePreutteranceMS) + synthesisPlan.LeadingMarginMS
+func synthesisUnits(rendered *render.RenderedPlan) []map[string]any {
+	units := make([]map[string]any, 0, len(rendered.Units))
+	for index, unit := range rendered.Units {
+		renderStart := unit.NoteStartMS + unit.ClosureMS - math.Max(0, unit.EffectivePreutteranceMS) + rendered.LeadingMarginMS
 		units = append(units, map[string]any{
 			"unit_index":                index,
 			"position":                  unit.Position,
@@ -167,10 +164,6 @@ func (e *Engine) synthesize(data []byte) (any, error) {
 		return nil, err
 	}
 	renderedPlan := result.RenderedPlan()
-	leadingMarginMS := 0.0
-	if renderedPlan != nil {
-		leadingMarginMS = renderedPlan.LeadingMarginMS
-	}
 	waveformMin, waveformMax := pcmPeaks(result.Audio.Data, result.Audio.Channels, 2400)
 	var pitchBase any
 	if result.RenderReport != nil && result.RenderReport.PitchBase != nil {
@@ -180,7 +173,7 @@ func (e *Engine) synthesize(data []byte) (any, error) {
 		"output_path":           outputPath,
 		"reading":               result.Plan.Reading,
 		"duration_ms":           result.DurationMS,
-		"leading_margin_ms":     leadingMarginMS,
+		"leading_margin_ms":     renderedPlan.LeadingMarginMS,
 		"lab":                   result.Lab,
 		"unit_count":            len(result.Plan.Units),
 		"mora_durations_ms":     result.MoraDurationsMS,
