@@ -33,29 +33,15 @@ func init() {
 	g2p.Register(analyzer{})
 }
 
-func (analyzer) Language() string          { return linguistics.LanguagePortuguese }
-func (analyzer) DefaultPhonemizer() string { return linguistics.PhonemizerPortuguese }
-func (analyzer) Phonemizers() []string {
-	return []string{linguistics.PhonemizerPortuguese, linguistics.PhonemizerPortugueseApproximate}
-}
+func (analyzer) Language() string { return linguistics.LanguagePortuguese }
 func (analyzer) Normalize(text string) string {
 	return Normalize(text)
 }
 
 func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utterance, error) {
-	phonemizer := strings.ToLower(strings.TrimSpace(input.Phonemizer))
-	if phonemizer == "" {
-		phonemizer = linguistics.PhonemizerPortuguese
-	}
-	if phonemizer != linguistics.PhonemizerPortuguese && phonemizer != linguistics.PhonemizerPortugueseApproximate {
-		return linguistics.Utterance{}, fmt.Errorf("unsupported phonemizer %q for language %q", phonemizer, linguistics.LanguagePortuguese)
-	}
 	utterance, err := Parse(input.Text, input.Reading, input.Dictionary)
-	if err != nil {
-		return linguistics.Utterance{}, err
-	}
-	utterance.Phonemizer = phonemizer
-	return utterance, nil
+	utterance.Phonemizer = input.Phonemizer
+	return utterance, err
 }
 
 // Parseは文または読みからポルトガル語の共通中間表現を返す。
@@ -158,7 +144,7 @@ func ptWordReading(token syllableToken, dictionary map[string]string, inSentence
 	if value := dictionary[word]; value != "" {
 		return value, nil
 	}
-	if value, ok := g2p.ForeignReading(g2p.Portuguese, word); ok {
+	if value, ok := g2p.ForeignReading(linguistics.LanguagePortuguese, word); ok {
 		return value, nil
 	}
 	if token.spelled {

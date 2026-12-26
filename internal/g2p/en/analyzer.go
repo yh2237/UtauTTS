@@ -15,25 +15,11 @@ func init() {
 	g2p.Register(analyzer{})
 }
 
-func (analyzer) Language() string          { return linguistics.LanguageEnglish }
-func (analyzer) DefaultPhonemizer() string { return linguistics.PhonemizerEnglish }
-func (analyzer) Phonemizers() []string {
-	return []string{
-		linguistics.PhonemizerEnglish,
-		linguistics.PhonemizerEnglishDelta,
-		linguistics.PhonemizerEnglishVCCV,
-		linguistics.PhonemizerEnglishCV,
-		linguistics.PhonemizerEnglishApproximate,
-	}
-}
+func (analyzer) Language() string             { return linguistics.LanguageEnglish }
 func (analyzer) Normalize(text string) string { return Normalize(text) }
 
 func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utterance, error) {
-	phonemizer := strings.ToLower(strings.TrimSpace(input.Phonemizer))
-	if phonemizer == "" {
-		phonemizer = linguistics.PhonemizerEnglish
-	}
-	return Parse(phonemizer, input.Text, input.Reading, input.Dictionary)
+	return Parse(input.Phonemizer, input.Text, input.Reading, input.Dictionary)
 }
 
 // Parseは英語の文またはARPAbet読みを指定された発音形式の粒度（音素単位／音節単位）で解析する。

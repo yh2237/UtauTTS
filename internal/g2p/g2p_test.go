@@ -20,7 +20,7 @@ func TestNormalizePortugueseNumbers(t *testing.T) {
 		"50%":       "cinquenta por cento",
 	}
 	for input, want := range tests {
-		if got := g2p.Normalize(g2p.Portuguese, input); got != want {
+		if got := g2p.Normalize(linguistics.LanguagePortuguese, input); got != want {
 			t.Errorf("Normalize(%q) = %q, want %q", input, got, want)
 		}
 	}
@@ -33,14 +33,14 @@ func TestNormalizeSpanishCurrencyAndPercent(t *testing.T) {
 		"0,50 €": "50 céntimos",
 	}
 	for input, want := range tests {
-		if got := g2p.Normalize(g2p.Spanish, input); got != want {
+		if got := g2p.Normalize(linguistics.LanguageSpanish, input); got != want {
 			t.Errorf("Normalize(%q) = %q, want %q", input, got, want)
 		}
 	}
 }
 
 func TestPortugueseVeryLargeNumberFallsBackToDigits(t *testing.T) {
-	if got := g2p.Normalize(g2p.Portuguese, "1.000.000.000.000"); !strings.HasPrefix(got, "um zero") {
+	if got := g2p.Normalize(linguistics.LanguagePortuguese, "1.000.000.000.000"); !strings.HasPrefix(got, "um zero") {
 		t.Fatalf("Normalize very large number = %q", got)
 	}
 }
@@ -66,15 +66,15 @@ func TestReadingCache(t *testing.T) {
 
 func TestForeignReading(t *testing.T) {
 	tests := []struct {
-		language g2p.Language
+		language string
 		word     string
 		want     string
 	}{
-		{g2p.Portuguese, "ChatGPT", "ʃˈat.ʒe.pe.tˈe"},
-		{g2p.Portuguese, "LinkedIn", "lin.ke.ˈdʒĩ"},
-		{g2p.Spanish, "Instagram", "ˌins.ta.ɡɾˈam"},
-		{g2p.Chinese, "Spotify", "si1 bo1 ti1 fei1"},
-		{g2p.English, "Kubernetes", "K UW2 B ER0 N EH1 T IY0 Z"},
+		{linguistics.LanguagePortuguese, "ChatGPT", "ʃˈat.ʒe.pe.tˈe"},
+		{linguistics.LanguagePortuguese, "LinkedIn", "lin.ke.ˈdʒĩ"},
+		{linguistics.LanguageSpanish, "Instagram", "ˌins.ta.ɡɾˈam"},
+		{linguistics.LanguageChinese, "Spotify", "si1 bo1 ti1 fei1"},
+		{linguistics.LanguageEnglish, "Kubernetes", "K UW2 B ER0 N EH1 T IY0 Z"},
 	}
 	for _, test := range tests {
 		got, ok := g2p.ForeignReading(test.language, test.word)

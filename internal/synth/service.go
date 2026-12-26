@@ -335,7 +335,7 @@ func (s *Service) AnalyzeContext(ctx context.Context, request Request) (*tts.Pro
 	defer release()
 	request = request.Normalized()
 	if strings.TrimSpace(request.Language) == "" {
-		return nil, fmt.Errorf("language is required: ja, en, zh, es, or pt")
+		return nil, fmt.Errorf("language is required: %s", linguistics.LanguageChoices())
 	}
 	dictionary := DictionaryMap(request.Dictionary)
 	voicebankPath, err := s.resolveVoicebankPath(request, false)
@@ -401,7 +401,7 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		return tts.Config{}, nil, err
 	}
 	if strings.TrimSpace(request.Language) == "" {
-		return tts.Config{}, nil, fmt.Errorf("language is required: ja, en, zh, es, or pt")
+		return tts.Config{}, nil, fmt.Errorf("language is required: %s", linguistics.LanguageChoices())
 	}
 	if requireVoicebank && request.VoicebankID == "" && request.VoicebankPath == "" {
 		return tts.Config{}, nil, fmt.Errorf("voicebank_id is required")

@@ -16,6 +16,25 @@ type approximatePhonemizer struct {
 	sounds       func(morae []linguistics.Mora) []speechSound
 }
 
+var approximateSounds = map[string]func(morae []linguistics.Mora) []speechSound{
+	linguistics.LanguageEnglish: englishSounds, linguistics.LanguageChinese: chineseSounds, linguistics.LanguageSpanish: spanishSounds,
+}
+
+func approximatePhonemizers() []Phonemizer {
+	var result []Phonemizer
+	for _, language := range linguistics.Languages {
+		if language.Approximate == "" {
+			continue
+		}
+		sounds := approximateSounds[language.Code]
+		if sounds == nil {
+			sounds = syllableSounds
+		}
+		result = append(result, approximatePhonemizer{id: language.Approximate, language: language.Code, sounds: sounds})
+	}
+	return result
+}
+
 func (p approximatePhonemizer) ID() string       { return p.id }
 func (p approximatePhonemizer) Language() string { return p.language }
 

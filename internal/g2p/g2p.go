@@ -12,16 +12,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 )
 
-type Language string
-
-const (
-	Japanese   Language = Language(linguistics.LanguageJapanese)
-	English    Language = Language(linguistics.LanguageEnglish)
-	Chinese    Language = Language(linguistics.LanguageChinese)
-	Spanish    Language = Language(linguistics.LanguageSpanish)
-	Portuguese Language = Language(linguistics.LanguagePortuguese)
-)
-
 type Input struct {
 	Text       string
 	Reading    string
@@ -33,8 +23,6 @@ type Input struct {
 // Analyzerは1つの言語に対するテキスト正規化とG2P解析を提供する。
 type Analyzer interface {
 	Language() string
-	DefaultPhonemizer() string
-	Phonemizers() []string
 	Normalize(text string) string
 	Analyze(ctx context.Context, input Input) (linguistics.Utterance, error)
 }
@@ -94,38 +82,24 @@ func (r *Registry) ResolveLanguage(language, phonemizer string) (string, string,
 	defer r.mu.RUnlock()
 
 	if language == "" {
-		if phonemizer != "" {
-			for lang, analyzer := range r.analyzers {
-				if slices.Contains(analyzer.Phonemizers(), phonemizer) {
-					language = lang
-					break
-				}
+		language = linguistics.LanguageJapanese
+		for _, candidate := range linguistics.Languages {
+			if slices.Contains(candidate.AllPhonemizers(), phonemizer) {
+				language = candidate.Code
 			}
 		}
-		if language == "" {
-			language = linguistics.LanguageJapanese
-		}
 	}
-	analyzer, ok := r.analyzers[language]
-	if !ok {
+	phonemizers := linguistics.FindLanguage(language).AllPhonemizers()
+	if _, ok := r.analyzers[language]; !ok || len(phonemizers) == 0 {
 		return "", "", fmt.Errorf("unsupported language %q", language)
 	}
 	if phonemizer == "" {
-		phonemizer = analyzer.DefaultPhonemizer()
+		phonemizer = phonemizers[0]
 	}
-	if !slices.Contains(analyzer.Phonemizers(), phonemizer) {
+	if !slices.Contains(phonemizers, phonemizer) {
 		return "", "", fmt.Errorf("phonemizer %q does not support language %q", phonemizer, language)
 	}
 	return language, phonemizer, nil
-}
-
-// Phonemizersは指定言語の発音形式を、既定のものを先頭にして返す。
-func (r *Registry) Phonemizers(language string) []string {
-	analyzer, ok := r.Get(language)
-	if !ok {
-		return nil
-	}
-	return analyzer.Phonemizers()
 }
 
 // Normalizeはその言語の正規化規則で数字・通貨・記号等を語へ広げる。
@@ -152,10 +126,7 @@ func Register(analyzer Analyzer) { defaultRegistry.Register(analyzer) }
 func ResolveLanguage(language, phonemizer string) (string, string, error) {
 	return defaultRegistry.ResolveLanguage(language, phonemizer)
 }
-func Phonemizers(language string) []string { return defaultRegistry.Phonemizers(language) }
-func Normalize(language Language, text string) string {
-	return defaultRegistry.Normalize(string(language), text)
-}
+func Normalize(language, text string) string { return defaultRegistry.Normalize(language, text) }
 func Analyze(ctx context.Context, language string, input Input) (linguistics.Utterance, error) {
 	return defaultRegistry.Analyze(ctx, language, input)
 }

@@ -3,7 +3,6 @@ package phonemizer
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -17,7 +16,7 @@ type Phonemizer interface {
 	Aliases(utterance linguistics.Utterance, presamp voicebank.AliasConfig) ([]voicebank.AliasHints, error)
 }
 
-var phonemizers = []Phonemizer{
+var phonemizers = append([]Phonemizer{
 	japanesePhonemizer{},
 	englishARPAsingPhonemizer{},
 	englishSyllablePhonemizer{id: linguistics.PhonemizerEnglishDelta, symbols: deltaEnglishSymbols, spacedStart: true},
@@ -26,21 +25,7 @@ var phonemizers = []Phonemizer{
 	chineseCVVCPhonemizer{},
 	syllablePhonemizer{id: linguistics.PhonemizerSpanish, language: linguistics.LanguageSpanish, spelling: spanishSpelling},
 	syllablePhonemizer{id: linguistics.PhonemizerPortuguese, language: linguistics.LanguagePortuguese, spelling: portugueseSpelling},
-	approximatePhonemizer{id: linguistics.PhonemizerEnglishApproximate, language: linguistics.LanguageEnglish, sounds: englishSounds},
-	approximatePhonemizer{id: linguistics.PhonemizerChineseApproximate, language: linguistics.LanguageChinese, sounds: chineseSounds},
-	approximatePhonemizer{id: linguistics.PhonemizerSpanishApproximate, language: linguistics.LanguageSpanish, sounds: spanishSounds},
-	approximatePhonemizer{id: linguistics.PhonemizerPortugueseApproximate, language: linguistics.LanguagePortuguese, sounds: syllableSounds},
-}
-
-func Languages() []string {
-	var languages []string
-	for _, p := range phonemizers {
-		if !slices.Contains(languages, p.Language()) {
-			languages = append(languages, p.Language())
-		}
-	}
-	return languages
-}
+}, approximatePhonemizers()...)
 
 // Lookupは指定IDの波形合成用発音変換器を返す。
 func Lookup(id string) (Phonemizer, bool) {

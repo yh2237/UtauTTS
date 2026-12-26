@@ -1,6 +1,9 @@
 package en
 
-import "github.com/yh2237/UtauTTS/internal/g2p"
+import (
+	"github.com/yh2237/UtauTTS/internal/g2p"
+	"github.com/yh2237/UtauTTS/internal/linguistics"
+)
 
 var englishReadingCache = g2p.NewReadingCache(8192)
 
@@ -102,7 +105,7 @@ func englishLexiconCandidate(word string) (g2p.Reading, bool, error) {
 }
 
 func englishEntityCandidate(word string) (g2p.Reading, bool, error) {
-	pronunciation, ok := g2p.ForeignReading(g2p.English, word)
+	pronunciation, ok := g2p.ForeignReading(linguistics.LanguageEnglish, word)
 	if !ok || pronunciation == "" {
 		return g2p.Reading{}, false, nil
 	}

@@ -15,29 +15,15 @@ func init() {
 	g2p.Register(analyzer{})
 }
 
-func (analyzer) Language() string          { return linguistics.LanguageChinese }
-func (analyzer) DefaultPhonemizer() string { return linguistics.PhonemizerChinese }
-func (analyzer) Phonemizers() []string {
-	return []string{linguistics.PhonemizerChinese, linguistics.PhonemizerChineseApproximate}
-}
+func (analyzer) Language() string { return linguistics.LanguageChinese }
 func (analyzer) Normalize(text string) string {
 	return Normalize(text)
 }
 
 func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utterance, error) {
-	phonemizer := strings.ToLower(strings.TrimSpace(input.Phonemizer))
-	if phonemizer == "" {
-		phonemizer = linguistics.PhonemizerChinese
-	}
-	if phonemizer != linguistics.PhonemizerChinese && phonemizer != linguistics.PhonemizerChineseApproximate {
-		return linguistics.Utterance{}, fmt.Errorf("unsupported phonemizer %q for language %q", phonemizer, linguistics.LanguageChinese)
-	}
 	utterance, err := Parse(input.Text, input.Reading, input.Dictionary)
-	if err != nil {
-		return linguistics.Utterance{}, err
-	}
-	utterance.Phonemizer = phonemizer
-	return utterance, nil
+	utterance.Phonemizer = input.Phonemizer
+	return utterance, err
 }
 
 // Parseは中国語の文またはPinyin読みから共通中間表現を組み立てる。

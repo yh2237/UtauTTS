@@ -65,7 +65,7 @@ QString Backend::translateEngineError(const QString &message) {
         return tr("出力先が指定されていません");
     if (endsWith("zip_path is required"))
         return tr("音源のZIPが選択されていません");
-    if (endsWith("language is required: ja, en, zh, es, or pt"))
+    if (detail.contains(QLatin1String("language is required")))
         return tr("言語が指定されていません");
     if (endsWith("voicebank_id is required"))
         return tr("音源が選択されていません");

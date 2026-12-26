@@ -68,7 +68,7 @@ func chineseReadingTokens(text string, dictionary map[string]string) ([]chineseT
 			continue
 		}
 		if latin := leadingLatinRun(text); latin != "" {
-			reading, ok := g2p.ForeignReading(g2p.Chinese, strings.ToLower(latin))
+			reading, ok := g2p.ForeignReading(linguistics.LanguageChinese, strings.ToLower(latin))
 			if !ok {
 				reading = ChineseLatinReading(latin)
 			}

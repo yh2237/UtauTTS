@@ -17,11 +17,9 @@ func appendSounds(sounds []speechSound, phone int, nucleus bool, ipa ...string) 
 	return sounds
 }
 
-var englishIPA = map[string]phoneSounds{
+var englishVowels = map[string]phoneSounds{
 	"aa": {"ɑ"}, "ae": {"æ"}, "ah": {"ʌ"}, "ao": {"ɔ"}, "aw": {"a", "ʊ̯"}, "ax": {"ə"}, "ay": {"a", "ɪ̯"}, "eh": {"ɛ"}, "er": {"ɝ"}, "ey": {"e", "ɪ̯"},
 	"ih": {"ɪ"}, "iy": {"i"}, "ow": {"o", "ʊ̯"}, "oy": {"ɔ", "ɪ̯"}, "uh": {"ʊ"}, "uw": {"u"},
-	"b": {"b"}, "ch": {"tʃ"}, "d": {"d"}, "dh": {"ð"}, "dx": {"ɾ"}, "f": {"f"}, "g": {"ɡ"}, "hh": {"h"}, "jh": {"dʒ"}, "k": {"k"}, "l": {"l"}, "m": {"m"},
-	"n": {"n"}, "ng": {"ŋ"}, "p": {"p"}, "r": {"ɹ"}, "s": {"s"}, "sh": {"ʃ"}, "t": {"t"}, "th": {"θ"}, "v": {"v"}, "w": {"w"}, "y": {"j"}, "z": {"z"}, "zh": {"ʒ"},
 }
 
 func englishSounds(morae []linguistics.Mora) []speechSound {
@@ -30,7 +28,10 @@ func englishSounds(morae []linguistics.Mora) []speechSound {
 	for i, mora := range morae {
 		for k, phone := range mora.Phones {
 			linked := k+1 == len(mora.Phones) && i+1 < len(morae) && morae[i+1].Phones[0].Role == "nucleus"
-			ipa := englishIPA[phone.Symbol]
+			ipa := englishVowels[phone.Symbol]
+			if phone.Role != "nucleus" {
+				ipa = phoneSounds{linguistics.ConsonantSound(linguistics.LanguageEnglish, phone.Symbol)}
+			}
 			switch {
 			case phone.Symbol == "ah" && mora.StressKnown && mora.Stress == 0:
 				ipa = phoneSounds{"ə"}
@@ -46,14 +47,13 @@ func englishSounds(morae []linguistics.Mora) []speechSound {
 	return sounds
 }
 
-var syllableIPA = map[string]phoneSounds{"ʧ": {"tʃ"}, "ʤ": {"dʒ"}, "β": {"b"}, "ð": {"d"}, "ɣ": {"ɡ"}}
+var spanishIPA = map[string]string{"e": "e̞", "o": "o̞", "β̞": "b", "ð̞": "d", "ɣ̞": "ɡ", "ʝ̞": "ʝ"}
 
 func spanishSounds(morae []linguistics.Mora) []speechSound {
 	sounds := syllableSounds(morae)
 	for i, sound := range sounds {
-		switch sound.ipa {
-		case "e", "o":
-			sounds[i].ipa += "\u031e"
+		if ipa, ok := spanishIPA[sound.ipa]; ok {
+			sounds[i].ipa = ipa
 		}
 	}
 	return sounds
@@ -64,10 +64,7 @@ func syllableSounds(morae []linguistics.Mora) []speechSound {
 	index := 0
 	for _, mora := range morae {
 		for _, phone := range mora.Phones {
-			ipa := syllableIPA[phone.Symbol]
-			if ipa == nil {
-				ipa = phoneSounds{phone.Symbol}
-			}
+			ipa := phoneSounds{linguistics.ConsonantSound(mora.Language, phone.Symbol)}
 			if symbol, nasal := strings.CutSuffix(phone.Symbol, "\u0303"); phone.Role == "coda" && phonetics.IsGlide(symbol) {
 				ipa = phoneSounds{map[string]string{"j": "ɪ̯", "w": "ʊ̯"}[symbol]}
 				if nasal {

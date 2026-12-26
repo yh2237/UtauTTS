@@ -18,6 +18,7 @@ import (
 	utautts "github.com/yh2237/UtauTTS"
 	"github.com/yh2237/UtauTTS/internal/appinfo"
 	"github.com/yh2237/UtauTTS/internal/entryinput"
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
@@ -284,7 +285,7 @@ func (s *Server) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(request.Language) == "" {
-		writeAPIError(w, http.StatusBadRequest, invalidInput("language", "ja, en, zh, es, or pt", "language is required"))
+		writeAPIError(w, http.StatusBadRequest, invalidInput("language", linguistics.LanguageChoices(), "language is required"))
 		return
 	}
 	release, status, err := s.acquire(r.Context(), s.synthesisSem, &s.synthesisWaiting)
@@ -422,7 +423,7 @@ func validateSynthesisRequest(request SynthesisRequest) (int, error) {
 		return http.StatusBadRequest, &inputError{field: "method", expected: fmt.Sprintf("%q", synth.MethodWaveformSynthesis), err: err}
 	}
 	if strings.TrimSpace(request.Language) == "" {
-		return http.StatusBadRequest, invalidInput("language", "ja, en, zh, es, or pt", "language is required")
+		return http.StatusBadRequest, invalidInput("language", linguistics.LanguageChoices(), "language is required")
 	}
 	if strings.TrimSpace(request.VoicebankID) == "" {
 		return http.StatusBadRequest, invalidInput("voicebank_id", "a registered voicebank ID from GET /api/voicebanks", "voicebank_id is required")

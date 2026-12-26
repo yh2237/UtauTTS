@@ -1,6 +1,9 @@
 package linguistics
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 const (
 	LanguageJapanese   = "ja"
@@ -24,26 +27,86 @@ const (
 	PhonemizerPortugueseApproximate = "pt-approx"
 )
 
-func ApproximatePhonemizer(language string) string {
-	switch NormalizeLanguage(language) {
-	case LanguageEnglish:
-		return PhonemizerEnglishApproximate
-	case LanguageChinese:
-		return PhonemizerChineseApproximate
-	case LanguageSpanish:
-		return PhonemizerSpanishApproximate
-	case LanguagePortuguese:
-		return PhonemizerPortugueseApproximate
+type Language struct {
+	Code        string
+	Phonemizers []string
+	Approximate string
+	Consonants  map[string]string
+}
+
+var Languages = []Language{
+	{
+		Code: LanguageJapanese, Phonemizers: []string{PhonemizerJapanese},
+		Consonants: map[string]string{
+			"ky": "kʲ", "g": "ɡ", "gy": "ɡʲ", "sh": "ɕ", "j": "dʑ", "ch": "tɕ", "ny": "ɲ", "hy": "ç", "f": "ɸ",
+			"by": "bʲ", "py": "pʲ", "my": "mʲ", "y": "j", "r": "ɾ", "ry": "ɾʲ",
+		},
+	},
+	{
+		Code:        LanguageEnglish,
+		Phonemizers: []string{PhonemizerEnglish, PhonemizerEnglishDelta, PhonemizerEnglishVCCV, PhonemizerEnglishCV},
+		Approximate: PhonemizerEnglishApproximate,
+		Consonants: map[string]string{
+			"ch": "tʃ", "dh": "ð", "dx": "ɾ", "g": "ɡ", "hh": "h", "jh": "dʒ", "ng": "ŋ", "q": "ʔ",
+			"r": "ɹ", "sh": "ʃ", "th": "θ", "y": "j", "zh": "ʒ",
+		},
+	},
+	{
+		Code: LanguageChinese, Phonemizers: []string{PhonemizerChinese}, Approximate: PhonemizerChineseApproximate,
+		Consonants: map[string]string{
+			"b": "p", "p": "pʰ", "d": "t", "t": "tʰ", "g": "k", "k": "kʰ", "h": "x", "j": "tɕ", "q": "tɕʰ", "x": "ɕ",
+			"zh": "tʂ", "ch": "tʂʰ", "sh": "ʂ", "r": "ɻ", "z": "ts", "c": "tsʰ", "y": "j", "ng": "ŋ", "v": "y",
+		},
+	},
+	{
+		Code: LanguageSpanish, Phonemizers: []string{PhonemizerSpanish}, Approximate: PhonemizerSpanishApproximate,
+		Consonants: map[string]string{"ʧ": "tʃ", "β": "β̞", "ð": "ð̞", "ɣ": "ɣ̞", "ʝ": "ʝ̞"},
+	},
+	{
+		Code: LanguagePortuguese, Phonemizers: []string{PhonemizerPortuguese}, Approximate: PhonemizerPortugueseApproximate,
+		Consonants: map[string]string{"ʧ": "tʃ", "ʤ": "dʒ"},
+	},
+}
+
+func FindLanguage(code string) Language {
+	code = NormalizeLanguage(code)
+	for _, language := range Languages {
+		if language.Code == code {
+			return language
+		}
 	}
-	return ""
+	return Language{}
+}
+
+func SupportsLanguage(code string) bool { return FindLanguage(code).Code != "" }
+
+func LanguageChoices() string {
+	codes := make([]string, len(Languages))
+	for i, language := range Languages {
+		codes[i] = language.Code
+	}
+	last := len(codes) - 1
+	return strings.Join(codes[:last], ", ") + ", or " + codes[last]
+}
+
+func (language Language) AllPhonemizers() []string {
+	result := slices.Clone(language.Phonemizers)
+	if language.Approximate != "" {
+		result = append(result, language.Approximate)
+	}
+	return result
 }
 
 func Approximate(phonemizer string) bool {
-	switch phonemizer {
-	case PhonemizerEnglishApproximate, PhonemizerChineseApproximate, PhonemizerSpanishApproximate, PhonemizerPortugueseApproximate:
-		return true
+	return phonemizer != "" && slices.ContainsFunc(Languages, func(language Language) bool { return language.Approximate == phonemizer })
+}
+
+func ConsonantSound(language, symbol string) string {
+	symbol = strings.ToLower(strings.TrimSpace(symbol))
+	if sound, ok := FindLanguage(language).Consonants[symbol]; ok {
+		return sound
 	}
-	return false
+	return symbol
 }
 
 // NormalizeLanguageは言語コードをja/en/zh/es/ptへ揃える。空は日本語。

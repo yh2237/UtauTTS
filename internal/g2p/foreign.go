@@ -1,11 +1,15 @@
 package g2p
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/yh2237/UtauTTS/internal/linguistics"
+)
 
 // foreignReadingsは、その言語の規則で読むと不自然になりやすい外来語・ブランド名の読み。
 // 中国語はPinyin（声調付き）、スペイン語・ポルトガル語は音節を「.」で区切った読み。
-var foreignReadings = map[Language]map[string]string{
-	English: {
+var foreignReadings = map[string]map[string]string{
+	linguistics.LanguageEnglish: {
 		"deepseek":   "D IY1 P S IY2 K",
 		"anthropic":  "AE0 N TH R AA1 P IH0 K",
 		"kubernetes": "K UW2 B ER0 N EH1 T IY0 Z",
@@ -23,7 +27,7 @@ var foreignReadings = map[Language]map[string]string{
 		"mercari":    "M ER0 K AA1 R IY0",
 		"zundamon":   "Z AH0 N D AE1 M AH0 N",
 	},
-	Chinese: {
+	linguistics.LanguageChinese: {
 		"openai":    "ou1 pen1 ei1 ai4",
 		"iphone":    "ai4 feng1",
 		"google":    "gu3 ge1",
@@ -41,7 +45,7 @@ var foreignReadings = map[Language]map[string]string{
 		"linkedin":  "ling1 ke4 yin1",
 		"wikipedia": "wei1 ji1 bai3 ke1",
 	},
-	Spanish: {
+	linguistics.LanguageSpanish: {
 		"openai":    "ˌo.pen.ˈaj",
 		"iphone":    "ˈaj.fon",
 		"google":    "ˈɡu.ɣel",
@@ -60,7 +64,7 @@ var foreignReadings = map[Language]map[string]string{
 		"linkedin":  "lin.ke.ˈðin",
 		"wikipedia": "wi.ki.ˈpe.ðja",
 	},
-	Portuguese: {
+	linguistics.LanguagePortuguese: {
 		"openai":    "ˌo.pen.ˈaj",
 		"iphone":    "ˌaj.ˈfo.ne",
 		"google":    "ˈɡu.ɡow",
@@ -81,7 +85,7 @@ var foreignReadings = map[Language]map[string]string{
 	},
 }
 
-func ForeignReading(language Language, word string) (string, bool) {
+func ForeignReading(language, word string) (string, bool) {
 	entries := foreignReadings[language]
 	if entries == nil {
 		return "", false

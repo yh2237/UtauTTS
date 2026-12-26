@@ -18,6 +18,7 @@ import (
 	utautts "github.com/yh2237/UtauTTS"
 	"github.com/yh2237/UtauTTS/internal/appinfo"
 	"github.com/yh2237/UtauTTS/internal/entryinput"
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/sidecar"
@@ -120,7 +121,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	flag.StringVar(&textFile, "text-file", "", "UTF-8 text file (- reads standard input; exclusive with --text)")
 	flag.StringVar(&readingFile, "reading-file", "", "UTF-8 pronunciation file (- reads standard input; exclusive with --reading/--kana)")
 	flag.StringVar(&requestFile, "request", "", "synthesis request JSON file (- reads standard input; exclusive with utterance flags)")
-	flag.StringVar(&language, "language", "ja", "language: ja, en, zh, es, or pt")
+	flag.StringVar(&language, "language", "ja", "language: "+linguistics.LanguageChoices())
 	flag.StringVar(&phonemizer, "phonemizer", "", "phonemizer ID (default: selected by language)")
 	flag.StringVar(&tone, "tone", "", "base pitch such as C4, also used with prefix.map (default: C4 for CLASSIC, recorded pitch for WORLD)")
 	flag.StringVar(&color, "color", "", "voicebank subbank/color (character.yaml)")

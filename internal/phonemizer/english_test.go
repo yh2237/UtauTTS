@@ -40,9 +40,13 @@ func containsString(values []string, expected string) bool {
 	return false
 }
 
-func TestLanguages(t *testing.T) {
-	if got := Languages(); !slices.Equal(got, []string{linguistics.LanguageJapanese, linguistics.LanguageEnglish, linguistics.LanguageChinese, linguistics.LanguageSpanish, linguistics.LanguagePortuguese}) {
-		t.Fatalf("Languages() = %v", got)
+func TestLanguagesHavePhonemizers(t *testing.T) {
+	for _, language := range linguistics.Languages {
+		for _, id := range language.AllPhonemizers() {
+			if p, ok := Lookup(id); !ok || p.Language() != language.Code {
+				t.Errorf("phonemizer %q of language %q: %v", id, language.Code, p)
+			}
+		}
 	}
 }
 

@@ -183,7 +183,7 @@ func resolveLanguagePhonemizer(cfg Config) (string, string, error) {
 		if strings.TrimSpace(cfg.Language) == "" {
 			return g2p.ResolveLanguage(suggestedLanguage, suggestedPhonemizer)
 		}
-		for _, candidate := range []string{suggestedPhonemizer, linguistics.ApproximatePhonemizer(cfg.Language)} {
+		for _, candidate := range []string{suggestedPhonemizer, linguistics.FindLanguage(cfg.Language).Approximate} {
 			if language, phonemizer, err := g2p.ResolveLanguage(cfg.Language, candidate); err == nil {
 				return language, phonemizer, nil
 			}

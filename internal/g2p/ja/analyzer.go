@@ -17,21 +17,12 @@ func init() {
 	g2p.Register(analyzer{})
 }
 
-func (analyzer) Language() string          { return linguistics.LanguageJapanese }
-func (analyzer) DefaultPhonemizer() string { return linguistics.PhonemizerJapanese }
-func (analyzer) Phonemizers() []string     { return []string{linguistics.PhonemizerJapanese} }
+func (analyzer) Language() string { return linguistics.LanguageJapanese }
 func (analyzer) Normalize(text string) string {
 	return text
 }
 
 func (analyzer) Analyze(ctx context.Context, input g2p.Input) (linguistics.Utterance, error) {
-	phonemizer := strings.ToLower(strings.TrimSpace(input.Phonemizer))
-	if phonemizer == "" {
-		phonemizer = linguistics.PhonemizerJapanese
-	}
-	if phonemizer != linguistics.PhonemizerJapanese {
-		return linguistics.Utterance{}, fmt.Errorf("unsupported phonemizer %q for language %q", phonemizer, linguistics.LanguageJapanese)
-	}
 	reading := input.Reading
 	if strings.TrimSpace(reading) == "" {
 		text := ApplyDictionaryForAnalysis(input.Text, input.Dictionary)
@@ -52,7 +43,7 @@ func (analyzer) Analyze(ctx context.Context, input g2p.Input) (linguistics.Utter
 	}
 	return linguistics.Utterance{
 		Language:   linguistics.LanguageJapanese,
-		Phonemizer: phonemizer,
+		Phonemizer: input.Phonemizer,
 		Text:       input.Text,
 		Reading:    reading,
 		Morae:      morae,

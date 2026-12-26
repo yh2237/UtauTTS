@@ -1,9 +1,6 @@
 package tts
 
-import (
-	"github.com/yh2237/UtauTTS/internal/g2p"
-	"github.com/yh2237/UtauTTS/internal/phonemizer"
-)
+import "github.com/yh2237/UtauTTS/internal/linguistics"
 
 type Language struct {
 	ID          string   `json:"id"`
@@ -11,10 +8,9 @@ type Language struct {
 }
 
 func Languages() []Language {
-	ids := phonemizer.Languages()
-	languages := make([]Language, len(ids))
-	for index, id := range ids {
-		languages[index] = Language{ID: id, Phonemizers: g2p.Phonemizers(id)}
+	languages := make([]Language, len(linguistics.Languages))
+	for i, language := range linguistics.Languages {
+		languages[i] = Language{ID: language.Code, Phonemizers: language.AllPhonemizers()}
 	}
 	return languages
 }

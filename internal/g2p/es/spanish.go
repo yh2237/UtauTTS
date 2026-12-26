@@ -26,29 +26,15 @@ func init() {
 	g2p.Register(analyzer{})
 }
 
-func (analyzer) Language() string          { return linguistics.LanguageSpanish }
-func (analyzer) DefaultPhonemizer() string { return linguistics.PhonemizerSpanish }
-func (analyzer) Phonemizers() []string {
-	return []string{linguistics.PhonemizerSpanish, linguistics.PhonemizerSpanishApproximate}
-}
+func (analyzer) Language() string { return linguistics.LanguageSpanish }
 func (analyzer) Normalize(text string) string {
 	return Normalize(text)
 }
 
 func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utterance, error) {
-	phonemizer := strings.ToLower(strings.TrimSpace(input.Phonemizer))
-	if phonemizer == "" {
-		phonemizer = linguistics.PhonemizerSpanish
-	}
-	if phonemizer != linguistics.PhonemizerSpanish && phonemizer != linguistics.PhonemizerSpanishApproximate {
-		return linguistics.Utterance{}, fmt.Errorf("unsupported phonemizer %q for language %q", phonemizer, linguistics.LanguageSpanish)
-	}
 	utterance, err := Parse(input.Text, input.Reading, input.Dictionary)
-	if err != nil {
-		return linguistics.Utterance{}, err
-	}
-	utterance.Phonemizer = phonemizer
-	return utterance, nil
+	utterance.Phonemizer = input.Phonemizer
+	return utterance, err
 }
 
 // Parseは文または読みからスペイン語の共通中間表現を返す。
@@ -138,7 +124,7 @@ func SpanishReading(text string, dictionary map[string]string) (string, error) {
 			prev = esLastPhone(value)
 			continue
 		}
-		if value, ok := g2p.ForeignReading(g2p.Spanish, token.word); ok {
+		if value, ok := g2p.ForeignReading(linguistics.LanguageSpanish, token.word); ok {
 			fields = append(fields, value)
 			prev = esLastPhone(value)
 			continue
