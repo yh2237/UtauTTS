@@ -14,8 +14,6 @@ func TestValidateConfigRejectsUnboundedValues(t *testing.T) {
 		"leading":           {LeadingPreutteranceMS: 1e15},
 		"context strength":  {ContextDurationStrength: 1e300},
 		"boundary strength": {BoundaryToneStrength: math.Inf(1)},
-		"consonant":         {ConsonantMS: []float64{1e15}},
-		"vowel":             {VowelMS: []float64{-1}},
 	} {
 		if err := validateConfig(cfg); err == nil {
 			t.Fatalf("%s: unbounded config accepted", name)

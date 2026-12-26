@@ -66,7 +66,7 @@ func run() (runErr error) {
 		return errors.New("no voicebanks found")
 	}
 	result, err := engine.Synthesize(ctx, utautts.Request{
-		Text: *text, Language: "ja", Method: "waveform-synthesis", VoicebankID: voices[0].ID,
+		Text: *text, Language: "ja", VoicebankID: voices[0].ID,
 	})
 	if err != nil {
 		return err

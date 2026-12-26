@@ -20,8 +20,6 @@ type Setting struct {
 	Label     string   `json:"label,omitempty"`
 	Options   []Option `json:"options,omitempty"`
 	Renderers []string `json:"renderers,omitempty"`
-	// Methodsは設定が効く方式。空は全方式。
-	Methods []string `json:"methods,omitempty"`
 	// Languagesは設定が効く言語（正規化済みの言語コード）。空は全言語。
 	Languages []string `json:"languages,omitempty"`
 	// Hiddenは設定の一覧（GUIの設定画面、/api/settings）に出さない設定。
@@ -30,29 +28,26 @@ type Setting struct {
 
 func value(v float64) *float64 { return &v }
 
-// waveformは方式名（tts.MethodWaveformSynthesis）。
-const waveform = "waveform-synthesis"
-
 const defaultRenderer = "world"
 
 // Tableは設定の定義。順序はGUIの表示順。
 var Table = []Setting{
 	{ID: "mora_duration_ms", Type: "integer", Group: "timing", Default: 120.0, Min: value(20), Max: value(1000), Label: "settings.defaultMoraDuration"},
-	{ID: "pause_duration_ms", Type: "integer", Group: "timing", Default: 180.0, Min: value(0), Max: value(3000), Label: "settings.defaultPauseDuration", Methods: []string{waveform}},
-	{ID: "leading_preutterance_ms", Type: "integer", Group: "timing", Default: 0.0, Min: value(0), Max: value(300), Label: "settings.defaultLeadingPreutterance", Methods: []string{waveform}},
+	{ID: "pause_duration_ms", Type: "integer", Group: "timing", Default: 180.0, Min: value(0), Max: value(3000), Label: "settings.defaultPauseDuration"},
+	{ID: "leading_preutterance_ms", Type: "integer", Group: "timing", Default: 0.0, Min: value(0), Max: value(300), Label: "settings.defaultLeadingPreutterance"},
 	{ID: "intonation_strength", Type: "number", Group: "prosody", Default: 4.0, Min: value(0), Max: value(8), Step: value(0.01), Label: "settings.defaultIntonation"},
-	{ID: "boundary_tone", Type: "boolean", Group: "correction", Default: true, Label: "settings.boundaryTone", Methods: []string{waveform}, Languages: []string{"ja"}},
-	{ID: "stretch_adapt", Type: "boolean", Group: "correction", Default: true, Label: "settings.stretchAdapt", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"ja"}},
-	{ID: "pause_context", Type: "boolean", Group: "correction", Default: true, Label: "settings.pauseContext", Methods: []string{waveform}},
-	{ID: "timing_warp", Type: "boolean", Group: "correction", Default: true, Label: "settings.timingWarp", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"ja"}},
-	{ID: "pronunciation_correction", Type: "boolean", Group: "correction", Default: true, Label: "settings.pronunciationCorrection", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"en", "zh", "es", "pt"}},
-	{ID: "microprosody", Type: "boolean", Group: "prosody", Default: true, Label: "settings.microprosody", Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"ja"}},
+	{ID: "boundary_tone", Type: "boolean", Group: "correction", Default: true, Label: "settings.boundaryTone", Languages: []string{"ja"}},
+	{ID: "stretch_adapt", Type: "boolean", Group: "correction", Default: true, Label: "settings.stretchAdapt", Renderers: []string{"world"}, Languages: []string{"ja"}},
+	{ID: "pause_context", Type: "boolean", Group: "correction", Default: true, Label: "settings.pauseContext"},
+	{ID: "timing_warp", Type: "boolean", Group: "correction", Default: true, Label: "settings.timingWarp", Renderers: []string{"world"}, Languages: []string{"ja"}},
+	{ID: "pronunciation_correction", Type: "boolean", Group: "correction", Default: true, Label: "settings.pronunciationCorrection", Renderers: []string{"world"}, Languages: []string{"en", "zh", "es", "pt"}},
+	{ID: "microprosody", Type: "boolean", Group: "prosody", Default: true, Label: "settings.microprosody", Renderers: []string{"world"}, Languages: []string{"ja"}},
 	// GUIに出さない設定。強度の0は既定1.0として扱う。
-	{ID: "context_duration", Type: "boolean", Default: false, Hidden: true, Methods: []string{waveform}, Languages: []string{"ja"}},
-	{ID: "context_duration_strength", Type: "number", Default: 1.0, Hidden: true, Methods: []string{waveform}, Languages: []string{"ja"}},
-	{ID: "boundary_tone_strength", Type: "number", Default: 1.0, Hidden: true, Methods: []string{waveform}, Languages: []string{"ja"}},
-	{ID: "stretch_adapt_strength", Type: "number", Default: 1.0, Hidden: true, Renderers: []string{"world"}, Methods: []string{waveform}, Languages: []string{"ja"}},
-	{ID: "pause_context_strength", Type: "number", Default: 1.0, Hidden: true, Methods: []string{waveform}},
+	{ID: "context_duration", Type: "boolean", Default: false, Hidden: true, Languages: []string{"ja"}},
+	{ID: "context_duration_strength", Type: "number", Default: 1.0, Hidden: true, Languages: []string{"ja"}},
+	{ID: "boundary_tone_strength", Type: "number", Default: 1.0, Hidden: true, Languages: []string{"ja"}},
+	{ID: "stretch_adapt_strength", Type: "number", Default: 1.0, Hidden: true, Renderers: []string{"world"}, Languages: []string{"ja"}},
+	{ID: "pause_context_strength", Type: "number", Default: 1.0, Hidden: true},
 }
 
 func Lookup(id string) (Setting, bool) {
@@ -113,20 +108,8 @@ func (setting Setting) AppliesToRenderer(renderer string) bool {
 	return false
 }
 
-func (setting Setting) AppliesToMethod(method string) bool {
-	if len(setting.Methods) == 0 {
-		return true
-	}
-	for _, candidate := range setting.Methods {
-		if candidate == method {
-			return true
-		}
-	}
-	return false
-}
-
-func (setting Setting) AppliesTo(method, renderer, language string) bool {
-	return setting.AppliesToMethod(method) && setting.AppliesToRenderer(renderer) && setting.AppliesToLanguage(language)
+func (setting Setting) AppliesTo(renderer, language string) bool {
+	return setting.AppliesToRenderer(renderer) && setting.AppliesToLanguage(language)
 }
 
 // Visibleは、GUIに出す設定を表示順に返す。

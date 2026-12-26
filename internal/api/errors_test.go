@@ -23,7 +23,8 @@ func TestInputErrorsNameFieldAndExpected(t *testing.T) {
 	base := `"method":"waveform-synthesis","language":"ja","voicebank_id":"test","reading":"あ"`
 	for _, test := range []struct{ name, body, field, expected string }{
 		{"no text", `{"method":"waveform-synthesis","language":"ja","voicebank_id":"test"}`, "text", "text, reading, or kana with 1-500 characters"},
-		{"unknown method", `{"method":"sing","language":"ja","voicebank_id":"test","reading":"あ"}`, "method", `"waveform-synthesis" or "reference-matching"`},
+		{"retired method", `{"method":"reference-matching","language":"ja","voicebank_id":"test","reading":"あ"}`, "method", `"waveform-synthesis"`},
+		{"unknown method", `{"method":"sing","language":"ja","voicebank_id":"test","reading":"あ"}`, "method", `"waveform-synthesis"`},
 		{"no language", `{"method":"waveform-synthesis","voicebank_id":"test","reading":"あ"}`, "language", "ja, en, zh, es, or pt"},
 		{"no voicebank", `{"method":"waveform-synthesis","language":"ja","reading":"あ"}`, "voicebank_id", "a registered voicebank ID from GET /api/voicebanks"},
 		{"mora duration", `{` + base + `,"mora_duration_ms":1001}`, "mora_duration_ms", "0..1000"},

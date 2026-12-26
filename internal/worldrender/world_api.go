@@ -8,6 +8,10 @@ import (
 // Worldは、フレーム周期とD4Cのthresholdを指定してWORLDエンジンを使う。
 type World struct{ engine worldEngine }
 
+type worldF0Analyzer interface {
+	f0(samples []float64, sampleRate int, frameMS float64) ([]float64, error)
+}
+
 func OpenWorld(enginePath string) (*World, error) {
 	engine, err := openWorldEngine(enginePath)
 	if err != nil {
@@ -43,11 +47,14 @@ func (w *World) Analyze(samples []float64, sampleRate int, frameMS, d4cThreshold
 	return features.F0, features.Spectrum, features.Aperiodicity, features.FFTSize, nil
 }
 
-func (w *World) Synthesize(f0, spectrum, aperiodicity []float64, fftSize, sampleRate int, frameMS float64) ([]float64, error) {
-	features := worldFeatures{Frames: len(f0), FFTSize: fftSize, F0: f0, Spectrum: spectrum,
-		Aperiodicity: aperiodicity, FramePeriodMS: frameMS}
-	if err := validateWorldSynthesis(features, sampleRate); err != nil {
+func (w *World) F0(samples []float64, sampleRate int, frameMS float64) ([]float64, error) {
+	if _, err := worldF0OutputLength(len(samples), sampleRate, frameMS); err != nil {
 		return nil, err
 	}
-	return w.engine.Synthesize(features, sampleRate)
+	analyzer, ok := w.engine.(worldF0Analyzer)
+	if !ok {
+		f0, _, _, _, err := w.Analyze(samples, sampleRate, frameMS, 0)
+		return f0, err
+	}
+	return analyzer.f0(samples, sampleRate, frameMS)
 }

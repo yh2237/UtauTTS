@@ -59,7 +59,7 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 			t.Fatalf("energy[%d] = %g, want %g", index, got, want)
 		}
 	}
-	preview, err := PredictProsody(Config{Method: MethodWaveformSynthesis, Reading: "あか、さな", ProsodyModel: model, ProsodyFeatures: features,
+	preview, err := PredictProsody(Config{Reading: "あか、さな", ProsodyModel: model, ProsodyFeatures: features,
 		ApplyPitch: true, IntonationStrength: 4,
 		ReleaseSet: true})
 	if err != nil {
@@ -157,7 +157,7 @@ func TestUnifiedProsodyPreviewMatchesSynthesisForCVVC(t *testing.T) {
 		{"accent_phrase_start": 1, "word_start": 1, "pos=名詞": 1},
 	}
 	cfg := Config{
-		Method: MethodWaveformSynthesis, VoicebankPath: root, Reading: "あかっ",
+		VoicebankPath: root, Reading: "あかっ",
 		Language: "ja", Tone: "C4", MoraDurationMS: 120, ApplyPitch: true, IntonationStrength: 4,
 		ReleaseSet: true, ProsodyModel: model, ProsodyFeatures: features,
 	}

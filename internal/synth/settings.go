@@ -77,75 +77,23 @@ func resolveSettings(request Request, cfg *tts.Config) []render.RenderDiagnostic
 	return append(diagnostics, ignoredFieldDiagnostics(request, cfg)...)
 }
 
-// ignoredFieldDiagnosticsは、方式に合わない直下の入力項目を黙って捨てずに知らせる。
 func ignoredFieldDiagnostics(request Request, cfg *tts.Config) []render.RenderDiagnostic {
-	var diagnostics []render.RenderDiagnostic
-	warn := func(field string) {
-		diagnostics = append(diagnostics, render.RenderDiagnostic{
+	if _, fromSettings := request.Settings["stretch_adapt"]; !request.StretchAdapt || fromSettings {
+		return nil
+	}
+	ignored := func(target, value string) []render.RenderDiagnostic {
+		return []render.RenderDiagnostic{{
 			Severity: "warning", Code: "setting-ignored",
-			Message: fmt.Sprintf("setting %q does not apply to method %q and was ignored", field, cfg.Method),
-		})
+			Message: fmt.Sprintf("setting %q does not apply to %s %q and was ignored", "stretch_adapt", target, value),
+		}}
 	}
-	warnTarget := func(field, target, value string) {
-		diagnostics = append(diagnostics, render.RenderDiagnostic{
-			Severity: "warning", Code: "setting-ignored",
-			Message: fmt.Sprintf("setting %q does not apply to %s %q and was ignored", field, target, value),
-		})
+	if renderer := settings.NormalizeRenderer(cfg.Renderer); renderer != render.RendererWorld {
+		return ignored("renderer", renderer)
 	}
-	fromSettings := func(id string) bool {
-		_, ok := request.Settings[id]
-		return ok
+	if language := linguistics.NormalizeLanguage(cfg.Language); language != linguistics.LanguageJapanese {
+		return ignored("language", language)
 	}
-	switch cfg.Method {
-	case tts.MethodReferenceMatching:
-		for _, field := range []struct {
-			id   string
-			used bool
-		}{
-			{"boundary_tone", request.BoundaryTone},
-			{"stretch_adapt", request.StretchAdapt},
-			{"pause_context", request.PauseContext},
-			{"context_duration", request.ContextDuration},
-			{"timing_warp", request.World.TimingWarp != nil && *request.World.TimingWarp},
-			{"microprosody", request.World.Microprosody != nil && *request.World.Microprosody},
-			{"pronunciation_correction", request.World.PronunciationCorrection != nil && *request.World.PronunciationCorrection},
-			{"pause_duration_ms", request.PauseDurationMS != 0 && request.PauseDurationMS != DefaultPauseDurationMS},
-			{"leading_preutterance_ms", request.LeadingPreutteranceMS != 0},
-			{"release_ms", request.ReleaseMS != 0 || request.ReleaseSet},
-			{"renderer", strings.TrimSpace(request.Renderer) != ""},
-			{"resampler", strings.TrimSpace(request.Resampler) != ""},
-			{"wavtool", strings.TrimSpace(request.Wavtool) != ""},
-			{"flags", strings.TrimSpace(request.Flags) != ""},
-			{"pitch_curve", request.PitchCurve != nil},
-		} {
-			if field.used && !fromSettings(field.id) {
-				warn(field.id)
-			}
-		}
-	case tts.MethodWaveformSynthesis:
-		for _, field := range []struct {
-			id   string
-			used bool
-		}{
-			{"consonant_ms", len(request.ConsonantMS) > 0},
-			{"vowel_ms", len(request.VowelMS) > 0},
-			{"phone_weights", len(request.PhoneWeights) > 0},
-		} {
-			if field.used {
-				warn(field.id)
-			}
-		}
-		if request.StretchAdapt && !fromSettings("stretch_adapt") {
-			renderer := settings.NormalizeRenderer(cfg.Renderer)
-			language := linguistics.NormalizeLanguage(cfg.Language)
-			if renderer != render.RendererWorld {
-				warnTarget("stretch_adapt", "renderer", renderer)
-			} else if language != linguistics.LanguageJapanese {
-				warnTarget("stretch_adapt", "language", language)
-			}
-		}
-	}
-	return diagnostics
+	return nil
 }
 
 // 未知のID、型の合わない値、範囲外の値は使わず、診断を返す。
@@ -170,10 +118,6 @@ func applySettingsMap(values map[string]json.RawMessage, cfg *tts.Config) []rend
 		value, err := setting.Decode(raw)
 		if err != nil {
 			ignore(err.Error())
-			continue
-		}
-		if !setting.AppliesToMethod(cfg.Method) {
-			ignore(fmt.Sprintf("setting %q does not apply to method %q and was ignored", id, cfg.Method))
 			continue
 		}
 		if !setting.AppliesToRenderer(cfg.Renderer) {

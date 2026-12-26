@@ -26,11 +26,10 @@ func USTXFromSynthesis(resolved ResolvedRequest, result *Result) ([]byte, error)
 }
 
 // ExportUSTXは、GUIのプロジェクトからUSTXを作る。requestsは発話と同じ順の合成の要求。
-// 波形合成の発話は合成し直し、実際に使った音高と時刻で書き出す。
 func (s *Service) ExportUSTX(ctx context.Context, project *openutau.UtauTTSProject, requests []Request) ([]byte, error) {
 	renditions := make([]*openutau.Rendition, len(project.Utterances))
 	for index := range project.Utterances {
-		if index >= len(requests) || requests[index].Method != tts.MethodWaveformSynthesis {
+		if index >= len(requests) {
 			continue
 		}
 		request := requests[index].Normalized()
@@ -105,7 +104,7 @@ func (s *Service) completeProject(ctx context.Context, project *openutau.UtauTTS
 	curves := make([]openutau.FrameCurve, len(project.Utterances))
 	for index := range project.Utterances {
 		utterance := &project.Utterances[index]
-		if renditions[index] != nil || utterance.Method == MethodReferenceMatching || (utterance.Text == "" && utterance.AnalysisCache.Reading == "") {
+		if renditions[index] != nil || (utterance.Text == "" && utterance.AnalysisCache.Reading == "") {
 			continue
 		}
 		needsAnalysis := len(utterance.AnalysisCache.Morae) == 0
@@ -117,13 +116,11 @@ func (s *Service) completeProject(ctx context.Context, project *openutau.UtauTTS
 		if language == "" {
 			language = linguistics.LanguageJapanese
 		}
-		// 曲線は波形合成の抑揚モデルで作るため、発話の方式によらず波形合成で予測する。
 		request := DefaultRequest()
 		request.Text = utterance.Text
 		request.Kana = utterance.AnalysisCache.Reading
 		request.Language = language
 		request.Phonemizer = utterance.Phonemizer
-		request.Method = MethodWaveformSynthesis
 		request.ModelID = utterance.ModelID
 		request.MoraDurationMS = utterance.MoraDurationMS
 		request.PauseDurationMS = utterance.PauseDurationMS

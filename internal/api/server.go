@@ -418,10 +418,8 @@ func validateSynthesisRequest(request SynthesisRequest) (int, error) {
 	if len([]rune(request.Text)) > maxTextRunes || len([]rune(reading)) > maxTextRunes {
 		return http.StatusRequestEntityTooLarge, invalidInput("text", fmt.Sprintf("at most %d characters", maxTextRunes), fmt.Sprintf("text and reading are limited to %d characters", maxTextRunes))
 	}
-	if err := tts.ValidateMethod(request.Method); request.Method != "" && err != nil {
-		return http.StatusBadRequest, &inputError{
-			field: "method", expected: fmt.Sprintf("%q or %q", tts.MethodWaveformSynthesis, tts.MethodReferenceMatching), err: err,
-		}
+	if err := synth.ValidateMethod(request.Method); err != nil {
+		return http.StatusBadRequest, &inputError{field: "method", expected: fmt.Sprintf("%q", synth.MethodWaveformSynthesis), err: err}
 	}
 	if strings.TrimSpace(request.Language) == "" {
 		return http.StatusBadRequest, invalidInput("language", "ja, en, zh, es, or pt", "language is required")

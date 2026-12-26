@@ -12,16 +12,14 @@ import (
 
 type Result struct {
 	*tts.Result
-	Method     string
 	DurationMS float64
 	Lab        string
-	// Logsは合成の途中経過。索引の作成など、時間のかかる処理を伝える。
-	Logs []string
+	Logs       []string
 	// SettingDiagnosticsは使わなかった設定。
 	SettingDiagnostics []render.RenderDiagnostic
 }
 
-func NewResult(result *tts.Result, method string) (*Result, error) {
+func NewResult(result *tts.Result) (*Result, error) {
 	if result == nil || result.Audio == nil {
 		return nil, fmt.Errorf("synthesis result contains no audio")
 	}
@@ -30,7 +28,7 @@ func NewResult(result *tts.Result, method string) (*Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("build phoneme label: %w", err)
 	}
-	return &Result{Result: result, Method: method, DurationMS: durationMS, Lab: lab}, nil
+	return &Result{Result: result, DurationMS: durationMS, Lab: lab}, nil
 }
 
 func (r *Result) Diagnostics() []render.RenderDiagnostic {
@@ -51,13 +49,12 @@ type Report struct {
 	UnitCount     int                       `json:"unit_count"`
 	PhonemeLabels string                    `json:"phoneme_labels"`
 	Diagnostics   []render.RenderDiagnostic `json:"diagnostics"`
-	// Logsは合成の途中経過。索引の作成など、時間のかかる処理を伝える。
-	Logs []string `json:"logs,omitempty"`
+	Logs          []string                  `json:"logs,omitempty"`
 }
 
 func (r *Result) Report() Report {
 	return Report{
-		Reading: r.Plan.Reading, Method: r.Method, DurationMS: r.DurationMS,
+		Reading: r.Plan.Reading, Method: MethodWaveformSynthesis, DurationMS: r.DurationMS,
 		SampleRate: r.Audio.SampleRate, Channels: r.Audio.Channels, UnitCount: len(r.Plan.Units),
 		PhonemeLabels: r.Lab, Diagnostics: r.Diagnostics(), Logs: r.Logs,
 	}

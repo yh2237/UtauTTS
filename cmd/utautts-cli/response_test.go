@@ -111,7 +111,6 @@ func TestCLITextErrorsCarryHints(t *testing.T) {
 	}{
 		{"missing voicebank", "--voicebank is required", "--voicebank <string>", []string{"--out", "out.wav"}},
 		{"out of range", "--mora-ms must be at most 1000", "--mora-ms <number>", append(base, "--reading", "あ", "--mora-ms", "5000", "--out", "out.wav")},
-		{"USTX from reference matching", "--ustx-out supports only", "--ustx-out <string>", append(base, "--reading", "あ", "--method", "reference-matching", "--out", "out.wav", "--ustx-out", "out.ustx")},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer

@@ -4,7 +4,6 @@ go 1.27.0
 
 require (
 	github.com/mozillazg/go-pinyin v0.21.0
-	github.com/yh2237/UtauIDX v0.3.4
 	github.com/yh2237/audiodsp v0.6.1
 	github.com/yh2237/audiodsp/audio v0.6.1
 	github.com/yh2237/gograd v1.9.0

@@ -3,7 +3,6 @@ package native
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -14,7 +13,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/appinfo"
 	"github.com/yh2237/UtauTTS/internal/entryinput"
 	"github.com/yh2237/UtauTTS/internal/plugin"
-	"github.com/yh2237/UtauTTS/internal/refspeech"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/synth"
@@ -99,7 +97,7 @@ func (e *Engine) warmUp() {
 		modelID = e.catalog.Models[0].ID
 	}
 	_, _ = e.synth.PredictProsodyContext(e.ctx, synth.Request{
-		Text: "あ", Language: "ja", ModelID: modelID, Method: synth.MethodWaveformSynthesis,
+		Text: "あ", Language: "ja", ModelID: modelID,
 	})
 }
 
@@ -147,8 +145,7 @@ func (e *Engine) Call(method string, requestJSON []byte) ([]byte, error) {
 	switch method {
 	case "shutdown":
 		e.cancel()
-		closeErr := refspeech.CloseAll()
-		err = errors.Join(closeErr, e.runtime.Close())
+		err = e.runtime.Close()
 		result = map[string]bool{"ok": true}
 	case "health":
 		result = map[string]any{"status": "ok", "version": appinfo.Version()}
@@ -168,8 +165,6 @@ func (e *Engine) Call(method string, requestJSON []byte) ([]byte, error) {
 		result = e.synth.Renderers()
 	case "parseFlags":
 		result, err = e.parseFlags(requestJSON)
-	case "referenceProviders":
-		result = map[string]any{"reference_providers": e.synth.ReferenceProviders()}
 	case "settings":
 		result = map[string]any{"settings": settings.Visible(), "problems": e.catalog.Problems}
 	case "analyze":
@@ -187,40 +182,6 @@ func (e *Engine) Call(method string, requestJSON []byte) ([]byte, error) {
 		result, err = e.exportUstx(requestJSON)
 	case "writeSidecars":
 		result, err = e.writeSidecars(requestJSON)
-	case "provideInference":
-		err = e.provideInference(requestJSON)
-		result = map[string]bool{"ok": err == nil}
-	case "referenceIndexes":
-		result = e.synth.ReferenceIndexProgress()
-	case "listReferenceIndexes":
-		indexes, listErr := e.synth.ReferenceIndexes()
-		result, err = map[string]any{"indexes": indexes}, listErr
-	case "deleteReferenceIndex":
-		var request struct {
-			Name string `json:"name"`
-		}
-		if err = json.Unmarshal(requestJSON, &request); err == nil {
-			var deleted bool
-			deleted, err = e.synth.DeleteReferenceIndex(request.Name)
-			result = map[string]bool{"deleted": deleted}
-		}
-	case "cancelReferenceIndex":
-		var request struct {
-			ID string `json:"id"`
-		}
-		if err = json.Unmarshal(requestJSON, &request); err == nil {
-			result = map[string]bool{"canceled": e.synth.CancelReferenceIndex(request.ID)}
-		}
-	case "buildReferenceIndex":
-		var request struct {
-			VoicebankID string `json:"voicebank_id"`
-			Tone        string `json:"tone"`
-			Color       string `json:"color"`
-		}
-		if err = json.Unmarshal(requestJSON, &request); err == nil {
-			_, err = e.synth.BuildReferenceIndex(synth.Request{VoicebankID: request.VoicebankID, Tone: request.Tone, Color: request.Color})
-			result = map[string]bool{"started": true}
-		}
 	case "installVoicebank":
 		result, err = e.installVoicebank(requestJSON)
 	default:

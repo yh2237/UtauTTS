@@ -12,7 +12,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/midi"
 	"github.com/yh2237/UtauTTS/internal/prosody"
-	"github.com/yh2237/UtauTTS/internal/tts"
 	"gopkg.in/yaml.v3"
 )
 
@@ -33,7 +32,6 @@ type UtauTTSUtterance struct {
 	VoicebankID          string               `json:"voicebank_id"`
 	Language             string               `json:"language,omitempty"`
 	Phonemizer           string               `json:"phonemizer,omitempty"`
-	Method               string               `json:"method,omitempty"`
 	ModelID              string               `json:"model_id,omitempty"`
 	AliasPolicy          string               `json:"alias_policy,omitempty"`
 	Tone                 string               `json:"tone"`
@@ -164,8 +162,7 @@ func ExportUSTX(project *UtauTTSProject, opts ExportOptions) ([]byte, error) {
 	trackByVoicebank := make(map[string]int)
 	nextPartPosition := 0
 	for utteranceIndex, utterance := range project.Utterances {
-		// 参照照合の音は原音をつなぐOpenUtauでは再現できないので書き出さない。
-		if utterance.Method == tts.MethodReferenceMatching || !hasVoicedMora(utterance) {
+		if !hasVoicedMora(utterance) {
 			continue
 		}
 		var rendition *Rendition

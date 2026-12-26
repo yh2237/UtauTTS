@@ -6,35 +6,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 )
 
-// SurfaceReadingは、ピンインの読みへ連続変調（三声変調、不・一の変調）を反映する。
-// 読みとモーラの数が合わないときは、変調せずにそのまま返す。
-func SurfaceReading(reading string, morae []linguistics.Mora) string {
-	fields := strings.Fields(reading)
-	if len(fields) != len(morae) {
-		return reading
-	}
-	tones := SurfaceTones(morae)
-	result := make([]string, len(fields))
-	for i, field := range fields {
-		if field == "|" || tones[i] <= 0 {
-			result[i] = field
-			continue
-		}
-		result[i] = withPinyinTone(field, tones[i])
-	}
-	return strings.Join(result, " ")
-}
-
-func withPinyinTone(syllable string, tone int) string {
-	if syllable == "" {
-		return syllable
-	}
-	if last := syllable[len(syllable)-1]; last >= '1' && last <= '5' {
-		syllable = syllable[:len(syllable)-1]
-	}
-	return syllable + string(rune('0'+tone))
-}
-
 // SurfaceTonesは語彙上の声調を残したまま連続変調後の声調列を求める。
 func SurfaceTones(morae []linguistics.Mora) []int {
 	tones := make([]int, len(morae))

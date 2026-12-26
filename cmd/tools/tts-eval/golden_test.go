@@ -10,7 +10,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/plugin"
 	"github.com/yh2237/UtauTTS/internal/synth"
-	"github.com/yh2237/UtauTTS/internal/tts"
 	"github.com/yh2237/UtauTTS/internal/wavfile"
 	"github.com/yh2237/audiodsp/wav"
 )
@@ -36,7 +35,6 @@ func TestSelectionPlanGolden(t *testing.T) {
 	service := synth.NewService(&plugin.Catalog{}, "", "", nil)
 	request := synth.Request{
 		Reading: "かさ", VoicebankPath: bankDir, Tone: "C4",
-		Method:         tts.MethodWaveformSynthesis,
 		Language:       "ja",
 		MoraDurationMS: synth.DefaultMoraDurationMS, PauseDurationMS: plan.DefaultPauseDurationMS,
 	}

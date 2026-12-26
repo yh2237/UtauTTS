@@ -149,12 +149,11 @@ func Parse(text, reading string, dictionary map[string]string) (linguistics.Utte
 	}
 	joined := strings.Join(syllables, " ")
 	return linguistics.Utterance{
-		Language:       linguistics.LanguageChinese,
-		Phonemizer:     linguistics.PhonemizerChinese,
-		Text:           text,
-		Reading:        joined,
-		SurfaceReading: SurfaceReading(joined, morae),
-		Morae:          morae,
+		Language:   linguistics.LanguageChinese,
+		Phonemizer: linguistics.PhonemizerChinese,
+		Text:       text,
+		Reading:    joined,
+		Morae:      morae,
 	}, nil
 }
 

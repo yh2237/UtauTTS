@@ -29,8 +29,6 @@ github.com/mozillazg/go-pinyin v0.21.0/go.mod h1:iR4EnMMRXkfpFVV5FMi4FNB6wGq9NV6
 github.com/pkg/errors v0.8.1/go.mod h1:bwawxfHBFNV+L2hUp1rHADufV3IMtnDRdf1r5NINEl0=
 github.com/thesyncim/gopus v0.1.2 h1:owP6CIQ+RvoFDVwKkedHIGb77gnnCbH50d9oBOTxs7M=
 github.com/thesyncim/gopus v0.1.2/go.mod h1:orRqwrGs5gqYRRnhqwI0Y3liqQTeDkreUpra+Kv9bQc=
-github.com/yh2237/UtauIDX v0.3.4 h1:Kp8gOjns2onV/1JpkCtoSiS5UqS+STHHbUZ8e7PSAKQ=
-github.com/yh2237/UtauIDX v0.3.4/go.mod h1:4ThC6R7+onU54tw5E30SXkUiSsinUcXaXo4yWBun9UI=
 github.com/yh2237/audiodsp v0.6.1 h1:O03r6zbqjBZV6Xnm4C7LDL4BA6VTU8p5V1eVjYl7hsU=
 github.com/yh2237/audiodsp v0.6.1/go.mod h1:Cv0D5PXZpjZW/Ty+326DBv2JmdZfu4d6zMhlNOfpWF8=
 github.com/yh2237/audiodsp/audio v0.6.1 h1:OTTmOM+1t3A/NccfZxBeEhHoO++TtaCBkYFpQHd8Ycc=

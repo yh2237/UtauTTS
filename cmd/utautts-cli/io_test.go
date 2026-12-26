@@ -50,7 +50,7 @@ func synthesisArgs(t *testing.T) []string {
 		}
 	}
 	t.Chdir(root)
-	return []string{"--voicebank", root, "--model-dir", root, "--prosody", "none", "--method", "waveform-synthesis", "--apply-pitch=false"}
+	return []string{"--voicebank", root, "--model-dir", root, "--prosody", "none", "--apply-pitch=false"}
 }
 
 func TestCLIPipeMatchesFileOutput(t *testing.T) {

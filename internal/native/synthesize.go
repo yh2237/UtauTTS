@@ -192,8 +192,6 @@ func (e *Engine) synthesize(data []byte) (any, error) {
 		"waveform_max":          waveformMax,
 		"waveform_sample_rate":  result.Audio.SampleRate,
 		"prosody_model_applied": result.ProsodyModelApplied,
-		"feature_device":        e.synth.FeatureDevice(),
-		"method":                request.Method,
 		"logs":                  result.Logs,
 	}, nil
 }

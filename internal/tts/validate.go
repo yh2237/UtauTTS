@@ -76,15 +76,5 @@ func validateConfig(cfg Config) error {
 	if cfg.IntonationStrength < 0 || cfg.IntonationStrength > MaxIntonationStrength {
 		return fmt.Errorf("intonation_strength must be between 0 and %.0f, got %v", MaxIntonationStrength, cfg.IntonationStrength)
 	}
-	for index, value := range cfg.ConsonantMS {
-		if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > MaxMoraDurationMS {
-			return fmt.Errorf("consonant_ms: value %d is outside the supported range", index)
-		}
-	}
-	for index, value := range cfg.VowelMS {
-		if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > MaxMoraDurationMS {
-			return fmt.Errorf("vowel_ms: value %d is outside the supported range", index)
-		}
-	}
 	return nil
 }

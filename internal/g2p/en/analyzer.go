@@ -43,7 +43,7 @@ func Parse(phonemizer, text, reading string, dictionary map[string]string) (ling
 		phonemizer = linguistics.PhonemizerEnglish
 	}
 	wordsText, marks := latinWords(Normalize(text))
-	var pronunciation, automatic string
+	var pronunciation string
 	var parsedWords [][]string
 	if strings.TrimSpace(reading) != "" {
 		pronunciation = strings.TrimSpace(reading)
@@ -52,16 +52,12 @@ func Parse(phonemizer, text, reading string, dictionary map[string]string) (ling
 		if err != nil {
 			return linguistics.Utterance{}, err
 		}
-		if auto, _, err := wordsPronunciation(wordsText, dictionary); err == nil {
-			automatic = auto
-		}
 	} else {
 		var err error
 		pronunciation, parsedWords, err = wordsPronunciation(wordsText, dictionary)
 		if err != nil {
 			return linguistics.Utterance{}, err
 		}
-		automatic = pronunciation
 	}
 
 	var morae []linguistics.Mora
@@ -109,8 +105,6 @@ func Parse(phonemizer, text, reading string, dictionary map[string]string) (ling
 		Phonemizer: phonemizer,
 		Text:       text,
 		Reading:    pronunciation,
-		Automatic:  automatic,
-		Words:      wordsText,
 		Morae:      morae,
 	}, nil
 }

@@ -5,35 +5,12 @@ import (
 	"compress/gzip"
 	_ "embed"
 	"encoding/json"
-	"io"
 	"strings"
 	"sync"
 )
 
 //go:embed lexicon/us_gold.json.gz
 var misakiGoldDictionary []byte
-
-//go:embed lexicon/us_silver.json.gz
-var misakiSilverDictionary []byte
-
-func MisakiDictionaries() (gold, silver []byte, err error) {
-	if gold, err = gunzip(misakiGoldDictionary); err != nil {
-		return nil, nil, err
-	}
-	if silver, err = gunzip(misakiSilverDictionary); err != nil {
-		return nil, nil, err
-	}
-	return gold, silver, nil
-}
-
-func gunzip(data []byte) ([]byte, error) {
-	reader, err := gzip.NewReader(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	defer reader.Close()
-	return io.ReadAll(reader)
-}
 
 var (
 	misakiGoldOnce  sync.Once

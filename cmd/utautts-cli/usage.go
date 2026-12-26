@@ -25,7 +25,7 @@ var usageGroups = []struct {
 	}},
 	{"timing", []string{
 		"mora-ms", "pause-ms", "leading-preutterance-ms", "release-ms",
-		"mora-durations", "phone-weights", "phone-lengths",
+		"mora-durations",
 		"cvvc-transition-gain", "cvvc-pre-boundary-fade",
 	}},
 	{"evaluation", []string{"pitch-contours", "pitch-case", "prosody-features", "prosody-feature-case", "prosody-pitch-only"}},
@@ -34,10 +34,10 @@ var usageGroups = []struct {
 
 var usageExamples = []string{
 	"# synthesize text from a file",
-	"utautts-cli --voicebank voice/example --method waveform-synthesis --text-file input.txt --out out.wav",
+	"utautts-cli --voicebank voice/example --text-file input.txt --out out.wav",
 	"",
 	"# apply a prosody model",
-	"utautts-cli --voicebank voice/example --method waveform-synthesis --prosody frame-intonation-tcn-v12 --text-file input.txt --out out.wav",
+	"utautts-cli --voicebank voice/example --prosody frame-intonation-tcn-v12 --text-file input.txt --out out.wav",
 	"",
 	"# synthesize from a JSON request and print the result as JSON",
 	"utautts-cli --voicebank voice/example --request request.json --out out.wav --json",
@@ -59,7 +59,7 @@ func writeUsage(output io.Writer, flags *flagpkg.FlagSet) error {
 	var text strings.Builder
 	text.WriteString("utautts-cli - synthesize speech from a UTAU voicebank\n\n")
 	text.WriteString("usage:\n")
-	text.WriteString("  utautts-cli --voicebank <dir> --method <id> --out <file> (--text <text> | --reading <kana> | --text-file <path> | --request <path>)\n\n")
+	text.WriteString("  utautts-cli --voicebank <dir> --out <file> (--text <text> | --reading <kana> | --text-file <path> | --request <path>)\n\n")
 	text.WriteString("examples:\n")
 	for _, example := range usageExamples {
 		if example == "" {

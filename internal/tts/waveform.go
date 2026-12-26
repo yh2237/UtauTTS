@@ -15,13 +15,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
-// waveformMethodは、音源の原音をつないで合成する方式。
-type waveformMethod struct{}
-
-func init() { RegisterMethod(MethodWaveformSynthesis, waveformMethod{}) }
-
-func (waveformMethod) Languages() []string { return phonemizer.Languages() }
-
 type waveformPlan struct {
 	plan         *plan.Plan
 	profile      languageProfile
@@ -36,7 +29,7 @@ func planWaveform(cfg Config, utterance linguistics.Utterance) (waveformPlan, er
 	result := waveformPlan{profile: languageProfileFor(utterance.Language)}
 	ph, err := phonemizer.Resolve(utterance.Phonemizer)
 	if err != nil {
-		return result, fmt.Errorf("language %q does not support method %q: %w", utterance.Language, MethodWaveformSynthesis, err)
+		return result, fmt.Errorf("language %q: %w", utterance.Language, err)
 	}
 	aliases, err := ph.Aliases(utterance, bank.AliasConfig(cfg.Tone, cfg.Color))
 	if err != nil {
@@ -140,7 +133,7 @@ func envelopeTarget(cfg Config, profile languageProfile) (render.EnvelopeTarget,
 	return nil, nil
 }
 
-func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*Result, error) {
+func synthesizeUtterance(cfg Config, utterance linguistics.Utterance) (*Result, error) {
 	planned, err := planWaveform(cfg, utterance)
 	if err != nil {
 		return nil, err
@@ -208,9 +201,9 @@ func (waveformMethod) Synthesize(cfg Config, utterance linguistics.Utterance) (*
 	}, nil
 }
 
-func (waveformMethod) PredictProsody(cfg Config, utterance linguistics.Utterance) (*ProsodyPreview, error) {
+func predictUtteranceProsody(cfg Config, utterance linguistics.Utterance) (*ProsodyPreview, error) {
 	if _, err := phonemizer.Resolve(utterance.Phonemizer); err != nil {
-		return nil, fmt.Errorf("language %q does not support method %q: %w", utterance.Language, MethodWaveformSynthesis, err)
+		return nil, fmt.Errorf("language %q: %w", utterance.Language, err)
 	}
 	language, reading, morae := utterance.Language, utterance.Reading, utterance.Morae
 	profile := languageProfileFor(language)

@@ -127,7 +127,7 @@ func TestCompleteProjectUsesDefaultSynthesisSettings(t *testing.T) {
 	}
 	service := NewService(&plugin.Catalog{Models: []plugin.Model{{ID: "test-model", Path: modelPath}}}, "", "", nil)
 	project := &openutau.UtauTTSProject{Utterances: []openutau.UtauTTSUtterance{{
-		Language: "ja", Method: MethodWaveformSynthesis, ModelID: "test-model",
+		Language: "ja", ModelID: "test-model",
 		MoraDurationMS: 120, PauseDurationMS: 180, Intonation: 4, ApplyPitch: true,
 		AnalysisCache: openutau.UtauTTSAnalysisCache{Reading: "あ"},
 	}}}
@@ -135,7 +135,6 @@ func TestCompleteProjectUsesDefaultSynthesisSettings(t *testing.T) {
 	request := DefaultRequest()
 	request.Kana = "あ"
 	request.Language = "ja"
-	request.Method = MethodWaveformSynthesis
 	request.ModelID = "test-model"
 	request.MoraDurationMS = 120
 	request.PauseDurationMS = 180
@@ -150,7 +149,7 @@ func TestCompleteProjectUsesDefaultSynthesisSettings(t *testing.T) {
 	}
 
 	project = &openutau.UtauTTSProject{Utterances: []openutau.UtauTTSUtterance{{
-		Language: "ja", Method: MethodWaveformSynthesis, ModelID: "test-model",
+		Language: "ja", ModelID: "test-model",
 		MoraDurationMS: 120, PauseDurationMS: 180, Intonation: 4, ApplyPitch: false,
 		AnalysisCache: openutau.UtauTTSAnalysisCache{Reading: "あ"},
 	}}}

@@ -62,8 +62,6 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 		ustxOut                 string
 		dictionaryPath          string
 		moraDurationsPath       string
-		phoneWeightsPath        string
-		phoneLengthsPath        string
 		moraMS                  float64
 		pauseMS                 float64
 		leadingPreutteranceMS   float64
@@ -131,8 +129,6 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	flag.StringVar(&ustxOut, "ustx-out", "", "optional OpenUtau USTX project path")
 	flag.StringVar(&dictionaryPath, "dictionary", "", "optional user dictionary JSON path")
 	flag.StringVar(&moraDurationsPath, "mora-durations", "", "optional mora duration JSON path")
-	flag.StringVar(&phoneWeightsPath, "phone-weights", "", "optional per-mora phone weight JSON path")
-	flag.StringVar(&phoneLengthsPath, "phone-lengths", "", "optional per-mora consonant/vowel length JSON path")
 	flag.Float64Var(&moraMS, "mora-ms", synth.DefaultMoraDurationMS, "base mora duration in milliseconds")
 	flag.Float64Var(&pauseMS, "pause-ms", synth.DefaultPauseDurationMS, "punctuation pause in milliseconds")
 	flag.Float64Var(&leadingPreutteranceMS, "leading-preutterance-ms", 0, "leading preutterance in milliseconds (0 uses oto.ini)")
@@ -163,7 +159,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	flag.Float64Var(&cvvcTransitionGain, "cvvc-transition-gain", 0, "CVVC transition volume multiplier (0..1, default 0.35 with CVVC priority, otherwise 1)")
 	flag.BoolVar(&cvvcPreBoundaryFade, "cvvc-pre-boundary-fade", false, "fade CVVC transitions out before the following CV consonant")
 	flag.StringVar(&aliasPolicy, "alias-policy", string(voicebank.AliasPolicyAuto), "voicebank mode: auto, vcv-prefer, cvvc-prefer, or cv-only")
-	flag.StringVar(&method, "method", "", "synthesis method (required): waveform-synthesis or reference-matching")
+	flag.StringVar(&method, "method", "", "synthesis method; may be omitted (only waveform-synthesis is accepted)")
 	flag.StringVar(&rendererID, "renderer", "", "renderer ID: world (default) or classic")
 	flag.StringVar(&resamplerID, "resampler", "", "classic renderer resampler ID (under resamplers/) or executable path")
 	flag.StringVar(&wavtoolID, "wavtool", "", "classic renderer wavtool ID: convergence (default), simple, or under wavtools/")
@@ -321,14 +317,6 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	if err := validateUtteranceLength(text, reading); err != nil {
 		return err
 	}
-	requestMethod := method
-	if jsonRequest != nil {
-		requestMethod = jsonRequest.Method
-	}
-	if ustxOut != "" && requestMethod == synth.MethodReferenceMatching {
-		return cliFailureHint("invalid_arguments", flagHelp(flag, "ustx-out", "method"),
-			fmt.Errorf("--ustx-out supports only %s", synth.MethodWaveformSynthesis))
-	}
 	runtime, err := synth.NewRuntime(runtimeConfig, nil)
 	if err != nil {
 		return cliFailure("initialization_error", err)
@@ -366,14 +354,6 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 		if err != nil {
 			return cliFailure("input_error", err)
 		}
-		phoneWeights, err := loadPhoneWeights(phoneWeightsPath)
-		if err != nil {
-			return cliFailure("input_error", err)
-		}
-		consonantMS, vowelMS, err := loadPhoneLengths(phoneLengthsPath)
-		if err != nil {
-			return cliFailure("input_error", err)
-		}
 		request := utautts.Request{
 			Text: text, Reading: reading, Language: language, Phonemizer: phonemizer,
 			Tone: tone, Color: color, ModelID: prosodyPath, Dictionary: dictionary,
@@ -403,9 +383,6 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 			VoicebankPath:           voicebankPath,
 			Classic:                 classicOpts,
 			MoraDurationsMS:         moraDurations,
-			PhoneWeights:            phoneWeights,
-			ConsonantMS:             consonantMS,
-			VowelMS:                 vowelMS,
 			LeadingPreutteranceMS:   leadingPreutteranceMS,
 			ManualPitchPath:         manualPitchPath,
 			ProsodyFeatures:         prosodyFeatures,
@@ -478,11 +455,6 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	if err := contextError(ctx); err != nil {
 		return cliFailure("synthesis_error", err)
 	}
-	for _, line := range output.Logs {
-		if strings.HasPrefix(line, "SelectStats ") {
-			fmt.Fprintln(stderr, line)
-		}
-	}
 	duration := output.DurationMS / 1000
 	summary := stdout
 	if outPath == "-" {
@@ -549,45 +521,6 @@ func loadMoraDurations(path string) ([]float64, error) {
 		return nil, fmt.Errorf("decode mora durations: %w", err)
 	}
 	return value.MoraDurationsMS, nil
-}
-
-func loadPhoneWeights(path string) ([][]float64, error) {
-	if path == "" {
-		return nil, nil
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-	var weights [][]float64
-	if err := json.Unmarshal(data, &weights); err == nil {
-		return weights, nil
-	}
-	var value struct {
-		PhoneWeights [][]float64 `json:"phone_weights"`
-	}
-	if err := json.Unmarshal(data, &value); err != nil {
-		return nil, fmt.Errorf("decode phone weights: %w", err)
-	}
-	return value.PhoneWeights, nil
-}
-
-func loadPhoneLengths(path string) ([]float64, []float64, error) {
-	if path == "" {
-		return nil, nil, nil
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	var value struct {
-		ConsonantMS []float64 `json:"consonant_ms"`
-		VowelMS     []float64 `json:"vowel_ms"`
-	}
-	if err := json.Unmarshal(data, &value); err != nil {
-		return nil, nil, fmt.Errorf("decode phone lengths: %w", err)
-	}
-	return value.ConsonantMS, value.VowelMS, nil
 }
 
 func loadProsodyFeatures(path, caseID, text, reading string) ([]prosody.FeatureFrame, error) {

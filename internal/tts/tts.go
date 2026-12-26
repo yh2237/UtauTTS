@@ -50,25 +50,19 @@ type Config struct {
 	// Microprosodyは子音前後に微細な音高変化を足す。
 	Microprosody bool
 	// nilは既定で有効。
-	Context         context.Context
-	VoicebankPath   string
-	Voicebank       *voicebank.Bank
-	Text            string
-	Reading         string
-	Language        string
-	Phonemizer      string
-	Dictionary      map[string]string
-	Tone            string
-	Color           string
-	MoraDurationMS  float64
-	PauseDurationMS float64
-	MoraDurationsMS []float64
-	// PhoneWeightsはモーラ内の音素時間比。参照照合で音素ごとに長さを配分する。
-	PhoneWeights [][]float64
-	// ConsonantMSとVowelMSは、休止を含む全モーラの子音長・母音長。
-	// どちらかを指定すると、その音素の長さを守って残りを母音へ渡す。
-	ConsonantMS             []float64
-	VowelMS                 []float64
+	Context                 context.Context
+	VoicebankPath           string
+	Voicebank               *voicebank.Bank
+	Text                    string
+	Reading                 string
+	Language                string
+	Phonemizer              string
+	Dictionary              map[string]string
+	Tone                    string
+	Color                   string
+	MoraDurationMS          float64
+	PauseDurationMS         float64
+	MoraDurationsMS         []float64
 	UnitOverrides           []plan.UnitOverride
 	ReleaseMS               float64
 	ReleaseSet              bool
@@ -94,13 +88,9 @@ type Config struct {
 	PitchCurve              *render.PitchCurve
 	AliasPolicy             voicebank.AliasPolicy
 	render.RenderSettings
-	Renderers *render.Registry
-	Classic   render.ClassicOptions
-	// WorldEnginePathとReferenceDirは参照照合に使うWORLDエンジンとモデルのフォルダ。Rendererに関係なく使う。
+	Renderers       *render.Registry
+	Classic         render.ClassicOptions
 	WorldEnginePath string
-	ReferenceDir    string
-	// MethodはMethodWaveformSynthesisかMethodReferenceMatching。参照照合はRendererを使わない。
-	Method string
 	// requestedAliasPolicyは、音源に合わせて直す前の指定。計画に残す。
 	requestedAliasPolicy voicebank.AliasPolicy
 	// Logfは合成の途中経過を伝える。nilなら何も伝えない。
@@ -275,11 +265,7 @@ func Synthesize(cfg Config) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	method, err := lookupMethod(cfg.Method)
-	if err != nil {
-		return nil, err
-	}
-	return method.Synthesize(cfg, utterance)
+	return synthesizeUtterance(cfg, utterance)
 }
 
 func prepareSynthesis(input Config) (cfg Config, utterance linguistics.Utterance, err error) {
@@ -399,11 +385,7 @@ func PredictProsody(cfg Config) (*ProsodyPreview, error) {
 	if len(utterance.Morae) == 0 {
 		return nil, fmt.Errorf("no pronounceable morae in the input")
 	}
-	method, err := lookupMethod(cfg.Method)
-	if err != nil {
-		return nil, err
-	}
-	return method.PredictProsody(cfg, utterance)
+	return predictUtteranceProsody(cfg, utterance)
 }
 
 func synthesisContextError(ctx context.Context) error {

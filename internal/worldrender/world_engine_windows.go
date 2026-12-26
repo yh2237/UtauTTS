@@ -3,6 +3,7 @@
 package worldrender
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"runtime"
@@ -11,8 +12,8 @@ import (
 )
 
 type windowsWorldEngine struct {
-	dll                                    *syscall.DLL
-	shape, analyze, analyzeD4C, synthesize *syscall.Proc
+	dll                                            *syscall.DLL
+	shape, analyze, analyzeD4C, synthesize, f0Proc *syscall.Proc
 }
 
 type windowsWorldShape struct {
@@ -77,11 +78,11 @@ func openWorldEngine(path string) (worldEngine, error) {
 		return nil, err
 	}
 	analyzeD4C, _ := dll.FindProc("UtauTTSWorldAnalyzeD4C")
-	return &windowsWorldEngine{dll: dll, shape: shape, analyze: analyze, analyzeD4C: analyzeD4C, synthesize: synthesize}, nil
+	f0Proc, _ := dll.FindProc("UtauTTSWorldF0")
+	return &windowsWorldEngine{dll: dll, shape: shape, analyze: analyze, analyzeD4C: analyzeD4C, synthesize: synthesize, f0Proc: f0Proc}, nil
 }
 
 func (engine *windowsWorldEngine) Close() error {
-	forgetWorldExtras(engine.dll)
 	return engine.dll.Release()
 }
 
@@ -137,6 +138,30 @@ func (engine *windowsWorldEngine) AnalyzeWith(samples []float64, sampleRate int,
 		return worldFeatures{}, fmt.Errorf("WORLD analysis: %s", worldError(errorBuffer))
 	}
 	return features, nil
+}
+
+func (engine *windowsWorldEngine) f0(samples []float64, sampleRate int, frameMS float64) ([]float64, error) {
+	if engine.f0Proc == nil {
+		return nil, errors.New("WORLD engine export UtauTTSWorldF0 is missing")
+	}
+	length, err := worldF0OutputLength(len(samples), sampleRate, frameMS)
+	if err != nil {
+		return nil, err
+	}
+	errorBuffer := make([]byte, 512)
+	output := make([]float64, length)
+	count, _, _ := engine.f0Proc.Call(windowsSlicePointer(samples), uintptr(len(samples)), uintptr(sampleRate),
+		uintptr(math.Float64bits(frameMS)), windowsSlicePointer(output), uintptr(len(output)),
+		windowsSlicePointer(errorBuffer), uintptr(len(errorBuffer)))
+	runtime.KeepAlive(samples)
+	runtime.KeepAlive(output)
+	if int32(count) <= 0 {
+		return nil, fmt.Errorf("WORLD F0: %s", worldError(errorBuffer))
+	}
+	if int(count) > len(output) {
+		return nil, fmt.Errorf("WORLD F0 returned too many frames: %d > %d", count, len(output))
+	}
+	return output[:int(count)], nil
 }
 
 func (engine *windowsWorldEngine) Synthesize(features worldFeatures, sampleRate int) ([]float64, error) {

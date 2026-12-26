@@ -4,8 +4,6 @@ github.com/yh2237/audiodsp
 github.com/mozillazg/go-pinyin
 gopkg.in/yaml.v3
 github.com/yh2237/gograd
-github.com/ebitengine/purego
-github.com/yh2237/UtauIDX
 github.com/go-audio/aiff
 github.com/go-audio/audio
 github.com/hajimehoshi/go-mp3

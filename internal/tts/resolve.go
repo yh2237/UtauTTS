@@ -6,7 +6,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/settings"
 )
 
-// ResolveConfigは、既定値と方式・レンダラー・言語による適用を決めてから範囲を確かめる。
 func ResolveConfig(cfg Config) (Config, error) {
 	cfg.Renderer = settings.NormalizeRenderer(cfg.Renderer)
 	settleDefaults(&cfg)
@@ -20,9 +19,7 @@ func ResolveConfig(cfg Config) (Config, error) {
 		cfg.MoraDurationMS = settings.Number("mora_duration_ms")
 	}
 	if cfg.PauseDurationMS <= 0 && !cfg.PauseDurationSet {
-		if setting, ok := settings.Lookup("pause_duration_ms"); !ok || setting.AppliesTo(cfg.Method, cfg.Renderer, linguistics.NormalizeLanguage(cfg.Language)) {
-			cfg.PauseDurationMS = settings.Number("pause_duration_ms")
-		}
+		cfg.PauseDurationMS = settings.Number("pause_duration_ms")
 	}
 	return cfg, nil
 }
@@ -55,15 +52,8 @@ func settleDefaults(cfg *Config) {
 		{"microprosody", &cfg.Microprosody},
 	} {
 		setting, ok := settings.Lookup(target.id)
-		if ok && !setting.AppliesTo(cfg.Method, cfg.Renderer, normalized) {
+		if ok && !setting.AppliesTo(cfg.Renderer, normalized) {
 			*target.value = false
 		}
-	}
-	if setting, ok := settings.Lookup("pause_duration_ms"); ok && !setting.AppliesTo(cfg.Method, cfg.Renderer, normalized) {
-		cfg.PauseDurationMS = 0
-		cfg.PauseDurationSet = false
-	}
-	if setting, ok := settings.Lookup("leading_preutterance_ms"); ok && !setting.AppliesTo(cfg.Method, cfg.Renderer, normalized) {
-		cfg.LeadingPreutteranceMS = 0
 	}
 }

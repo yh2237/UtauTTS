@@ -162,37 +162,30 @@ func TestChineseRhymePartsAndNasalCodas(t *testing.T) {
 	}
 }
 
-func TestChineseSurfaceReadingAndSandhi(t *testing.T) {
+func TestChineseToneSandhi(t *testing.T) {
 	for _, tc := range []struct {
-		text, wantSurface string
-		wantTones         []int
+		text      string
+		wantTones []int
 	}{
-		{"你好。", "ni2 hao3 |", []int{2, 3, 0}},
-		{"很好。", "hen2 hao3 |", []int{2, 3, 0}},
-		{"我们。", "wo3 men5 |", []int{3, 5, 0}},
-		{"不对", "bu2 dui4", []int{2, 4}},
-		{"布对", "bu4 dui4", []int{4, 4}},
-		{"一天", "yi4 tian1", []int{4, 1}},
-		{"一定", "yi2 ding4", []int{2, 4}},
-		{"第一天", "di4 yi1 tian1", []int{4, 1, 1}},
-		{"我很好", "wo3 hen2 hao3", []int{3, 2, 3}},
-		{"你好", "ni2 hao3", []int{2, 3}},
-		{"你，好", "ni3 | hao3", []int{3, 0, 3}},
+		{"你好。", []int{2, 3, 0}},
+		{"很好。", []int{2, 3, 0}},
+		{"我们。", []int{3, 5, 0}},
+		{"不对", []int{2, 4}},
+		{"布对", []int{4, 4}},
+		{"一天", []int{4, 1}},
+		{"一定", []int{2, 4}},
+		{"第一天", []int{4, 1, 1}},
+		{"我很好", []int{3, 2, 3}},
+		{"你好", []int{2, 3}},
+		{"你，好", []int{3, 0, 3}},
 	} {
 		got, err := Parse(tc.text, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got.SurfaceReading != tc.wantSurface {
-			t.Errorf("%s: surface = %q, want %q", tc.text, got.SurfaceReading, tc.wantSurface)
-		}
 		if tones := SurfaceTones(got.Morae); !reflect.DeepEqual(tones, tc.wantTones) {
 			t.Errorf("%s: tones = %v, want %v", tc.text, tones, tc.wantTones)
 		}
-	}
-	const raw = "ni3 hao3"
-	if got := SurfaceReading(raw, nil); got != raw {
-		t.Errorf("mismatched reading changed to %q", got)
 	}
 	for _, text := range []string{"我很好", "不对", "一天"} {
 		first, err := Parse(text, "", nil)

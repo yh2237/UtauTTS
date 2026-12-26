@@ -17,16 +17,8 @@ const (
 	SourceRules      Source = "rules"
 )
 
-type Notation string
-
-const (
-	NotationARPAbet Notation = "arpabet"
-	NotationKokoro  Notation = "kokoro"
-)
-
 type Reading struct {
 	Phones     string
-	Notation   Notation
 	Source     Source
 	Confidence float64
 }

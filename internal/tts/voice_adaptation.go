@@ -101,7 +101,7 @@ func measureVoice(cfg Config, text string) (spectralenvelope.Track, error) {
 	cfg, utterance, err := prepareSynthesis(Config{
 		Context: cfg.Context, Voicebank: cfg.Voicebank, VoicebankPath: cfg.VoicebankPath, WorldEnginePath: cfg.WorldEnginePath, Renderers: cfg.Renderers,
 		Text: text, Language: cfg.Language, Phonemizer: cfg.Phonemizer, Tone: cfg.Tone, Color: cfg.Color, AliasPolicy: cfg.requestedAliasPolicy,
-		Method: MethodWaveformSynthesis, RenderSettings: render.RenderSettings{Renderer: render.RendererWorld},
+		RenderSettings: render.RenderSettings{Renderer: render.RendererWorld},
 	})
 	if err != nil {
 		return spectralenvelope.Track{}, err

@@ -239,3 +239,12 @@ func writeTestTone(t *testing.T, path string, frequency float64, amplitude int16
 		t.Fatal(err)
 	}
 }
+
+func tone(t *testing.T, name string) int {
+	t.Helper()
+	number, ok := toneNumber(name)
+	if !ok {
+		t.Fatalf("bad tone %q", name)
+	}
+	return number
+}

@@ -6,28 +6,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/g2p"
 )
 
-func TestResolveInContextWithLexiconOrder(t *testing.T) {
-	for _, tc := range []struct {
-		word, symbols string
-		source        g2p.Source
-		kokoro        bool
-	}{
-		{"AI", "ˈaɪ", g2p.SourceAcronym, false},
-		{"google", "ɡˈuɡᵊl", g2p.SourceMisaki, true},
-		{"google", "", g2p.SourceMisaki, false},
-	} {
-		reading, err := ResolveInContextWithLexicon(tc.word, "", "", func(string) (string, bool) {
-			return tc.symbols, tc.symbols != ""
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if reading.Source != tc.source || (reading.Notation == g2p.NotationKokoro) != tc.kokoro {
-			t.Errorf("%s with %q = %+v", tc.word, tc.symbols, reading)
-		}
-	}
-}
-
 func TestEnglishResolve(t *testing.T) {
 	for _, tc := range []struct {
 		word, phones string

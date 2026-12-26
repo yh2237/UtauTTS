@@ -12,7 +12,6 @@ func TestPredictProsodyWaveform(t *testing.T) {
 		{Language: linguistics.LanguageSpanish, Reading: "ˈo.la"},
 		{Language: linguistics.LanguagePortuguese, Reading: "ˈɔ.læ"},
 	} {
-		cfg.Method = MethodWaveformSynthesis
 		preview, err := PredictProsody(cfg)
 		if err != nil {
 			t.Fatalf("PredictProsody %s waveform = %v", cfg.Language, err)

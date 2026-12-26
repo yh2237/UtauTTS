@@ -5,38 +5,35 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
-	"github.com/yh2237/UtauIDX/encoder"
 	"github.com/yh2237/UtauTTS/internal/lifecycle"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/plugin"
 	"github.com/yh2237/UtauTTS/internal/prosody"
-	"github.com/yh2237/UtauTTS/internal/refspeech"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/tts"
-	"github.com/yh2237/UtauTTS/internal/tts/reference"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
 
 var ErrUnavailable = errors.New("unavailable")
 
-// 合成の方式。Request.Methodに入れる。
-const (
-	MethodWaveformSynthesis = tts.MethodWaveformSynthesis
-	MethodReferenceMatching = tts.MethodReferenceMatching
-)
+const MethodWaveformSynthesis = "waveform-synthesis"
 
-// ReferenceReadとReferenceFeaturesは、Web版が外で計算した参照照合の推論結果。
-type (
-	ReferenceRead     = reference.ReferenceRead
-	ReferenceFeatures = reference.ReferenceFeatures
-)
+const retiredMethodReferenceMatching = "reference-matching"
+
+func ValidateMethod(method string) error {
+	switch method {
+	case "", MethodWaveformSynthesis:
+		return nil
+	case retiredMethodReferenceMatching:
+		return fmt.Errorf("method %q was retired; omit method or use %q", method, MethodWaveformSynthesis)
+	}
+	return fmt.Errorf("unknown method %q; omit method or use %q", method, MethodWaveformSynthesis)
+}
 
 // SourcePathsは、合成で読む原音のパスを返す。Web版が先に読み込むために使う。
 func SourcePaths(resolved ResolvedRequest) ([]string, error) {
@@ -134,9 +131,6 @@ type Request struct {
 	PauseDurationMS       float64                  `json:"pause_duration_ms"`
 	LeadingPreutteranceMS float64                  `json:"leading_preutterance_ms"`
 	MoraDurationsMS       []float64                `json:"mora_durations_ms"`
-	PhoneWeights          [][]float64              `json:"phone_weights,omitempty"`
-	ConsonantMS           []float64                `json:"consonant_ms,omitempty"`
-	VowelMS               []float64                `json:"vowel_ms,omitempty"`
 	UnitOverrides         []plan.UnitOverride      `json:"unit_overrides"`
 	ReleaseMS             float64                  `json:"release_ms"`
 	ReleaseSet            bool                     `json:"release_set"`
@@ -310,7 +304,7 @@ func SynthesizeConfig(cfg tts.Config) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	output, err := NewResult(result, cfg.Method)
+	output, err := NewResult(result)
 	if err != nil {
 		return nil, err
 	}
@@ -403,10 +397,7 @@ func (s *Service) begin(ctx context.Context) (context.Context, func(), error) {
 
 func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []render.RenderDiagnostic, error) {
 	request = request.Normalized()
-	if request.Method == "" {
-		request.Method = tts.MethodWaveformSynthesis
-	}
-	if err := tts.ValidateMethod(request.Method); err != nil {
+	if err := ValidateMethod(request.Method); err != nil {
 		return tts.Config{}, nil, err
 	}
 	if strings.TrimSpace(request.Language) == "" {
@@ -444,7 +435,6 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 	reading := request.Reading
 	cfg := tts.Config{
 		PauseDurationSet:        request.PauseDurationSet,
-		Method:                  request.Method,
 		Text:                    request.Text,
 		Reading:                 reading,
 		Language:                request.Language,
@@ -457,9 +447,6 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		Renderers:               s.renderers,
 		Classic:                 request.Classic,
 		MoraDurationsMS:         request.MoraDurationsMS,
-		PhoneWeights:            request.PhoneWeights,
-		ConsonantMS:             request.ConsonantMS,
-		VowelMS:                 request.VowelMS,
 		UnitOverrides:           append([]plan.UnitOverride(nil), request.UnitOverrides...),
 		ReleaseMS:               request.ReleaseMS,
 		ReleaseSet:              request.ReleaseSet,
@@ -496,7 +483,6 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		return tts.Config{}, nil, err
 	}
 	cfg.VoicebankPath = voicebankPath
-	cfg.ReferenceDir = s.referenceDir()
 	if s.worldEnginePath != "" {
 		cfg.WorldEnginePath = s.worldEnginePath
 	} else {
@@ -505,70 +491,7 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 	return cfg, diagnostics, nil
 }
 
-func (s *Service) ReferenceIndexProgress() refspeech.Progress {
-	return reference.ReferenceIndexProgress()
-}
-
-func (s *Service) ReferenceIndexes() ([]refspeech.IndexInfo, error) {
-	return reference.ReferenceIndexes()
-}
-
-func (s *Service) DeleteReferenceIndex(name string) (bool, error) {
-	return reference.DeleteReferenceIndex(name)
-}
-
-func (s *Service) CancelReferenceIndex(jobID string) bool {
-	return reference.CancelReferenceIndex(jobID)
-}
-
-func (s *Service) BuildReferenceIndex(request Request) (bool, error) {
-	if strings.TrimSpace(request.Language) == "" {
-		request.Language = linguistics.LanguageJapanese
-	}
-	if request.Method == "" {
-		request.Method = tts.MethodReferenceMatching
-	}
-	cfg, _, err := s.config(request, true)
-	if err != nil {
-		return false, err
-	}
-	bank, err := voicebank.Load(cfg.VoicebankPath)
-	if err != nil {
-		return false, err
-	}
-	return reference.PrepareReferenceIndexStatus(cfg.ReferenceDir, bank, cfg.Tone, cfg.Color, cfg.WorldEnginePath)
-}
-
-func (s *Service) FeatureDevice() string {
-	return encoder.LastDevice()
-}
-
-func (s *Service) ProvideReferenceInference(reads []reference.ReferenceRead, features []reference.ReferenceFeatures, prefetched []string) error {
-	return reference.ProvideReferenceInference(s.referenceDir(), reads, features, prefetched)
-}
-
 func Languages() []tts.Language { return tts.Languages() }
-
-func (s *Service) ReferenceProviders() []reference.ReferenceProviderInfo {
-	return reference.ReferenceProviders(s.referenceDir())
-}
-
-// referenceDirは、抑揚モデルのあるフォルダのうち、参照照合のモデルを置いたフォルダを返す。
-func (s *Service) referenceDir() string {
-	if s.catalog == nil {
-		return ""
-	}
-	for _, model := range s.catalog.Models {
-		if model.Path == "" {
-			continue
-		}
-		dir := filepath.Join(filepath.Dir(model.Path), reference.ReferenceDir)
-		if info, err := os.Stat(dir); err == nil && info.IsDir() {
-			return dir
-		}
-	}
-	return ""
-}
 
 // retiredModelIDsは同梱から外した抑揚モデルと、その代わりに使うモデル。
 var retiredModelIDs = map[string]string{

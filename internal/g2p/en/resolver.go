@@ -23,18 +23,7 @@ func englishCandidateList() []englishCandidate {
 	}
 }
 
-// ContextLexiconは、文脈つきの読み（misakiの辞書など）を返す。
-// 返す文字列はKokoroの音素記号として扱う。
-type ContextLexicon func(word string) (string, bool)
-
-// ResolveInContextは、前後の語を使って同綴異音語の読みを選ぶ。
 func ResolveInContext(word, previous, next string) (g2p.Reading, error) {
-	return ResolveInContextWithLexicon(word, previous, next, nil)
-}
-
-// ResolveInContextWithLexiconは、頭字語・固有名詞・同綴異音語・文脈辞書・通常の解決器の順に読む。
-func ResolveInContextWithLexicon(word, previous, next string, context ContextLexicon) (g2p.Reading, error) {
-	// 頭字語・同一文字連続・登録済みの固有名詞は、文脈辞書より先に読む（AI、aaa、PostgreSQLなど）。
 	if reading, ok, err := englishAcronymCandidate(word); err != nil {
 		return g2p.Reading{}, err
 	} else if ok {
@@ -51,17 +40,7 @@ func ResolveInContextWithLexicon(word, previous, next string, context ContextLex
 		return reading, nil
 	}
 	if pronunciation, ok := heteronymReading(word, previous, next); ok {
-		return g2p.Reading{Phones: pronunciation, Notation: g2p.NotationARPAbet, Source: g2p.SourceHeteronym, Confidence: 0.9}, nil
-	}
-	if context != nil {
-		if symbols, ok := context(word); ok && symbols != "" {
-			return g2p.Reading{
-				Phones:     symbols,
-				Notation:   g2p.NotationKokoro,
-				Source:     g2p.SourceMisaki,
-				Confidence: 0.99,
-			}, nil
-		}
+		return g2p.Reading{Phones: pronunciation, Source: g2p.SourceHeteronym, Confidence: 0.9}, nil
 	}
 	return englishResolve(word)
 }
@@ -127,7 +106,7 @@ func englishEntityCandidate(word string) (g2p.Reading, bool, error) {
 	if !ok || pronunciation == "" {
 		return g2p.Reading{}, false, nil
 	}
-	return g2p.Reading{Phones: pronunciation, Notation: g2p.NotationARPAbet, Source: g2p.SourceEntity, Confidence: 0.98}, true, nil
+	return g2p.Reading{Phones: pronunciation, Source: g2p.SourceEntity, Confidence: 0.98}, true, nil
 }
 
 func englishInflectionCandidate(word string) (g2p.Reading, bool, error) {

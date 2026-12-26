@@ -301,7 +301,6 @@ func TestAutomaticPitchCurveKeepsLowSourceIntonationBlend(t *testing.T) {
 func TestPredictProsodyDoesNotRenderAudio(t *testing.T) {
 	features := []prosody.FeatureFrame{{"marker": 1}, {"marker": 2}, {"marker": 3}}
 	preview, err := PredictProsody(Config{
-		Method:          MethodWaveformSynthesis,
 		Reading:         "あいう",
 		ProsodyFeatures: features,
 		MoraDurationMS:  100,
@@ -329,7 +328,7 @@ func TestPredictProsodyDoesNotRenderAudio(t *testing.T) {
 }
 
 func TestPredictProsodyUsesDefaultPauseDuration(t *testing.T) {
-	pause, err := PredictProsody(Config{Method: MethodWaveformSynthesis, Reading: "あ・い"})
+	pause, err := PredictProsody(Config{Reading: "あ・い"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +349,7 @@ func TestPredictProsodyUsesDefaultPauseDuration(t *testing.T) {
 
 func TestPredictProsodyAppliesFixedPitchCurve(t *testing.T) {
 	curve := &render.PitchCurve{FrameMS: 10, Cents: []float64{100, 100}}
-	preview, err := PredictProsody(Config{Method: MethodWaveformSynthesis, Reading: "あ", ApplyPitch: true, PitchCurve: curve})
+	preview, err := PredictProsody(Config{Reading: "あ", ApplyPitch: true, PitchCurve: curve})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,11 +380,11 @@ func testSynthesisBank(t *testing.T, aliases ...string) string {
 
 func TestPreviewAndSynthesisShareCanonicalMoraDefault(t *testing.T) {
 	root := testSynthesisBank(t, "あ", "か")
-	preview, err := PredictProsody(Config{Method: MethodWaveformSynthesis, VoicebankPath: root, Reading: "あか"})
+	preview, err := PredictProsody(Config{VoicebankPath: root, Reading: "あか"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := Synthesize(Config{Method: MethodWaveformSynthesis, VoicebankPath: root, Reading: "あか"})
+	result, err := Synthesize(Config{VoicebankPath: root, Reading: "あか"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -402,7 +401,7 @@ func TestPreviewAndSynthesisShareCanonicalMoraDefault(t *testing.T) {
 func TestSynthesizePitchOverrideDoesNotChangeCachedProsody(t *testing.T) {
 	ClearCaches()
 	t.Cleanup(ClearCaches)
-	cfg := Config{Method: MethodWaveformSynthesis, VoicebankPath: testSynthesisBank(t, "あ", "か"), Reading: "あか",
+	cfg := Config{VoicebankPath: testSynthesisBank(t, "あ", "か"), Reading: "あか",
 		PitchFactors: []float64{1.1, 0.9}}
 	overridden, err := Synthesize(cfg)
 	if err != nil {
@@ -592,7 +591,6 @@ func TestVoicebankCacheInvalidatedByClearCaches(t *testing.T) {
 func TestSynthesizePropagatesAliasPolicyIntoPlan(t *testing.T) {
 	root := testSynthesisBank(t, "- あ", "a か", "あ", "か")
 	result, err := Synthesize(Config{
-		Method:        MethodWaveformSynthesis,
 		VoicebankPath: root, Reading: "あか", MoraDurationMS: 100,
 		AliasPolicy: voicebank.AliasPolicyCVOnly,
 	})
@@ -617,7 +615,7 @@ func TestSynthesizePropagatesAliasPolicyIntoPlan(t *testing.T) {
 
 func TestSynthesizeUsesCVVCTransitionInAutoMode(t *testing.T) {
 	root := testSynthesisBank(t, "あ", "か", "a k")
-	result, err := Synthesize(Config{Method: MethodWaveformSynthesis, VoicebankPath: root, Reading: "あか", MoraDurationMS: 100})
+	result, err := Synthesize(Config{VoicebankPath: root, Reading: "あか", MoraDurationMS: 100})
 	if err != nil {
 		t.Fatal(err)
 	}
