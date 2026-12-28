@@ -182,7 +182,11 @@ func resolveLanguagePhonemizer(cfg Config) (string, string, error) {
 		if strings.TrimSpace(cfg.Language) == "" {
 			return g2p.ResolveLanguage(suggestedLanguage, suggestedPhonemizer)
 		}
-		for _, candidate := range []string{suggestedPhonemizer, linguistics.FindLanguage(cfg.Language).Approximate} {
+		candidates := []string{suggestedPhonemizer}
+		if definition := linguistics.FindLanguage(cfg.Language); definition.Code != linguistics.LanguageJapanese || !bank.RecordsKana() {
+			candidates = append(candidates, definition.Approximate)
+		}
+		for _, candidate := range candidates {
 			if language, phonemizer, err := g2p.ResolveLanguage(cfg.Language, candidate); err == nil {
 				return language, phonemizer, nil
 			}

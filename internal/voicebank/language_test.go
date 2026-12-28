@@ -41,7 +41,7 @@ func testSuggestedLanguage(t *testing.T) {
 		{"cv with single phones", "en", "en-cv", []string{"aa", "ah", "ao", "hh", "jh", "ng", "k", "uw-"}},
 		{"chinese", "zh", "zh-cvvc", []string{"- ni", "hao"}},
 		{"japanese", "ja", "ja-kana", []string{"- あ", "あ"}},
-		{"japanese romaji", "ja", "ja-kana", []string{"a", "ka", "- ka", "a ka", "n", "nga"}},
+		{"japanese romaji", "ja", "ja-approx", []string{"a", "ka", "- ka", "a ka", "n", "nga"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

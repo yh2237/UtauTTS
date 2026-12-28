@@ -2,6 +2,7 @@ package voicebank
 
 import (
 	"strings"
+	"unicode"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 )
@@ -97,7 +98,28 @@ func (b *Bank) SuggestedLanguage() (string, string) {
 	if has("6~", "- 6~", "an p", "- an") && has("tSi", "dZi", "lh a", "nh a") {
 		return linguistics.LanguagePortuguese, linguistics.PhonemizerPortuguese
 	}
-	return linguistics.LanguageJapanese, linguistics.PhonemizerJapanese
+	for alias := range b.Entries {
+		if containsKana(alias) {
+			return linguistics.LanguageJapanese, linguistics.PhonemizerJapanese
+		}
+	}
+	return linguistics.LanguageJapanese, linguistics.PhonemizerJapaneseApproximate
+}
+
+func (b *Bank) RecordsKana() bool {
+	missing := map[string]bool{"あ": true, "い": true, "う": true, "え": true, "お": true}
+	for alias := range b.Entries {
+		delete(missing, strings.Map(func(r rune) rune {
+			if unicode.In(r, unicode.Hiragana, unicode.Katakana) {
+				return r
+			}
+			return -1
+		}, alias))
+		if len(missing) == 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // splitToneSuffixは別名の末尾の音高（B3、A#3など）を分ける。
