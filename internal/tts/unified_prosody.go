@@ -270,13 +270,13 @@ func (prediction unifiedProsodyPrediction) applyEnergy(model *speechtiming.TCN, 
 	smoothed := movingAverage(values, 5)
 	for index := range synthesisPlan.Units {
 		unit := &synthesisPlan.Units[index]
-		if unit.Role != "mora" || unit.Silent || unit.Mora == "" {
+		if unit.Role != "mora" && !synthesisPlan.PhoneAligned() || unit.Silent || unit.Mora == "" {
 			continue
 		}
 		a := int(math.Round(unit.NoteStartMS / 10))
 		b := int(math.Round((unit.NoteStartMS + unit.DurationMS) / 10))
 		a, b = max(0, a), min(len(smoothed), max(b, a+1))
-		if a >= len(smoothed) {
+		if a >= b {
 			continue
 		}
 		mean := 0.0

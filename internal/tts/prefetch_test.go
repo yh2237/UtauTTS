@@ -23,7 +23,7 @@ func TestSourcePrefetchUsesVoicebankDictionaryWithoutMutatingInput(t *testing.T)
 		t.Fatal("input dictionary changed")
 	}
 	bank.Entries["あ"] = []oto.Entry{{Filename: "a.wav"}}
-	paths, err := SynthesisSourcePaths(Config{Voicebank: bank, Reading: "あ", Language: "ja"})
+	paths, err := SynthesisSourcePaths(Config{Voicebank: bank, Reading: "あ", Language: "ja", Phonemizer: "ja-kana"})
 	if err != nil || !reflect.DeepEqual(paths, []string{"a.wav"}) {
 		t.Fatalf("paths=%v, err=%v", paths, err)
 	}

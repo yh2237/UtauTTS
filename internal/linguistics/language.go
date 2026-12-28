@@ -21,6 +21,7 @@ const (
 	PhonemizerSpanish      = "es-syllable"
 	PhonemizerPortuguese   = "pt-syllable"
 
+	PhonemizerJapaneseApproximate   = "ja-approx"
 	PhonemizerEnglishApproximate    = "en-approx"
 	PhonemizerChineseApproximate    = "zh-approx"
 	PhonemizerSpanishApproximate    = "es-approx"
@@ -36,7 +37,7 @@ type Language struct {
 
 var Languages = []Language{
 	{
-		Code: LanguageJapanese, Phonemizers: []string{PhonemizerJapanese},
+		Code: LanguageJapanese, Phonemizers: []string{PhonemizerJapanese}, Approximate: PhonemizerJapaneseApproximate,
 		Consonants: map[string]string{
 			"ky": "kʲ", "g": "ɡ", "gy": "ɡʲ", "sh": "ɕ", "j": "dʑ", "ch": "tɕ", "ny": "ɲ", "hy": "ç", "f": "ɸ",
 			"by": "bʲ", "py": "pʲ", "my": "mʲ", "y": "j", "r": "ɾ", "ry": "ɾʲ",

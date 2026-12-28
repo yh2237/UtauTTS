@@ -17,7 +17,8 @@ type approximatePhonemizer struct {
 }
 
 var approximateSounds = map[string]func(morae []linguistics.Mora) []speechSound{
-	linguistics.LanguageEnglish: englishSounds, linguistics.LanguageChinese: chineseSounds, linguistics.LanguageSpanish: spanishSounds,
+	linguistics.LanguageJapanese: japaneseSounds, linguistics.LanguageEnglish: englishSounds,
+	linguistics.LanguageChinese: chineseSounds, linguistics.LanguageSpanish: spanishSounds,
 }
 
 func approximatePhonemizers() []Phonemizer {
@@ -70,6 +71,7 @@ func (p approximatePhonemizer) Aliases(utterance linguistics.Utterance, config v
 	morae := utterance.Morae
 	hints := make([]voicebank.AliasHints, len(morae))
 	selector := newUnitSelector(units)
+	selector.categories = soundCategories[p.language]
 	for start := 0; start < len(morae); {
 		if morae[start].Pause {
 			start++
@@ -114,6 +116,7 @@ const (
 	repeatedVowel     = .3
 	unitCost          = .01
 	consonantRelease  = .6
+	otherCategory     = .15
 )
 
 type unitSelector struct {
@@ -123,6 +126,8 @@ type unitSelector struct {
 	indexed [][]int
 	near    [][]float64
 	endings []int
+
+	categories []string
 }
 
 func newUnitSelector(units []notation.Unit) *unitSelector {
@@ -175,6 +180,9 @@ func (s *unitSelector) pieces(sounds []speechSound) ([]aliasPiece, error) {
 			distance[i][j] = sound.distance(target)
 			if phonetics.IsVowel(sound.ipa) && sound.part > 0 {
 				distance[i][j] *= offglideShare
+			}
+			if s.confused(sound, target) {
+				distance[i][j] += otherCategory
 			}
 		}
 	}
@@ -248,6 +256,16 @@ func (s *unitSelector) pieces(sounds []speechSound) ([]aliasPiece, error) {
 		}
 	}
 	return s.trace(best, sounds)
+}
+
+func (s *unitSelector) confused(sound speechSound, target string) bool {
+	if sound.coda || phonetics.IsVowel(sound.ipa) && !sound.nucleus {
+		return false
+	}
+	own := sound.distance(target)
+	return slices.ContainsFunc(s.categories, func(other string) bool {
+		return phonetics.IsVowel(other) == phonetics.IsVowel(sound.ipa) && phonetics.Distance(other, target) < own-sound.variance-.01
+	})
 }
 
 func (s *unitSelector) transition(sounds []speechSound, at int) float64 {

@@ -47,6 +47,91 @@ func englishSounds(morae []linguistics.Mora) []speechSound {
 	return sounds
 }
 
+var (
+	japaneseVowels = map[string]string{"a": "a", "i": "i", "u": "ɯ", "e": "e̞", "o": "o̞"}
+	japaneseNasals = map[string]string{
+		"p": "m", "b": "m", "m": "m", "t": "n", "d": "n", "n": "n", "r": "n", "z": "n", "ts": "n", "ch": "n", "j": "n", "k": "ŋ", "g": "ŋ",
+	}
+)
+
+const frontedVowel = .05
+
+func japaneseSounds(morae []linguistics.Mora) []speechSound {
+	var sounds []speechSound
+	index, held := 0, -1
+	for i, mora := range morae {
+		first := index
+		index += len(mora.Phones)
+		last := index - 1
+		if mora.Vowel == "cl" || len(mora.Phones) == 0 {
+			if held < 0 && len(mora.Phones) > 0 {
+				held = first
+			}
+			continue
+		}
+		onset, vowel := mora.Phones[:len(mora.Phones)-1], mora.Phones[last-first]
+		if previous := len(sounds) - 1; len(onset) == 0 && held < 0 && previous >= 0 &&
+			(vowel.Role == "coda" || sounds[previous].ipa == japaneseVowels[vowel.Symbol]) {
+			sounds[previous].end = last
+			continue
+		}
+		if mora.Vowel == "n" {
+			nasal, moraic := "ŋ", true
+			if i+1 < len(morae) && len(morae[i+1].Phones) > 1 {
+				if ipa := japaneseNasals[morae[i+1].Phones[0].Symbol]; ipa != "" {
+					nasal, moraic = ipa, false
+				}
+			}
+			sounds, held = append(sounds, speechSound{ipa: nasal, phone: first, end: last, coda: true, moraic: moraic}), -1
+			continue
+		}
+		for k, phone := range onset {
+			sounds = append(sounds, speechSound{ipa: linguistics.ConsonantSound(linguistics.LanguageJapanese, phone.Symbol), phone: first + k, end: first + k})
+		}
+		consonant := ""
+		if len(onset) > 0 {
+			consonant = onset[len(onset)-1].Symbol
+			at := len(sounds) - len(onset)
+			if onset[0].Symbol == "n" && consonant == "y" {
+				sounds = sounds[:at+1]
+				sounds[at].ipa, sounds[at].end = "ɲ", last-1
+			}
+			if consonant == "sh" {
+				sounds[at].split = phoneSounds{"s", "j"}
+				if vowel.Symbol == "i" {
+					sounds[at].split = phoneSounds{"s"}
+				}
+			}
+			if held >= 0 {
+				sounds[at].phone = held
+			}
+			if consonant == "s" && vowel.Symbol == "u" && i+1 == len(morae) {
+				sounds[at].end = last
+				continue
+			}
+		}
+		held = -1
+		sound := speechSound{ipa: japaneseVowels[vowel.Symbol], phone: last, end: last, nucleus: true}
+		if vowel.Symbol == "u" {
+			switch consonant {
+			case "s", "ts", "z":
+				sound.variant = "ɨ"
+			case "r", "y", "n":
+				sound.variant, sound.variance = "y", frontedVowel
+			}
+		}
+		sounds = append(sounds, sound)
+	}
+	return sounds
+}
+
+var soundCategories = map[string][]string{
+	linguistics.LanguageJapanese: {
+		"a", "i", "ɯ", "e̞", "o̞",
+		"k", "ɡ", "s", "ɕ", "z", "dʑ", "t", "tɕ", "ts", "d", "n", "h", "ɸ", "b", "p", "m", "j", "ɾ", "w",
+	},
+}
+
 var spanishIPA = map[string]string{"e": "e̞", "o": "o̞", "β̞": "b", "ð̞": "d", "ɣ̞": "ɡ", "ʝ̞": "ʝ"}
 
 func spanishSounds(morae []linguistics.Mora) []speechSound {

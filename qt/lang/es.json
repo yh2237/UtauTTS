@@ -73,6 +73,7 @@
     "main.language.pt": "Portugués (Brasil)",
     "main.phonemizer.auto": "Automático",
     "main.phonemizer.jaKana": "Japonés kana",
+    "main.phonemizer.jaApprox": "Japonés aproximado",
     "main.phonemizer.enArpasing": "Inglés ARPAsing",
     "main.phonemizer.enDelta": "Inglés CVVC Delta",
     "main.phonemizer.enVccv": "Inglés VCCV Cz",

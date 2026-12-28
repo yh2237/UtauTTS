@@ -1,11 +1,14 @@
 package phonemizer
 
 import (
+	"context"
 	"strings"
 	"testing"
 
+	"github.com/yh2237/UtauTTS/internal/g2p"
 	"github.com/yh2237/UtauTTS/internal/g2p/en"
 	"github.com/yh2237/UtauTTS/internal/g2p/es"
+	_ "github.com/yh2237/UtauTTS/internal/g2p/ja"
 	"github.com/yh2237/UtauTTS/internal/g2p/zh"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
@@ -17,10 +20,14 @@ func TestApproximatePhonemizer(t *testing.T) {
 	}
 	chinese := func(reading string) (linguistics.Utterance, error) { return zh.Parse("", reading, nil) }
 	spanish := func(text string) (linguistics.Utterance, error) { return es.Parse(text, "", nil) }
+	japanese := func(reading string) (linguistics.Utterance, error) {
+		return g2p.Analyze(context.Background(), linguistics.LanguageJapanese, g2p.Input{Reading: reading, Phonemizer: linguistics.PhonemizerJapaneseApproximate})
+	}
 	const (
-		kana    = "あ,い,う,え,お,か,く,さ,す,た,て,てぃ,と,ど,ほ,は,ふ,ら,ろ,ん,きゅ,わ,しゃ,a い,a ん,o う,e ん"
-		arpabet = "- hh,hh ah,ah l,l ow,ow -,- s,s t,t r,r ay,ay k,k -"
-		pinyin  = "- ni,ni,hao,i h,ka,ma,na,lo,a m,a l,o R"
+		kana              = "あ,い,う,え,お,か,く,さ,す,た,て,てぃ,と,ど,ほ,は,ふ,ら,ろ,ん,きゅ,わ,しゃ,a い,a ん,o う,e ん"
+		arpabet           = "- hh,hh ah,ah l,l ow,ow -,- s,s t,t r,r ay,ay k,k -"
+		pinyin            = "- ni,ni,hao,i h,ka,ma,na,lo,a m,a l,o R"
+		japaneseOnSpanish = "- ki,ki,to,i t,sa,ma,a m,su,a s,s -,o -"
 	)
 	for _, tc := range []struct {
 		name, id, suggested, aliases, reading, want string
@@ -32,6 +39,9 @@ func TestApproximatePhonemizer(t *testing.T) {
 		{"recorded transitions", linguistics.PhonemizerEnglishApproximate, linguistics.PhonemizerEnglish, arpabet, "HH AH0 L OW1", "- hh [hh ah] | ah l [l ow] ow -", english},
 		{"English r beside l", linguistics.PhonemizerEnglishApproximate, linguistics.PhonemizerSpanish, "ra,la,wa,a l,a r,ka", "R AA1 L", "[ra] a l", english},
 		{"Spanish on pinyin", linguistics.PhonemizerSpanishApproximate, linguistics.PhonemizerChinese, pinyin, "malo", "[ma] | a l [lo] o R", spanish},
+		{"Japanese geminate and long vowel", linguistics.PhonemizerJapaneseApproximate, linguistics.PhonemizerSpanish, japaneseOnSpanish, "キットー", "[- ki] | [i t] | [to] | [o -]", japanese},
+		{"Japanese moraic nasal", linguistics.PhonemizerJapaneseApproximate, linguistics.PhonemizerSpanish, japaneseOnSpanish, "サンマ", "[sa] | [a m] | [ma]", japanese},
+		{"Japanese devoiced ending", linguistics.PhonemizerJapaneseApproximate, linguistics.PhonemizerSpanish, japaneseOnSpanish, "マス", "[ma] | [a s] s -", japanese},
 	} {
 		utterance, err := tc.parse(tc.reading)
 		if err != nil {

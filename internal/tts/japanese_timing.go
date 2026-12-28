@@ -29,6 +29,15 @@ func (japaneseProfile) TimingTarget(cfg Config) (render.TimingTarget, error) {
 }
 
 func japaneseMorae(p *plan.Plan, preutterancesMS []float64) []speechtiming.Mora {
+	if p.PhoneAligned() {
+		var morae []speechtiming.Mora
+		for i, mora := range p.Morae {
+			if timing := p.MoraTimings[i]; !mora.Pause {
+				morae = append(morae, speechtiming.Mora{Text: mora.Text, NoteStartMS: timing.StartMS, DurationMS: timing.DurationMS})
+			}
+		}
+		return morae
+	}
 	transition := map[int]float64{}
 	for _, unit := range p.Units {
 		if unit.Role == "transition" && !unit.Silent {

@@ -41,6 +41,9 @@ func (analyzer) Analyze(ctx context.Context, input g2p.Input) (linguistics.Utter
 	if err != nil {
 		return linguistics.Utterance{}, err
 	}
+	if linguistics.Approximate(input.Phonemizer) {
+		addPhones(morae)
+	}
 	return linguistics.Utterance{
 		Language:   linguistics.LanguageJapanese,
 		Phonemizer: input.Phonemizer,

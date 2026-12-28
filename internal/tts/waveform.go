@@ -35,7 +35,7 @@ func planWaveform(cfg Config, utterance linguistics.Utterance) (waveformPlan, er
 
 func predictWaveform(cfg Config, utterance linguistics.Utterance) (waveformPlan, error) {
 	start := time.Now()
-	result := waveformPlan{profile: languageProfileFor(utterance.Language)}
+	result := waveformPlan{profile: languageProfileFor(utterance.Language, utterance.Phonemizer)}
 	var err error
 	if result.prosody, err = resolveProsodyModelForProfile(cfg, result.profile); err != nil {
 		return result, fmt.Errorf("load prosody model: %w", err)

@@ -33,10 +33,13 @@ type languageProfile interface {
 	PitchDetails(cfg Config, synthesisPlan *plan.Plan) []render.PitchDetail
 }
 
-func languageProfileFor(language string) languageProfile {
+func languageProfileFor(language, phonemizer string) languageProfile {
 	normalized := linguistics.NormalizeLanguage(language)
 	switch normalized {
 	case linguistics.LanguageJapanese:
+		if linguistics.Approximate(phonemizer) {
+			return japaneseApproximateProfile{}
+		}
 		return japaneseProfile{}
 	case linguistics.LanguageEnglish:
 		return englishProfile{}

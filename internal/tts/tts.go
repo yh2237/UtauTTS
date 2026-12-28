@@ -330,7 +330,7 @@ func applyAliasProfileForLanguage(bank *voicebank.Bank, cfg *Config, language st
 	enhanced := false
 	switch policy {
 	case voicebank.AliasPolicyAuto:
-		if aliasProfileIsJapanese(language, bank) && bank != nil && bank.RecommendCVVCEnhanced() {
+		if aliasProfileIsJapanese(language, bank) && !linguistics.Approximate(cfg.Phonemizer) && bank != nil && bank.RecommendCVVCEnhanced() {
 			cfg.AliasPolicy = voicebank.AliasPolicyCVVCPrefer
 			enhanced = true
 		}

@@ -73,6 +73,7 @@
     "main.language.pt": "葡萄牙语（巴西）",
     "main.phonemizer.auto": "自动",
     "main.phonemizer.jaKana": "日语假名",
+    "main.phonemizer.jaApprox": "日语 近似",
     "main.phonemizer.enArpasing": "英语 ARPAsing",
     "main.phonemizer.enDelta": "英语 Delta CVVC",
     "main.phonemizer.enVccv": "英语 Cz VCCV",
