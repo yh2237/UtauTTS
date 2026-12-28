@@ -16,6 +16,7 @@ type AliasHints struct {
 	Endings              [][]string
 	EndingPhones         [][]string `json:",omitempty"`
 	MainFirstAvailable   bool       `json:",omitempty"`
+	Covered              bool       `json:",omitempty"`
 
 	MainSpans       []PhoneSpan   `json:",omitempty"`
 	TransitionSpans []PhoneSpan   `json:",omitempty"`

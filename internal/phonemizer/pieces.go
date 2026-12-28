@@ -46,4 +46,13 @@ func assignPieces(hints []voicebank.AliasHints, morae []linguistics.Mora, pieces
 			h.Endings, h.EndingSpans, h.EndingPhones = append(h.Endings, piece.names), append(h.EndingSpans, spans), append(h.EndingPhones, nil)
 		}
 	}
+	for i := range hints {
+		h := &hints[i]
+		if last := len(h.Onsets) - 1; !filled[i] && last >= 0 {
+			h.Main, h.MainSpans, h.MainFirstAvailable = h.Onsets[last], h.OnsetSpans[last], true
+			h.Onsets, h.OnsetSpans = h.Onsets[:last], h.OnsetSpans[:last]
+		} else if !filled[i] {
+			h.Covered = true
+		}
+	}
 }

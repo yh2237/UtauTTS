@@ -1,8 +1,6 @@
 package plan
 
 import (
-	"fmt"
-
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/oto"
 	"github.com/yh2237/UtauTTS/internal/prosody"
@@ -169,7 +167,8 @@ func (cfg Config) phraseUnits(bank *voicebank.Bank, morae []linguistics.Mora, se
 		mora := morae[position]
 		selection, ok := selections[position]
 		if !ok {
-			return nil, fmt.Errorf("selection missing for mora %q at position %d", mora.Text, position)
+			count += len(mora.Phones)
+			continue
 		}
 		vowel = count + onsetPhones(mora)
 		for index := range selection.Onsets {

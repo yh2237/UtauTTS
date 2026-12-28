@@ -39,11 +39,23 @@ func (p approximatePhonemizer) ID() string       { return p.id }
 func (p approximatePhonemizer) Language() string { return p.language }
 
 type speechSound struct {
-	ipa     string
-	phone   int
-	part    float64
-	nucleus bool
-	coda    bool
+	ipa        string
+	phone, end int
+	part       float64
+	nucleus    bool
+	coda       bool
+	moraic     bool
+	split      phoneSounds
+	variant    string
+	variance   float64
+}
+
+func (s speechSound) distance(target string) float64 {
+	distance := phonetics.Distance(s.ipa, target)
+	if s.variant != "" {
+		distance = min(distance, phonetics.Distance(s.variant, target)+s.variance)
+	}
+	return distance
 }
 
 func (p approximatePhonemizer) Aliases(utterance linguistics.Utterance, config voicebank.AliasConfig) ([]voicebank.AliasHints, error) {
@@ -160,7 +172,7 @@ func (s *unitSelector) pieces(sounds []speechSound) ([]aliasPiece, error) {
 	for i, sound := range sounds {
 		distance[i] = make([]float64, len(s.sounds))
 		for j, target := range s.sounds {
-			distance[i][j] = phonetics.Distance(sound.ipa, target)
+			distance[i][j] = sound.distance(target)
 			if phonetics.IsVowel(sound.ipa) && sound.part > 0 {
 				distance[i][j] *= offglideShare
 			}
@@ -270,6 +282,9 @@ func (s *unitSelector) extend(best [][]unitStep, sounds []speechSound, distance 
 		}
 		cost += distance[source][ids[used-1]]
 		offglide := sounds[source].part > 0 && phonetics.IsVowel(sounds[source].ipa)
+		if used > 1 && source > 0 && sounds[source-1].moraic && vowelLike(unit.Sounds[used-1]) {
+			return
+		}
 		if (sounds[source].coda || offglide) && used-1 < unit.Boundary {
 			cost += resyllabified
 		}
@@ -357,10 +372,10 @@ func (s *unitSelector) trace(best [][]unitStep, sounds []speechSound) ([]aliasPi
 	var pieces []aliasPiece
 	if step := best[n][tail]; !s.units[step.unit].End {
 		if at := s.ending(step); at >= 0 {
-			last := sounds[n-1].phone
-			piece := aliasPiece{names: s.units[at].Aliases, first: last, boundary: last + 1, last: last, release: true}
+			first, last := sounds[n-1].phone, sounds[n-1].end
+			piece := aliasPiece{names: s.units[at].Aliases, first: first, boundary: last + 1, last: last, release: true}
 			if phonetics.HasBurst(s.sounds[tail]) {
-				piece.boundary, piece.part = last, consonantRelease
+				piece.boundary, piece.part = first, consonantRelease
 			}
 			pieces = append(pieces, piece)
 		}
@@ -387,7 +402,7 @@ func (s *unitSelector) ending(step unitStep) int {
 func (s *unitSelector) piece(step unitStep, sounds []speechSound) aliasPiece {
 	unit := s.units[step.unit]
 	phone := func(i int) speechSound { return sounds[min(len(sounds)-1, max(0, step.first+i))] }
-	first, last := phone(0).phone, sounds[step.last].phone
+	first, last := phone(0).phone, sounds[step.last].end
 	if unit.Boundary > unit.Context {
 		first = phone(unit.Context).phone
 	}

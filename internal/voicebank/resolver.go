@@ -135,6 +135,11 @@ func (b *Bank) candidateLayersDiagnostic(morae []linguistics.Mora, cfg ResolveCo
 			phraseStart = true
 			continue
 		}
+		if position < len(aliases) && aliases[position].Covered {
+			layers = append(layers, nil)
+			previousVowel, phraseStart = mora.Vowel, false
+			continue
+		}
 		candidates, failure := search.positionCandidates(position, mora, aliasesAt(aliases, position), previousVowel, phraseStart)
 		if failure != nil {
 			if missing == nil {

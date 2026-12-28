@@ -12,7 +12,7 @@ type phoneSounds []string
 
 func appendSounds(sounds []speechSound, phone int, nucleus bool, ipa ...string) []speechSound {
 	for i, symbol := range ipa {
-		sounds = append(sounds, speechSound{ipa: symbol, phone: phone, part: float64(i) / float64(len(ipa)), nucleus: nucleus && i == 0})
+		sounds = append(sounds, speechSound{ipa: symbol, phone: phone, end: phone, part: float64(i) / float64(len(ipa)), nucleus: nucleus && i == 0})
 	}
 	return sounds
 }
@@ -180,19 +180,31 @@ func (s *unitSelector) adapt(sounds []speechSound) []speechSound {
 	liquids := missing("l") && missing("ɹ")
 	var result []speechSound
 	for i, sound := range sounds {
-		split := splitSounds[sound.ipa]
+		split := sound.split
+		if split == nil {
+			split = splitSounds[sound.ipa]
+		}
 		switch plain, nasal := strings.CutSuffix(sound.ipa, "\u0303"); {
 		case nasal && !nasalVowels:
 			sound.ipa = plain
 			last := i+1 == len(sounds) || !phonetics.IsNasalVowel(sounds[i+1].ipa) && !phonetics.IsNasal(sounds[i+1].ipa)
 			result = append(result, sound)
 			if last {
-				result = append(result, speechSound{ipa: "ŋ", phone: sound.phone, part: (1 + sound.part) / 2})
+				result = append(result, speechSound{ipa: "ŋ", phone: sound.phone, end: sound.end, part: (1 + sound.part) / 2})
 			}
 		case sound.ipa == "ɹ" && liquids:
 			sound.ipa = "w"
 			result = append(result, sound)
 		case split != nil && missing(sound.ipa):
+			if len(split) == 1 {
+				sound.ipa = split[0]
+				result = append(result, sound)
+				continue
+			}
+			if sound.end > sound.phone {
+				result = append(result, speechSound{ipa: split[0], phone: sound.phone, end: sound.end - 1}, speechSound{ipa: split[1], phone: sound.end, end: sound.end})
+				continue
+			}
 			result = appendSounds(result, sound.phone, sound.nucleus, split...)
 		default:
 			result = append(result, sound)
