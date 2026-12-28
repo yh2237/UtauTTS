@@ -15,9 +15,10 @@ import (
 	"github.com/yh2237/UtauTTS/internal/midi"
 	"github.com/yh2237/UtauTTS/internal/pan"
 
-	"github.com/yh2237/UtauTTS/internal/render/base"
-	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"github.com/yh2237/audiodsp/wav"
+
+	"github.com/yh2237/UtauTTS/internal/flags"
+	"github.com/yh2237/UtauTTS/internal/render/base"
 )
 
 func (r *Renderer) Info() base.RendererInfo {

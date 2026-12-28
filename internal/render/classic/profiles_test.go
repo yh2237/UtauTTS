@@ -5,7 +5,7 @@ package classic
 import (
 	"testing"
 
-	"github.com/yh2237/UtauTTS/internal/render/flags"
+	"github.com/yh2237/UtauTTS/internal/flags"
 )
 
 func TestMoresamplerProfileSplitsEb(t *testing.T) {

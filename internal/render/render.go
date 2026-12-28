@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/yh2237/UtauTTS/internal/flags"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render/base"
-	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 )

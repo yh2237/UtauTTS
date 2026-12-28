@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"math"
 
-	"github.com/yh2237/UtauTTS/internal/render/flags"
+	"github.com/yh2237/UtauTTS/internal/flags"
 )
 
 // 発話内の原音1つだけに適用する。otoや録音は変更しない。

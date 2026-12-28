@@ -5,10 +5,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/yh2237/UtauTTS/internal/plan"
-	"github.com/yh2237/UtauTTS/internal/render/flags"
-	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 	"github.com/yh2237/audiodsp/wav"
+
+	"github.com/yh2237/UtauTTS/internal/flags"
+	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 )
 
 type RendererInfo struct {

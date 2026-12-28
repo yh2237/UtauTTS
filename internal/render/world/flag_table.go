@@ -3,7 +3,7 @@ package world
 import (
 	"math"
 
-	"github.com/yh2237/UtauTTS/internal/render/flags"
+	"github.com/yh2237/UtauTTS/internal/flags"
 	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
 

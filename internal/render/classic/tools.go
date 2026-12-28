@@ -8,8 +8,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/yh2237/UtauTTS/internal/flags"
 	"github.com/yh2237/UtauTTS/internal/render/base"
-	"github.com/yh2237/UtauTTS/internal/render/flags"
 )
 
 type (

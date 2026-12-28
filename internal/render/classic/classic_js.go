@@ -4,10 +4,11 @@ package classic
 
 import (
 	"errors"
+
 	"github.com/yh2237/audiodsp/wav"
 
+	"github.com/yh2237/UtauTTS/internal/flags"
 	"github.com/yh2237/UtauTTS/internal/render/base"
-	"github.com/yh2237/UtauTTS/internal/render/flags"
 )
 
 var errUnsupported = errors.New("classic renderer is not supported on web/wasm")

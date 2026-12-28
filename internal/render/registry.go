@@ -3,9 +3,9 @@ package render
 import (
 	"sync"
 
+	"github.com/yh2237/UtauTTS/internal/flags"
 	"github.com/yh2237/UtauTTS/internal/render/base"
 	"github.com/yh2237/UtauTTS/internal/render/classic"
-	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"github.com/yh2237/UtauTTS/internal/render/world"
 )
 

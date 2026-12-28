@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/yh2237/UtauTTS/internal/render/flags"
+	"github.com/yh2237/UtauTTS/internal/flags"
 )
 
 func primary(flag, name, abbr, group string, minV, maxV, defV float64, source string) flags.Descriptor {

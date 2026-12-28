@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yh2237/UtauTTS/internal/flags"
 	"github.com/yh2237/UtauTTS/internal/render/base"
-	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 	"github.com/yh2237/UtauTTS/internal/wavfile"
 	"github.com/yh2237/UtauTTS/internal/worldrender"

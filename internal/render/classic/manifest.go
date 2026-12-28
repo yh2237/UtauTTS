@@ -9,8 +9,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/yh2237/UtauTTS/internal/render/flags"
 	"gopkg.in/yaml.v3"
+
+	"github.com/yh2237/UtauTTS/internal/flags"
 )
 
 type openUtauExpression struct {
