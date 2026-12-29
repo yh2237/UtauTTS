@@ -67,6 +67,28 @@ QString Backend::localFilePath(const QUrl &url) const {
     }
     return QDir::toNativeSeparators(QDir::cleanPath(path));
 }
+QVariantMap Backend::sidecarRequest(const QString &wavPath, bool writeText, bool writeLab) const {
+    return {
+        {"wav_path", wavPath},
+        {"text", m_previewText},
+        {"lab", m_previewLab},
+        {"encoding", m_exportTextEncoding},
+        {"write_text", writeText},
+        {"write_lab", writeLab},
+    };
+}
+
+bool Backend::writeSidecars(const QString &wavPath, bool writeText, bool writeLab) {
+    try {
+        call("writeSidecars", sidecarRequest(wavPath, writeText, writeLab));
+        return true;
+    } catch (const std::exception &exception) {
+        setError(tr("付随するTXT／LABファイルを保存できませんでした: %1")
+                     .arg(QString::fromUtf8(exception.what())));
+        return false;
+    }
+}
+
 bool Backend::savePreviewAndroid(const QUrl &destination, bool withSidecars) {
     const bool writeText = withSidecars || m_exportTextWithWav;
     const bool writeLab = withSidecars || m_exportLabWithWav;
@@ -88,22 +110,12 @@ bool Backend::savePreviewAndroid(const QUrl &destination, bool withSidecars) {
     if (writeText || writeLab) {
         QTemporaryDir sidecarDirectory;
         const QString sidecarBase = sidecarDirectory.filePath(QStringLiteral("sidecar"));
-        try {
-            if (!sidecarDirectory.isValid())
-                throw std::runtime_error(sidecarDirectory.errorString().toStdString());
-            call("writeSidecars", QVariantMap{
-                {"wav_path", sidecarBase + QStringLiteral(".wav")},
-                {"text", m_previewText},
-                {"lab", m_previewLab},
-                {"encoding", m_exportTextEncoding},
-                {"write_text", writeText},
-                {"write_lab", writeLab},
-            });
-        } catch (const std::exception &exception) {
-            setError(tr("付随するTXT／LABファイルを保存できませんでした: %1")
-                         .arg(QString::fromUtf8(exception.what())));
+        if (!sidecarDirectory.isValid()) {
+            setError(tr("付随するTXT／LABファイルを保存できませんでした: %1").arg(sidecarDirectory.errorString()));
             return false;
         }
+        if (!writeSidecars(sidecarBase + QStringLiteral(".wav"), writeText, writeLab))
+            return false;
         const QString savedBase = QFileInfo(location.isEmpty() ? name : location).completeBaseName();
         const auto publishSidecar = [&](const QString &suffix) {
             const QString path = sidecarBase + suffix;
@@ -149,14 +161,7 @@ bool Backend::savePreview(const QUrl &destination, bool withSidecars) {
         if (writeText || writeLab) {
             const QString sidecarBase = m_previewPath.left(m_previewPath.lastIndexOf('.'));
             const QString downloadBase = name.left(name.lastIndexOf('.'));
-            callAsync("writeSidecars", QVariantMap{
-                {"wav_path", m_previewPath},
-                {"text", m_previewText},
-                {"lab", m_previewLab},
-                {"encoding", m_exportTextEncoding},
-                {"write_text", writeText},
-                {"write_lab", writeLab},
-            }, [this, name, writeText, writeLab, sidecarBase, downloadBase](const QVariantMap &result) {
+            callAsync("writeSidecars", sidecarRequest(m_previewPath, writeText, writeLab), [this, name, writeText, writeLab, sidecarBase, downloadBase](const QVariantMap &result) {
                 QString error;
                 if (result.contains("_error")) {
                     error = translateEngineError(result.value("_error").toString());
@@ -221,22 +226,8 @@ bool Backend::savePreview(const QUrl &destination, bool withSidecars) {
         setError(tr("WAVを保存できませんでした"));
         return false;
     }
-    if (writeText || writeLab) {
-        try {
-            call("writeSidecars", QVariantMap{
-                {"wav_path", destination.toLocalFile()},
-                {"text", m_previewText},
-                {"lab", m_previewLab},
-                {"encoding", m_exportTextEncoding},
-                {"write_text", writeText},
-                {"write_lab", writeLab},
-            });
-        } catch (const std::exception &exception) {
-            setError(tr("付随するTXT／LABファイルを保存できませんでした: %1")
-                         .arg(QString::fromUtf8(exception.what())));
-            return false;
-        }
-    }
+    if ((writeText || writeLab) && !writeSidecars(destination.toLocalFile(), writeText, writeLab))
+        return false;
     setError({});
     return true;
 }
@@ -293,14 +284,7 @@ bool Backend::addPreviewToBatchArchive(const QString &fileName, bool withSidecar
     const QString downloadBase = name.left(name.lastIndexOf('.'));
     const quint64 generation = m_batchArchiveGeneration;
     ++m_batchArchivePending;
-    callAsync("writeSidecars", QVariantMap{
-        {"wav_path", m_previewPath},
-        {"text", m_previewText},
-        {"lab", m_previewLab},
-        {"encoding", m_exportTextEncoding},
-        {"write_text", writeText},
-        {"write_lab", writeLab},
-    }, [this, generation, writeText, writeLab, sidecarBase, downloadBase](const QVariantMap &result) {
+    callAsync("writeSidecars", sidecarRequest(m_previewPath, writeText, writeLab), [this, generation, writeText, writeLab, sidecarBase, downloadBase](const QVariantMap &result) {
         if (generation != m_batchArchiveGeneration)
             return;
         if (result.contains("_error")) {

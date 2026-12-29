@@ -439,6 +439,8 @@ private:
     void pollFilePick();
     void finishFilePick(const QString &result);
     bool savePreviewAndroid(const QUrl &destination, bool withSidecars);
+    QVariantMap sidecarRequest(const QString &wavPath, bool writeText, bool writeLab) const;
+    bool writeSidecars(const QString &wavPath, bool writeText, bool writeLab);
     QTimer *m_filePickTimer = nullptr;
     QString m_filePickKind;
 };
