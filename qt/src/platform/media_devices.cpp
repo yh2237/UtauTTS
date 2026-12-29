@@ -4,19 +4,28 @@
 #include <QMediaDevices>
 
 struct MediaDevices::Impl {
+    explicit Impl(MediaDevices *owner) : owner(owner) {}
+    MediaDevices *owner;
     QList<QAudioDevice> devices;
     QAudioDevice defaultDevice;
-    bool loaded = false;
+    std::unique_ptr<QMediaDevices> monitor;
     void load() {
-        if (loaded)
+        if (monitor)
             return;
-        loaded = true;
+        monitor = std::make_unique<QMediaDevices>();
+        QObject::connect(monitor.get(), &QMediaDevices::audioOutputsChanged, owner, [this] {
+            read();
+            emit owner->audioOutputsChanged();
+        });
+        read();
+    }
+    void read() {
         devices = QMediaDevices::audioOutputs();
         defaultDevice = QMediaDevices::defaultAudioOutput();
     }
 };
 
-MediaDevices::MediaDevices(QObject *parent) : QObject(parent), m_impl(std::make_unique<Impl>()) {}
+MediaDevices::MediaDevices(QObject *parent) : QObject(parent), m_impl(std::make_unique<Impl>(this)) {}
 MediaDevices::~MediaDevices() = default;
 QVariantList MediaDevices::audioOutputs() const {
     m_impl->load();
