@@ -250,6 +250,23 @@ func TestRunUpdatesMacOSPackage(t *testing.T) {
 	}
 }
 
+func TestRunKeepsBackupThatCouldNotBeRestored(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "UtauTTS")
+	old := target + ".old"
+	writeTestFile(t, filepath.Join(target, "utautts.exe"), "old")
+	writeTestFile(t, filepath.Join(old, "voice", "bank", "oto.ini"), "user-voice")
+	if err := keepBackup(old); err == nil {
+		t.Fatal("the kept backup was not reported")
+	}
+	zipPath := makeZip(t, map[string]string{"utautts.exe": "new"})
+	if err := run(target, "", zipPath, false, 0, "test", nil, false); err == nil {
+		t.Fatal("expected the update to refuse the kept backup")
+	}
+	if data, err := os.ReadFile(filepath.Join(old, "voice", "bank", "oto.ini")); err != nil || string(data) != "user-voice" {
+		t.Fatalf("backup = %q, %v", data, err)
+	}
+}
+
 func TestNormalizeStageRejectsUnknownLayout(t *testing.T) {
 	stage := filepath.Join(t.TempDir(), "stage")
 	writeTestFile(t, filepath.Join(stage, "random.txt"), "junk")

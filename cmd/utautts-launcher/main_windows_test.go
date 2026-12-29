@@ -21,6 +21,26 @@ func TestUpdateBlockedWithoutLock(t *testing.T) {
 	}
 }
 
+func TestRemoveOldInstallBackupKeepsUnrestoredFiles(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "UtauTTS")
+	kept := filepath.Join(root+".old", "voice", "oto.ini")
+	if err := os.MkdirAll(filepath.Dir(kept), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(kept, []byte("voice"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := updatelock.MarkRestoreFailed(root + ".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeOldInstallBackup(root); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatalf("unrestored file was removed: %v", err)
+	}
+}
+
 func TestLockStateActive(t *testing.T) {
 	now := time.Now()
 	tests := []struct {

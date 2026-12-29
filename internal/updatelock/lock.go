@@ -18,6 +18,17 @@ const Suffix = ".update-lock.json"
 
 const fallbackPrefix = "utautts-update-lock-"
 
+const restoreFailedMarker = ".utautts-restore-failed"
+
+func MarkRestoreFailed(backup string) error {
+	return os.WriteFile(filepath.Join(backup, restoreFailedMarker), nil, 0o644)
+}
+
+func RestoreFailed(backup string) bool {
+	_, err := os.Stat(filepath.Join(backup, restoreFailedMarker))
+	return err == nil
+}
+
 type State struct {
 	Version    string    `json:"version,omitempty"`
 	StartedAt  time.Time `json:"started_at"`

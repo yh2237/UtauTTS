@@ -38,6 +38,9 @@ func main() {
 
 func removeOldInstallBackup(root string) error {
 	old := filepath.Clean(root) + ".old"
+	if updatelock.RestoreFailed(old) {
+		return nil
+	}
 	var lastErr error
 	for attempt := 0; attempt < 40; attempt++ {
 		if err := os.RemoveAll(old); err != nil {

@@ -172,6 +172,9 @@ func run(target, url, zipPath string, staged bool, pid int, version string, pres
 
 	stage := target + ".stage"
 	old := target + ".old"
+	if updatelock.RestoreFailed(old) {
+		return fmt.Errorf("files of a previous install remain in %s; move them away before updating", old)
+	}
 
 	downloaded := !staged && zipPath == ""
 	keepStage := false
@@ -266,7 +269,8 @@ func replaceInstall(target, stage, old string) error {
 	if err := os.Rename(target, old); err == nil {
 		if err := os.Rename(stage, target); err != nil {
 			if restoreErr := os.Rename(old, target); restoreErr != nil {
-				return errors.Join(fmt.Errorf("move new install into place: %w", err), fmt.Errorf("restore old install: %w", restoreErr))
+				return errors.Join(fmt.Errorf("move new install into place: %w", err),
+					fmt.Errorf("restore old install: %w", restoreErr), keepBackup(old))
 			}
 			return fmt.Errorf("move new install into place: %w", err)
 		}
@@ -277,6 +281,13 @@ func replaceInstall(target, stage, old string) error {
 		logf("install directory cannot be renamed (%v); replacing its contents", err)
 	}
 	return replaceInstallContents(target, stage, old)
+}
+
+func keepBackup(old string) error {
+	if err := updatelock.MarkRestoreFailed(old); err != nil {
+		return fmt.Errorf("mark %s as kept: %w", old, err)
+	}
+	return fmt.Errorf("files of the previous install remain in %s", old)
 }
 
 func replaceInstallContents(target, stage, old string) error {
@@ -309,6 +320,8 @@ func replaceInstallContents(target, stage, old string) error {
 		}
 		if len(failures) == 0 {
 			_ = os.Remove(old)
+		} else {
+			failures = append(failures, keepBackup(old))
 		}
 		return errors.Join(append([]error{cause}, failures...)...)
 	}
