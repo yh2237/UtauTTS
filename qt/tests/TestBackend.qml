@@ -13,6 +13,7 @@ QtObject {
     property int parameterWidth: 268
     property string audioOutputDeviceId: ""
     property string error: ""
+    property string settingsError: ""
     property var voicebanks: []
     property var models: []
     property var languages: [

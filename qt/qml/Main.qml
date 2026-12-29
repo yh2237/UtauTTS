@@ -694,6 +694,11 @@ ApplicationWindow {
             Qt.callLater(window.applySynthesisSettings);
         }
 
+        function onSettingsErrorChanged() {
+            if (window.appBackend.settingsError.length)
+                window.showStatusNotice(window.appBackend.settingsError);
+        }
+
         function onAudioOutputSettingsChanged() {
             window.applyAudioOutputDevice();
         }
