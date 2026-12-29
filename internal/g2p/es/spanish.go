@@ -1,12 +1,9 @@
 package es
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"unicode"
-
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/yh2237/UtauTTS/internal/g2p"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -20,48 +17,16 @@ const (
 	esSecondary = linguistics.SyllableSecondaryStress
 )
 
-type analyzer struct{}
-
-func init() {
-	g2p.Register(analyzer{})
+var analyzer = g2p.SyllableAnalyzer{
+	Code: linguistics.LanguageSpanish, NormalizeText: Normalize, Tokens: spanishTokens,
+	Word: spanishWordReading, AcrossWords: esAssimilateAcrossWords, Phones: syllablePhones,
 }
 
-func (analyzer) Language() string { return linguistics.LanguageSpanish }
-func (analyzer) Normalize(text string) string {
-	return Normalize(text)
-}
-
-func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utterance, error) {
-	utterance, err := Parse(input.Text, input.Reading, input.Dictionary)
-	utterance.Phonemizer = input.Phonemizer
-	return utterance, err
-}
+func init() { g2p.Register(analyzer) }
 
 // Parseは文または読みからスペイン語の共通中間表現を返す。
 func Parse(text, reading string, dictionary map[string]string) (linguistics.Utterance, error) {
-	if strings.TrimSpace(reading) == "" {
-		var err error
-		reading, err = SpanishReading(text, dictionary)
-		if err != nil {
-			return linguistics.Utterance{}, err
-		}
-	}
-	morae, _, err := linguistics.ParseSyllableReading(reading, linguistics.LanguageSpanish)
-	if err != nil {
-		return linguistics.Utterance{}, err
-	}
-	for i := range morae {
-		if !morae[i].Pause {
-			morae[i].Phones = syllablePhones(morae[i])
-		}
-	}
-	return linguistics.Utterance{
-		Language:   linguistics.LanguageSpanish,
-		Phonemizer: linguistics.PhonemizerSpanish,
-		Text:       text,
-		Reading:    reading,
-		Morae:      morae,
-	}, nil
+	return analyzer.Parse(text, reading, dictionary)
 }
 
 // esNucleusRunesは音節の核になる記号（I=ai、W=au、A=eiはmisakiの二重母音）。
@@ -89,88 +54,39 @@ var esWordExceptions = map[string]string{
 	"pizza":  "pˈit.sa", "pizzas": "pˈit.sas", "pizzería": "pit.se.ɾˈi.a",
 }
 
-type syllableToken struct {
-	word    string
-	pause   string
-	spelled bool
-}
-
-// SpanishReadingは文をスペイン語の読みにする。dictionaryの語（小文字）は、その読みを使う。
-func SpanishReading(text string, dictionary map[string]string) (string, error) {
-	text = Normalize(text)
-	tokens := spanishTokens(text)
-	words := 0
-	for _, token := range tokens {
-		if token.word != "" {
-			words++
-		}
+func spanishWordReading(token g2p.SyllableToken, previous string, inSentence bool) (string, error) {
+	word := token.Word
+	if value := esWordExceptions[word]; value != "" {
+		return value, nil
 	}
-	if words == 0 {
-		return "", fmt.Errorf("no Spanish words in %q", text)
+	parse := spanishWord
+	if token.Spelled {
+		parse = spelledSyllables
 	}
-	var fields []string
-	// prevは直前の音（語や記号をまたいで、閉鎖音か摩擦音かを決める）。
-	prev := ""
-	for _, token := range tokens {
-		if token.pause != "" {
-			if len(fields) > 0 {
-				fields = append(fields, token.pause)
-			}
-			prev = ""
-			continue
-		}
-		if value := dictionary[token.word]; value != "" {
-			fields = append(fields, value)
-			prev = esLastPhone(value)
-			continue
-		}
-		if value, ok := g2p.ForeignReading(linguistics.LanguageSpanish, token.word); ok {
-			fields = append(fields, value)
-			prev = esLastPhone(value)
-			continue
-		}
-		if value := esWordExceptions[token.word]; value != "" {
-			fields = append(fields, value)
-			prev = esLastPhone(value)
-			continue
-		}
-		if token.spelled {
-			parsed, err := spelledSyllables(token.word)
-			if err != nil {
-				return "", err
-			}
-			value := esRender(parsed, prev)
-			fields = append(fields, value)
-			prev = esLastPhone(value)
-			continue
-		}
-		parsed, err := spanishWord(token.word)
-		if err != nil {
-			return "", err
-		}
-		if words > 1 {
+	syllables, err := parse(word)
+	if err != nil {
+		return "", err
+	}
+	if !token.Spelled {
+		if inSentence {
 			switch {
-			case esUnstressed[token.word]:
-				for i := range parsed {
-					parsed[i].stress = 0
+			case esUnstressed[word]:
+				for i := range syllables {
+					syllables[i].stress = 0
 				}
-			case esSecondaryWords[token.word]:
-				for i := range parsed {
-					if parsed[i].stress == 1 {
-						parsed[i].stress = 2
+			case esSecondaryWords[word]:
+				for i := range syllables {
+					if syllables[i].stress == 1 {
+						syllables[i].stress = 2
 					}
 				}
 			}
 		}
-		if token.word == "y" {
-			parsed[0].stress = 0
+		if word == "y" {
+			syllables[0].stress = 0
 		}
-		text := esRender(parsed, prev)
-		fields = append(fields, text)
-		prev = esLastPhone(text)
 	}
-	esAssimilateAcrossWords(fields)
-	return strings.Join(fields, " "), nil
+	return esRender(syllables, esLastPhone(previous)), nil
 }
 
 // esAssimilateAcrossWordsは、語末のnを次の語の頭の音に合わせる（un beso → ˈum bˈeso、un gato → ˈuŋ ɡˈato）。jの前では同化しない。
@@ -207,56 +123,21 @@ func esLastPhone(reading string) string {
 	return string(runes[len(runes)-1])
 }
 
-func spanishTokens(text string) []syllableToken {
-	text = norm.NFC.String(text)
-	mixedCase := strings.ToUpper(text) != text
-	var tokens []syllableToken
-	var word strings.Builder
-	flush := func() {
-		if word.Len() > 0 {
-			tokens = append(tokens, syllableToken{word: strings.ToLower(word.String()), spelled: spelledOut(word.String(), mixedCase)})
-			word.Reset()
-		}
-	}
-	for _, r := range text {
-		switch {
-		case unicode.IsLetter(r):
-			word.WriteRune(r)
-		case r == '\'' || r == '’':
-		case unicode.IsDigit(r):
-			word.WriteRune(r)
-		default:
-			flush()
-			pause := linguistics.SyllablePauseSymbol(r)
-			if strings.ContainsRune("—–()[]", r) {
-				pause = ","
-			}
-			if pause == "" {
-				continue
-			}
-			if last := len(tokens) - 1; last >= 0 && tokens[last].pause != "" {
-				if tokens[last].pause == "," {
-					tokens[last].pause = pause
-				}
-				continue
-			}
-			tokens = append(tokens, syllableToken{pause: pause})
-		}
-	}
-	flush()
-	var expanded []syllableToken
+func spanishTokens(text string) []g2p.SyllableToken {
+	tokens := g2p.SplitSyllableTokens(text, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }, spelledOut)
+	var expanded []g2p.SyllableToken
 	for i, token := range tokens {
-		if token.word != "" && strings.IndexFunc(token.word, unicode.IsDigit) >= 0 {
-			next := ""
-			if i+1 < len(tokens) {
-				next = tokens[i+1].word
-			}
-			for _, number := range strings.Fields(spanishCount(token.word, next)) {
-				expanded = append(expanded, syllableToken{word: number})
-			}
+		if strings.IndexFunc(token.Word, unicode.IsDigit) < 0 {
+			expanded = append(expanded, token)
 			continue
 		}
-		expanded = append(expanded, token)
+		next := ""
+		if i+1 < len(tokens) {
+			next = tokens[i+1].Word
+		}
+		for _, number := range strings.Fields(spanishCount(token.Word, next)) {
+			expanded = append(expanded, g2p.SyllableToken{Word: number})
+		}
 	}
 	return expanded
 }

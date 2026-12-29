@@ -28,7 +28,7 @@ func TestPortugueseReadingMatchesKokoroPhonemes(t *testing.T) {
 		"O avião sai às oito horas.":      "u ˌa.vi.ˈɐ̃ʊ̃ sˈI aːz ˈoɪ.tw ˈɔ.ɾæs .",
 	}
 	for text, want := range cases {
-		got, err := PortugueseReading(text, nil)
+		got, err := analyzer.Reading(text, nil)
 		if err != nil {
 			t.Fatalf("%q: %v", text, err)
 		}

@@ -4,6 +4,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/yh2237/UtauTTS/internal/g2p"
 )
 
 var (
@@ -44,7 +46,7 @@ func Normalize(text string) string {
 	})
 	text = ptPercentPattern.ReplaceAllStringFunc(text, func(match string) string {
 		parts := ptPercentPattern.FindStringSubmatch(match)
-		return ptPercentWords(parts[1])
+		return ptNumberTokenWords(parts[1]) + " por cento"
 	})
 	text = ptTimePattern.ReplaceAllStringFunc(text, func(match string) string {
 		parts := ptTimePattern.FindStringSubmatch(match)
@@ -118,9 +120,9 @@ func ptFeminine(words string) string {
 func ptNumberTokenWords(token string) string {
 	negative := strings.HasPrefix(token, "-")
 	token = strings.TrimPrefix(token, "-")
-	integer, fraction, decimal := splitPtNumber(token)
+	integer, fraction := g2p.SplitDecimalComma(token)
 	words := ptNumberWords(integer)
-	if decimal && fraction != "" {
+	if fraction != "" {
 		words += " vírgula " + ptFractionWords(fraction)
 	}
 	if negative {
@@ -129,24 +131,10 @@ func ptNumberTokenWords(token string) string {
 	return words
 }
 
-func ptPercentWords(token string) string {
-	negative := strings.HasPrefix(token, "-")
-	token = strings.TrimPrefix(token, "-")
-	integer, fraction, decimal := splitPtNumber(token)
-	words := ptNumberWords(integer)
-	if decimal && fraction != "" {
-		words += " vírgula " + ptFractionWords(fraction)
-	}
-	if negative {
-		words = "menos " + words
-	}
-	return words + " por cento"
-}
-
 func ptCurrencyWords(symbol, amount string) string {
 	negative := strings.HasPrefix(amount, "-")
 	amount = strings.TrimPrefix(amount, "-")
-	integer, fraction, _ := splitPtNumber(amount)
+	integer, fraction := g2p.SplitDecimalComma(amount)
 	singular, plural := "real", "reais"
 	switch strings.ToUpper(symbol) {
 	case "US$":
@@ -199,27 +187,6 @@ func ptCentsWords(fraction string) string {
 		return ""
 	}
 	return ptNumberWords(value) + " centavos"
-}
-
-// splitPtNumberは数字を整数部と小数部へ分ける。ブラジル式の「1.234,56」と
-// 小数点だけの「3.5」の両方を受ける。
-func splitPtNumber(token string) (integer, fraction string, decimal bool) {
-	token = strings.TrimSpace(token)
-	switch {
-	case strings.Contains(token, ","):
-		parts := strings.SplitN(token, ",", 2)
-		return strings.ReplaceAll(parts[0], ".", ""), parts[1], true
-	case strings.Count(token, ".") > 1:
-		return strings.ReplaceAll(token, ".", ""), "", false
-	case strings.Contains(token, "."):
-		parts := strings.SplitN(token, ".", 2)
-		if len(parts[1]) == 3 && len(parts[0]) <= 3 {
-			return parts[0] + parts[1], "", false
-		}
-		return parts[0], parts[1], true
-	default:
-		return token, "", false
-	}
 }
 
 func ptFractionWords(fraction string) string {

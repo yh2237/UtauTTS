@@ -55,7 +55,7 @@ func syllablePhones(mora linguistics.Mora) []linguistics.Phone {
 				add("j\u0303", "coda")
 			}
 		default:
-			for _, symbol := range []rune(symbols) {
+			for _, symbol := range symbols {
 				switch {
 				case symbol == tilde:
 					nasalize()

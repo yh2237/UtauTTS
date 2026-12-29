@@ -3,6 +3,8 @@ package es
 import (
 	"regexp"
 	"strings"
+
+	"github.com/yh2237/UtauTTS/internal/g2p"
 )
 
 var (
@@ -24,7 +26,7 @@ var esMeasures = map[string][2]string{
 
 // Normalizeは、スペイン語の通貨記号・小数・割合を語にする。
 func Normalize(text string) string {
-	text = expandAbbreviations(text)
+	text = abbreviations.Expand(text)
 	text = esCurrencyPrefix.ReplaceAllStringFunc(text, func(match string) string {
 		parts := esCurrencyPrefix.FindStringSubmatch(match)
 		return spanishCurrencyWords(parts[1], parts[2])
@@ -66,7 +68,7 @@ func Normalize(text string) string {
 }
 
 func spanishCurrencyWords(symbol, amount string) string {
-	integer, fraction, _ := splitSpanishAmount(amount)
+	integer, fraction := g2p.SplitDecimalComma(amount)
 	singular, plural, centsName := "euro", "euros", "céntimos"
 	switch strings.ToUpper(symbol) {
 	case "US$", "$":
@@ -106,27 +108,9 @@ func spanishCents(fraction string) string {
 }
 
 func spanishAmountIsOne(amount string) bool {
-	integer, fraction, _ := splitSpanishAmount(amount)
+	integer, fraction := g2p.SplitDecimalComma(amount)
 	if strings.TrimLeft(integer, "0") != "1" {
 		return false
 	}
 	return strings.Trim(fraction, "0") == ""
-}
-
-func splitSpanishAmount(token string) (integer, fraction string, decimal bool) {
-	switch {
-	case strings.Contains(token, ","):
-		parts := strings.SplitN(token, ",", 2)
-		return strings.ReplaceAll(parts[0], ".", ""), parts[1], true
-	case strings.Count(token, ".") > 1:
-		return strings.ReplaceAll(token, ".", ""), "", false
-	case strings.Contains(token, "."):
-		parts := strings.SplitN(token, ".", 2)
-		if len(parts[1]) == 3 && len(parts[0]) <= 3 {
-			return parts[0] + parts[1], "", false
-		}
-		return parts[0], parts[1], true
-	default:
-		return token, "", false
-	}
 }

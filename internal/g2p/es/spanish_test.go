@@ -29,7 +29,7 @@ func TestSpanishReadingMatchesKokoroPhonemes(t *testing.T) {
 		"examen":                "ek.sˈa.men",
 	}
 	for text, want := range cases {
-		got, err := SpanishReading(text, nil)
+		got, err := analyzer.Reading(text, nil)
 		if err != nil {
 			t.Fatalf("%q: %v", text, err)
 		}

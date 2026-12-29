@@ -1,12 +1,9 @@
 package pt
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"unicode"
-
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/yh2237/UtauTTS/internal/g2p"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -16,59 +13,21 @@ import (
 // 記号はmisakiがespeak-ng（pt-br）の出力を直したものに合わせる。
 
 const (
-	esPrimary   = linguistics.SyllablePrimaryStress
-	esSecondary = linguistics.SyllableSecondaryStress
+	ptPrimary   = linguistics.SyllablePrimaryStress
+	ptSecondary = linguistics.SyllableSecondaryStress
 )
 
-type syllableToken struct {
-	word     string
-	spelled  bool
-	pause    string
-	joinNext bool
+var analyzer = g2p.SyllableAnalyzer{
+	Code: linguistics.LanguagePortuguese, NormalizeText: Normalize, Tokens: ptTokens,
+	Word: ptWordReading, AcrossWords: ptAcrossWords, Phones: syllablePhones,
+	JoinHyphenated: true,
 }
 
-type analyzer struct{}
-
-func init() {
-	g2p.Register(analyzer{})
-}
-
-func (analyzer) Language() string { return linguistics.LanguagePortuguese }
-func (analyzer) Normalize(text string) string {
-	return Normalize(text)
-}
-
-func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utterance, error) {
-	utterance, err := Parse(input.Text, input.Reading, input.Dictionary)
-	utterance.Phonemizer = input.Phonemizer
-	return utterance, err
-}
+func init() { g2p.Register(analyzer) }
 
 // Parseは文または読みからポルトガル語の共通中間表現を返す。
 func Parse(text, reading string, dictionary map[string]string) (linguistics.Utterance, error) {
-	if strings.TrimSpace(reading) == "" {
-		var err error
-		reading, err = PortugueseReading(text, dictionary)
-		if err != nil {
-			return linguistics.Utterance{}, err
-		}
-	}
-	morae, _, err := linguistics.ParseSyllableReading(reading, linguistics.LanguagePortuguese)
-	if err != nil {
-		return linguistics.Utterance{}, err
-	}
-	for i := range morae {
-		if !morae[i].Pause {
-			morae[i].Phones = syllablePhones(morae[i])
-		}
-	}
-	return linguistics.Utterance{
-		Language:   linguistics.LanguagePortuguese,
-		Phonemizer: linguistics.PhonemizerPortuguese,
-		Text:       text,
-		Reading:    reading,
-		Morae:      morae,
-	}, nil
+	return analyzer.Parse(text, reading, dictionary)
 }
 
 // ptUnstressedは、2語以上の文で強勢を置かない機能語。
@@ -99,55 +58,9 @@ var ptSecondaryWords = map[string]bool{
 	"sua": true, "suas": true, "numa": true, "tenho": true, "neste": true, "nesta": true,
 }
 
-// PortugueseReadingは文をポルトガル語の読みにする。dictionaryの語（小文字）は、その読みを使う。
-func PortugueseReading(text string, dictionary map[string]string) (string, error) {
-	text = Normalize(text)
-	tokens := ptTokens(text)
-	words := 0
-	for _, token := range tokens {
-		if token.word != "" {
-			words++
-		}
-	}
-	if words == 0 {
-		return "", fmt.Errorf("no Portuguese words in %q", text)
-	}
-	var fields []string
-	join := false
-	for _, token := range tokens {
-		if token.pause != "" {
-			if len(fields) > 0 {
-				fields = append(fields, token.pause)
-			}
-			join = false
-			continue
-		}
-		text, err := ptWordReading(token, dictionary, words > 1)
-		if err != nil {
-			return "", err
-		}
-		if join && len(fields) > 0 {
-			// ハイフンでつないだ語は1語として読む（arco-íris → ˈaɾ.kʊ.ˈi.ɾis）。
-			fields[len(fields)-1] += "." + text
-		} else {
-			fields = append(fields, text)
-		}
-		join = token.joinNext
-	}
-	ptAcrossWords(fields)
-	return strings.Join(fields, " "), nil
-}
-
-// ptWordReadingは1語の読みを返す。inSentenceなら機能語の強勢を弱める。
-func ptWordReading(token syllableToken, dictionary map[string]string, inSentence bool) (string, error) {
-	word := token.word
-	if value := dictionary[word]; value != "" {
-		return value, nil
-	}
-	if value, ok := g2p.ForeignReading(linguistics.LanguagePortuguese, word); ok {
-		return value, nil
-	}
-	if token.spelled {
+func ptWordReading(token g2p.SyllableToken, _ string, inSentence bool) (string, error) {
+	word := token.Word
+	if token.Spelled {
 		syllables, err := spelledSyllables(word)
 		if err != nil {
 			return "", err
@@ -179,45 +92,8 @@ func ptWordReading(token syllableToken, dictionary map[string]string, inSentence
 	return ptRender(syllables), nil
 }
 
-func ptTokens(text string) []syllableToken {
-	text = norm.NFC.String(text)
-	mixedCase := strings.ToUpper(text) != text
-	var tokens []syllableToken
-	var word strings.Builder
-	flush := func() {
-		if word.Len() > 0 {
-			tokens = append(tokens, syllableToken{word: strings.ToLower(word.String()), spelled: spelledOut(word.String(), mixedCase)})
-			word.Reset()
-		}
-	}
-	for _, r := range text {
-		switch {
-		case unicode.IsLetter(r):
-			word.WriteRune(r)
-		case r == '-' && word.Len() > 0:
-			flush()
-			tokens[len(tokens)-1].joinNext = true
-		case r == '\'' || r == '’':
-		default:
-			flush()
-			pause := linguistics.SyllablePauseSymbol(r)
-			if strings.ContainsRune("—–()[]", r) {
-				pause = ","
-			}
-			if pause == "" {
-				continue
-			}
-			if last := len(tokens) - 1; last >= 0 && tokens[last].pause != "" {
-				if tokens[last].pause == "," {
-					tokens[last].pause = pause
-				}
-				continue
-			}
-			tokens = append(tokens, syllableToken{pause: pause})
-		}
-	}
-	flush()
-	return tokens
+func ptTokens(text string) []g2p.SyllableToken {
+	return g2p.SplitSyllableTokens(text, unicode.IsLetter, spelledOut)
 }
 
 type ptPhone struct {
@@ -684,9 +560,9 @@ func ptRender(syllables []ptSyllable) string {
 		b.WriteString(glides)
 		switch syllable.stress {
 		case 1:
-			b.WriteString(esPrimary)
+			b.WriteString(ptPrimary)
 		case 2:
-			b.WriteString(esSecondary)
+			b.WriteString(ptSecondary)
 		}
 		b.WriteString(vowel)
 		for i, phone := range syllable.coda {
@@ -880,7 +756,7 @@ func ptAcrossWords(fields []string) {
 		if linguistics.IsSyllablePause(fields[i+1]) {
 			continue
 		}
-		next := []rune(strings.NewReplacer(esPrimary, "", esSecondary, "").Replace(fields[i+1]))
+		next := []rune(strings.NewReplacer(ptPrimary, "", ptSecondary, "").Replace(fields[i+1]))
 		if len(next) == 0 {
 			continue
 		}
@@ -891,7 +767,7 @@ func ptAcrossWords(fields []string) {
 			fields[i] = strings.TrimSuffix(fields[i], "s") + "z"
 		case strings.HasSuffix(fields[i], "r") && vowelNext:
 			fields[i] = strings.TrimSuffix(fields[i], "r") + "ɾ"
-		case strings.HasSuffix(fields[i], "ʊ") && vowelNext && strings.ContainsAny(fields[i], esPrimary+esSecondary) &&
+		case strings.HasSuffix(fields[i], "ʊ") && vowelNext && strings.ContainsAny(fields[i], ptPrimary+ptSecondary) &&
 			!strings.ContainsAny(string([]rune(fields[i])[len([]rune(fields[i]))-2]), "aeiouɛɔA"):
 			fields[i] = strings.TrimSuffix(fields[i], "ʊ") + "w"
 		case fields[i] == "ʊ" && vowelNext:
