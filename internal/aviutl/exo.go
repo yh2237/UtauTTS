@@ -40,10 +40,7 @@ func WriteExo(path string, wavPaths []string, frameRate int) error {
 		if header.SampleRate <= 0 || header.Channels <= 0 {
 			return fmt.Errorf("read %s: invalid WAV metadata", wavPath)
 		}
-		frames := int(float64(header.Frames) * float64(frameRate) / float64(header.SampleRate))
-		if frames <= 0 {
-			frames = 1
-		}
+		frames := max(1, (header.Frames*frameRate+header.SampleRate-1)/header.SampleRate)
 		clips = append(clips, clip{path: filepath.Clean(wavPath), frames: frames})
 		totalFrames += frames
 	}

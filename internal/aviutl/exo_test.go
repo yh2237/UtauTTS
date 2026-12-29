@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/text/encoding/japanese"
@@ -67,6 +68,22 @@ func TestWriteExoMatchesAviUtlAudioLayout(t *testing.T) {
 				t.Fatalf("exo layout mismatch:\n--- got ---\n%s\n--- want ---\n%s", content, want)
 			}
 		})
+	}
+}
+
+func TestWriteExoKeepsPartialLastFrame(t *testing.T) {
+	dir := t.TempDir()
+	clip, output := filepath.Join(dir, "clip.wav"), filepath.Join(dir, "utautts.exo")
+	writeWAV(t, clip, 1000, 1001)
+	if err := WriteExo(output, []string{clip}, 30); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "start=1\nend=31\n") {
+		t.Fatalf("clip was cut at a frame boundary:\n%s", data)
 	}
 }
 
