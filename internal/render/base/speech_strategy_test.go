@@ -60,3 +60,16 @@ func TestPhoneLevelsStartStopsAfterTheClosure(t *testing.T) {
 		t.Fatalf("levels = %+v", levels)
 	}
 }
+
+func TestSingleCVVowelJoinAfterPause(t *testing.T) {
+	p := &plan.Plan{Phonemizer: linguistics.PhonemizerJapanese, SingleCV: true,
+		Morae: []linguistics.Mora{{Vowel: "a"}, {Pause: true}, {Vowel: "i"}, {Vowel: "u"}},
+		Units: []plan.Unit{{Role: "mora"}, {Role: "mora", Position: 2}, {Role: "mora", Position: 3}}}
+	builder := worldPlanner{plan: p, timing: &WorldPhrase{RenderPhrase: &RenderPhrase{}, Processing: make([]WorldPhone, 3)}, format: FormatProfileFor(p)}
+	phone := &RenderPhone{Timing: EffectiveTiming{PreutteranceMS: 20}}
+	for i, want := range []float64{0, 0, 20} {
+		if got := builder.speechTiming(i, phone, worldSpeechStrategy{singleCV: true}).TargetJoinMS; got != want {
+			t.Fatalf("unit %d joins at %v, want %v", i, got, want)
+		}
+	}
+}
