@@ -145,13 +145,19 @@ var cosines = sync.OnceValue(func() *[Bands][Bands]float64 {
 
 func Cepstrum(row []float64, from, to int) []float64 {
 	result := make([]float64, to-from)
-	for order := range result {
-		basis := &cosines()[from+order]
-		for band, v := range row {
-			result[order] += v * basis[band]
-		}
-	}
+	cepstrumInto(result, row, from)
 	return result
+}
+
+func cepstrumInto(dst, row []float64, from int) {
+	for order := range dst {
+		basis := &cosines()[from+order]
+		sum := 0.0
+		for band, v := range row {
+			sum += v * basis[band]
+		}
+		dst[order] = sum
+	}
 }
 
 func addCosines(row, coefficients []float64, from int) {
@@ -165,8 +171,10 @@ func addCosines(row, coefficients []float64, from int) {
 
 func lifted(envelope []float64, from, to int) []float64 {
 	result := make([]float64, len(envelope))
+	scratch := make([]float64, to-from)
 	for start := 0; start < len(envelope); start += Bands {
-		addCosines(result[start:start+Bands], Cepstrum(envelope[start:start+Bands], from, to), from)
+		cepstrumInto(scratch, envelope[start:start+Bands], from)
+		addCosines(result[start:start+Bands], scratch, from)
 	}
 	return result
 }

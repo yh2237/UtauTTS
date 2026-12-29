@@ -67,7 +67,9 @@ func TestEnglishMatchesPyTorch(t *testing.T) {
 	adaptation := &Adaptation{Voiced: fitTransform(frames[1]), Unvoiced: fitTransform(frames[0])}
 	var adapted []float64
 	for frame, input := range inputs {
-		adapted = append(adapted, adaptation.transform(track.Voiced[frame]).apply(input)[:len(fixture.Adapted[frame])]...)
+		var row [bankOrders]float64
+		adaptation.transform(track.Voiced[frame]).applyInto(row[:], input)
+		adapted = append(adapted, row[:len(fixture.Adapted[frame])]...)
 	}
 	compare("adaptation", adapted, fixture.Adapted, 0)
 }
