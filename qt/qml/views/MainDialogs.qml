@@ -190,80 +190,24 @@ Item {
         onAccepted: host.requestProjectLoad(selectedFile)
     }
 
-    Dialog {
+    UnsavedChangesDialog {
         id: closeWarningDialog
+        host: root.host
         title: host.translator.tr("main.closeConfirmTitle")
-        modal: true
-        width: Math.min(host.width - Theme.spacingXLarge * 2, Theme.dialogWidthWide)
-        anchors.centerIn: Overlay.overlay
-        closePolicy: Popup.CloseOnEscape
-        focus: true
-        onOpened: closeWarningCancelButton.forceActiveFocus()
-
-        contentItem: ColumnLayout {
-            spacing: Theme.spacingLarge
-
-            Label {
-                Layout.fillWidth: true
-                text: host.appBackend.busy || host.batchExportActive
-                      ? host.translator.tr("main.closeWhileBusy")
-                      : host.translator.tr("main.closeUnsaved")
-                wrapMode: Text.WordWrap
-            }
-
-            GridLayout {
-                Layout.fillWidth: true
-                columns: root.compact ? 1 : 4
-                columnSpacing: Theme.spacingMedium
-                rowSpacing: Theme.spacing
-
-                Item {
-                    visible: !root.compact
-                    Layout.fillWidth: true
-                }
-
-                Button {
-                    Layout.fillWidth: root.compact
-                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
-                    text: host.translator.tr("main.saveAndQuit")
-                    highlighted: enabled
-                    enabled: host.projectDirty && !host.appBackend.busy && !host.batchExportActive
-                    Keys.onReturnPressed: closeWarningDialog.close()
-                    Keys.onEnterPressed: closeWarningDialog.close()
-                    onClicked: {
-                        closeWarningDialog.close();
-                        host.closeAfterProjectSave = true;
-                        host.saveCurrentProject();
-                    }
-                }
-
-                Button {
-                    Layout.fillWidth: root.compact
-                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
-                    text: host.translator.tr("main.quitWithoutSaving")
-                    Keys.onReturnPressed: closeWarningDialog.close()
-                    Keys.onEnterPressed: closeWarningDialog.close()
-                    onClicked: {
-                        closeWarningDialog.close();
-                        host.quitWithoutWarning();
-                    }
-                }
-
-                Button {
-                    id: closeWarningCancelButton
-                    Layout.fillWidth: root.compact
-                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
-                    // EscとEnterは安全側の「中止」に割り当てる。
-                    focus: true
-                    text: host.translator.tr("common.cancel")
-                    Keys.onReturnPressed: closeWarningDialog.close()
-                    Keys.onEnterPressed: closeWarningDialog.close()
-                    onClicked: closeWarningDialog.close()
-                }
-            }
+        message: host.appBackend.busy || host.batchExportActive
+                 ? host.translator.tr("main.closeWhileBusy")
+                 : host.translator.tr("main.closeUnsaved")
+        saveText: host.translator.tr("main.saveAndQuit")
+        saveEnabled: host.projectDirty && !host.appBackend.busy && !host.batchExportActive
+        discardText: host.translator.tr("main.quitWithoutSaving")
+        onSaveRequested: {
+            close();
+            host.closeAfterProjectSave = true;
+            host.saveCurrentProject();
+        }
+        onDiscardRequested: {
+            close();
+            host.quitWithoutWarning();
         }
     }
 
@@ -292,73 +236,17 @@ Item {
         buttons: MessageDialog.Ok
     }
 
-    Dialog {
+    UnsavedChangesDialog {
         id: projectOpenWarningDialog
+        host: root.host
         title: host.translator.tr(host.pendingNewProject ? "main.projectNewConfirmTitle" : "main.projectOpenConfirmTitle")
-        modal: true
-        width: Math.min(host.width - Theme.spacingXLarge * 2, Theme.dialogWidthWide)
-        anchors.centerIn: Overlay.overlay
-        closePolicy: Popup.CloseOnEscape
-        focus: true
-        onOpened: projectOpenCancelButton.forceActiveFocus()
+        message: host.translator.tr(host.pendingNewProject ? "main.projectNewUnsaved" : "main.projectOpenUnsaved")
+        saveText: host.translator.tr(host.pendingNewProject ? "main.saveAndNew" : "main.saveAndOpen")
+        saveEnabled: !host.appBackend.busy && !host.batchExportActive
+        discardText: host.translator.tr(host.pendingNewProject ? "main.newWithoutSaving" : "main.openWithoutSaving")
+        onSaveRequested: host.saveAndContinueProjectLoad()
+        onDiscardRequested: host.finishPendingProjectLoad(true)
         onClosed: host.cancelPendingProjectLoad()
-
-        contentItem: ColumnLayout {
-            spacing: Theme.spacingLarge
-
-            Label {
-                Layout.fillWidth: true
-                text: host.translator.tr(host.pendingNewProject ? "main.projectNewUnsaved" : "main.projectOpenUnsaved")
-                wrapMode: Text.WordWrap
-            }
-
-            GridLayout {
-                Layout.fillWidth: true
-                columns: root.compact ? 1 : 4
-                columnSpacing: Theme.spacingMedium
-                rowSpacing: Theme.spacing
-
-                Item {
-                    visible: !root.compact
-                    Layout.fillWidth: true
-                }
-
-                Button {
-                    Layout.fillWidth: root.compact
-                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
-                    text: host.translator.tr(host.pendingNewProject ? "main.saveAndNew" : "main.saveAndOpen")
-                    highlighted: enabled
-                    enabled: !host.appBackend.busy && !host.batchExportActive
-                    Keys.onReturnPressed: projectOpenWarningDialog.close()
-                    Keys.onEnterPressed: projectOpenWarningDialog.close()
-                    onClicked: host.saveAndContinueProjectLoad()
-                }
-
-                Button {
-                    Layout.fillWidth: root.compact
-                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
-                    text: host.translator.tr(host.pendingNewProject ? "main.newWithoutSaving" : "main.openWithoutSaving")
-                    Keys.onReturnPressed: projectOpenWarningDialog.close()
-                    Keys.onEnterPressed: projectOpenWarningDialog.close()
-                    onClicked: host.finishPendingProjectLoad(true)
-                }
-
-                Button {
-                    id: projectOpenCancelButton
-                    Layout.fillWidth: root.compact
-                    Layout.preferredHeight: root.compact ? Theme.mobileControlHeight : implicitHeight
-                    font.pixelSize: root.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
-                    // EscとEnterは安全側の「中止」に割り当てる。
-                    focus: true
-                    text: host.translator.tr("common.cancel")
-                    Keys.onReturnPressed: projectOpenWarningDialog.close()
-                    Keys.onEnterPressed: projectOpenWarningDialog.close()
-                    onClicked: projectOpenWarningDialog.close()
-                }
-            }
-        }
     }
 
     Dialog {

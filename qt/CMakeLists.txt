@@ -149,6 +149,7 @@ qt_add_qml_module(utautts
         qml/views/MainDialogs.qml
         qml/views/MainMenuBar.qml
         qml/views/MobileChrome.qml
+        qml/views/UnsavedChangesDialog.qml
         qml/AppCore.qml
         qml/Theme.qml
         qml/UnitOverrides.js
