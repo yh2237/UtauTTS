@@ -521,72 +521,17 @@ type USTXTempo struct {
 }
 
 type USTXExpr struct {
-	Name         string   `yaml:"name"`
-	Abbr         string   `yaml:"abbr"`
-	Type         string   `yaml:"type"`
-	Min          float64  `yaml:"min"`
-	Max          float64  `yaml:"max"`
-	DefaultValue float64  `yaml:"default_value"`
-	IsFlag       bool     `yaml:"is_flag"`
-	Flag         string   `yaml:"flag,omitempty"`
-	Options      []string `yaml:"options,omitempty"`
+	Name         string    `yaml:"name"`
+	Abbr         string    `yaml:"abbr"`
+	Type         string    `yaml:"type"`
+	Min          float64   `yaml:"min"`
+	Max          float64   `yaml:"max"`
+	DefaultValue float64   `yaml:"default_value"`
+	IsFlag       bool      `yaml:"is_flag"`
+	Flag         string    `yaml:"flag,omitempty"`
+	Options      *[]string `yaml:"options,omitempty"`
 	// SkipOutputIfDefaultは既定値のノートでフラグを書かない（OpenUtauのskipOutputIfDefault）。
 	SkipOutputIfDefault bool `yaml:"skip_output_if_default,omitempty"`
-}
-
-// MarshalYAMLはOptions型の表情定義で空配列を省略せず options: [] を出力する。
-// OpenUtauはoptionsが欠落するとnullのまま読み込み、ピアノロール起動時にNullReferenceExceptionになる。
-func (e USTXExpr) MarshalYAML() (any, error) {
-	if e.Type == "Options" || e.Options != nil {
-		opts := e.Options
-		if opts == nil {
-			opts = []string{}
-		}
-		return struct {
-			Name                string   `yaml:"name"`
-			Abbr                string   `yaml:"abbr"`
-			Type                string   `yaml:"type"`
-			Min                 float64  `yaml:"min"`
-			Max                 float64  `yaml:"max"`
-			DefaultValue        float64  `yaml:"default_value"`
-			IsFlag              bool     `yaml:"is_flag"`
-			Flag                string   `yaml:"flag,omitempty"`
-			Options             []string `yaml:"options"`
-			SkipOutputIfDefault bool     `yaml:"skip_output_if_default,omitempty"`
-		}{
-			Name:                e.Name,
-			Abbr:                e.Abbr,
-			Type:                e.Type,
-			Min:                 e.Min,
-			Max:                 e.Max,
-			DefaultValue:        e.DefaultValue,
-			IsFlag:              e.IsFlag,
-			Flag:                e.Flag,
-			Options:             opts,
-			SkipOutputIfDefault: e.SkipOutputIfDefault,
-		}, nil
-	}
-	return struct {
-		Name                string  `yaml:"name"`
-		Abbr                string  `yaml:"abbr"`
-		Type                string  `yaml:"type"`
-		Min                 float64 `yaml:"min"`
-		Max                 float64 `yaml:"max"`
-		DefaultValue        float64 `yaml:"default_value"`
-		IsFlag              bool    `yaml:"is_flag"`
-		Flag                string  `yaml:"flag,omitempty"`
-		SkipOutputIfDefault bool    `yaml:"skip_output_if_default,omitempty"`
-	}{
-		Name:                e.Name,
-		Abbr:                e.Abbr,
-		Type:                e.Type,
-		Min:                 e.Min,
-		Max:                 e.Max,
-		DefaultValue:        e.DefaultValue,
-		IsFlag:              e.IsFlag,
-		Flag:                e.Flag,
-		SkipOutputIfDefault: e.SkipOutputIfDefault,
-	}, nil
 }
 
 type USTXTrack struct {
@@ -648,8 +593,8 @@ func defaultUSTXExpressions() map[string]USTXExpr {
 	return map[string]USTXExpr{
 		"dyn":  {Name: "dynamics (curve)", Abbr: "dyn", Type: "Curve", Min: -240, Max: 120, DefaultValue: 0},
 		"pitd": {Name: "pitch deviation (curve)", Abbr: "pitd", Type: "Curve", Min: -1200, Max: 1200, DefaultValue: 0},
-		"clr":  {Name: "voice color", Abbr: "clr", Type: "Options", Min: 0, Max: -1, DefaultValue: 0, Options: []string{}},
-		"eng":  {Name: "resampler engine", Abbr: "eng", Type: "Options", Min: 0, Max: 1, DefaultValue: 0, Options: []string{"", "worldline"}},
+		"clr":  {Name: "voice color", Abbr: "clr", Type: "Options", Min: 0, Max: -1, DefaultValue: 0, Options: &[]string{}},
+		"eng":  {Name: "resampler engine", Abbr: "eng", Type: "Options", Min: 0, Max: 1, DefaultValue: 0, Options: &[]string{"", "worldline"}},
 		"vel":  {Name: "velocity", Abbr: "vel", Type: "Numerical", Min: 0, Max: 200, DefaultValue: 100},
 		"vol":  {Name: "volume", Abbr: "vol", Type: "Numerical", Min: 0, Max: 200, DefaultValue: 100},
 		"atk":  {Name: "attack", Abbr: "atk", Type: "Numerical", Min: 0, Max: 200, DefaultValue: 100},

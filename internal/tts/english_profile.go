@@ -104,7 +104,3 @@ func isEnglishPhoneGranularity(morae []linguistics.Mora) bool {
 	}
 	return false
 }
-
-func isEnglishCodaMora(m linguistics.Mora) bool {
-	return len(m.Phones) == 1 && m.Phones[0].Role == "coda"
-}

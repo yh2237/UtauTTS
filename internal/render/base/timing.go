@@ -135,7 +135,7 @@ func NormalizePlanTiming(synthesisPlan *plan.Plan, unit plan.Unit, releaseMS flo
 	if synthesisPlan.SingleCV {
 		return normalizeSingleCVTiming(synthesisPlan, unit, timing, releaseMS)
 	}
-	if strings.EqualFold(strings.TrimSpace(unit.AliasKind), "VCV") {
+	if IsVCVUnit(unit) {
 		timing = normalizeVCVTiming(unit, timing, releaseMS)
 	}
 	timing.OverlapMS = OnsetOverlapMS(onsetSound(synthesisPlan, unit), timing.PreutteranceMS, timing.OverlapMS)
@@ -226,19 +226,11 @@ func normalizeVCVTiming(unit plan.Unit, timing EffectiveTiming, releaseMS float6
 		changed = true
 		warnings = append(warnings, "vcv-fixed-retimed")
 	}
-
-	scale := timing.Scale
-	if rawPreutterance > 0 {
-		scale = math.Min(scale, preutterance/rawPreutterance)
-	}
-	if scale <= 0 || math.IsNaN(scale) || math.IsInf(scale, 0) {
-		scale = 1
-	}
 	return EffectiveTiming{
 		PreutteranceMS: preutterance,
 		ConsonantMS:    targetFixed,
 		OverlapMS:      overlap,
-		Scale:          scale,
+		Scale:          retimedScale(timing.Scale, rawPreutterance, preutterance),
 		CVApplied:      changed,
 		CVWarnings:     uniqueTimingWarnings(warnings),
 	}
@@ -297,21 +289,24 @@ func normalizeSingleCVTiming(synthesisPlan *plan.Plan, unit plan.Unit, timing Ef
 	if math.Abs(targetFixed-unit.ConsonantMS) > 0.5 {
 		changed = true
 	}
-	scale := timing.Scale
-	if rawPreutterance > 0 {
-		scale = math.Min(scale, preutterance/rawPreutterance)
-	}
-	if scale <= 0 || math.IsNaN(scale) || math.IsInf(scale, 0) {
-		scale = 1
-	}
 	return EffectiveTiming{
 		PreutteranceMS: preutterance,
 		ConsonantMS:    targetFixed,
 		OverlapMS:      overlap,
-		Scale:          scale,
+		Scale:          retimedScale(timing.Scale, rawPreutterance, preutterance),
 		CVApplied:      changed,
 		CVWarnings:     uniqueTimingWarnings(warnings),
 	}
+}
+
+func retimedScale(scale, rawPreutterance, preutterance float64) float64 {
+	if rawPreutterance > 0 {
+		scale = math.Min(scale, preutterance/rawPreutterance)
+	}
+	if scale <= 0 || math.IsNaN(scale) || math.IsInf(scale, 0) {
+		return 1
+	}
+	return scale
 }
 
 func singleCVOnsetFadeInMS(synthesisPlan *plan.Plan, unit plan.Unit) float64 {

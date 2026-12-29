@@ -526,14 +526,6 @@ func (s *Service) ResolveModel(id string) (string, error) {
 	return model.Path, nil
 }
 
-func (s *Service) ModelAvailable(id string) bool {
-	if id == "" || id == "none" || s.catalog == nil {
-		return false
-	}
-	_, found := s.catalog.Model(id)
-	return found
-}
-
 // RetiredModelIDsは、保存済みのプロジェクトを読み直す側へ読み替えの表を渡す。
 // 読み替えるのはプロジェクトを持つGUIの役目なので、ここでは知らせるだけにする。
 func RetiredModelIDs() map[string]string {

@@ -17,10 +17,3 @@ var spanishSpelling = &syllableSpelling{
 	starts:     []string{"- ", "-"},
 	endings:    []string{" -", "-", " R"},
 }
-
-func spanishVowel(symbol string) string {
-	if names := spanishSpelling.vowels[symbol]; names != nil {
-		return names[0]
-	}
-	return ""
-}
