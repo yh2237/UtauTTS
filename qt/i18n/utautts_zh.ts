@@ -86,10 +86,6 @@ Developed by yh
         <translation>找不到已下载的更新文件。</translation>
     </message>
     <message>
-        <source>アップデーターを一時ディレクトリに配置できませんでした。</source>
-        <translation type="vanished">无法将更新程序放入临时目录。</translation>
-    </message>
-    <message>
         <location line="+24"/>
         <source>アップデーターへ実行権限を設定できませんでした。</source>
         <translation>无法为更新程序设置执行权限。</translation>
@@ -103,10 +99,6 @@ Developed by yh
         <location line="+14"/>
         <source>更新後の移行情報を保存できませんでした。</source>
         <translation>无法保存更新后的迁移信息。</translation>
-    </message>
-    <message>
-        <source>アップデーターを起動できませんでした。</source>
-        <translation type="vanished">无法启动更新程序。</translation>
     </message>
     <message>
         <source>Web版では設定フォルダを開けません</source>
@@ -310,17 +302,17 @@ Developed by yh
     <message>
         <location line="-292"/>
         <source>アップデータが同梱されていません。リリースページから手動で更新してください。</source>
-        <translation type="unfinished"></translation>
+        <translation>未附带更新程序。请从发布页手动更新。</translation>
     </message>
     <message>
         <location line="+20"/>
         <source>アップデータを一時ディレクトリに配置できませんでした。</source>
-        <translation type="unfinished"></translation>
+        <translation>无法将更新程序放入临时目录。</translation>
     </message>
     <message>
         <location line="+55"/>
         <source>アップデータを起動できませんでした。</source>
-        <translation type="unfinished"></translation>
+        <translation>无法启动更新程序。</translation>
     </message>
     <message>
         <location line="+251"/>

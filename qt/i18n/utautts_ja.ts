@@ -86,10 +86,6 @@ UTAUボイスバンクの原音接続に、学習ベースのイントネーシ�
         <translation>ダウンロードした更新ファイルが見つかりません。</translation>
     </message>
     <message>
-        <source>アップデーターを一時ディレクトリに配置できませんでした。</source>
-        <translation type="vanished">アップデーターを一時ディレクトリに配置できませんでした。</translation>
-    </message>
-    <message>
         <location line="+24"/>
         <source>アップデーターへ実行権限を設定できませんでした。</source>
         <translation>アップデーターへ実行権限を設定できませんでした。</translation>
@@ -103,10 +99,6 @@ UTAUボイスバンクの原音接続に、学習ベースのイントネーシ�
         <location line="+14"/>
         <source>更新後の移行情報を保存できませんでした。</source>
         <translation>更新後の移行情報を保存できませんでした。</translation>
-    </message>
-    <message>
-        <source>アップデーターを起動できませんでした。</source>
-        <translation type="vanished">アップデーターを起動できませんでした。</translation>
     </message>
     <message>
         <source>Web版では設定フォルダを開けません</source>
@@ -310,17 +302,17 @@ UTAUボイスバンクの原音接続に、学習ベースのイントネーシ�
     <message>
         <location line="-292"/>
         <source>アップデータが同梱されていません。リリースページから手動で更新してください。</source>
-        <translation type="unfinished"></translation>
+        <translation>アップデータが同梱されていません。リリースページから手動で更新してください。</translation>
     </message>
     <message>
         <location line="+20"/>
         <source>アップデータを一時ディレクトリに配置できませんでした。</source>
-        <translation type="unfinished"></translation>
+        <translation>アップデータを一時ディレクトリに配置できませんでした。</translation>
     </message>
     <message>
         <location line="+55"/>
         <source>アップデータを起動できませんでした。</source>
-        <translation type="unfinished"></translation>
+        <translation>アップデータを起動できませんでした。</translation>
     </message>
     <message>
         <location line="+251"/>

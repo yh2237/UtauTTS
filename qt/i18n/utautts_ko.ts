@@ -86,10 +86,6 @@ UTAU 음원의 원음 연결에 학습 기반 억양 조정을 적용한 TTS</tr
         <translation>다운로드한 업데이트 파일을 찾을 수 없습니다.</translation>
     </message>
     <message>
-        <source>アップデーターを一時ディレクトリに配置できませんでした。</source>
-        <translation type="vanished">업데이터를 임시 디렉터리에 배치하지 못했습니다.</translation>
-    </message>
-    <message>
         <location line="+24"/>
         <source>アップデーターへ実行権限を設定できませんでした。</source>
         <translation>업데이터에 실행 권한을 설정하지 못했습니다.</translation>
@@ -103,10 +99,6 @@ UTAU 음원의 원음 연결에 학습 기반 억양 조정을 적용한 TTS</tr
         <location line="+14"/>
         <source>更新後の移行情報を保存できませんでした。</source>
         <translation>업데이트 후 마이그레이션 정보를 저장하지 못했습니다.</translation>
-    </message>
-    <message>
-        <source>アップデーターを起動できませんでした。</source>
-        <translation type="vanished">업데이터를 실행하지 못했습니다.</translation>
     </message>
     <message>
         <source>Web版では設定フォルダを開けません</source>
@@ -310,17 +302,17 @@ UTAU 음원의 원음 연결에 학습 기반 억양 조정을 적용한 TTS</tr
     <message>
         <location line="-292"/>
         <source>アップデータが同梱されていません。リリースページから手動で更新してください。</source>
-        <translation type="unfinished"></translation>
+        <translation>업데이터가 포함되어 있지 않습니다. 릴리스 페이지에서 직접 업데이트하세요.</translation>
     </message>
     <message>
         <location line="+20"/>
         <source>アップデータを一時ディレクトリに配置できませんでした。</source>
-        <translation type="unfinished"></translation>
+        <translation>업데이터를 임시 디렉터리에 배치하지 못했습니다.</translation>
     </message>
     <message>
         <location line="+55"/>
         <source>アップデータを起動できませんでした。</source>
-        <translation type="unfinished"></translation>
+        <translation>업데이터를 실행하지 못했습니다.</translation>
     </message>
     <message>
         <location line="+251"/>

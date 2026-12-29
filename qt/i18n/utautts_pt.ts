@@ -86,10 +86,6 @@ Atualize manualmente pela página da versão ou tente novamente mais tarde.</tra
         <translation>O arquivo de atualização baixado não foi encontrado.</translation>
     </message>
     <message>
-        <source>アップデーターを一時ディレクトリに配置できませんでした。</source>
-        <translation type="vanished">Não foi possível colocar o atualizador no diretório temporário.</translation>
-    </message>
-    <message>
         <location line="+24"/>
         <source>アップデーターへ実行権限を設定できませんでした。</source>
         <translation>Não foi possível dar permissão de execução ao atualizador.</translation>
@@ -103,10 +99,6 @@ Atualize manualmente pela página da versão ou tente novamente mais tarde.</tra
         <location line="+14"/>
         <source>更新後の移行情報を保存できませんでした。</source>
         <translation>Não foi possível salvar as informações de migração pós-atualização.</translation>
-    </message>
-    <message>
-        <source>アップデーターを起動できませんでした。</source>
-        <translation type="vanished">Não foi possível iniciar o atualizador.</translation>
     </message>
     <message>
         <source>Web版では設定フォルダを開けません</source>
@@ -310,17 +302,17 @@ Atualize manualmente pela página da versão ou tente novamente mais tarde.</tra
     <message>
         <location line="-292"/>
         <source>アップデータが同梱されていません。リリースページから手動で更新してください。</source>
-        <translation type="unfinished"></translation>
+        <translation>O atualizador não está incluído. Atualize manualmente pela página da versão.</translation>
     </message>
     <message>
         <location line="+20"/>
         <source>アップデータを一時ディレクトリに配置できませんでした。</source>
-        <translation type="unfinished"></translation>
+        <translation>Não foi possível colocar o atualizador no diretório temporário.</translation>
     </message>
     <message>
         <location line="+55"/>
         <source>アップデータを起動できませんでした。</source>
-        <translation type="unfinished"></translation>
+        <translation>Não foi possível iniciar o atualizador.</translation>
     </message>
     <message>
         <location line="+251"/>

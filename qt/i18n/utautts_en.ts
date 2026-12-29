@@ -86,10 +86,6 @@ Update manually from the release page, or try again later.</translation>
         <translation>The downloaded update file was not found.</translation>
     </message>
     <message>
-        <source>アップデーターを一時ディレクトリに配置できませんでした。</source>
-        <translation type="vanished">Could not place the updater in the temporary directory.</translation>
-    </message>
-    <message>
         <location line="+24"/>
         <source>アップデーターへ実行権限を設定できませんでした。</source>
         <translation>Could not make the updater executable.</translation>
@@ -103,10 +99,6 @@ Update manually from the release page, or try again later.</translation>
         <location line="+14"/>
         <source>更新後の移行情報を保存できませんでした。</source>
         <translation>Could not save the post-update migration state.</translation>
-    </message>
-    <message>
-        <source>アップデーターを起動できませんでした。</source>
-        <translation type="vanished">Could not start the updater.</translation>
     </message>
     <message>
         <source>Web版では設定フォルダを開けません</source>
@@ -310,17 +302,17 @@ Update manually from the release page, or try again later.</translation>
     <message>
         <location line="-292"/>
         <source>アップデータが同梱されていません。リリースページから手動で更新してください。</source>
-        <translation type="unfinished"></translation>
+        <translation>The updater is not bundled. Update manually from the release page.</translation>
     </message>
     <message>
         <location line="+20"/>
         <source>アップデータを一時ディレクトリに配置できませんでした。</source>
-        <translation type="unfinished"></translation>
+        <translation>Could not place the updater in the temporary directory.</translation>
     </message>
     <message>
         <location line="+55"/>
         <source>アップデータを起動できませんでした。</source>
-        <translation type="unfinished"></translation>
+        <translation>Could not start the updater.</translation>
     </message>
     <message>
         <location line="+251"/>
