@@ -581,17 +581,25 @@ func validateStageSymlinks(stage string) error {
 	})
 }
 
+var packageExecutables = []string{
+	"utautts.exe",
+	"app/utautts-gui.exe",
+	"utautts",
+	"utautts.app/Contents/MacOS/utautts",
+}
+
 func packageLooksValid(dir string) bool {
-	for _, executable := range []string{
-		filepath.Join("app", "utautts-gui.exe"),
-		"utautts.exe",
-		"utautts",
-	} {
-		if info, err := os.Stat(filepath.Join(dir, executable)); err == nil && !info.IsDir() {
-			return true
+	return packageExecutable(dir) != ""
+}
+
+func packageExecutable(dir string) string {
+	for _, relative := range packageExecutables {
+		candidate := filepath.Join(dir, filepath.FromSlash(relative))
+		if fileExists(candidate) {
+			return candidate
 		}
 	}
-	return false
+	return ""
 }
 
 func preservePath(target, stage, rel string) error {
@@ -788,29 +796,7 @@ func sanitizeToken(value string) string {
 }
 
 func launchApp(target string) {
-	if runtime.GOOS == "darwin" {
-		app := filepath.Join(target, "UtauTTS.app")
-		launcher := filepath.Join(app, "Contents", "MacOS", "utautts")
-		if info, err := os.Stat(launcher); err == nil && !info.IsDir() {
-			command := exec.Command(launcher)
-			command.Dir = target
-			command.Env = append(os.Environ(), "UTAUTTS_UPDATE_RELAUNCH=1")
-			if err := command.Start(); err != nil {
-				logf("relaunch failed: %v", err)
-				return
-			}
-			logf("relaunched %s", app)
-			return
-		}
-	}
-	var launcher string
-	for _, relative := range []string{"utautts.exe", filepath.Join("app", "utautts-gui.exe"), "utautts"} {
-		candidate := filepath.Join(target, relative)
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			launcher = candidate
-			break
-		}
-	}
+	launcher := packageExecutable(target)
 	if launcher == "" {
 		logf("cannot relaunch: no GUI executable found under %s", target)
 		return

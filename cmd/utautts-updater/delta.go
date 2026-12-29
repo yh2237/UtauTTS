@@ -285,9 +285,8 @@ func packageRootPrefix(files []*zip.File) (string, error) {
 			names[name] = true
 		}
 	}
-	markers := []string{"app/utautts-gui.exe", "utautts.exe", "utautts"}
 	hasMarker := func(prefix string) bool {
-		for _, marker := range markers {
+		for _, marker := range packageExecutables {
 			if names[prefix+marker] {
 				return true
 			}

@@ -225,6 +225,31 @@ func TestLinkTreePreservesSymlinks(t *testing.T) {
 	}
 }
 
+func TestRunUpdatesMacOSPackage(t *testing.T) {
+	const executable = "utautts.app/Contents/MacOS/utautts"
+	target := filepath.Join(t.TempDir(), "UtauTTS")
+	writeTestFile(t, filepath.Join(target, filepath.FromSlash(executable)), "old")
+	writeTestFile(t, filepath.Join(target, "voice", "bank", "oto.ini"), "voice-data")
+	files := map[string]string{executable: "new", "README.md": "readme"}
+
+	server := serveZip(t, makeZip(t, files))
+	if err := prepareDelta(server.Client(), target, server.URL+"/download", []string{"voice"}, func(int64, int64) {}); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(target, "", "", true, 0, "test", []string{"voice"}, false); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{executable: "new", "voice/bank/oto.ini": "voice-data"} {
+		data, err := os.ReadFile(filepath.Join(target, filepath.FromSlash(name)))
+		if err != nil || string(data) != want {
+			t.Errorf("%s = %q, %v; want %q", name, data, err, want)
+		}
+	}
+	if got := packageExecutable(target); got != filepath.Join(target, filepath.FromSlash(executable)) {
+		t.Errorf("relaunch target = %q", got)
+	}
+}
+
 func TestNormalizeStageRejectsUnknownLayout(t *testing.T) {
 	stage := filepath.Join(t.TempDir(), "stage")
 	writeTestFile(t, filepath.Join(stage, "random.txt"), "junk")
