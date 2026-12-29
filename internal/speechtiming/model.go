@@ -209,7 +209,7 @@ func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tens
 	m.f0Context = context
 	if value := metadata["f0_scale"]; value != "" {
 		scale, err := strconv.ParseFloat(value, 64)
-		if err != nil || scale <= 0 {
+		if err != nil || math.IsNaN(scale) || math.IsInf(scale, 0) || scale <= 0 {
 			return fmt.Errorf("speech timing model: f0 scale %q", value)
 		}
 		m.f0Scale = scale

@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 )
 
@@ -91,5 +92,16 @@ func TestLoadTCNRejectsMismatchedBiasAndNormLengths(t *testing.T) {
 				t.Fatalf("short %s was accepted", name)
 			}
 		})
+	}
+}
+
+func TestLoadF0HeadRejectsInvalidScale(t *testing.T) {
+	get := func(string, int) (tensor, error) { return tensor{}, nil }
+	for _, scale := range []string{"NaN", "Inf", "0", "-1"} {
+		var model TCN
+		err := model.loadF0Head(map[string]string{"f0_context": "16", "f0_scale": scale}, get, 3)
+		if err == nil || !strings.Contains(err.Error(), "f0 scale") {
+			t.Fatalf("f0_scale=%q: %v", scale, err)
+		}
 	}
 }
