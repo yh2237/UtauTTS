@@ -29,7 +29,7 @@ func TestInputErrorsNameFieldAndExpected(t *testing.T) {
 		{"no voicebank", `{"method":"waveform-synthesis","language":"ja","reading":"あ"}`, "voicebank_id", "a registered voicebank ID from GET /api/voicebanks"},
 		{"mora duration", `{` + base + `,"mora_duration_ms":1001}`, "mora_duration_ms", "0..1000"},
 		{"mora duration below minimum", `{` + base + `,"mora_duration_ms":10}`, "mora_duration_ms", "0..1000"},
-		{"mora durations", `{` + base + `,"mora_durations_ms":[1001]}`, "mora_durations_ms", "each value 0..1000"},
+		{"mora durations", `{` + base + `,"mora_durations_ms":[3001]}`, "mora_durations_ms", "each value 0..3000"},
 		{"intonation", `{` + base + `,"intonation_strength":9}`, "intonation_strength", "0..8"},
 		{"unknown field", `{"unknown":1}`, "unknown", "a documented field"},
 		{"wrong type", `{"method":1}`, "method", "string"},

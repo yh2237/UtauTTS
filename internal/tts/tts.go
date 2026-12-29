@@ -263,7 +263,7 @@ func prepareUtterance(input Config, requireVoicebank bool) (cfg Config, utteranc
 	if len(utterance.Morae) == 0 {
 		return cfg, utterance, fmt.Errorf("no pronounceable morae in the input")
 	}
-	return cfg, utterance, nil
+	return cfg, utterance, validateMoraDurations(cfg.MoraDurationsMS, utterance.Morae)
 }
 
 func prepareSynthesis(input Config) (Config, linguistics.Utterance, error) {

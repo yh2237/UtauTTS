@@ -468,8 +468,8 @@ func validateSynthesisRequest(request SynthesisRequest) (int, error) {
 		return http.StatusRequestEntityTooLarge, invalidInput("mora_durations_ms", fmt.Sprintf("at most %d values", maxTextRunes), "mora duration settings contain too many values")
 	}
 	for _, duration := range request.MoraDurationsMS {
-		if duration < 0 || duration > 1000 {
-			return http.StatusBadRequest, invalidInput("mora_durations_ms", "each value 0..1000", "mora duration settings are outside the supported range")
+		if duration < 0 || duration > settings.MaxPauseDurationMS {
+			return http.StatusBadRequest, invalidInput("mora_durations_ms", fmt.Sprintf("each value 0..%d", settings.MaxPauseDurationMS), "mora duration settings are outside the supported range")
 		}
 	}
 	if request.IntonationStrength < 0 || request.IntonationStrength > settings.MaxIntonationStrength {

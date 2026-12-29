@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/settings"
 )
 
@@ -35,8 +36,8 @@ func validateConfig(cfg Config) error {
 		if math.IsNaN(duration) || math.IsInf(duration, 0) {
 			return fmt.Errorf("mora durations: value %d must be finite, got %v", index, duration)
 		}
-		if duration < 0 || duration > settings.MaxMoraDurationMS {
-			return fmt.Errorf("mora durations: value %d must be between 0 and %d, got %v", index, settings.MaxMoraDurationMS, duration)
+		if duration < 0 || duration > settings.MaxPauseDurationMS {
+			return fmt.Errorf("mora durations: value %d must be between 0 and %d, got %v", index, settings.MaxPauseDurationMS, duration)
 		}
 	}
 	const minMoraMS = float64(settings.MinMoraDurationMS)
@@ -65,6 +66,15 @@ func validateConfig(cfg Config) error {
 	}
 	if cfg.IntonationStrength < 0 || cfg.IntonationStrength > settings.MaxIntonationStrength {
 		return fmt.Errorf("intonation_strength must be between 0 and %.0f, got %v", settings.MaxIntonationStrength, cfg.IntonationStrength)
+	}
+	return nil
+}
+
+func validateMoraDurations(durations []float64, morae []linguistics.Mora) error {
+	for index := range min(len(durations), len(morae)) {
+		if !morae[index].Pause && durations[index] > settings.MaxMoraDurationMS {
+			return fmt.Errorf("mora durations: value %d must be between 0 and %d, got %v", index, settings.MaxMoraDurationMS, durations[index])
+		}
 	}
 	return nil
 }

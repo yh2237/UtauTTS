@@ -37,6 +37,22 @@ func TestValidateConfigAcceptsBoundaryValues(t *testing.T) {
 	}
 }
 
+func TestManualDurationLimitDependsOnPause(t *testing.T) {
+	for _, test := range []struct {
+		durations []float64
+		valid     bool
+	}{
+		{[]float64{settings.MaxMoraDurationMS, settings.MaxPauseDurationMS, 100}, true},
+		{[]float64{settings.MaxMoraDurationMS + 1}, false},
+		{[]float64{100, settings.MaxPauseDurationMS + 1}, false},
+	} {
+		_, err := PredictProsody(Config{Language: "ja", Reading: "あ、い", MoraDurationsMS: test.durations})
+		if (err == nil) != test.valid {
+			t.Errorf("durations %v: err = %v", test.durations, err)
+		}
+	}
+}
+
 func TestValidateConfigRejectsMoraDurationBelowSettingMinimum(t *testing.T) {
 	if err := validateConfig(Config{MoraDurationMS: 10}); err == nil {
 		t.Fatal("mora duration below the setting minimum was accepted")
