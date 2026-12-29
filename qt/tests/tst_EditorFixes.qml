@@ -241,6 +241,32 @@ Item {
                 compare(testBackend.analyzedIds.length, 1);
             }
 
+            function test_settingAndVoicebankChangesInvalidateAudio() {
+                appWindow.addUtterance(false);
+                const model = appWindow.utterancesModel;
+                setFields(0, {
+                    content: "a", reading: "ア", moraeJson: moraeJson(["ア"]), autoPointsJson: "[5]", modelId: "none"
+                });
+                appWindow.selectUtterance(0);
+                appWindow.metadataInitialized = true;
+                appWindow.projectDirty = false;
+                const changes = [
+                    () => testBackend.setSynthesisSetting("boundary_tone", false),
+                    () => testBackend.metadataChanged()
+                ];
+                for (const change of changes) {
+                    const revision = model.get(0).revision;
+                    appWindow.audioUtteranceId = model.get(0).utteranceId;
+                    appWindow.audioRevision = revision;
+                    change();
+                    tryVerify(() => model.get(0).revision > revision);
+                    compare(appWindow.audioUtteranceId, "");
+                    verify(!appWindow.projectDirty);
+                }
+                compare(model.get(0).autoPointsJson, "[]");
+                compare(model.get(0).reading, "ア");
+            }
+
             function test_audioFileNameFitsFileSystem() {
                 const item = { voicebankId: "", utteranceId: "1", content: "あ".repeat(300) + "😀" };
                 const name = appWindow.audioFileName(item);

@@ -52,6 +52,15 @@ function clearPlayback(ctx, stopQueue) {
     host.audioRevision = -1;
 }
 
+function invalidateAudio(ctx) {
+    const host = ctx.window;
+    if (host.batchExportActive)
+        return;
+    for (let index = 0; index < ctx.utterances.count; ++index)
+        host.markUtteranceDirty(index, false);
+    scheduleAutoPreview(ctx);
+}
+
 function startPlaybackQueue(ctx, startIndex) {
     const host = ctx.window;
     if (host.appBackend.busy || host.batchExportActive || host.playbackQueueActive)

@@ -612,6 +612,8 @@ ApplicationWindow {
                 dialogs.metadataReloadDialog.close();
             }
             const suppressDirty = !window.metadataInitialized;
+            if (window.metadataInitialized)
+                window.invalidateAudio();
             window.assignDefaultVoicebank(suppressDirty);
             window.assignDefaultSynthesisSettings(suppressDirty);
             window.metadataInitialized = true;
@@ -686,6 +688,10 @@ ApplicationWindow {
                 window.pendingUtteranceId = "";
                 window.pendingRevision = -1;
             }
+        }
+
+        function onSynthesisSettingsChanged() {
+            Qt.callLater(window.applySynthesisSettings);
         }
 
         function onAudioOutputSettingsChanged() {
@@ -1506,6 +1512,19 @@ ApplicationWindow {
 
     function clearPlayback(stopQueue) {
         SynthesisFlow.clearPlayback(window.synthesisContext, stopQueue);
+    }
+
+    function invalidateAudio() {
+        SynthesisFlow.invalidateAudio(window.synthesisContext);
+    }
+
+    function applySynthesisSettings() {
+        if (window.batchExportActive)
+            return;
+        for (let index = 0; index < utterances.count; ++index)
+            window.clearAutomaticProsody(index);
+        window.invalidateAudio();
+        window.requestMissingProsodyPreview(window.selectedIndex);
     }
 
     function assignDefaultVoicebank(suppressDirty) {
