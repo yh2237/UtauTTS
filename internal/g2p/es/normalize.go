@@ -2,6 +2,7 @@ package es
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/g2p"
@@ -15,6 +16,8 @@ var (
 	esGroupedPattern = regexp.MustCompile(`\b[0-9]{1,3}(?:[. \x{00a0}\x{202f}][0-9]{3})+\b`)
 	esPointPattern   = regexp.MustCompile(`([0-9]+)\.([0-9]+)`)
 	esTimePattern    = regexp.MustCompile(`\b([01]?[0-9]|2[0-3]):([0-5][0-9])\b`)
+	esDegreePattern  = regexp.MustCompile(`([0-9])\s*º\s*C\b`)
+	esOrdinalPattern = regexp.MustCompile(`([0-9]+(?:\.[0-9]{3})*)\.?([ºª]|er\b)`)
 	esUnitPattern    = regexp.MustCompile(`([0-9]+)\s*(km/h|km|kg|cm|mm|ml|°C|°|m|g)([^\pL]|$)`)
 )
 
@@ -26,7 +29,12 @@ var esMeasures = map[string][2]string{
 
 // Normalizeは、スペイン語の通貨記号・小数・割合を語にする。
 func Normalize(text string) string {
-	text = abbreviations.Expand(text)
+	text = esDegreePattern.ReplaceAllString(text, "$1 °C")
+	text = esOrdinalPattern.ReplaceAllStringFunc(text, func(match string) string {
+		parts := esOrdinalPattern.FindStringSubmatch(match)
+		return spanishOrdinal(parts[1], parts[2])
+	})
+	text = strings.NewReplacer("º", "o", "ª", "a").Replace(abbreviations.Expand(text))
 	text = esCurrencyPrefix.ReplaceAllStringFunc(text, func(match string) string {
 		parts := esCurrencyPrefix.FindStringSubmatch(match)
 		return spanishCurrencyWords(parts[1], parts[2])
@@ -65,6 +73,42 @@ func Normalize(text string) string {
 		return parts[1] + " por ciento"
 	})
 	return text
+}
+
+var (
+	esOrdinals    = strings.Fields("cero primero segundo tercero cuarto quinto sexto séptimo octavo noveno décimo undécimo duodécimo decimotercero decimocuarto decimoquinto decimosexto decimoséptimo decimoctavo decimonoveno")
+	esOrdinalTens = strings.Fields("cero décimo vigésimo trigésimo cuadragésimo quincuagésimo sexagésimo septuagésimo octogésimo nonagésimo")
+)
+
+func spanishOrdinal(digits, mark string) string {
+	n, err := strconv.Atoi(digits)
+	if err != nil || n >= 200 {
+		return digits
+	}
+	if n == 0 {
+		return digits + "°"
+	}
+	var words []string
+	if n >= 100 {
+		words = append(words, "centésimo")
+		n %= 100
+	}
+	if n >= 20 {
+		words = append(words, esOrdinalTens[n/10])
+		n %= 10
+	}
+	if n > 0 {
+		words = append(words, esOrdinals[n])
+	}
+	for i, word := range words {
+		switch {
+		case mark == "ª":
+			words[i] = strings.TrimSuffix(word, "o") + "a"
+		case mark == "er" && (word == "primero" || word == "tercero"):
+			words[i] = strings.TrimSuffix(word, "o")
+		}
+	}
+	return strings.Join(words, " ")
 }
 
 func spanishCurrencyWords(symbol, amount string) string {

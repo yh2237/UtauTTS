@@ -30,4 +30,6 @@ var esPhraseAbbreviations = []g2p.PhraseAbbreviation{
 	{Pattern: regexp.MustCompile(`([0-9]) ?[aA]\. ?[mM]\.`), Words: "${1} a eme"},
 	{Pattern: regexp.MustCompile(`([0-9]) ?[pP]\. ?[mM]\.`), Words: "${1} pe eme"},
 	{Pattern: regexp.MustCompile(`(^|[^\pL])[nN]\.? ?º`), Words: "${1}número"},
+	{Pattern: regexp.MustCompile(`(^|[^\pL])M\.? ?ª`), Words: "${1}María"},
+	{Pattern: regexp.MustCompile(`(^|[^\pL])D\.? ?ª`), Words: "${1}doña"},
 }

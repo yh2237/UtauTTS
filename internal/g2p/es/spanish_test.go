@@ -85,6 +85,27 @@ func TestSpanishCurrencyAndPercent(t *testing.T) {
 	}
 }
 
+func TestSpanishOrdinals(t *testing.T) {
+	for text, want := range map[string]string{
+		"El 1º de mayo.":        "El primero de mayo.",
+		"La 2.ª vez.":           "La segunda vez.",
+		"El 1er piso, 3.er día": "El primer piso, tercer día",
+		"La 21ª edición.":       "La vigésima primera edición.",
+		"El 13º y el 100º.":     "El decimotercero y el centésimo.",
+		"La 250ª edición.":      "La 250 edición.",
+		"Hace 25ºC.":            "Hace 25 grados.",
+		"M.ª José y Dª Ana":     "María José y doña Ana",
+		"La Dr.ª Ruiz, n.º 5":   "La doctora Ruiz, número 5",
+	} {
+		if got := Normalize(text); got != want {
+			t.Errorf("Normalize(%q) = %q, want %q", text, got, want)
+		}
+		if _, err := Parse(text, "", nil); err != nil {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+}
+
 func TestSpanishNumberWords(t *testing.T) {
 	tests := map[string]string{
 		"0":       "cero",
