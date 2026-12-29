@@ -1,6 +1,8 @@
 package base
 
 import (
+	"cmp"
+	"slices"
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -47,6 +49,14 @@ func TestDiphthongTimingWithoutPreutterance(t *testing.T) {
 	speech := builder.diphthongTiming(0, &RenderPhone{Envelope: envelope})
 	if speech == nil || len(speech.Anchors) != 2 || speech.Anchors[0].TargetMS >= speech.Anchors[1].TargetMS {
 		t.Fatalf("timing = %+v", speech)
+	}
+}
+
+func TestCVVCPreBoundaryEnvelopeStaysMonotonic(t *testing.T) {
+	timing := OpenUtauPhoneTiming{Preutter: 20, Overlap: 40, Overlapped: true, TailOverlap: 15}
+	envelope := CVVCPreBoundaryEnvelope(OpenUtauEnvelopeFromTiming(plan.Unit{DurationMS: 120}, timing), timing)
+	if !slices.IsSortedFunc(envelope, func(a, b EnvelopePoint) int { return cmp.Compare(a.XMS, b.XMS) }) || envelope[4].XMS != 0 {
+		t.Fatalf("envelope = %+v", envelope)
 	}
 }
 
