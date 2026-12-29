@@ -51,20 +51,27 @@ func predictWaveform(cfg Config, utterance linguistics.Utterance) (waveformPlan,
 	return result, nil
 }
 
-func (p *waveformPlan) selectUnits(cfg Config, utterance linguistics.Utterance, metadataOnly bool) error {
-	start := time.Now()
+func selectionConfig(cfg Config, utterance linguistics.Utterance) (voicebank.ResolveConfig, error) {
 	ph, err := phonemizer.Resolve(utterance.Phonemizer)
 	if err != nil {
-		return fmt.Errorf("language %q: %w", utterance.Language, err)
+		return voicebank.ResolveConfig{}, fmt.Errorf("language %q: %w", utterance.Language, err)
 	}
 	aliases, err := ph.Aliases(utterance, cfg.Voicebank.AliasConfig(cfg.Tone, cfg.Color))
 	if err != nil {
-		return fmt.Errorf("phonemize aliases: %w", err)
+		return voicebank.ResolveConfig{}, fmt.Errorf("phonemize aliases: %w", err)
 	}
+	return voicebank.ResolveConfig{Tone: cfg.Tone, Color: cfg.Color, AliasPolicy: cfg.AliasPolicy, Aliases: aliases}, nil
+}
+
+func (p *waveformPlan) selectUnits(cfg Config, utterance linguistics.Utterance, metadataOnly bool) error {
+	start := time.Now()
+	selection, err := selectionConfig(cfg, utterance)
+	if err != nil {
+		return err
+	}
+	selection.MetadataOnly = metadataOnly
 	traceMark(&start, "phonemize")
-	selections, err := cfg.Voicebank.ResolveWithConfig(utterance.Morae, voicebank.ResolveConfig{
-		MetadataOnly: metadataOnly, Tone: cfg.Tone, Color: cfg.Color, AliasPolicy: cfg.AliasPolicy, Aliases: aliases,
-	})
+	selections, err := cfg.Voicebank.ResolveWithConfig(utterance.Morae, selection)
 	if err != nil {
 		return fmt.Errorf("resolve voicebank units: %w", err)
 	}

@@ -142,22 +142,9 @@ func ResolvePronunciation(cfg Config) (string, string, string, []linguistics.Mor
 
 // 読みとモーラだけを解析する。時間やピッチの予測にはPredictProsodyを使う。
 func Analyze(cfg Config) (*ProsodyPreview, error) {
-	if err := synthesisContextError(cfg.Context); err != nil {
-		return nil, err
-	}
-	cfg, err := ResolveConfig(cfg)
+	_, utterance, err := prepareUtterance(cfg, false)
 	if err != nil {
 		return nil, err
-	}
-	if cfg.Voicebank != nil || strings.TrimSpace(cfg.VoicebankPath) != "" {
-		_, _ = ensureVoicebank(&cfg)
-	}
-	utterance, err := resolvePronunciation(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("phonemize: %w", err)
-	}
-	if len(utterance.Morae) == 0 {
-		return nil, fmt.Errorf("no pronounceable morae in the input")
 	}
 	return &ProsodyPreview{
 		Reading: utterance.Reading,
@@ -254,7 +241,7 @@ func Synthesize(cfg Config) (*Result, error) {
 	return synthesizeUtterance(cfg, utterance)
 }
 
-func prepareSynthesis(input Config) (cfg Config, utterance linguistics.Utterance, err error) {
+func prepareUtterance(input Config, requireVoicebank bool) (cfg Config, utterance linguistics.Utterance, err error) {
 	if err := synthesisContextError(input.Context); err != nil {
 		return cfg, utterance, err
 	}
@@ -263,13 +250,10 @@ func prepareSynthesis(input Config) (cfg Config, utterance linguistics.Utterance
 		return cfg, utterance, err
 	}
 	start := time.Now()
-	bank, err := ensureVoicebank(&cfg)
-	if err != nil {
-		return cfg, utterance, fmt.Errorf("load voicebank: %w", err)
-	}
-	cfg.requestedAliasPolicy = cfg.AliasPolicy
-	if cfg.requestedAliasPolicy == "" {
-		cfg.requestedAliasPolicy = voicebank.AliasPolicyAuto
+	if requireVoicebank || cfg.Voicebank != nil || strings.TrimSpace(cfg.VoicebankPath) != "" {
+		if _, err := ensureVoicebank(&cfg); err != nil && requireVoicebank {
+			return cfg, utterance, fmt.Errorf("load voicebank: %w", err)
+		}
 	}
 	traceMark(&start, "setup")
 	utterance, err = resolvePronunciation(cfg)
@@ -279,8 +263,20 @@ func prepareSynthesis(input Config) (cfg Config, utterance linguistics.Utterance
 	if len(utterance.Morae) == 0 {
 		return cfg, utterance, fmt.Errorf("no pronounceable morae in the input")
 	}
+	return cfg, utterance, nil
+}
+
+func prepareSynthesis(input Config) (Config, linguistics.Utterance, error) {
+	cfg, utterance, err := prepareUtterance(input, true)
+	if err != nil {
+		return cfg, utterance, err
+	}
+	cfg.requestedAliasPolicy = cfg.AliasPolicy
+	if cfg.requestedAliasPolicy == "" {
+		cfg.requestedAliasPolicy = voicebank.AliasPolicyAuto
+	}
 	cfg.Phonemizer = utterance.Phonemizer
-	err = applyAliasProfile(bank, &cfg)
+	err = applyAliasProfile(cfg.Voicebank, &cfg)
 	return cfg, utterance, err
 }
 
@@ -342,23 +338,9 @@ func applyAliasProfile(bank *voicebank.Bank, cfg *Config) error {
 
 // 音声を合成せず韻律を予測する。プレビューでも手動のモーラ長を尊重する。
 func PredictProsody(cfg Config) (*ProsodyPreview, error) {
-	if err := synthesisContextError(cfg.Context); err != nil {
-		return nil, err
-	}
-	cfg, err := ResolveConfig(cfg)
+	cfg, utterance, err := prepareUtterance(cfg, false)
 	if err != nil {
 		return nil, err
-	}
-	if cfg.Voicebank != nil || strings.TrimSpace(cfg.VoicebankPath) != "" {
-		_, _ = ensureVoicebank(&cfg)
-	}
-
-	utterance, err := resolvePronunciation(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("phonemize: %w", err)
-	}
-	if len(utterance.Morae) == 0 {
-		return nil, fmt.Errorf("no pronounceable morae in the input")
 	}
 	return predictUtteranceProsody(cfg, utterance)
 }
