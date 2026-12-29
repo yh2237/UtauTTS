@@ -11,13 +11,16 @@ import (
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
-func TestSourcePrefetchUsesVoicebankDictionaryWithoutMutatingInput(t *testing.T) {
+func TestVoicebankDictionaryIsUsedOnlyForEnglish(t *testing.T) {
 	bank := &voicebank.Bank{ARPAsing: map[string]string{"cat": "K AE T", "dog": "D AO G"}, Entries: map[string][]oto.Entry{}}
 	dictionary := map[string]string{"cat": "K AH T"}
-	cfg := Config{Dictionary: dictionary}
-	applyVoicebankDictionary(bank, &cfg)
-	if cfg.Dictionary["cat"] != "K AH T" || cfg.Dictionary["dog"] != "D AO G" {
+	cfg := Config{Voicebank: bank, Dictionary: dictionary}
+	merged := pronunciationDictionary(cfg, "en")
+	if merged["cat"] != "K AH T" || merged["dog"] != "D AO G" {
 		t.Fatal("voicebank dictionary or override missing")
+	}
+	if spanish := pronunciationDictionary(cfg, "es"); len(spanish) != 1 {
+		t.Fatalf("Spanish uses the English dictionary: %v", spanish)
 	}
 	if !reflect.DeepEqual(dictionary, map[string]string{"cat": "K AH T"}) || bank.ARPAsing["cat"] != "K AE T" {
 		t.Fatal("input dictionary changed")

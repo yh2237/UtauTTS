@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -185,7 +186,7 @@ func resolvePronunciation(cfg Config) (linguistics.Utterance, error) {
 		Text:       cfg.Text,
 		Reading:    cfg.Reading,
 		Phonemizer: phonemizerID,
-		Dictionary: cfg.Dictionary,
+		Dictionary: pronunciationDictionary(cfg, language),
 		Reader: func(ctx context.Context, analyzedText string) (string, error) {
 			analysis, err := analyzeOpenJTalkCached(ctx, analyzedText, openJTalk)
 			if err != nil {
@@ -292,22 +293,19 @@ func ensureVoicebank(cfg *Config) (*voicebank.Bank, error) {
 		}
 		cfg.Voicebank = bank
 	}
-	applyVoicebankDictionary(cfg.Voicebank, cfg)
 	return cfg.Voicebank, nil
 }
 
-func applyVoicebankDictionary(bank *voicebank.Bank, cfg *Config) {
-	if len(bank.ARPAsing) == 0 {
-		return
+func pronunciationDictionary(cfg Config, language string) map[string]string {
+	if language != linguistics.LanguageEnglish || cfg.Voicebank == nil || len(cfg.Voicebank.ARPAsing) == 0 {
+		return cfg.Dictionary
 	}
-	dictionary := make(map[string]string, len(bank.ARPAsing)+len(cfg.Dictionary))
-	for key, value := range bank.ARPAsing {
-		dictionary[key] = value
+	if len(cfg.Dictionary) == 0 {
+		return cfg.Voicebank.ARPAsing
 	}
-	for key, value := range cfg.Dictionary {
-		dictionary[key] = value
-	}
-	cfg.Dictionary = dictionary
+	dictionary := maps.Clone(cfg.Voicebank.ARPAsing)
+	maps.Copy(dictionary, cfg.Dictionary)
+	return dictionary
 }
 
 func applyAliasProfile(bank *voicebank.Bank, cfg *Config) error {

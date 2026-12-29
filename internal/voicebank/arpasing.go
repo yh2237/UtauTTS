@@ -26,10 +26,6 @@ func (b *Bank) loadARPAsing(rootEntries ...[]os.DirEntry) {
 	b.ARPAsing = dictionary
 }
 
-func LoadARPAsingDictionary(root string) (map[string]string, string, error) {
-	return loadARPAsingDictionary(root)
-}
-
 func loadARPAsingDictionary(root string, rootEntries ...[]os.DirEntry) (map[string]string, string, error) {
 	path := findRootFile(root, "arpasing.yaml", rootEntries...)
 	if path == "" {

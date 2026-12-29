@@ -337,27 +337,15 @@ func (s *Service) AnalyzeContext(ctx context.Context, request Request) (*tts.Pro
 	if strings.TrimSpace(request.Language) == "" {
 		return nil, fmt.Errorf("language is required: %s", linguistics.LanguageChoices())
 	}
-	dictionary := DictionaryMap(request.Dictionary)
 	voicebankPath, err := s.resolveVoicebankPath(request, false)
 	if err != nil {
 		return nil, err
-	}
-	if linguistics.NormalizeLanguage(request.Language) == linguistics.LanguageEnglish && voicebankPath != "" {
-		arpasing, _, err := voicebank.LoadARPAsingDictionary(voicebankPath)
-		if err != nil {
-			return nil, err
-		}
-		for surface, reading := range arpasing {
-			if dictionary[surface] == "" {
-				dictionary[surface] = reading
-			}
-		}
 	}
 	return tts.Analyze(tts.Config{
 		Context: ctx, Text: request.Text, Reading: request.Reading,
 		Language: request.Language, Phonemizer: request.Phonemizer,
 		VoicebankPath: voicebankPath,
-		Dictionary:    dictionary, OpenJTalkPath: s.openJTalkPath,
+		Dictionary:    DictionaryMap(request.Dictionary), OpenJTalkPath: s.openJTalkPath,
 		OpenJTalkDictionaryPath: s.openJTalkDictionary,
 	})
 }
