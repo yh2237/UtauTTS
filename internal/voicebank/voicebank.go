@@ -42,6 +42,9 @@ type Bank struct {
 	consonantSpans     map[consonantSpanKey]measuredConsonantSpan
 	enhancedOnce       sync.Once
 	enhanced           bool
+	suggestedOnce      sync.Once
+	suggestedLanguage  string
+	suggestedFormat    string
 }
 
 func Load(root string) (*Bank, error) {

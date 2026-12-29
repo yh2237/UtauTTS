@@ -7,7 +7,14 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 )
 
-func (b *Bank) SuggestedLanguage() (string, string) {
+func (b *Bank) SuggestedLanguage() (language, phonemizer string) {
+	b.suggestedOnce.Do(func() {
+		b.suggestedLanguage, b.suggestedFormat = b.suggestLanguage()
+	})
+	return b.suggestedLanguage, b.suggestedFormat
+}
+
+func (b *Bank) suggestLanguage() (string, string) {
 	configured := strings.ToLower(b.DefaultPhonemizer)
 	if strings.Contains(configured, "chinese") {
 		return linguistics.LanguageChinese, linguistics.PhonemizerChinese
