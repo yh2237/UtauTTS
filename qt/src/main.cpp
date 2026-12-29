@@ -348,16 +348,11 @@ int main(int argc, char *argv[]) {
         QEventLoop loop;
         QTimer::singleShot(100, &loop, &QEventLoop::quit);
         loop.exec();
-        QVariant interfaceResult;
-        const bool passed = QMetaObject::invokeMethod(engine.rootObjects().constFirst(),
-                                                       "runInterfaceSelfTest",
-                                                       Q_RETURN_ARG(QVariant, interfaceResult))
-                && interfaceResult.toString().isEmpty();
-        if (!passed) {
-            qCritical().noquote() << "Intonation Lab smoke test:" << interfaceResult.toString();
-            return 1;
-        }
-        return 0;
+        const QString error = runInterfaceSelfTest(engine.rootObjects().constFirst());
+        if (error.isEmpty())
+            return 0;
+        qCritical().noquote() << "Intonation Lab smoke test:" << error;
+        return 1;
     }
 
     if (selfTest) {

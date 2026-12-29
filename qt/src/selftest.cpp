@@ -467,6 +467,15 @@ QVariantMap sampleProject(const QString &voicebankID, const QString &modelID) {
 }
 }
 
+QString runInterfaceSelfTest(QObject *rootObject) {
+    QVariant result;
+    if (!rootObject || !QMetaObject::invokeMethod(rootObject, "runInterfaceSelfTest", Q_RETURN_ARG(QVariant, result)))
+        return QStringLiteral("could not be invoked");
+    if (result.typeId() != QMetaType::QString)
+        return QStringLiteral("stopped before the end");
+    return result.toString();
+}
+
 int runSelfTest(Backend &backend, QObject *rootObject) {
     if (const int perfUtterances = qEnvironmentVariableIntValue("UTAUTTS_PERF_UTTERANCES"); perfUtterances > 0)
         return runPerfBench(rootObject, perfUtterances);
@@ -509,13 +518,8 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
                  QStringLiteral("onboarding completion was not recorded")))
         return 1;
 
-    QVariant interfaceResult;
-    if (!require(rootObject != nullptr
-                 && QMetaObject::invokeMethod(rootObject, "runInterfaceSelfTest",
-                                              Q_RETURN_ARG(QVariant, interfaceResult)),
-                 QStringLiteral("QML interface self-test could not be invoked"))
-            || !require(interfaceResult.toString().isEmpty(),
-                        QStringLiteral("QML interface self-test: ") + interfaceResult.toString()))
+    const QString interfaceError = runInterfaceSelfTest(rootObject);
+    if (!require(interfaceError.isEmpty(), QStringLiteral("QML interface self-test: ") + interfaceError))
         return 1;
 
     QTemporaryDir temporary;
