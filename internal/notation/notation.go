@@ -99,7 +99,10 @@ func (n *Notation) Parse(alias string) []Unit {
 		romaji := name[0] < utf8.RuneSelf
 		units = slices.DeleteFunc(units, func(unit Unit) bool {
 			vowel := slices.IndexFunc(unit.Sounds, phonetics.IsVowel)
-			return vowel < 0 && unit.Sounds[0] != "ɴ" || romaji && vowel != len(unit.Sounds)-1
+			if vowel < 0 {
+				return unit.Sounds[0] != "ɴ"
+			}
+			return romaji && vowel != len(unit.Sounds)-1
 		})
 	}
 	return units

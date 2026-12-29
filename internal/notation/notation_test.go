@@ -15,6 +15,8 @@ func TestParse(t *testing.T) {
 		{linguistics.PhonemizerJapanese, "a カ", "a k a 1/2"},
 		{linguistics.PhonemizerJapanese, "a k", "a k 1/1"},
 		{linguistics.PhonemizerJapanese, "a R", "a$ 1/1"},
+		{linguistics.PhonemizerJapanese, "n", "ɴ 0/0"},
+		{linguistics.PhonemizerJapanese, "kan", ""},
 		{linguistics.PhonemizerEnglish, "s t", "s t 1/1"},
 		{linguistics.PhonemizerEnglish, "sample", ""},
 		{linguistics.PhonemizerEnglishDelta, "- streI", "^s t ɹ e ɪ̯ 0/3"},
