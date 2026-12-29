@@ -2,38 +2,42 @@
 .import "FlagUtils.js" as FlagUtils
 .import "UnitOverrides.js" as UnitOverrides
 
-// synthesisは、発話から合成の要求を作る。
-// ctxはhost（Main.qmlのwindow）とvoicebankFallback（音源が未選択のときの値）を持つ。
+function commonRequest(item, ctx) {
+    const host = ctx.host;
+    const manualDurations = host.hasManualMoraDurations(item)
+            ? host.decodeSequence(item.moraDurationsJson) : [];
+    return {
+        text: item.content,
+        reading: item.reading || "",
+        language: item.language,
+        phonemizer: item.phonemizer,
+        dictionary: host.appBackend.dictionaryEntries,
+        voicebank_id: item.voicebankId || ctx.voicebankFallback,
+        model_id: item.modelId,
+        mora_duration_ms: item.moraDuration,
+        pause_duration_ms: item.pauseDuration,
+        mora_durations_ms: manualDurations,
+        intonation_strength: item.intonation,
+        apply_pitch: item.applyPitch
+    };
+}
+
 function synthesis(item, ctx) {
     const host = ctx.host;
     const points = host.decodeSequence(item.pointsJson);
     const morae = host.decodeSequence(item.moraeJson);
     const manualPitch = host.hasManualPitch(item);
-    const manualDurations = host.hasManualMoraDurations(item)
-            ? host.decodeSequence(item.moraDurationsJson) : [];
-    const request = {
-        text: item.content,
-        reading: item.reading || "",
-        language: item.language,
-        phonemizer: item.phonemizer,
+    const request = Object.assign(commonRequest(item, ctx), {
         renderer: host.effectiveRenderer(item.renderer),
         resampler: String(item.resampler || ""),
         wavtool: String(item.wavtool || ""),
         flags: FlagUtils.formatEntries(FlagUtils.decodeEntries(item.flagEntriesJson)),
-        dictionary: host.appBackend.dictionaryEntries,
-        voicebank_id: item.voicebankId || ctx.voicebankFallback,
-        model_id: item.modelId,
         alias_policy: host.normalizeAliasPolicy(item.aliasPolicy),
         tone: item.tone,
         color: item.color || "",
-        mora_duration_ms: item.moraDuration,
-        pause_duration_ms: item.pauseDuration,
         leading_preutterance_ms: item.leadingPreutterance,
-        mora_durations_ms: manualDurations,
-        intonation_strength: item.intonation,
-        apply_pitch: item.applyPitch,
         unit_overrides: UnitOverrides.forRequest(host.decodeSequence(item.phonemeOverridesJson), FlagUtils.formatEntries)
-    };
+    });
     host.addSynthesisSettings(request);
     const frameOffsets = host.decodeSequence(item.pitchFramesJson);
     const hasFrameOffsets = frameOffsets.some(value => Math.abs(Number(value)) > .1);
@@ -67,23 +71,10 @@ function synthesis(item, ctx) {
 
 function prosody(item, requestId, ctx) {
     const host = ctx.host;
-    const request = {
-        request_id: requestId,
-        text: item.content,
-        reading: item.reading || "",
-        language: item.language,
-        phonemizer: item.phonemizer,
-        dictionary: host.appBackend.dictionaryEntries,
-        voicebank_id: item.voicebankId || ctx.voicebankFallback || "",
-        model_id: item.modelId,
-        model_path: host.intonationLab ? host.intonationLabBaseModelPath() : "",
-        mora_duration_ms: item.moraDuration,
-        pause_duration_ms: item.pauseDuration,
-        mora_durations_ms: host.hasManualMoraDurations(item)
-                ? host.decodeSequence(item.moraDurationsJson) : [],
-        intonation_strength: item.intonation,
-        apply_pitch: item.applyPitch
-    };
+    const request = commonRequest(item, ctx);
+    request.request_id = requestId;
+    request.voicebank_id = request.voicebank_id || "";
+    request.model_path = host.intonationLab ? host.intonationLabBaseModelPath() : "";
     host.addSynthesisSettings(request);
     return request;
 }

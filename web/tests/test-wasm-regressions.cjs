@@ -503,6 +503,27 @@ test("settings save each changed group once in backend argument order", () => {
   assert.deepEqual(calls, [["none", "", "cv-only"], ["classic", "demo", "", "[]"], [false, true, "utf-8"]]);
 });
 
+test("preview and synthesis share the edited reading, timing, and pitch options", () => {
+  const requests = qmlScript("qt/qml/SynthesisRequest.js", { FlagUtils, UnitOverrides }, "({ synthesis, prosody })");
+  const ctx = { host: {
+    decodeSequence: QmlCore.decodeSequence, hasManualPitch: () => false,
+    hasManualMoraDurations: () => true, normalizeAliasPolicy: value => value,
+    effectiveRenderer: value => value, addSynthesisSettings() {}, appBackend: { dictionaryEntries: [] },
+  }, voicebankFallback: "bank" };
+  const item = { content: "a", reading: "あ", phonemizer: "auto", language: "ja", modelId: "none",
+    moraDuration: 120, pauseDuration: 0, moraDurationsJson: "[76]", intonation: 0, applyPitch: false };
+  const full = requests.synthesis(item, ctx);
+  const preview = requests.prosody(item, "id", ctx);
+  for (const key of Object.keys(preview)) {
+    if (!["request_id", "model_path"].includes(key))
+      assert.deepEqual(preview[key], full[key], key);
+  }
+  assert.deepEqual(full.mora_durations_ms, [76]);
+  assert.equal(preview.voicebank_id, "bank");
+  assert.equal(preview.apply_pitch, false);
+  assert.equal(full.pause_duration_ms, 0);
+});
+
 test("synthesis requests preserve both pitch layers and the frame sample interval", () => {
   const synthesis = qmlScript("qt/qml/SynthesisRequest.js", { FlagUtils, UnitOverrides }, "synthesis");
   const host = {
