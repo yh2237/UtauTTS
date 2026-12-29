@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/yh2237/UtauTTS/cmd/tools/internal/toolutil"
+	"github.com/yh2237/UtauTTS/cmd/tools/training/internal/f0cache"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/audiodsp/wav"
 )
@@ -456,7 +457,7 @@ func featurize(world *worldEngine, rec trainingRecord, alignDir string, vocab *v
 			}
 		}
 	} else {
-		internal := internalF0Track(x, pcm.SampleRate, 10.0)
+		internal := f0cache.Autocorrelation(x, pcm.SampleRate, 10.0)
 		pause := make([]bool, len(f0))
 		for _, token := range rec.Tokens {
 			if !token.Pause || token.EndMS <= token.StartMS {

@@ -1,13 +1,11 @@
-package main
-
-// 内部自己相関F0（v10の学習と同じ抽出法）。cmd/tools/training/train-frame-intonation の実装を移植。
+package f0cache
 
 import (
 	"math"
 	"sort"
 )
 
-func internalF0Track(samples []float64, rate int, stepMS float64) []float64 {
+func Autocorrelation(samples []float64, rate int, stepMS float64) []float64 {
 	ns := len(samples)
 	hop := max(1, int(math.Round(float64(rate)*stepMS/1000)))
 	window := max(hop*4, int(math.Round(float64(rate)*.040)))
