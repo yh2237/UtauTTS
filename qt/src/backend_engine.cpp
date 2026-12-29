@@ -337,14 +337,14 @@ void Backend::analyzeSpeech(const QString &text, const QString &requestId,
     const QVariantMap analyzeRequest{{"text", text}, {"language", language},
                                      {"phonemizer", phonemizer}, {"voicebank_id", voicebankId},
                                      {"dictionary", dictionary}};
-    callAsync("analyze", analyzeRequest, [this, generation, requestId, text](const QVariantMap &value) {
+    callAsync("analyze", analyzeRequest, [this, generation, requestId, analyzeRequest](const QVariantMap &value) {
                 if (m_analysisGenerations.value(requestId) == generation) {
                     m_analysisGenerations.remove(requestId);
                     if (value.contains("_error")) {
                         setEngineError(value);
                     } else {
                         m_analysisRequestId = requestId;
-                        m_analysisSourceText = text;
+                        m_analysisRequest = analyzeRequest;
                         m_analysisJson = QString::fromUtf8(
                             QJsonDocument::fromVariant(value).toJson(QJsonDocument::Compact));
                         emit analysisChanged();

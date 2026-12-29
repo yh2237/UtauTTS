@@ -622,9 +622,14 @@ ApplicationWindow {
 
         function onAnalysisChanged() {
             const requestId = window.appBackend.analysisRequestId;
-            const sourceText = window.appBackend.analysisSourceText;
+            const request = window.appBackend.analysisRequest;
             const index = window.utteranceIndex(requestId);
-            if (index < 0 || utterances.get(index).content !== sourceText)
+            if (index < 0)
+                return;
+            const item = utterances.get(index);
+            if (item.content !== request.text || item.language !== request.language
+                    || item.phonemizer !== request.phonemizer
+                    || (item.voicebankId || "") !== request.voicebank_id)
                 return;
             const analysis = JSON.parse(window.appBackend.analysisJson);
             const pronunciationChanged = window.applyPronunciation(index, analysis.reading,

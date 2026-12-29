@@ -48,7 +48,7 @@ class Backend final : public QObject {
     Q_PROPERTY(QString defaultModelId READ defaultModelId NOTIFY synthesisDefaultsChanged)
     Q_PROPERTY(QString defaultVoicebankId READ defaultVoicebankId NOTIFY voicebankSettingsChanged)
     Q_PROPERTY(QString analysisRequestId READ analysisRequestId NOTIFY analysisChanged)
-    Q_PROPERTY(QString analysisSourceText READ analysisSourceText NOTIFY analysisChanged)
+    Q_PROPERTY(QVariantMap analysisRequest READ analysisRequest NOTIFY analysisChanged)
     Q_PROPERTY(QString analysisJson READ analysisJson NOTIFY analysisChanged)
     Q_PROPERTY(QString prosodyRequestId READ prosodyRequestId NOTIFY prosodyChanged)
     Q_PROPERTY(QString prosodyJson READ prosodyJson NOTIFY prosodyChanged)
@@ -115,7 +115,7 @@ public:
     QString defaultModelId() const { return m_defaultModelId; }
     QString defaultVoicebankId() const { return m_defaultVoicebankId; }
     QString analysisRequestId() const { return m_analysisRequestId; }
-    QString analysisSourceText() const { return m_analysisSourceText; }
+    QVariantMap analysisRequest() const { return m_analysisRequest; }
     QString analysisJson() const { return m_analysisJson; }
     QString prosodyRequestId() const { return m_prosodyRequestId; }
     QString prosodyJson() const { return m_prosodyJson; }
@@ -371,7 +371,8 @@ private:
     QVariantMap m_retiredModels;
     QString m_defaultModelId;
     QString m_defaultVoicebankId;
-    QString m_analysisRequestId, m_analysisSourceText, m_analysisJson;
+    QString m_analysisRequestId, m_analysisJson;
+    QVariantMap m_analysisRequest;
     QString m_prosodyRequestId, m_prosodyJson;
     QString m_synthesisJson;
     QUrl m_previewUrl;

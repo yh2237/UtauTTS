@@ -72,6 +72,9 @@ QtObject {
     signal metadataReloadStageChanged(string stage)
     signal metadataChanged()
     signal analysisChanged()
+    property string analysisRequestId: ""
+    property var analysisRequest: ({})
+    property string analysisJson: "{}"
     signal prosodyChanged()
     signal previewReady()
     signal synthesisCanceled()

@@ -193,6 +193,33 @@ Item {
                 compare(model.get(0).autoMoraPositionsJson, "[0,90,180]");
             }
 
+            function test_staleAnalysisAfterUndoIsIgnored() {
+                appWindow.addUtterance(false);
+                const model = appWindow.utterancesModel;
+                setFields(0, {
+                    content: "hello", language: "ja", phonemizer: "auto",
+                    reading: "ハロー", moraeJson: moraeJson(["ハ", "ロ", "ー"])
+                });
+                appWindow.selectUtterance(0);
+                appWindow.resetHistory(false);
+                appWindow.updateSpeechLanguage("en", "auto");
+                testBackend.analysisRequestId = model.get(0).utteranceId;
+                testBackend.analysisRequest = {
+                    text: "hello", language: "en", phonemizer: "auto", voicebank_id: model.get(0).voicebankId
+                };
+                testBackend.analysisJson = JSON.stringify({
+                    reading: "HH AH0 L OW1", morae: [{ mora: "hh", pause: false }]
+                });
+
+                appWindow.undo();
+                testBackend.analysisChanged();
+                compare(model.get(0).reading, "ハロー");
+
+                appWindow.redo();
+                testBackend.analysisChanged();
+                compare(model.get(0).reading, "HH AH0 L OW1");
+            }
+
             function test_modelChangeKeepsPhonemeOverrides() {
                 appWindow.addUtterance(false);
                 const model = appWindow.utterancesModel;
