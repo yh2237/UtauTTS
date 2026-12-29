@@ -167,7 +167,7 @@ func TestUnifiedProsodyPreviewMatchesSynthesisForCVVC(t *testing.T) {
 		t.Fatal(err)
 	}
 	resolved.Phonemizer = utterance.Phonemizer
-	if err := applyAliasProfileForLanguage(bank, &resolved, utterance.Language); err != nil {
+	if err := applyAliasProfile(bank, &resolved); err != nil {
 		t.Fatal(err)
 	}
 	planned, err := planWaveform(resolved, utterance)

@@ -90,19 +90,19 @@ func TestAnalyzeResolvesPronunciationWithoutLoadingProsodyModel(t *testing.T) {
 
 func TestAliasProfilesBundleSelectionAndTimingSettings(t *testing.T) {
 	automatic := Config{AliasPolicy: voicebank.AliasPolicyAuto}
-	applyAliasProfileForLanguage(nil, &automatic, "")
+	applyAliasProfile(nil, &automatic)
 	if automatic.AliasPolicy != voicebank.AliasPolicyAuto || automatic.CVVCTiming != render.CVVCTimingSequential {
 		t.Fatalf("automatic profile = %+v", automatic)
 	}
 
 	enhanced := Config{AliasPolicy: voicebank.AliasPolicyEnhanced}
-	applyAliasProfileForLanguage(nil, &enhanced, "")
+	applyAliasProfile(nil, &enhanced)
 	if enhanced.AliasPolicy != voicebank.AliasPolicyCVVCPrefer || enhanced.CVVCTiming != render.CVVCTimingSequential || enhanced.CVVCTransitionGain != 0.35 || enhanced.CVVCPreBoundaryFade {
 		t.Fatalf("enhanced profile = %+v", enhanced)
 	}
 
 	preferred := Config{AliasPolicy: voicebank.AliasPolicyCVVCPrefer}
-	applyAliasProfileForLanguage(nil, &preferred, "")
+	applyAliasProfile(nil, &preferred)
 	if preferred.AliasPolicy != voicebank.AliasPolicyCVVCPrefer || preferred.CVVCTransitionGain != 0.35 {
 		t.Fatalf("cvvc-prefer profile = %+v", preferred)
 	}
@@ -117,15 +117,15 @@ func TestAliasProfilesBundleSelectionAndTimingSettings(t *testing.T) {
 	if !cvvcBank.RecommendCVVCEnhanced() {
 		t.Fatal("test bank was not recognized as CVVC")
 	}
-	english := Config{AliasPolicy: voicebank.AliasPolicyAuto}
-	if err := applyAliasProfileForLanguage(cvvcBank, &english, "en"); err != nil {
+	english := Config{Phonemizer: linguistics.PhonemizerEnglish, AliasPolicy: voicebank.AliasPolicyAuto}
+	if err := applyAliasProfile(cvvcBank, &english); err != nil {
 		t.Fatal(err)
 	}
 	if english.AliasPolicy != voicebank.AliasPolicyAuto || english.CVVCTransitionGain != 1 {
 		t.Fatalf("English auto profile = %+v", english)
 	}
-	japanese := Config{AliasPolicy: voicebank.AliasPolicyAuto}
-	if err := applyAliasProfileForLanguage(cvvcBank, &japanese, "ja"); err != nil {
+	japanese := Config{Phonemizer: linguistics.PhonemizerJapanese, AliasPolicy: voicebank.AliasPolicyAuto}
+	if err := applyAliasProfile(cvvcBank, &japanese); err != nil {
 		t.Fatal(err)
 	}
 	if japanese.AliasPolicy != voicebank.AliasPolicyCVVCPrefer || japanese.CVVCTransitionGain != 0.35 {
@@ -133,15 +133,15 @@ func TestAliasProfilesBundleSelectionAndTimingSettings(t *testing.T) {
 	}
 
 	muted := Config{AliasPolicy: voicebank.AliasPolicyEnhanced, CVVCTransitionGainSet: true, CVVCPreBoundaryFade: true}
-	if err := applyAliasProfileForLanguage(nil, &muted, ""); err != nil || muted.CVVCTransitionGain != 0 || !muted.CVVCPreBoundaryFade {
+	if err := applyAliasProfile(nil, &muted); err != nil || muted.CVVCTransitionGain != 0 || !muted.CVVCPreBoundaryFade {
 		t.Fatalf("explicit CVVC settings: %+v, %v", muted, err)
 	}
 	invalid := Config{AliasPolicy: voicebank.AliasPolicyEnhanced, CVVCTransitionGain: 2}
-	if applyAliasProfileForLanguage(nil, &invalid, "") == nil {
+	if applyAliasProfile(nil, &invalid) == nil {
 		t.Fatal("invalid gain accepted")
 	}
 	expert := Config{AliasPolicy: voicebank.AliasPolicyVCVPrefer, CVVCTiming: render.CVVCTimingSequential, CVVCTransitionGain: 0.6}
-	applyAliasProfileForLanguage(nil, &expert, "")
+	applyAliasProfile(nil, &expert)
 	if expert.AliasPolicy != voicebank.AliasPolicyVCVPrefer || expert.CVVCTiming != render.CVVCTimingSequential || expert.CVVCTransitionGain != 0.6 {
 		t.Fatalf("expert settings were overwritten: %+v", expert)
 	}

@@ -188,7 +188,8 @@ func predictUtteranceProsody(cfg Config, utterance linguistics.Utterance) (*Pros
 	if applyPitchEnabled(cfg) {
 		if unifiedF0Head(planned.prosody) != nil && cfg.PitchCurve == nil && cfg.Voicebank != nil {
 			placed, config := planned, cfg
-			if applyAliasProfileForLanguage(cfg.Voicebank, &config, utterance.Language) == nil && placed.selectUnits(config, utterance, true) == nil {
+			config.Phonemizer = utterance.Phonemizer
+			if applyAliasProfile(cfg.Voicebank, &config) == nil && placed.selectUnits(config, utterance, true) == nil {
 				planned = placed
 			}
 		}

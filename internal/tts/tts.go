@@ -178,19 +178,7 @@ func resolveLanguagePhonemizer(cfg Config) (string, string, error) {
 		}
 	}
 	if bank != nil {
-		suggestedLanguage, suggestedPhonemizer := bank.SuggestedLanguage()
-		if strings.TrimSpace(cfg.Language) == "" {
-			return g2p.ResolveLanguage(suggestedLanguage, suggestedPhonemizer)
-		}
-		candidates := []string{suggestedPhonemizer}
-		if definition := linguistics.FindLanguage(cfg.Language); definition.Code != linguistics.LanguageJapanese || !bank.RecordsKana() {
-			candidates = append(candidates, definition.Approximate)
-		}
-		for _, candidate := range candidates {
-			if language, phonemizer, err := g2p.ResolveLanguage(cfg.Language, candidate); err == nil {
-				return language, phonemizer, nil
-			}
-		}
+		return g2p.ResolveLanguage(bank.PhonemizerFor(cfg.Language))
 	}
 	return g2p.ResolveLanguage(cfg.Language, "")
 }
@@ -293,7 +281,7 @@ func prepareSynthesis(input Config) (cfg Config, utterance linguistics.Utterance
 		return cfg, utterance, fmt.Errorf("no pronounceable morae in the input")
 	}
 	cfg.Phonemizer = utterance.Phonemizer
-	err = applyAliasProfileForLanguage(bank, &cfg, utterance.Language)
+	err = applyAliasProfile(bank, &cfg)
 	return cfg, utterance, err
 }
 
@@ -323,7 +311,7 @@ func applyVoicebankDictionary(bank *voicebank.Bank, cfg *Config) {
 	cfg.Dictionary = dictionary
 }
 
-func applyAliasProfileForLanguage(bank *voicebank.Bank, cfg *Config, language string) error {
+func applyAliasProfile(bank *voicebank.Bank, cfg *Config) error {
 	if cfg.CVVCTiming == "" {
 		cfg.CVVCTiming = render.CVVCTimingSequential
 	}
@@ -334,7 +322,7 @@ func applyAliasProfileForLanguage(bank *voicebank.Bank, cfg *Config, language st
 	enhanced := false
 	switch policy {
 	case voicebank.AliasPolicyAuto:
-		if aliasProfileIsJapanese(language, bank) && !linguistics.Approximate(cfg.Phonemizer) && bank != nil && bank.RecommendCVVCEnhanced() {
+		if cfg.Phonemizer == linguistics.PhonemizerJapanese && bank != nil && bank.RecommendCVVCEnhanced() {
 			cfg.AliasPolicy = voicebank.AliasPolicyCVVCPrefer
 			enhanced = true
 		}
@@ -351,17 +339,6 @@ func applyAliasProfileForLanguage(bank *voicebank.Bank, cfg *Config, language st
 		}
 	}
 	return plan.ValidateCVVC(cfg.CVVCTiming, cfg.CVVCTransitionGain)
-}
-
-func aliasProfileIsJapanese(language string, bank *voicebank.Bank) bool {
-	if strings.TrimSpace(language) != "" {
-		return linguistics.NormalizeLanguage(language) == linguistics.LanguageJapanese
-	}
-	if bank != nil {
-		suggested, _ := bank.SuggestedLanguage()
-		return suggested == linguistics.LanguageJapanese
-	}
-	return true
 }
 
 // 音声を合成せず韻律を予測する。プレビューでも手動のモーラ長を尊重する。

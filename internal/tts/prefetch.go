@@ -32,7 +32,8 @@ func SynthesisSourcePaths(cfg Config) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := applyAliasProfileForLanguage(bank, &cfg, utterance.Language); err != nil {
+	cfg.Phonemizer = utterance.Phonemizer
+	if err := applyAliasProfile(bank, &cfg); err != nil {
 		return nil, err
 	}
 	var aliases []voicebank.AliasHints

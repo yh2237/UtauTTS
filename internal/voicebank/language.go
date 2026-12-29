@@ -106,6 +106,21 @@ func (b *Bank) SuggestedLanguage() (string, string) {
 	return linguistics.LanguageJapanese, linguistics.PhonemizerJapaneseApproximate
 }
 
+func (b *Bank) PhonemizerFor(language string) (string, string) {
+	suggested, format := b.SuggestedLanguage()
+	if strings.TrimSpace(language) == "" {
+		return suggested, format
+	}
+	definition := linguistics.FindLanguage(language)
+	if definition.Code == suggested {
+		return suggested, format
+	}
+	if definition.Code == linguistics.LanguageJapanese && b.RecordsKana() {
+		return definition.Code, linguistics.PhonemizerJapanese
+	}
+	return linguistics.NormalizeLanguage(language), definition.Approximate
+}
+
 func (b *Bank) RecordsKana() bool {
 	missing := map[string]bool{"あ": true, "い": true, "う": true, "え": true, "お": true}
 	for alias := range b.Entries {
