@@ -2,6 +2,7 @@ package tts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -17,6 +18,8 @@ import (
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 	"github.com/yh2237/audiodsp/wav"
 )
+
+var ErrUnavailable = errors.New("unavailable")
 
 // nilなら計測ログを出さない。
 var Trace func(message string)
@@ -252,7 +255,7 @@ func prepareUtterance(input Config, requireVoicebank bool) (cfg Config, utteranc
 	start := time.Now()
 	if requireVoicebank || cfg.Voicebank != nil || strings.TrimSpace(cfg.VoicebankPath) != "" {
 		if _, err := ensureVoicebank(&cfg); err != nil && requireVoicebank {
-			return cfg, utterance, fmt.Errorf("load voicebank: %w", err)
+			return cfg, utterance, fmt.Errorf("%w: load voicebank: %w", ErrUnavailable, err)
 		}
 	}
 	traceMark(&start, "setup")

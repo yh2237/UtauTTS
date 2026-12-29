@@ -3,7 +3,6 @@ package synth
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -20,7 +19,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/worldrender"
 )
 
-var ErrUnavailable = errors.New("unavailable")
+var ErrUnavailable = tts.ErrUnavailable
 
 const MethodWaveformSynthesis = "waveform-synthesis"
 

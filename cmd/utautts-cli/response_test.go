@@ -68,6 +68,7 @@ func TestCLIJSONErrors(t *testing.T) {
 		{"unknown flag", "flag_parse_error", "", exitUsage, []string{"--json", "--unknown-flag"}},
 		{"stdout conflict", "invalid_arguments", "", exitUsage, append(base, "--json", "--reading", "あ", "--out", "-")},
 		{"UTF-8 input", "input_error", "\xff", exitInput, append(base, "--json", "--text-file", "-", "--out", filepath.Join(t.TempDir(), "invalid.wav"))},
+		{"missing voicebank", "unavailable", "", exitResource, []string{"--json", "--voicebank", filepath.Join(t.TempDir(), "missing"), "--language", "ja", "--reading", "あ", "--out", filepath.Join(t.TempDir(), "missing.wav")}},
 		{"synthesis failure", "synthesis_error", "", exitSynthesis, append(base, "--json", "--reading", "unknown", "--out", filepath.Join(t.TempDir(), "invalid-reading.wav"))},
 		{"file output failure", "output_error", "", exitOutput, append(base, "--json", "--reading", "あ", "--out", filepath.Join(t.TempDir(), "missing", "speech.wav"))},
 	} {
