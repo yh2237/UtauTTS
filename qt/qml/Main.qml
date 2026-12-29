@@ -953,17 +953,7 @@ ApplicationWindow {
     function applySettingsDraft(draft) {
         if (!draft)
             return false;
-        if (SettingsIO.shortcutConflict([
-                draft.synthesizeShortcut,
-                draft.saveProjectShortcut,
-                draft.reloadVoicebanksShortcut,
-                draft.addUtteranceShortcut,
-                draft.removeUtteranceShortcut,
-                draft.undoShortcut,
-                draft.redoShortcut,
-                draft.exportShortcut,
-                draft.exportAllShortcut
-            ], shortcut => window.qtShortcutSequence(shortcut).toLowerCase())) {
+        if (SettingsIO.shortcutConflict(SettingsIO.shortcuts(draft), shortcut => window.qtShortcutSequence(shortcut).toLowerCase())) {
             dialogs.shortcutConflictDialog.open();
             return false;
         }

@@ -450,7 +450,6 @@ test("settings stay in the draft until applied, write only changed fields and re
     defaultSettingValue: field => ({ previewCacheFileCount: 32 })[field],
   };
   const draft = {};
-  const valid = { voicebank: value => value };
   const initial = { intonation_strength: 4, boundary_tone: true, alias_policy: "auto", pause_duration_ms: 180 };
   const edited = { intonation_strength: 0, boundary_tone: false, alias_policy: "cv-only" };
   const editDraft = () => {
@@ -458,12 +457,12 @@ test("settings stay in the draft until applied, write only changed fields and re
     draft.synthesisSettings = { ...draft.synthesisSettings, ...edited };
   };
 
-  settings.loadCurrent(draft, backend, valid);
+  settings.loadCurrent(draft, backend);
   assert.deepEqual({ ...draft.synthesisSettings }, initial);
   settings.applySettings(draft, backend);
   assert.deepEqual(writes, [], "unchanged settings must not be written");
   editDraft();
-  settings.loadCurrent(draft, backend, valid);
+  settings.loadCurrent(draft, backend);
   assert.deepEqual({ ...draft.synthesisSettings }, initial);
   assert.equal(draft.previewCacheFileCount, 64);
   assert.deepEqual(writes, [], "discarded edits must not be written");
@@ -474,7 +473,7 @@ test("settings stay in the draft until applied, write only changed fields and re
   assert.deepEqual(writes, expected);
   settings.applySettings(draft, backend);
   assert.deepEqual(writes, expected, "applying twice must not rewrite fields");
-  settings.loadCurrent(draft, backend, valid);
+  settings.loadCurrent(draft, backend);
   assert.deepEqual({ ...draft.synthesisSettings }, { ...initial, ...edited });
 
   for (const field of ["previewCacheFileCount", "defaultModelId", "exportDirectory"])
@@ -482,6 +481,26 @@ test("settings stay in the draft until applied, write only changed fields and re
   assert.equal(draft.previewCacheFileCount, 32);
   assert.equal(draft.defaultModelId, "ja-model");
   assert.equal(draft.exportDirectory, "/documents/UtauTTS");
+});
+
+test("settings save each changed group once in backend argument order", () => {
+  const settings = qmlScript("qt/qml/SettingsIO.js", { QmlCore }, "({ loadCurrent, applySettings })");
+  const calls = [];
+  const backend = {
+    defaultModelId: "none", defaultTone: "A4", defaultAliasPolicy: "auto",
+    defaultRenderer: "world", defaultResampler: "", defaultWavtool: "", defaultFlagEntries: "[]",
+    exportTextWithWav: false, exportLabWithWav: false, exportTextEncoding: "utf-8",
+    setSynthesisDefaults(...values) { calls.push(values); },
+    setRendererDefaults(...values) { calls.push(values); },
+    setExportSettings(...values) { calls.push(values); },
+  };
+  const draft = {};
+  settings.loadCurrent(draft, backend);
+  Object.assign(draft, { defaultTone: "", defaultAliasPolicy: "cv-only",
+    defaultRenderer: "classic", defaultResampler: "demo", exportLabWithWav: true });
+  settings.applySettings(draft, backend);
+  settings.applySettings(draft, backend);
+  assert.deepEqual(calls, [["none", "", "cv-only"], ["classic", "demo", "", "[]"], [false, true, "utf-8"]]);
 });
 
 test("synthesis requests preserve both pitch layers and the frame sample interval", () => {

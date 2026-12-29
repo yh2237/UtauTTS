@@ -13,7 +13,12 @@ Item {
     property var audioOutputDevices: []
     readonly property var backend: window.appBackend
 
-    SettingsDraft { id: settingsDraft }
+    SettingsDraft {
+        id: settingsDraft
+        backend: root.backend
+        translator: root.window.translator
+        audioOutputDevices: root.audioOutputDevices
+    }
 
     component SettingLabelRow: RowLayout {
         id: settingLabelRow
@@ -50,97 +55,37 @@ Item {
             enabled: !modelData.renderers || !modelData.renderers.length
                      || modelData.renderers.indexOf(root.window.normalizeRenderer(settingsDraft.defaultRenderer)) >= 0
 
-            property string settingType: String(mobileSettingRow.modelData.type || "integer")
-            property bool scaled: mobileSettingRow.settingType === "number"
-            property real factor: mobileSettingRow.scaled ? 100 : 1
-            property string settingLabel: root.window.translator.tr(
-                    mobileSettingRow.modelData.label || mobileSettingRow.modelData.id)
-
-            function storedValue() {
-                return settingsDialog.pendingSynthesisSetting(
-                        String(mobileSettingRow.modelData.id), mobileSettingRow.modelData.default);
-            }
-            function minimum() {
-                return mobileSettingRow.modelData.min !== undefined
-                        ? Number(mobileSettingRow.modelData.min) : 0;
-            }
-            function maximum() {
-                if (mobileSettingRow.modelData.max !== undefined)
-                    return Number(mobileSettingRow.modelData.max);
-                return mobileSettingRow.scaled ? 1 : 100;
-            }
-            function stepSize() {
-                const step = mobileSettingRow.modelData.step !== undefined
-                        ? Number(mobileSettingRow.modelData.step) : 1;
-                const scaledStep = step * mobileSettingRow.factor;
-                return scaledStep > 0 ? scaledStep : 1;
-            }
-            function scaledValue() {
-                return Math.round(Number(mobileSettingRow.storedValue())
-                                  * mobileSettingRow.factor);
-            }
-            function actualValue(value) {
-                return mobileSettingRow.scaled
-                        ? value / mobileSettingRow.factor : value;
-            }
-            function textValue(value) {
-                return mobileSettingRow.scaled
-                        ? (value / mobileSettingRow.factor).toFixed(2)
-                        : String(value);
-            }
-            function parsedValue(text) {
-                const parsed = mobileSettingRow.scaled
-                        ? parseFloat(text) : parseInt(text);
-                return isNaN(parsed)
-                        ? 0
-                        : Math.round(parsed * mobileSettingRow.factor);
-            }
-            function applyValue(value) {
-                settingsDialog.setPendingSynthesisSetting(
-                        String(mobileSettingRow.modelData.id),
-                        mobileSettingRow.actualValue(value));
-            }
-            function enumModel() {
-                const options = mobileSettingRow.modelData.options || [];
-                const rows = [];
-                for (let index = 0; index < options.length; ++index) {
-                    const option = options[index];
-                    rows.push({
-                        value: String(option.value),
-                        label: root.window.translator.tr(option.label || option.value)
-                    });
-                }
-                return rows;
+            SettingValue {
+                id: setting
+                definition: mobileSettingRow.modelData
+                draft: settingsDraft
             }
 
             RowLayout {
                 Layout.fillWidth: true
-                visible: mobileSettingRow.settingType === "boolean"
+                visible: setting.kind === "boolean"
                 CheckBox {
                     Layout.fillWidth: true
                     Layout.minimumHeight: Theme.mobileControlHeight
                     font.pixelSize: Theme.fontMobileBody
-                    text: mobileSettingRow.settingLabel
-                    checked: !!mobileSettingRow.storedValue()
-                    onToggled: settingsDialog.setPendingSynthesisSetting(
-                            String(mobileSettingRow.modelData.id), checked)
+                    text: setting.label
+                    checked: !!setting.current
+                    onToggled: setting.set(checked)
                 }
                 SettingsResetButton {
                     translator: root.window.translator
-                    onResetRequested: settingsDialog.setPendingSynthesisSetting(
-                        String(mobileSettingRow.modelData.id),
-                        mobileSettingRow.modelData.default)
+                    onResetRequested: setting.reset()
                 }
             }
             RowLayout {
                 Layout.fillWidth: true
-                visible: mobileSettingRow.settingType === "integer"
-                         || mobileSettingRow.settingType === "number"
+                visible: setting.kind === "integer"
+                         || setting.kind === "number"
                 Label {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     elide: Text.ElideRight
-                    text: mobileSettingRow.settingLabel
+                    text: setting.label
                     font.pixelSize: Theme.fontMedium
                 }
                 ValueSpinBox {
@@ -148,44 +93,37 @@ Item {
                     Layout.preferredWidth: Theme.fieldWidthSmall + Theme.touchTarget
                     Layout.preferredHeight: Theme.mobileControlHeight
                     font.pixelSize: Theme.fontMedium
-                    from: Math.round(mobileSettingRow.minimum()
-                                     * mobileSettingRow.factor)
-                    to: Math.round(mobileSettingRow.maximum()
-                                   * mobileSettingRow.factor)
-                    stepSize: mobileSettingRow.stepSize()
-                    value: mobileSettingRow.scaledValue()
-                    textFromValue: value => mobileSettingRow.textValue(value)
-                    valueFromText: text => mobileSettingRow.parsedValue(text)
-                    onValueModified: mobileSettingRow.applyValue(value)
+                    from: setting.minimum
+                    to: setting.maximum
+                    stepSize: setting.step
+                    value: setting.scaled
+                    textFromValue: value => setting.format(value)
+                    valueFromText: text => setting.parse(text)
+                    onValueModified: setting.set(value / setting.factor)
                 }
                 SettingsResetButton {
                     translator: root.window.translator
-                    onResetRequested: settingsDialog.setPendingSynthesisSetting(
-                        String(mobileSettingRow.modelData.id),
-                        mobileSettingRow.modelData.default)
+                    onResetRequested: setting.reset()
                 }
             }
             ColumnLayout {
                 Layout.fillWidth: true
-                visible: mobileSettingRow.settingType === "enum"
+                visible: setting.kind === "enum"
                 spacing: Theme.spacingSmall
                 SettingLabelRow {
-                    labelText: mobileSettingRow.settingLabel
+                    labelText: setting.label
                     translator: root.window.translator
-                    onResetRequested: settingsDialog.setPendingSynthesisSetting(
-                        String(mobileSettingRow.modelData.id),
-                        mobileSettingRow.modelData.default)
+                    onResetRequested: setting.reset()
                 }
                 ComboBox {
                     Layout.fillWidth: true
                     Layout.preferredHeight: Theme.mobileControlHeight
                     font.pixelSize: Theme.fontMobileBody
-                    model: mobileSettingRow.enumModel()
+                    model: setting.options
                     textRole: "label"
                     valueRole: "value"
-                    currentIndex: count > 0 ? indexOfValue(String(mobileSettingRow.storedValue())) : -1
-                    onActivated: settingsDialog.setPendingSynthesisSetting(
-                            String(mobileSettingRow.modelData.id), currentValue)
+                    currentIndex: count > 0 ? indexOfValue(String(setting.current)) : -1
+                    onActivated: setting.set(currentValue)
                 }
             }
         }
@@ -429,125 +367,8 @@ Item {
         title: root.window.translator.tr("menu.settings")
         readonly property var draft: settingsDraft
 
-        readonly property var commonSettingIds: ["intonation_strength", "mora_duration_ms"]
-
-        function pendingSynthesisSetting(id, fallback) {
-            const map = settingsDraft.synthesisSettings || {};
-            const key = String(id);
-            return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : fallback;
-        }
-
-        function setPendingSynthesisSetting(id, value) {
-            const current = settingsDraft.synthesisSettings || {};
-            const key = String(id);
-            if (current[key] === value)
-                return;
-            const next = Object.assign({}, current);
-            next[key] = value;
-            settingsDraft.synthesisSettings = next;
-        }
-
-        function commonSettings() {
-            const rows = [];
-            const settings = root.backend.settingDefinitions || [];
-            for (let order = 0; order < settingsDialog.commonSettingIds.length; ++order) {
-                for (let index = 0; index < settings.length; ++index) {
-                    if (String(settings[index].id) === settingsDialog.commonSettingIds[order])
-                        rows.push(settings[index]);
-                }
-            }
-            return rows;
-        }
-
-        function settingGroups() {
-            const groups = [];
-            const settings = root.backend.settingDefinitions || [];
-            for (let index = 0; index < settings.length; ++index) {
-                const setting = settings[index];
-                if (settingsDialog.commonSettingIds.indexOf(String(setting.id)) >= 0)
-                    continue;
-                const group = String(setting.group || "");
-                let entry = null;
-                for (let scan = 0; scan < groups.length; ++scan) {
-                    if (groups[scan].id === group) {
-                        entry = groups[scan];
-                        break;
-                    }
-                }
-                if (!entry) {
-                    entry = {id: group, settings: []};
-                    groups.push(entry);
-                }
-                entry.settings.push(setting);
-            }
-            return groups;
-        }
-
-        function groupLabel(group) {
-            const key = "settings.group." + group;
-            const text = root.window.translator.tr(key);
-            return text === key ? group : text;
-        }
-
-        function validDefaultVoicebankId(value) {
-            const id = String(value || "");
-            for (let index = 0; index < root.backend.voicebanks.length; ++index) {
-                if (root.backend.voicebanks[index].id === id)
-                    return id;
-            }
-            return "";
-        }
-
-        function defaultVoicebankIndex() {
-            let id = String(settingsDraft.defaultVoicebankId || "");
-            for (let index = 0; !id.length && index < root.backend.voicebanks.length; ++index) {
-                const voice = root.backend.voicebanks[index];
-                if (String(voice.id || "").indexOf("足立レイ") === 0
-                        || String(voice.name || "").indexOf("足立レイ") >= 0)
-                    id = String(voice.id);
-            }
-            for (let index = 0; index < root.backend.voicebanks.length; ++index) {
-                if (root.backend.voicebanks[index].id === id)
-                    return index;
-            }
-            return root.backend.voicebanks.length ? 0 : -1;
-        }
-
-        function audioOutputDeviceModel() {
-            const rows = [{
-                id: "",
-                name: root.window.translator.tr("settings.audioOutput.default")
-            }];
-            const devices = root.audioOutputDevices || [];
-            for (let index = 0; index < devices.length; ++index) {
-                const device = devices[index];
-                const id = SettingsIO.audioOutputDeviceKey(root.backend, device);
-                if (!id.length)
-                    continue;
-                rows.push({
-                    id: id,
-                    name: String(device.description || id)
-                });
-            }
-            return rows;
-        }
-
-        function audioOutputDeviceIndex() {
-            const id = String(settingsDraft.audioOutputDeviceId || "");
-            if (!id.length)
-                return 0;
-            const rows = settingsDialog.audioOutputDeviceModel();
-            for (let index = 1; index < rows.length; ++index) {
-                if (rows[index].id === id)
-                    return index;
-            }
-            return 0;
-        }
-
         function loadCurrent() {
-            SettingsIO.loadCurrent(settingsDraft, root.backend, {
-                voicebank: value => settingsDialog.validDefaultVoicebankId(value)
-            });
+            SettingsIO.loadCurrent(settingsDraft, root.backend);
         }
 
         function applyCurrent(closeAfter) {
@@ -638,7 +459,7 @@ Item {
 
                     Rectangle {
                         Layout.fillWidth: true
-                        visible: settingsDialog.audioOutputDeviceModel().length > 1
+                        visible: settingsDraft.audioOutputs.length > 1
                         implicitHeight: audioCard.implicitHeight + Theme.spacingLarge * 2
                         radius: Theme.radiusLarge
                         color: Theme.view
@@ -670,10 +491,10 @@ Item {
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: Theme.mobileControlHeight
                                     font.pixelSize: Theme.fontMobileBody
-                                    model: settingsDialog.audioOutputDeviceModel()
+                                    model: settingsDraft.audioOutputs
                                     textRole: "name"
                                     valueRole: "id"
-                                    currentIndex: settingsDialog.audioOutputDeviceIndex()
+                                    currentIndex: settingsDraft.audioOutputIndex
                                     onActivated: settingsDraft.audioOutputDeviceId = String(currentValue)
                                 }
                             }
@@ -916,7 +737,7 @@ Item {
                                     model: root.backend.voicebanks
                                     textRole: "name"
                                     valueRole: "id"
-                                    currentIndex: settingsDialog.defaultVoicebankIndex()
+                                    currentIndex: settingsDraft.voicebankIndex
                                     onActivated: settingsDraft.defaultVoicebankId = String(currentValue)
                                 }
                             }
@@ -946,7 +767,7 @@ Item {
                                 }
                             }
                             Repeater {
-                                model: settingsDialog.commonSettings()
+                                model: settingsDraft.sections.common
                                 delegate: mobileSettingRowComponent
                             }
                             ColumnLayout {
@@ -1084,7 +905,7 @@ Item {
                     }
 
                     Repeater {
-                        model: settingsDialog.settingGroups()
+                        model: settingsDraft.sections.groups
 
                         delegate: Rectangle {
                             id: settingGroupCard
@@ -1106,7 +927,7 @@ Item {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     elide: Text.ElideRight
-                                    text: settingsDialog.groupLabel(String(settingGroupCard.modelData.id))
+                                    text: settingsDraft.groupLabel(String(settingGroupCard.modelData.id))
                                     font.pixelSize: Theme.fontMedium
                                 }
                                 Repeater {

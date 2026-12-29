@@ -32,6 +32,15 @@ function utteranceIndex(utterances, id) {
     return -1;
 }
 
+function standardVoicebankIndex(voices) {
+    for (let index = 0; index < voices.length; ++index) {
+        const voice = voices[index];
+        if (String(voice.id || "").indexOf("足立レイ") === 0 || String(voice.name || "").indexOf("足立レイ") >= 0)
+            return index;
+    }
+    return voices.length ? 0 : -1;
+}
+
 function defaultModelId(models, configured) {
     const id = String(configured || "");
     if (id === "none" || !models.length)
@@ -54,4 +63,4 @@ function normalizeLanguage(language) {
 
 if (typeof module !== "undefined" && module.exports)
     module.exports = {decodeSequence, copySequence, currentUtterance, utteranceIndex, defaultModelId,
-                      normalizeLanguage};
+                      standardVoicebankIndex, normalizeLanguage};

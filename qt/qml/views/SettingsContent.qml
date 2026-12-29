@@ -20,41 +20,13 @@ Item {
     signal closeRequested()
 
     property int currentPage: 0
-    SettingsDraft { id: draftObject }
+    SettingsDraft {
+        id: draftObject
+        backend: root.backend
+        translator: root.translator
+        audioOutputDevices: root.audioOutputDevices
+    }
     property QtObject draft: draftObject
-    property alias pendingDefaultVoicebankId: draftObject.defaultVoicebankId
-    property alias pendingDefaultModelId: draftObject.defaultModelId
-    property alias pendingDefaultAliasPolicy: draftObject.defaultAliasPolicy
-    property alias pendingDefaultTone: draftObject.defaultTone
-    property alias pendingDefaultRenderer: draftObject.defaultRenderer
-    property alias pendingDefaultResampler: draftObject.defaultResampler
-    property alias pendingDefaultWavtool: draftObject.defaultWavtool
-    property alias pendingDefaultFlagEntries: draftObject.defaultFlagEntries
-    property alias pendingExportTextEncoding: draftObject.exportTextEncoding
-    property alias pendingExportTextWithWav: draftObject.exportTextWithWav
-    property alias pendingExportLabWithWav: draftObject.exportLabWithWav
-    property alias pendingExportDirectory: draftObject.exportDirectory
-    property alias pendingExportOverwrite: draftObject.exportOverwrite
-    property alias pendingDarkMode: draftObject.darkMode
-    property alias pendingLanguage: draftObject.language
-    property alias pendingFfmpegPath: draftObject.ffmpegPath
-    property alias pendingAudioOutputDeviceId: draftObject.audioOutputDeviceId
-    property alias pendingCloseLogOnSuccess: draftObject.closeLogOnSuccess
-    property alias pendingUpdateCheckEnabled: draftObject.updateCheckEnabled
-    property alias pendingPreReleaseUpdateCheckEnabled: draftObject.preReleaseUpdateCheckEnabled
-    property alias pendingPreviewCacheFileCount: draftObject.previewCacheFileCount
-    property alias pendingAutoPreviewEnabled: draftObject.autoPreviewEnabled
-    property alias pendingExtendedDetailsVisible: draftObject.extendedDetailsVisible
-    property alias pendingTachieVisible: draftObject.tachieVisible
-    property alias pendingSynthesizeShortcut: draftObject.synthesizeShortcut
-    property alias pendingSaveProjectShortcut: draftObject.saveProjectShortcut
-    property alias pendingReloadVoicebanksShortcut: draftObject.reloadVoicebanksShortcut
-    property alias pendingAddUtteranceShortcut: draftObject.addUtteranceShortcut
-    property alias pendingRemoveUtteranceShortcut: draftObject.removeUtteranceShortcut
-    property alias pendingUndoShortcut: draftObject.undoShortcut
-    property alias pendingRedoShortcut: draftObject.redoShortcut
-    property alias pendingExportShortcut: draftObject.exportShortcut
-    property alias pendingExportAllShortcut: draftObject.exportAllShortcut
     property var languageCodes: root.backend.languageCodes()
     function languageLabels() {
         return SettingsIO.languageLabels(root.backend, root.translator);
@@ -66,187 +38,58 @@ Item {
             root.translator.tr("settings.page.shortcuts")];
     }
 
-    function pendingSynthesisSetting(id, fallback) {
-        const map = root.draft.synthesisSettings || {};
-        const key = String(id);
-        return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : fallback;
-    }
-
-    function setPendingSynthesisSetting(id, value) {
-        const current = root.draft.synthesisSettings || {};
-        const key = String(id);
-        if (current[key] === value)
-            return;
-        const next = Object.assign({}, current);
-        next[key] = value;
-        root.draft.synthesisSettings = next;
-    }
-
-    readonly property var commonSettingIds: ["intonation_strength", "mora_duration_ms"]
-
-    function commonSettings() {
-        const rows = [];
-        const settings = root.backend.settingDefinitions;
-        for (let order = 0; order < root.commonSettingIds.length; ++order) {
-            for (let index = 0; index < settings.length; ++index) {
-                if (String(settings[index].id) === root.commonSettingIds[order])
-                    rows.push(settings[index]);
-            }
-        }
-        return rows;
-    }
-
     Component {
         id: settingRowComponent
         RowLayout {
             id: settingRow
             enabled: !modelData.renderers || !modelData.renderers.length
-                     || modelData.renderers.indexOf(root.hostWindow.normalizeRenderer(root.pendingDefaultRenderer)) >= 0
+                     || modelData.renderers.indexOf(root.hostWindow.normalizeRenderer(draftObject.defaultRenderer)) >= 0
             required property var modelData
             Layout.fillWidth: true
-            property string settingType: String(settingRow.modelData.type || "integer")
-            property bool scaled: settingRow.settingType === "number"
-            property real factor: settingRow.scaled ? 100 : 1
-
-        function settingFallback() {
-            return settingRow.modelData.default;
-        }
-        function storedValue() {
-            return root.pendingSynthesisSetting(
-                String(settingRow.modelData.id),
-                settingRow.settingFallback());
-        }
-        function minimum() {
-            return settingRow.modelData.min !== undefined
-                    ? Number(settingRow.modelData.min) : 0;
-        }
-        function maximum() {
-            if (settingRow.modelData.max !== undefined)
-                return Number(settingRow.modelData.max);
-            return settingRow.scaled ? 1 : 100;
-        }
-        function stepSize() {
-            const step = settingRow.modelData.step !== undefined
-                    ? Number(settingRow.modelData.step) : 1;
-            const scaledStep = step * settingRow.factor;
-            return scaledStep > 0 ? scaledStep : 1;
-        }
-        function scaledValue() {
-            return Math.round(Number(settingRow.storedValue())
-                              * settingRow.factor);
-        }
-        function actualValue(value) {
-            return settingRow.scaled
-                    ? value / settingRow.factor : value;
-        }
-        function textValue(value) {
-            return settingRow.scaled
-                    ? (value / settingRow.factor).toFixed(2)
-                    : String(value);
-        }
-        function parsedValue(text) {
-            const parsed = settingRow.scaled
-                    ? parseFloat(text) : parseInt(text);
-            return isNaN(parsed)
-                    ? 0
-                    : Math.round(parsed * settingRow.factor);
-        }
-        function applyValue(value) {
-            root.setPendingSynthesisSetting(
-                String(settingRow.modelData.id),
-                settingRow.actualValue(value));
-        }
-        function enumModel() {
-            const options = settingRow.modelData.options || [];
-            const rows = [];
-            for (let index = 0; index < options.length; ++index) {
-                const option = options[index];
-                rows.push({
-                    value: String(option.value),
-                    label: root.translator.tr(option.label || option.value)
-                });
+            SettingValue {
+                id: setting
+                definition: settingRow.modelData
+                draft: draftObject
             }
-            return rows;
-        }
 
-        Label {
-            Layout.fillWidth: true
-            text: root.translator.tr(
-                      settingRow.modelData.label
-                      || settingRow.modelData.id)
-        }
-        ValueSpinBox {
-            id: settingSpinBox
-            visible: settingRow.settingType === "integer"
-                     || settingRow.settingType === "number"
-            Layout.preferredWidth: Theme.fieldWidthLarge
-            Layout.alignment: Qt.AlignVCenter
-            from: Math.round(settingRow.minimum()
-                             * settingRow.factor)
-            to: Math.round(settingRow.maximum()
-                           * settingRow.factor)
-            stepSize: settingRow.stepSize()
-            value: settingRow.scaledValue()
-            textFromValue: value => settingRow.textValue(value)
-            valueFromText: text => settingRow.parsedValue(text)
-            onValueModified: settingRow.applyValue(value)
-        }
-        Switch {
-            visible: settingRow.settingType === "boolean"
-            Layout.alignment: Qt.AlignVCenter
-            checked: !!settingRow.storedValue()
-            onToggled: root.setPendingSynthesisSetting(
-                String(settingRow.modelData.id),
-                checked)
-        }
-        ComboBox {
-            visible: settingRow.settingType === "enum"
-            Layout.preferredWidth: Theme.fieldWidthLarge
-            model: settingRow.enumModel()
-            textRole: "label"
-            valueRole: "value"
-            currentIndex: count > 0 ? indexOfValue(String(settingRow.storedValue())) : -1
-            onActivated: root.setPendingSynthesisSetting(
-                String(settingRow.modelData.id),
-                currentValue)
-        }
-        SettingsResetButton {
-            translator: root.translator
-            onResetRequested: root.setPendingSynthesisSetting(
-                String(settingRow.modelData.id),
-                settingRow.modelData.default)
-        }
-    }
-    }
-
-    function settingGroups() {
-        const groups = [];
-        const settings = root.backend.settingDefinitions;
-        for (let index = 0; index < settings.length; ++index) {
-            const setting = settings[index];
-            if (root.commonSettingIds.indexOf(String(setting.id)) >= 0)
-                continue;
-            const group = String(setting.group || "");
-            let entry = null;
-            for (let scan = 0; scan < groups.length; ++scan) {
-                if (groups[scan].id === group) {
-                    entry = groups[scan];
-                    break;
-                }
+            Label {
+                Layout.fillWidth: true
+                text: setting.label
             }
-            if (!entry) {
-                entry = { id: group, settings: [] };
-                groups.push(entry);
+            ValueSpinBox {
+                id: settingSpinBox
+                visible: setting.kind === "integer"
+                         || setting.kind === "number"
+                Layout.preferredWidth: Theme.fieldWidthLarge
+                Layout.alignment: Qt.AlignVCenter
+                from: setting.minimum
+                to: setting.maximum
+                stepSize: setting.step
+                value: setting.scaled
+                textFromValue: value => setting.format(value)
+                valueFromText: text => setting.parse(text)
+                onValueModified: setting.set(value / setting.factor)
             }
-            entry.settings.push(setting);
+            Switch {
+                visible: setting.kind === "boolean"
+                Layout.alignment: Qt.AlignVCenter
+                checked: !!setting.current
+                onToggled: setting.set(checked)
+            }
+            ComboBox {
+                visible: setting.kind === "enum"
+                Layout.preferredWidth: Theme.fieldWidthLarge
+                model: setting.options
+                textRole: "label"
+                valueRole: "value"
+                currentIndex: count > 0 ? indexOfValue(String(setting.current)) : -1
+                onActivated: setting.set(currentValue)
+            }
+            SettingsResetButton {
+                translator: root.translator
+                onResetRequested: setting.reset()
+            }
         }
-        return groups;
-    }
-
-    function groupLabel(group) {
-        const key = "settings.group." + group;
-        const text = root.translator.tr(key);
-        return text === key ? group : text;
     }
 
     FolderDialog {
@@ -255,7 +98,7 @@ Item {
         onAccepted: {
             const path = root.backend.localFilePath(selectedFolder);
             if (path.length)
-                root.pendingFfmpegPath = path;
+                draftObject.ffmpegPath = path;
         }
     }
 
@@ -265,72 +108,16 @@ Item {
         onAccepted: {
             const path = root.backend.localFilePath(selectedFolder);
             if (path.length)
-                root.pendingExportDirectory = path;
+                draftObject.exportDirectory = path;
         }
     }
 
     function loadCurrent() {
-        SettingsIO.loadCurrent(draftObject, root.backend, {
-            voicebank: value => root.validDefaultVoicebankId(value)
-        });
+        SettingsIO.loadCurrent(draftObject, root.backend);
     }
 
     function resetField(field) {
         SettingsIO.reset(root.draft, field, root.backend);
-    }
-
-    function defaultVoicebankIndex() {
-        let id = String(root.pendingDefaultVoicebankId || "");
-        // 選んでいなければ、同梱の足立レイ（AppCore.standardVoicebank）を示す。
-        for (let index = 0; !id.length && index < root.backend.voicebanks.length; ++index) {
-            const voice = root.backend.voicebanks[index];
-            if (String(voice.id || "").indexOf("足立レイ") === 0 || String(voice.name || "").indexOf("足立レイ") >= 0)
-                id = String(voice.id);
-        }
-        for (let index = 0; index < root.backend.voicebanks.length; ++index) {
-            if (root.backend.voicebanks[index].id === id)
-                return index;
-        }
-        return root.backend.voicebanks.length ? 0 : -1;
-    }
-
-    function validDefaultVoicebankId(value) {
-        const id = String(value || "");
-        for (let index = 0; index < root.backend.voicebanks.length; ++index)
-            if (root.backend.voicebanks[index].id === id)
-                return id;
-        return "";
-    }
-
-    function audioOutputDeviceModel() {
-        const rows = [{
-            id: "",
-            name: root.translator.tr("settings.audioOutput.default")
-        }];
-        const devices = root.audioOutputDevices || [];
-        for (let index = 0; index < devices.length; ++index) {
-            const device = devices[index];
-            const id = SettingsIO.audioOutputDeviceKey(root.backend, device);
-            if (!id.length)
-                continue;
-            rows.push({
-                id: id,
-                name: String(device.description || id)
-            });
-        }
-        return rows;
-    }
-
-    function audioOutputDeviceIndex() {
-        const id = String(root.pendingAudioOutputDeviceId || "");
-        if (!id.length)
-            return 0;
-        const rows = root.audioOutputDeviceModel();
-        for (let index = 1; index < rows.length; ++index) {
-            if (rows[index].id === id)
-                return index;
-        }
-        return 0;
     }
 
     ColumnLayout {
@@ -387,8 +174,8 @@ Item {
                                 id: themeCombo
                                 Layout.preferredWidth: Theme.fieldWidthLarge
                                 model: [root.translator.tr("settings.theme.light"), root.translator.tr("settings.theme.dark")]
-                                currentIndex: root.pendingDarkMode ? 1 : 0
-                                onActivated: root.pendingDarkMode = currentIndex === 1
+                                currentIndex: draftObject.darkMode ? 1 : 0
+                                onActivated: draftObject.darkMode = currentIndex === 1
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -406,8 +193,8 @@ Item {
                                 id: languageCombo
                                 Layout.preferredWidth: Theme.fieldWidthLarge
                                 model: root.languageLabels()
-                                currentIndex: root.languageCodes.indexOf(root.pendingLanguage)
-                                onActivated: root.pendingLanguage = root.languageCodes[currentIndex]
+                                currentIndex: root.languageCodes.indexOf(draftObject.language)
+                                onActivated: draftObject.language = root.languageCodes[currentIndex]
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -424,8 +211,8 @@ Item {
                             Switch {
                                 id: tachieSwitch
                                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                checked: root.pendingTachieVisible
-                                onToggled: root.pendingTachieVisible = checked
+                                checked: draftObject.tachieVisible
+                                onToggled: draftObject.tachieVisible = checked
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -437,7 +224,7 @@ Item {
                         compact: root.compact
                         RowLayout {
                             Layout.fillWidth: true
-                            visible: root.audioOutputDeviceModel().length > 1
+                            visible: draftObject.audioOutputs.length > 1
                             Label {
                                 Layout.fillWidth: true
                                 text: root.translator.tr("settings.audioOutput")
@@ -445,11 +232,11 @@ Item {
                             ComboBox {
                                 id: audioOutputCombo
                                 Layout.preferredWidth: Theme.fieldWidthLarge
-                                model: root.audioOutputDeviceModel()
+                                model: draftObject.audioOutputs
                                 textRole: "name"
                                 valueRole: "id"
-                                currentIndex: root.audioOutputDeviceIndex()
-                                onActivated: root.pendingAudioOutputDeviceId = currentValue
+                                currentIndex: draftObject.audioOutputIndex
+                                onActivated: draftObject.audioOutputDeviceId = currentValue
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -473,9 +260,9 @@ Item {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     placeholderText: root.translator.tr("settings.ffmpegPath.placeholder")
-                                    text: root.pendingFfmpegPath
+                                    text: draftObject.ffmpegPath
                                     selectByMouse: true
-                                    onTextEdited: root.pendingFfmpegPath = text
+                                    onTextEdited: draftObject.ffmpegPath = text
                                 }
                                 Button {
                                     text: root.translator.tr("settings.ffmpegPath.choose")
@@ -500,8 +287,8 @@ Item {
                             Switch {
                                 id: updateCheckSwitch
                                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                checked: root.pendingUpdateCheckEnabled
-                                onToggled: root.pendingUpdateCheckEnabled = checked
+                                checked: draftObject.updateCheckEnabled
+                                onToggled: draftObject.updateCheckEnabled = checked
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -519,8 +306,8 @@ Item {
                             Switch {
                                 id: preReleaseUpdateSwitch
                                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                checked: root.pendingPreReleaseUpdateCheckEnabled
-                                onToggled: root.pendingPreReleaseUpdateCheckEnabled = checked
+                                checked: draftObject.preReleaseUpdateCheckEnabled
+                                onToggled: draftObject.preReleaseUpdateCheckEnabled = checked
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -537,8 +324,8 @@ Item {
                             Switch {
                                 id: autoPreviewSwitch
                                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                checked: root.pendingAutoPreviewEnabled
-                                onToggled: root.pendingAutoPreviewEnabled = checked
+                                checked: draftObject.autoPreviewEnabled
+                                onToggled: draftObject.autoPreviewEnabled = checked
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -555,8 +342,8 @@ Item {
                             Switch {
                                 id: extendedDetailsSwitch
                                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                checked: root.pendingExtendedDetailsVisible
-                                onToggled: root.pendingExtendedDetailsVisible = checked
+                                checked: draftObject.extendedDetailsVisible
+                                onToggled: draftObject.extendedDetailsVisible = checked
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -573,8 +360,8 @@ Item {
                             Switch {
                                 id: closeLogOnSuccessSwitch
                                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                checked: root.pendingCloseLogOnSuccess
-                                onToggled: root.pendingCloseLogOnSuccess = checked
+                                checked: draftObject.closeLogOnSuccess
+                                onToggled: draftObject.closeLogOnSuccess = checked
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -593,11 +380,11 @@ Item {
                                 Layout.preferredWidth: Theme.fieldWidthLarge
                                 from: 1
                                 to: 256
-                                value: root.pendingPreviewCacheFileCount
+                                value: draftObject.previewCacheFileCount
                                 property string unitText: root.translator.tr("settings.previewCacheFileCount.unit")
                                 textFromValue: value => value + " " + previewCacheSpin.unitText
                                 valueFromText: text => parseInt(text)
-                                onValueModified: root.pendingPreviewCacheFileCount = value
+                                onValueModified: draftObject.previewCacheFileCount = value
                                 TapHandler {
                                     acceptedButtons: Qt.LeftButton
                                     grabPermissions: PointerHandler.CanTakeOverFromAnything
@@ -621,8 +408,8 @@ Item {
                             Switch {
                                 id: exportTextWithWavSwitch
                                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                checked: root.pendingExportTextWithWav
-                                onToggled: root.pendingExportTextWithWav = checked
+                                checked: draftObject.exportTextWithWav
+                                onToggled: draftObject.exportTextWithWav = checked
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -639,8 +426,8 @@ Item {
                             Switch {
                                 id: exportLabWithWavSwitch
                                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                checked: root.pendingExportLabWithWav
-                                onToggled: root.pendingExportLabWithWav = checked
+                                checked: draftObject.exportLabWithWav
+                                onToggled: draftObject.exportLabWithWav = checked
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -658,8 +445,8 @@ Item {
                                 id: exportTextEncodingCombo
                                 Layout.preferredWidth: Theme.fieldWidthLarge
                                 model: ["UTF-8", "Shift_JIS (CP932)"]
-                                currentIndex: root.pendingExportTextEncoding === "shift_jis" ? 1 : 0
-                                onActivated: root.pendingExportTextEncoding = currentIndex === 1 ? "shift_jis" : "utf-8"
+                                currentIndex: draftObject.exportTextEncoding === "shift_jis" ? 1 : 0
+                                onActivated: draftObject.exportTextEncoding = currentIndex === 1 ? "shift_jis" : "utf-8"
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -682,9 +469,9 @@ Item {
                                     id: exportDirectoryField
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    text: root.pendingExportDirectory
+                                    text: draftObject.exportDirectory
                                     selectByMouse: true
-                                    onTextEdited: root.pendingExportDirectory = text
+                                    onTextEdited: draftObject.exportDirectory = text
                                 }
                                 Button {
                                     text: root.translator.tr("settings.exportDirectory.choose")
@@ -707,8 +494,8 @@ Item {
                             Switch {
                                 id: exportOverwriteSwitch
                                 Layout.alignment: Qt.AlignVCenter | Qt.AlignRight
-                                checked: root.pendingExportOverwrite
-                                onToggled: root.pendingExportOverwrite = checked
+                                checked: draftObject.exportOverwrite
+                                onToggled: draftObject.exportOverwrite = checked
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -721,7 +508,7 @@ Item {
                 SettingsTabs {
                     objectName: "synthesisTabs"
                     titles: [root.translator.tr("settings.synthesisGeneral")].concat(
-                            root.settingGroups().map(group => root.groupLabel(String(group.id))))
+                            draftObject.sections.groups.map(group => draftObject.groupLabel(String(group.id))))
 
                     SettingsSection {
                         compact: root.compact
@@ -737,8 +524,8 @@ Item {
                                 model: root.backend.voicebanks
                                 textRole: "name"
                                 valueRole: "id"
-                                currentIndex: root.defaultVoicebankIndex()
-                                onActivated: root.pendingDefaultVoicebankId = currentValue
+                                currentIndex: draftObject.voicebankIndex
+                                onActivated: draftObject.defaultVoicebankId = currentValue
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -755,9 +542,9 @@ Item {
                                 id: defaultToneInput
                                 Layout.preferredWidth: Theme.fieldWidthLarge
                                 automaticText: root.translator.tr("main.aliasPolicy.auto")
-                                onToneModified: tone => root.pendingDefaultTone = tone
+                                onToneModified: tone => draftObject.defaultTone = tone
                                 Binding on value {
-                                    value: defaultToneInput.toneToValue(root.pendingDefaultTone)
+                                    value: defaultToneInput.toneToValue(draftObject.defaultTone)
                                 }
                             }
                             SettingsResetButton {
@@ -766,7 +553,7 @@ Item {
                             }
                         }
                         Repeater {
-                            model: root.commonSettings()
+                            model: draftObject.sections.common
                             delegate: settingRowComponent
                         }
                         RowLayout {
@@ -781,8 +568,8 @@ Item {
                                 model: root.hostWindow.aliasPolicyOptions()
                                 textRole: "display_name"
                                 valueRole: "id"
-                                currentIndex: count > 0 ? indexOfValue(root.pendingDefaultAliasPolicy) : -1
-                                onActivated: root.pendingDefaultAliasPolicy = currentValue
+                                currentIndex: count > 0 ? indexOfValue(draftObject.defaultAliasPolicy) : -1
+                                onActivated: draftObject.defaultAliasPolicy = currentValue
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -804,8 +591,8 @@ Item {
                                 }].concat(SettingsIO.defaultModels(root.backend))
                                 textRole: "display_name"
                                 valueRole: "id"
-                                currentIndex: count > 0 ? indexOfValue(SettingsIO.validDefaultModelId(root.backend, root.pendingDefaultModelId)) : -1
-                                onActivated: root.pendingDefaultModelId = currentValue
+                                currentIndex: count > 0 ? indexOfValue(SettingsIO.validDefaultModelId(root.backend, draftObject.defaultModelId)) : -1
+                                onActivated: draftObject.defaultModelId = currentValue
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -815,7 +602,7 @@ Item {
                         RowLayout {
                             Layout.fillWidth: true
                             readonly property var availableRenderers: root.hostWindow && typeof root.hostWindow.rendererOptionsFor === "function"
-                                                                      ? root.hostWindow.rendererOptionsFor(root.pendingDefaultRenderer) : []
+                                                                      ? root.hostWindow.rendererOptionsFor(draftObject.defaultRenderer) : []
                             visible: Platform.hasExternalTools || availableRenderers.length > 1
                             Label {
                                 text: root.translator.tr("settings.defaultRenderer")
@@ -826,8 +613,8 @@ Item {
                                 model: parent.availableRenderers
                                 textRole: "display_name"
                                 valueRole: "id"
-                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeRenderer(root.pendingDefaultRenderer))) : -1
-                                onActivated: root.pendingDefaultRenderer = currentValue
+                                currentIndex: count > 0 ? Math.max(0, indexOfValue(root.hostWindow.normalizeRenderer(draftObject.defaultRenderer))) : -1
+                                onActivated: draftObject.defaultRenderer = currentValue
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -836,8 +623,8 @@ Item {
                         }
                         RowLayout {
                             Layout.fillWidth: true
-                            visible: !!root.hostWindow && root.hostWindow.rendererUsesTools(root.pendingDefaultRenderer)
-                                     && root.hostWindow.rendererAvailable(root.pendingDefaultRenderer)
+                            visible: !!root.hostWindow && root.hostWindow.rendererUsesTools(draftObject.defaultRenderer)
+                                     && root.hostWindow.rendererAvailable(draftObject.defaultRenderer)
                             Label {
                                 text: root.translator.tr("settings.defaultResampler")
                                 Layout.fillWidth: true
@@ -846,8 +633,8 @@ Item {
                                 Layout.preferredWidth: Theme.fieldWidthLarge
                                 hostWindow: root.hostWindow
                                 tool: "resampler"
-                                selectedId: root.pendingDefaultResampler
-                                onSelected: toolId => root.pendingDefaultResampler = toolId
+                                selectedId: draftObject.defaultResampler
+                                onSelected: toolId => draftObject.defaultResampler = toolId
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -856,8 +643,8 @@ Item {
                         }
                         RowLayout {
                             Layout.fillWidth: true
-                            visible: !!root.hostWindow && root.hostWindow.rendererUsesTools(root.pendingDefaultRenderer)
-                                     && root.hostWindow.rendererAvailable(root.pendingDefaultRenderer)
+                            visible: !!root.hostWindow && root.hostWindow.rendererUsesTools(draftObject.defaultRenderer)
+                                     && root.hostWindow.rendererAvailable(draftObject.defaultRenderer)
                             Label {
                                 text: root.translator.tr("settings.defaultWavtool")
                                 Layout.fillWidth: true
@@ -866,8 +653,8 @@ Item {
                                 Layout.preferredWidth: Theme.fieldWidthLarge
                                 hostWindow: root.hostWindow
                                 tool: "wavtool"
-                                selectedId: root.pendingDefaultWavtool
-                                onSelected: toolId => root.pendingDefaultWavtool = toolId
+                                selectedId: draftObject.defaultWavtool
+                                onSelected: toolId => draftObject.defaultWavtool = toolId
                             }
                             SettingsResetButton {
                                 translator: root.translator
@@ -893,23 +680,23 @@ Item {
                                 Layout.fillWidth: true
                                 translator: root.translator
                                 backend: root.backend
-                                rendererId: root.pendingDefaultRenderer
-                                resamplerId: root.pendingDefaultResampler
+                                rendererId: draftObject.defaultRenderer
+                                resamplerId: draftObject.defaultResampler
                                 descriptors: root.hostWindow && typeof root.hostWindow.activeFlagDescriptors === "function"
-                                             ? root.hostWindow.activeFlagDescriptors(root.pendingDefaultRenderer, root.pendingDefaultResampler)
+                                             ? root.hostWindow.activeFlagDescriptors(draftObject.defaultRenderer, draftObject.defaultResampler)
                                              : []
                                 target: "settings"
-                                entries: FlagUtils.decodeEntries(root.pendingDefaultFlagEntries)
+                                entries: FlagUtils.decodeEntries(draftObject.defaultFlagEntries)
                                 fallbackEntries: []
                                 showSliders: true
                                 onEntriesEdited: entries => {
-                                    root.pendingDefaultFlagEntries = FlagUtils.encodeEntries(entries);
+                                    draftObject.defaultFlagEntries = FlagUtils.encodeEntries(entries);
                                 }
                             }
                         }
                     }
                     Repeater {
-                        model: root.settingGroups()
+                        model: draftObject.sections.groups
                         delegate: SettingsSection {
                             id: settingGroup
                             required property var modelData
@@ -936,76 +723,76 @@ Item {
 
                         ShortcutRow {
                             labelText: root.translator.tr("settings.shortcut.undo")
-                            value: root.pendingUndoShortcut
+                            value: draftObject.undoShortcut
                             translator: root.translator
-                            onValueEdited: root.pendingUndoShortcut = value
+                            onValueEdited: draftObject.undoShortcut = value
                             onResetRequested: root.resetField("undoShortcut")
                         }
 
                         ShortcutRow {
                             labelText: root.translator.tr("settings.shortcut.redo")
-                            value: root.pendingRedoShortcut
+                            value: draftObject.redoShortcut
                             translator: root.translator
-                            onValueEdited: root.pendingRedoShortcut = value
+                            onValueEdited: draftObject.redoShortcut = value
                             onResetRequested: root.resetField("redoShortcut")
                         }
 
                         ShortcutRow {
                             labelText: root.translator.tr("settings.shortcut.synthesize")
-                            value: root.pendingSynthesizeShortcut
+                            value: draftObject.synthesizeShortcut
                             translator: root.translator
-                            onValueEdited: root.pendingSynthesizeShortcut = value
+                            onValueEdited: draftObject.synthesizeShortcut = value
                             onResetRequested: root.resetField("synthesizeShortcut")
                         }
 
                         ShortcutRow {
                             labelText: root.translator.tr("settings.shortcut.saveProject")
-                            value: root.pendingSaveProjectShortcut
+                            value: draftObject.saveProjectShortcut
                             translator: root.translator
-                            onValueEdited: root.pendingSaveProjectShortcut = value
+                            onValueEdited: draftObject.saveProjectShortcut = value
                             onResetRequested: root.resetField("saveProjectShortcut")
                         }
 
                         ShortcutRow {
                             labelText: root.translator.tr("settings.shortcut.reloadVoicebanks")
-                            value: root.pendingReloadVoicebanksShortcut
+                            value: draftObject.reloadVoicebanksShortcut
                             translator: root.translator
-                            onValueEdited: root.pendingReloadVoicebanksShortcut = value
+                            onValueEdited: draftObject.reloadVoicebanksShortcut = value
                             onResetRequested: root.resetField("reloadVoicebanksShortcut")
                         }
 
                         ShortcutRow {
                             labelText: root.translator.tr("settings.shortcut.addUtterance")
-                            value: root.pendingAddUtteranceShortcut
+                            value: draftObject.addUtteranceShortcut
                             translator: root.translator
-                            onValueEdited: root.pendingAddUtteranceShortcut = value
+                            onValueEdited: draftObject.addUtteranceShortcut = value
                             onResetRequested: root.resetField("addUtteranceShortcut")
                         }
 
                         ShortcutRow {
                             labelText: root.translator.tr("settings.shortcut.removeUtterance")
-                            value: root.pendingRemoveUtteranceShortcut
+                            value: draftObject.removeUtteranceShortcut
                             clearOnDelete: false
                             translator: root.translator
-                            onValueEdited: root.pendingRemoveUtteranceShortcut = value
+                            onValueEdited: draftObject.removeUtteranceShortcut = value
                             onResetRequested: root.resetField("removeUtteranceShortcut")
                         }
 
                         ShortcutRow {
                             labelText: root.translator.tr("settings.shortcut.export")
-                            value: root.pendingExportShortcut
+                            value: draftObject.exportShortcut
                             visible: Platform.hasNativeFileDialog
                             translator: root.translator
-                            onValueEdited: root.pendingExportShortcut = value
+                            onValueEdited: draftObject.exportShortcut = value
                             onResetRequested: root.resetField("exportShortcut")
                         }
 
                         ShortcutRow {
                             labelText: root.translator.tr("settings.shortcut.exportAll")
-                            value: root.pendingExportAllShortcut
+                            value: draftObject.exportAllShortcut
                             visible: Platform.hasNativeFileDialog
                             translator: root.translator
-                            onValueEdited: root.pendingExportAllShortcut = value
+                            onValueEdited: draftObject.exportAllShortcut = value
                             onResetRequested: root.resetField("exportAllShortcut")
                         }
                     }

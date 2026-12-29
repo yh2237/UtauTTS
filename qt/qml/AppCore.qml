@@ -38,12 +38,8 @@ QtObject {
     // 既定の音源を選んでいなければ、同梱の足立レイを使う。版でフォルダ名が変わるので名前で探す。
     function standardVoicebank() {
         const voices = core.backend.voicebanks;
-        for (let index = 0; index < voices.length; ++index) {
-            const voice = voices[index];
-            if (String(voice.id || "").indexOf("足立レイ") === 0 || String(voice.name || "").indexOf("足立レイ") >= 0)
-                return voice;
-        }
-        return voices.length ? voices[0] : null;
+        const index = QmlCore.standardVoicebankIndex(voices);
+        return index < 0 ? null : voices[index];
     }
 
     function defaultVoicebank() {

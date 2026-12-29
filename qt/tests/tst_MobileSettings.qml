@@ -26,6 +26,18 @@ Item {
         height: 844
     }
 
+    SettingsDraft {
+        id: pending
+        backend: testBackend
+        translator: appWindow.translator
+        audioOutputDevices: [{id: "speaker", description: "Speaker"}]
+    }
+    SettingValue {
+        id: strength
+        draft: pending
+        definition: ({id: "intonation_strength", type: "number", min: 0, max: 8, step: 0.01, default: 4})
+    }
+
     TestCase {
         id: testCase
         name: "MobileSettings"
@@ -95,6 +107,21 @@ Item {
             return null;
         }
 
+        function test_sharedSettingValues() {
+            compare(strength.maximum, 800);
+            compare(strength.step, 1);
+            compare(strength.parse("1.27"), 127);
+            compare(strength.format(127), "1.27");
+            strength.set(0);
+            compare(strength.current, 0);
+            strength.reset();
+            compare(strength.scaled, 400);
+            pending.audioOutputDeviceId = "speaker";
+            compare(pending.audioOutputIndex, 1);
+            pending.audioOutputDeviceId = "missing";
+            compare(pending.audioOutputIndex, 0);
+        }
+
         function test_expandedMobileSettingsOpensWithCards() {
             const chrome = findChild(appWindow, "mobileChrome");
             verify(chrome !== null);
@@ -102,8 +129,8 @@ Item {
             const dialog = findChild(chrome, "mobileSettingsDialog");
             verify(dialog !== null);
             tryCompare(dialog, "opened", true);
-            compare(dialog.commonSettings().length, 2);
-            compare(dialog.settingGroups().map(group => group.id), ["timing", "correction", "prosody"]);
+            compare(dialog.draft.sections.common.length, 2);
+            compare(dialog.draft.sections.groups.map(group => group.id), ["timing", "correction", "prosody"]);
             const encodingLabel = findTextItem(dialog.contentItem, "settings.exportTextEncoding",
                                                item => item.elide === Text.ElideRight);
             verify(encodingLabel !== null);
@@ -128,7 +155,7 @@ Item {
             compare(autoPreview.checked, false);
             dialog.draft.exportTextWithWav = true;
             dialog.draft.exportLabWithWav = true;
-            dialog.setPendingSynthesisSetting("pause_duration_ms", 210);
+            dialog.draft.setSetting("pause_duration_ms", 210);
             const ok = findTextItem(dialog.contentItem, "common.ok",
                                     item => item.checkable === false);
             verify(ok !== null);

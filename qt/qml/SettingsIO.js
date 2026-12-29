@@ -13,14 +13,7 @@ function audioOutputDeviceKey(backend, device) {
 }
 
 function languageLabels(backend, translator) {
-    const codes = backend.languageCodes();
-    const labels = [];
-    for (let index = 0; index < codes.length; ++index) {
-        const code = codes[index];
-        labels.push(code === "auto" ? translator.tr("settings.language.auto")
-                                    : backend.languageDisplayName(code));
-    }
-    return labels;
+    return languageOptions(backend, translator).map(option => option.label);
 }
 
 function languageOptions(backend, translator) {
@@ -51,134 +44,58 @@ function shortcutConflict(shortcuts, normalize) {
     return false;
 }
 
-function copyMap(map) {
-    const result = {};
-    const source = map || {};
-    const keys = Object.keys(source);
-    for (let index = 0; index < keys.length; ++index)
-        result[keys[index]] = source[keys[index]];
-    return result;
+const shortcutFields = [
+    "synthesizeShortcut", "saveProjectShortcut", "reloadVoicebanksShortcut",
+    "addUtteranceShortcut", "removeUtteranceShortcut", "undoShortcut",
+    "redoShortcut", "exportShortcut", "exportAllShortcut"
+];
+
+const settingWrites = [
+    ["setSynthesisDefaults", ["defaultModelId", "defaultTone", "defaultAliasPolicy"]],
+    ["setRendererDefaults", ["defaultRenderer", "defaultResampler", "defaultWavtool", "defaultFlagEntries"]],
+    ["setDarkMode", ["darkMode"]],
+    ["setLanguage", ["language"]],
+    ["setFfmpegPath", ["ffmpegPath"]],
+    ["setAudioOutputDeviceId", ["audioOutputDeviceId"]],
+    ["setCloseLogOnSuccess", ["closeLogOnSuccess"]],
+    ["setUpdateCheckEnabled", ["updateCheckEnabled"]],
+    ["setPreReleaseUpdateCheckEnabled", ["preReleaseUpdateCheckEnabled"]],
+    ["setPreviewCacheFileCount", ["previewCacheFileCount"]],
+    ["setAutoPreviewEnabled", ["autoPreviewEnabled"]],
+    ["setExtendedDetailsVisible", ["extendedDetailsVisible"]],
+    ["setTachieVisible", ["tachieVisible"]],
+    ["setDefaultVoicebank", ["defaultVoicebankId"]],
+    ["setExportSettings", ["exportTextWithWav", "exportLabWithWav", "exportTextEncoding"]],
+    ["setExportDirectory", ["exportDirectory"]],
+    ["setExportOverwrite", ["exportOverwrite"]],
+    ["setShortcutSequences", shortcutFields]
+];
+
+function shortcuts(draft) {
+    return shortcutFields.map(field => draft[field]);
 }
 
 function snapshot(draft) {
-    return {
-        defaultVoicebankId: draft.defaultVoicebankId,
-        defaultModelId: draft.defaultModelId,
-        defaultAliasPolicy: draft.defaultAliasPolicy,
-        defaultTone: draft.defaultTone,
-        defaultRenderer: draft.defaultRenderer,
-        defaultResampler: draft.defaultResampler,
-        defaultWavtool: draft.defaultWavtool,
-        defaultFlagEntries: draft.defaultFlagEntries,
-        synthesisSettings: copyMap(draft.synthesisSettings),
-        exportTextEncoding: draft.exportTextEncoding,
-        exportTextWithWav: draft.exportTextWithWav,
-        exportLabWithWav: draft.exportLabWithWav,
-        exportDirectory: draft.exportDirectory,
-        exportOverwrite: draft.exportOverwrite,
-        darkMode: draft.darkMode,
-        language: draft.language,
-        ffmpegPath: draft.ffmpegPath,
-        audioOutputDeviceId: draft.audioOutputDeviceId,
-        closeLogOnSuccess: draft.closeLogOnSuccess,
-        updateCheckEnabled: draft.updateCheckEnabled,
-        preReleaseUpdateCheckEnabled: draft.preReleaseUpdateCheckEnabled,
-        previewCacheFileCount: draft.previewCacheFileCount,
-        autoPreviewEnabled: draft.autoPreviewEnabled,
-        extendedDetailsVisible: draft.extendedDetailsVisible,
-        tachieVisible: draft.tachieVisible,
-        synthesizeShortcut: draft.synthesizeShortcut,
-        saveProjectShortcut: draft.saveProjectShortcut,
-        reloadVoicebanksShortcut: draft.reloadVoicebanksShortcut,
-        addUtteranceShortcut: draft.addUtteranceShortcut,
-        removeUtteranceShortcut: draft.removeUtteranceShortcut,
-        undoShortcut: draft.undoShortcut,
-        redoShortcut: draft.redoShortcut,
-        exportShortcut: draft.exportShortcut,
-        exportAllShortcut: draft.exportAllShortcut
-    };
-}
-
-function changed(draft, baseline, field) {
-    return !Object.prototype.hasOwnProperty.call(baseline, field)
-            || draft[field] !== baseline[field];
+    const result = { synthesisSettings: Object.assign({}, draft.synthesisSettings) };
+    for (const group of settingWrites) {
+        for (const field of group[1])
+            result[field] = draft[field];
+    }
+    return result;
 }
 
 function applySettings(draft, backend) {
     const baseline = draft.baseline || {};
     const synthesisSettings = draft.synthesisSettings || {};
     const baselineSettings = baseline.synthesisSettings || {};
-    if (changed(draft, baseline, "defaultModelId")
-            || changed(draft, baseline, "defaultTone")
-            || changed(draft, baseline, "defaultAliasPolicy")) {
-        backend.setSynthesisDefaults(draft.defaultModelId,
-                                     draft.defaultTone,
-                                     draft.defaultAliasPolicy);
-    }
-    if (changed(draft, baseline, "defaultRenderer")
-            || changed(draft, baseline, "defaultResampler")
-            || changed(draft, baseline, "defaultWavtool")
-            || changed(draft, baseline, "defaultFlagEntries")) {
-        if (backend.setRendererDefaults) {
-            backend.setRendererDefaults(draft.defaultRenderer,
-                                        draft.defaultResampler,
-                                        draft.defaultWavtool,
-                                        draft.defaultFlagEntries);
-        }
-    }
-    if (changed(draft, baseline, "darkMode"))
-        backend.setDarkMode(draft.darkMode);
-    if (changed(draft, baseline, "language"))
-        backend.setLanguage(draft.language);
-    if (changed(draft, baseline, "ffmpegPath"))
-        backend.setFfmpegPath(draft.ffmpegPath);
-    if (changed(draft, baseline, "audioOutputDeviceId"))
-        backend.setAudioOutputDeviceId(draft.audioOutputDeviceId);
-    if (changed(draft, baseline, "closeLogOnSuccess"))
-        backend.setCloseLogOnSuccess(draft.closeLogOnSuccess);
-    if (changed(draft, baseline, "updateCheckEnabled"))
-        backend.setUpdateCheckEnabled(draft.updateCheckEnabled);
-    if (changed(draft, baseline, "preReleaseUpdateCheckEnabled"))
-        backend.setPreReleaseUpdateCheckEnabled(draft.preReleaseUpdateCheckEnabled);
-    if (changed(draft, baseline, "previewCacheFileCount"))
-        backend.setPreviewCacheFileCount(draft.previewCacheFileCount);
-    if (changed(draft, baseline, "autoPreviewEnabled"))
-        backend.setAutoPreviewEnabled(draft.autoPreviewEnabled);
-    if (changed(draft, baseline, "extendedDetailsVisible"))
-        backend.setExtendedDetailsVisible(draft.extendedDetailsVisible);
-    if (changed(draft, baseline, "tachieVisible"))
-        backend.setTachieVisible(draft.tachieVisible);
-    if (changed(draft, baseline, "defaultVoicebankId"))
-        backend.setDefaultVoicebank(draft.defaultVoicebankId);
-    if (changed(draft, baseline, "exportTextEncoding")
-            || changed(draft, baseline, "exportTextWithWav")
-            || changed(draft, baseline, "exportLabWithWav")) {
-        backend.setExportSettings(draft.exportTextWithWav,
-                                  draft.exportLabWithWav,
-                                  draft.exportTextEncoding);
-    }
-    if (changed(draft, baseline, "exportDirectory"))
-        backend.setExportDirectory(draft.exportDirectory);
-    if (changed(draft, baseline, "exportOverwrite"))
-        backend.setExportOverwrite(draft.exportOverwrite);
-    if (changed(draft, baseline, "synthesizeShortcut")
-            || changed(draft, baseline, "saveProjectShortcut")
-            || changed(draft, baseline, "reloadVoicebanksShortcut")
-            || changed(draft, baseline, "addUtteranceShortcut")
-            || changed(draft, baseline, "removeUtteranceShortcut")
-            || changed(draft, baseline, "undoShortcut")
-            || changed(draft, baseline, "redoShortcut")
-            || changed(draft, baseline, "exportShortcut")
-            || changed(draft, baseline, "exportAllShortcut")) {
-        backend.setShortcutSequences(draft.synthesizeShortcut,
-                                     draft.saveProjectShortcut,
-                                     draft.reloadVoicebanksShortcut,
-                                     draft.addUtteranceShortcut,
-                                     draft.removeUtteranceShortcut,
-                                     draft.undoShortcut,
-                                     draft.redoShortcut,
-                                     draft.exportShortcut,
-                                     draft.exportAllShortcut);
+    for (const group of settingWrites) {
+        const setter = group[0];
+        const fields = group[1];
+        if (setter === "setRendererDefaults" && !backend.setRendererDefaults)
+            continue;
+        if (fields.some(field => !Object.prototype.hasOwnProperty.call(baseline, field)
+                        || draft[field] !== baseline[field]))
+            backend[setter](...fields.map(field => draft[field]));
     }
     const settingIds = Object.keys(synthesisSettings);
     for (let index = 0; index < settingIds.length; ++index) {
@@ -190,41 +107,21 @@ function applySettings(draft, backend) {
     draft.baseline = snapshot(draft);
 }
 
-function loadCurrent(draft, backend, valid) {
-    draft.defaultVoicebankId = valid.voicebank(backend.defaultVoicebankId);
-    draft.defaultModelId = validDefaultModelId(backend, backend.defaultModelId);
-    draft.defaultAliasPolicy = backend.defaultAliasPolicy;
-    draft.defaultTone = backend.defaultTone;
-    draft.defaultRenderer = backend.defaultRenderer || "";
-    draft.defaultResampler = backend.defaultResampler || "";
-    draft.defaultWavtool = backend.defaultWavtool || "";
-    draft.defaultFlagEntries = backend.defaultFlagEntries || "[]";
-    draft.exportTextEncoding = backend.exportTextEncoding;
-    draft.exportTextWithWav = !!backend.exportTextWithWav;
-    draft.exportLabWithWav = !!backend.exportLabWithWav;
-    draft.exportDirectory = backend.exportDirectory;
-    draft.exportOverwrite = backend.exportOverwrite;
-    draft.darkMode = backend.darkMode;
-    draft.language = backend.language;
-    draft.ffmpegPath = backend.ffmpegPath;
-    draft.audioOutputDeviceId = backend.audioOutputDeviceId;
-    draft.closeLogOnSuccess = backend.closeLogOnSuccess;
-    draft.updateCheckEnabled = backend.updateCheckEnabled;
-    draft.preReleaseUpdateCheckEnabled = backend.preReleaseUpdateCheckEnabled;
-    draft.previewCacheFileCount = backend.previewCacheFileCount;
-    draft.autoPreviewEnabled = backend.autoPreviewEnabled;
-    draft.extendedDetailsVisible = backend.extendedDetailsVisible;
-    draft.tachieVisible = backend.tachieVisible;
-    draft.synthesizeShortcut = backend.synthesizeShortcut;
-    draft.saveProjectShortcut = backend.saveProjectShortcut;
-    draft.reloadVoicebanksShortcut = backend.reloadVoicebanksShortcut;
-    draft.addUtteranceShortcut = backend.addUtteranceShortcut;
-    draft.removeUtteranceShortcut = backend.removeUtteranceShortcut;
-    draft.undoShortcut = backend.undoShortcut;
-    draft.redoShortcut = backend.redoShortcut;
-    draft.exportShortcut = backend.exportShortcut;
-    draft.exportAllShortcut = backend.exportAllShortcut;
-
+function loadCurrent(draft, backend) {
+    for (const group of settingWrites) {
+        for (const field of group[1]) {
+            let value = backend[field];
+            if (field === "defaultVoicebankId")
+                value = Array.from(backend.voicebanks || []).some(bank => bank.id === value) ? value : "";
+            else if (field === "defaultModelId")
+                value = validDefaultModelId(backend, value);
+            else if (field === "defaultFlagEntries" && !value)
+                value = "[]";
+            else if (value === undefined || value === null)
+                continue;
+            draft[field] = value;
+        }
+    }
     const synthesisSettings = {};
     const definitions = backend.settingDefinitions || [];
     for (let index = 0; index < definitions.length; ++index) {
@@ -237,40 +134,6 @@ function loadCurrent(draft, backend, valid) {
     draft.synthesisSettings = synthesisSettings;
     draft.baseline = snapshot(draft);
 }
-
-const defaults = {
-    defaultVoicebankId: "",
-    defaultAliasPolicy: "auto",
-    defaultTone: "",
-    defaultRenderer: "",
-    defaultResampler: "",
-    defaultWavtool: "",
-    defaultFlagEntries: "[]",
-    exportTextEncoding: "utf-8",
-    exportTextWithWav: false,
-    exportLabWithWav: false,
-    exportOverwrite: false,
-    darkMode: false,
-    language: "auto",
-    ffmpegPath: "",
-    audioOutputDeviceId: "",
-    closeLogOnSuccess: true,
-    updateCheckEnabled: true,
-    preReleaseUpdateCheckEnabled: false,
-    previewCacheFileCount: 32,
-    autoPreviewEnabled: true,
-    extendedDetailsVisible: false,
-    tachieVisible: true,
-    synthesizeShortcut: "Ctrl+Enter",
-    saveProjectShortcut: "Ctrl+S",
-    reloadVoicebanksShortcut: "Ctrl+O",
-    addUtteranceShortcut: "Ctrl+D",
-    removeUtteranceShortcut: "Delete",
-    undoShortcut: "Ctrl+Z",
-    redoShortcut: "Ctrl+Y",
-    exportShortcut: "Ctrl+E",
-    exportAllShortcut: "Ctrl+Shift+E"
-};
 
 function defaultModels(backend) {
     return Array.from(backend.models || []).filter(
@@ -295,9 +158,6 @@ function reset(draft, field, backend) {
         const value = backend.defaultSettingValue(field);
         if (value !== undefined && value !== null) {
             draft[field] = value;
-            return;
         }
     }
-    if (Object.prototype.hasOwnProperty.call(defaults, field))
-        draft[field] = defaults[field];
 }
