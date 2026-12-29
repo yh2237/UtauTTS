@@ -16,6 +16,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
+	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 	"github.com/yh2237/UtauTTS/internal/wavfile"
 	"github.com/yh2237/audiodsp/wav"
@@ -227,8 +228,8 @@ func TestScaleAutomaticPitchCurve(t *testing.T) {
 			t.Fatalf("large movement %d was not expanded toward strength 4: ratio %.3f", index, ratio)
 		}
 	}
-	eight := scaleAutomaticPitchCurve(wide, MaxIntonationStrength)
-	if eight.Cents[2] <= four.Cents[2] || eight.Cents[2] > two.Cents[2]*MaxIntonationStrength/2 {
+	eight := scaleAutomaticPitchCurve(wide, settings.MaxIntonationStrength)
+	if eight.Cents[2] <= four.Cents[2] || eight.Cents[2] > two.Cents[2]*settings.MaxIntonationStrength/2 {
 		t.Fatalf("maximum strength expansion = %v", eight.Cents)
 	}
 }

@@ -34,12 +34,22 @@ func value(v float64) *float64 { return &v }
 
 const defaultRenderer = "world"
 
+const (
+	MinMoraDurationMS        = 20
+	MaxMoraDurationMS        = 1000
+	MaxPauseDurationMS       = 3000
+	MaxLeadingPreutteranceMS = 300
+	MaxIntonationStrength    = 8.0
+	MaxCorrectionStrength    = 8
+	MaxReleaseMS             = 1000
+)
+
 // Tableは設定の定義。順序はGUIの表示順。
 var Table = []Setting{
-	{ID: "mora_duration_ms", Type: "integer", Group: "timing", Default: 120.0, Min: value(20), Max: value(1000), Label: "settings.defaultMoraDuration"},
-	{ID: "pause_duration_ms", Type: "integer", Group: "timing", Default: 180.0, Min: value(0), Max: value(3000), Label: "settings.defaultPauseDuration"},
-	{ID: "leading_preutterance_ms", Type: "integer", Group: "timing", Default: 0.0, Min: value(0), Max: value(300), Label: "settings.defaultLeadingPreutterance"},
-	{ID: "intonation_strength", Type: "number", Group: "prosody", Default: 4.0, Min: value(0), Max: value(8), Step: value(0.01), Label: "settings.defaultIntonation"},
+	{ID: "mora_duration_ms", Type: "integer", Group: "timing", Default: 120.0, Min: value(MinMoraDurationMS), Max: value(MaxMoraDurationMS), Label: "settings.defaultMoraDuration"},
+	{ID: "pause_duration_ms", Type: "integer", Group: "timing", Default: 180.0, Min: value(0), Max: value(MaxPauseDurationMS), Label: "settings.defaultPauseDuration"},
+	{ID: "leading_preutterance_ms", Type: "integer", Group: "timing", Default: 0.0, Min: value(0), Max: value(MaxLeadingPreutteranceMS), Label: "settings.defaultLeadingPreutterance"},
+	{ID: "intonation_strength", Type: "number", Group: "prosody", Default: 4.0, Min: value(0), Max: value(MaxIntonationStrength), Step: value(0.01), Label: "settings.defaultIntonation"},
 	{ID: "boundary_tone", Type: "boolean", Group: "correction", Default: true, Label: "settings.boundaryTone", Languages: []string{"ja"}},
 	{ID: "stretch_adapt", Type: "boolean", Group: "correction", Default: true, Label: "settings.stretchAdapt", Renderers: []string{"world"}, Languages: []string{"ja"}},
 	{ID: "pause_context", Type: "boolean", Group: "correction", Default: true, Label: "settings.pauseContext"},

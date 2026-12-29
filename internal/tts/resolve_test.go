@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/render"
+	"github.com/yh2237/UtauTTS/internal/settings"
 )
 
 func TestResolveConfigReleaseDefaults(t *testing.T) {
@@ -28,7 +29,7 @@ func TestResolveConfigReleaseDefaults(t *testing.T) {
 	if explicitValue.ReleaseMS != 35 || explicitValue.ReleaseSet {
 		t.Fatalf("explicit release = %v (set %v), want 35 (set false)", explicitValue.ReleaseMS, explicitValue.ReleaseSet)
 	}
-	if _, err := ResolveConfig(Config{ReleaseSet: true, ReleaseMS: MaxReleaseMS + 1}); err == nil {
+	if _, err := ResolveConfig(Config{ReleaseSet: true, ReleaseMS: settings.MaxReleaseMS + 1}); err == nil {
 		t.Fatal("out-of-range release was accepted")
 	}
 }

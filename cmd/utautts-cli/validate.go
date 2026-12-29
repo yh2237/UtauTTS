@@ -8,7 +8,6 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/entryinput"
 	"github.com/yh2237/UtauTTS/internal/settings"
-	"github.com/yh2237/UtauTTS/internal/tts"
 )
 
 // rangeFlagsは設定表の範囲を適用するフラグ。範囲はinternal/settingsと共有する。
@@ -35,7 +34,7 @@ func validateRanges(flags *flagpkg.FlagSet) error {
 			max := 1.0
 			name := "cvvc-transition-gain"
 			if option.Name == "release-ms" {
-				max = tts.MaxReleaseMS
+				max = settings.MaxReleaseMS
 				name = "release-ms"
 			}
 			switch {

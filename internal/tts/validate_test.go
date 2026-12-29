@@ -3,6 +3,8 @@ package tts
 import (
 	"math"
 	"testing"
+
+	"github.com/yh2237/UtauTTS/internal/settings"
 )
 
 func TestValidateConfigRejectsUnboundedValues(t *testing.T) {
@@ -23,12 +25,12 @@ func TestValidateConfigRejectsUnboundedValues(t *testing.T) {
 
 func TestValidateConfigAcceptsBoundaryValues(t *testing.T) {
 	cfg := Config{
-		MoraDurationMS:          MaxMoraDurationMS,
-		PauseDurationMS:         MaxPauseDurationMS,
-		ReleaseMS:               MaxReleaseMS,
-		LeadingPreutteranceMS:   MaxLeadingPreutteranceMS,
-		ContextDurationStrength: MaxCorrectionStrength,
-		IntonationStrength:      MaxIntonationStrength,
+		MoraDurationMS:          settings.MaxMoraDurationMS,
+		PauseDurationMS:         settings.MaxPauseDurationMS,
+		ReleaseMS:               settings.MaxReleaseMS,
+		LeadingPreutteranceMS:   settings.MaxLeadingPreutteranceMS,
+		ContextDurationStrength: settings.MaxCorrectionStrength,
+		IntonationStrength:      settings.MaxIntonationStrength,
 	}
 	if err := validateConfig(cfg); err != nil {
 		t.Fatal(err)

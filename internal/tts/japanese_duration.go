@@ -6,6 +6,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
+	"github.com/yh2237/UtauTTS/internal/settings"
 )
 
 // 読み上げ向けに、文脈による伸縮を控えめにする。
@@ -68,7 +69,7 @@ func applyJapaneseContextDuration(cfg Config, morae []linguistics.Mora, features
 	if strength <= 0 {
 		return predictions
 	}
-	strength = min(strength, MaxCorrectionStrength)
+	strength = min(strength, settings.MaxCorrectionStrength)
 	if len(morae) == 0 {
 		return predictions
 	}

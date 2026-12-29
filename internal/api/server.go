@@ -23,7 +23,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/synth"
-	"github.com/yh2237/UtauTTS/internal/tts"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 	"github.com/yh2237/UtauTTS/internal/wavfile"
 )
@@ -428,22 +427,22 @@ func validateSynthesisRequest(request SynthesisRequest) (int, error) {
 	if strings.TrimSpace(request.VoicebankID) == "" {
 		return http.StatusBadRequest, invalidInput("voicebank_id", "a registered voicebank ID from GET /api/voicebanks", "voicebank_id is required")
 	}
-	moraSetting, _ := settings.Lookup("mora_duration_ms")
+	const minMoraMS = float64(settings.MinMoraDurationMS)
 	for _, duration := range []struct {
 		field string
 		value float64
 		max   float64
 	}{
-		{"mora_duration_ms", request.MoraDurationMS, tts.MaxMoraDurationMS},
-		{"pause_duration_ms", request.PauseDurationMS, tts.MaxPauseDurationMS},
-		{"leading_preutterance_ms", request.LeadingPreutteranceMS, tts.MaxLeadingPreutteranceMS},
-		{"release_ms", request.ReleaseMS, tts.MaxReleaseMS},
+		{"mora_duration_ms", request.MoraDurationMS, settings.MaxMoraDurationMS},
+		{"pause_duration_ms", request.PauseDurationMS, settings.MaxPauseDurationMS},
+		{"leading_preutterance_ms", request.LeadingPreutteranceMS, settings.MaxLeadingPreutteranceMS},
+		{"release_ms", request.ReleaseMS, settings.MaxReleaseMS},
 	} {
 		tooSmall := duration.value < 0
 		message := fmt.Sprintf("%s must be between 0 and %g", duration.field, duration.max)
-		if duration.field == "mora_duration_ms" && moraSetting.Min != nil && duration.value > 0 && duration.value < *moraSetting.Min {
+		if duration.field == "mora_duration_ms" && duration.value > 0 && duration.value < minMoraMS {
 			tooSmall = true
-			message = fmt.Sprintf("%s must be 0 or between %g and %g", duration.field, *moraSetting.Min, duration.max)
+			message = fmt.Sprintf("%s must be 0 or between %g and %g", duration.field, minMoraMS, duration.max)
 		}
 		if tooSmall || duration.value > duration.max {
 			return http.StatusBadRequest, invalidInput(duration.field, fmt.Sprintf("0..%g", duration.max), message)
@@ -458,8 +457,8 @@ func validateSynthesisRequest(request SynthesisRequest) (int, error) {
 		{"stretch_adapt_strength", request.StretchAdaptStrength},
 		{"pause_context_strength", request.PauseContextStrength},
 	} {
-		if strength.value < 0 || strength.value > tts.MaxCorrectionStrength {
-			return http.StatusBadRequest, invalidInput(strength.field, fmt.Sprintf("0..%d", tts.MaxCorrectionStrength), fmt.Sprintf("%s must be between 0 and %d", strength.field, tts.MaxCorrectionStrength))
+		if strength.value < 0 || strength.value > settings.MaxCorrectionStrength {
+			return http.StatusBadRequest, invalidInput(strength.field, fmt.Sprintf("0..%d", settings.MaxCorrectionStrength), fmt.Sprintf("%s must be between 0 and %d", strength.field, settings.MaxCorrectionStrength))
 		}
 	}
 	if err := plan.ValidateUnitOverrides(request.UnitOverrides); err != nil {
@@ -473,8 +472,8 @@ func validateSynthesisRequest(request SynthesisRequest) (int, error) {
 			return http.StatusBadRequest, invalidInput("mora_durations_ms", "each value 0..1000", "mora duration settings are outside the supported range")
 		}
 	}
-	if request.IntonationStrength < 0 || request.IntonationStrength > tts.MaxIntonationStrength {
-		return http.StatusBadRequest, invalidInput("intonation_strength", fmt.Sprintf("0..%g", tts.MaxIntonationStrength), fmt.Sprintf("intonation_strength must be between 0 and %.0f", tts.MaxIntonationStrength))
+	if request.IntonationStrength < 0 || request.IntonationStrength > settings.MaxIntonationStrength {
+		return http.StatusBadRequest, invalidInput("intonation_strength", fmt.Sprintf("0..%g", settings.MaxIntonationStrength), fmt.Sprintf("intonation_strength must be between 0 and %.0f", settings.MaxIntonationStrength))
 	}
 	if request.ManualPitch != nil && len(request.ManualPitch.Points) > maxManualPitchPoints {
 		return http.StatusRequestEntityTooLarge, invalidInput("manual_pitch.points", fmt.Sprintf("at most %d points", maxManualPitchPoints), fmt.Sprintf("manual pitch supports at most %d points", maxManualPitchPoints))

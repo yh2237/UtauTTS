@@ -41,9 +41,6 @@ func pitchCurveCentsAt(curve *render.PitchCurve, timeMS float64) float64 {
 	return curve.CentsAt(timeMS)
 }
 
-// 音源ピッチの安定化とは別の上限。2を超える分は大きな輪郭変化だけを広げる。
-const MaxIntonationStrength = 8.0
-
 const (
 	// intonationExpandBaseは一律に倍率を掛ける強さの上限。これを超える分は大きな動きだけを広げる。
 	intonationExpandBase = 2.0
