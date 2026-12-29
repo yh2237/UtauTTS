@@ -15,7 +15,12 @@ var (
 	numberPattern        = regexp.MustCompile(`[0-9]+(?:\.[0-9]+)?`)
 	timePattern          = regexp.MustCompile(`\b([0-9]{1,2}):([0-9]{2})\b( [AaPp]\.[Mm])?`)
 	groupedNumberPattern = regexp.MustCompile(`\b[0-9]{1,3}(?:,[0-9]{3})+\b`)
+	ordinalPattern       = regexp.MustCompile(`(?i)\b([0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:st|nd|rd|th)\b`)
 )
+
+var enOrdinals = map[string]string{
+	"one": "first", "two": "second", "three": "third", "five": "fifth", "eight": "eighth", "nine": "ninth", "twelve": "twelfth",
+}
 
 func EnglishCardinal(n uint64) string {
 	if n < 20 {
@@ -41,6 +46,19 @@ func EnglishCardinal(n uint64) string {
 		}
 	}
 	return ""
+}
+
+func englishOrdinal(n uint64) string {
+	words := EnglishCardinal(n)
+	last := words[strings.LastIndexByte(words, ' ')+1:]
+	head := strings.TrimSuffix(words, last)
+	if ordinal := enOrdinals[last]; ordinal != "" {
+		return head + ordinal
+	}
+	if stem, ok := strings.CutSuffix(last, "y"); ok {
+		return head + stem + "ieth"
+	}
+	return words + "th"
 }
 
 // EnglishNumberは数字の並びを英語の語にする。小数点以下は1桁ずつ読む。
@@ -73,6 +91,13 @@ func EnglishNumber(s string) string {
 // Normalizeは英語の時刻・数字・割合を語へ広げる。
 func Normalize(text string) string {
 	text = norm.NFKC.String(text)
+	text = ordinalPattern.ReplaceAllStringFunc(text, func(s string) string {
+		n, err := strconv.ParseUint(strings.ReplaceAll(s[:len(s)-2], ",", ""), 10, 64)
+		if err != nil || n >= 1e15 {
+			return s
+		}
+		return englishOrdinal(n)
+	})
 	text = groupedNumberPattern.ReplaceAllStringFunc(text, func(s string) string { return strings.ReplaceAll(s, ",", "") })
 	text = strings.NewReplacer("’", "'", "％", "%").Replace(text)
 	text = expandAbbreviations(text)
@@ -85,6 +110,9 @@ func Normalize(text string) string {
 			return s
 		}
 		value := EnglishNumber(parts[1])
+		if hour > 0 {
+			value = EnglishCardinal(uint64(hour))
+		}
 		if minute == 0 && suffix == "" {
 			return value + " o'clock"
 		}

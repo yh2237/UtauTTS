@@ -76,7 +76,10 @@ func TestEnglishNumberWordsAndNormalize(t *testing.T) {
 			t.Errorf("EnglishNumber(%q) = %q, want %q", input, got, want)
 		}
 	}
-	for input, want := range map[string]string{"3:15": "three fifteen", "3:05": "three oh five", "120": "one hundred twenty", "0.25": "zero point two five", "007": "zero zero seven"} {
+	for input, want := range map[string]string{"3:15": "three fifteen", "3:05": "three oh five", "120": "one hundred twenty", "0.25": "zero point two five", "007": "zero zero seven",
+		"09:30": "nine thirty", "09:05": "nine oh five", "00:30": "zero zero thirty",
+		"1st": "first", "2nd": "second", "3rd": "third", "4th": "fourth", "12TH": "twelfth", "20th": "twentieth", "21st": "twenty first",
+		"100th": "one hundredth", "1,005th": "one thousand fifth", "May 1st.": "May first."} {
 		got := strings.Join(strings.Fields(Normalize(input)), " ")
 		if got != want {
 			t.Errorf("%q: %q want %q", input, got, want)
