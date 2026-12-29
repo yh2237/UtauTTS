@@ -210,6 +210,7 @@ ApplicationWindow {
     property int audioRevision: -1
     property string pendingUtteranceId: ""
     property int pendingRevision: -1
+    property var pendingAnalysisIds: ({})
     property string pendingProsodyRequestId: ""
     property bool pendingProsodyInFlight: false
     property string pendingProsodyUtteranceId: ""
@@ -560,6 +561,7 @@ ApplicationWindow {
             if (!window.appBackend.busy) {
                 // 完了通知を反映してから、保留中の編集を処理する。
                 Qt.callLater(function() {
+                    window.flushPendingAnalyses();
                     if (window.autoPreviewPending && !autoPreviewTimer.running)
                         window.refreshPreview();
                     if (!prosodyPreviewTimer.running)
@@ -1304,15 +1306,28 @@ ApplicationWindow {
     function modelOptions(language) { return core.modelOptions(language); }
 
     function analyzeUtterance(index) {
-        textAnalysisTimer.stop();
         if (index < 0 || index >= utterances.count)
             return;
         const item = utterances.get(index);
+        if (textAnalysisTimer.utteranceId === item.utteranceId)
+            textAnalysisTimer.stop();
         if (!item.content.trim())
             return;
+        if (window.appBackend.busy) {
+            window.pendingAnalysisIds[item.utteranceId] = true;
+            return;
+        }
+        delete window.pendingAnalysisIds[item.utteranceId];
         window.appBackend.analyzeSpeech(item.content, item.utteranceId,
                                         item.language, item.phonemizer,
                                         item.voicebankId || "");
+    }
+
+    function flushPendingAnalyses() {
+        const ids = Object.keys(window.pendingAnalysisIds);
+        window.pendingAnalysisIds = ({});
+        for (const id of ids)
+            window.analyzeUtterance(window.utteranceIndex(id));
     }
 
     function updateSpeechLanguage(language, phonemizer) {

@@ -220,6 +220,27 @@ Item {
                 compare(model.get(0).reading, "HH AH0 L OW1");
             }
 
+            function test_languageChangeWhileBusyIsAnalyzedAfterwards() {
+                appWindow.addUtterance(false);
+                appWindow.addUtterance(false);
+                const model = appWindow.utterancesModel;
+                setFields(0, { content: "hello", language: "ja", reading: "ハロー" });
+                setFields(1, { content: "world", language: "ja", reading: "ワールド" });
+                appWindow.selectUtterance(0);
+                testBackend.analyzedIds = [];
+                testBackend.busy = true;
+                appWindow.updateSpeechLanguage("en", "auto");
+                compare(model.get(0).reading, "");
+                compare(testBackend.analyzedIds.length, 0);
+                testBackend.busy = false;
+                tryVerify(() => testBackend.analyzedIds.length === 1);
+                compare(testBackend.analyzedIds[0], model.get(0).utteranceId);
+                testBackend.busy = true;
+                testBackend.busy = false;
+                wait(20);
+                compare(testBackend.analyzedIds.length, 1);
+            }
+
             function test_audioFileNameFitsFileSystem() {
                 const item = { voicebankId: "", utteranceId: "1", content: "あ".repeat(300) + "😀" };
                 const name = appWindow.audioFileName(item);

@@ -162,7 +162,8 @@ QtObject {
         });
     }
     function clearError() { error = ""; }
-    function analyzeSpeech() {}
+    property var analyzedIds: []
+    function analyzeSpeech(text, requestId) { analyzedIds = analyzedIds.concat([requestId]); }
     function predictProsody() {}
     property var synthesisRequests: []
     function synthesize(request) { synthesisRequests = synthesisRequests.concat([request]); }
