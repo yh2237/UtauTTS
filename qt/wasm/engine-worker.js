@@ -224,7 +224,19 @@ function handleMountFile(path, buffer) {
   virtualFs.mountFile(path, new Uint8Array(buffer));
 }
 
-async function handleCall(id, method, requestJSON) {
+const pendingSyntheses = new Set();
+
+function throwIfCanceled(synthesis) {
+  if (synthesis?.canceled) throw new Error("synthesis canceled");
+}
+
+function cancelSynthesis(id) {
+  for (const synthesis of pendingSyntheses) synthesis.canceled = true;
+  globalThis.utauttsWasm?.call("cancelSynthesis", "{}");
+  self.postMessage({ type: "callResult", id, response: { ok: true, result: { ok: true } }, files: [] });
+}
+
+async function handleCall(id, method, requestJSON, synthesis) {
   if (method === "synthesize" || method === "analyze" || method === "predictProsody") {
     try {
       await ensureRuntime();
@@ -241,12 +253,16 @@ async function handleCall(id, method, requestJSON) {
   let response;
   try {
     if (method === "synthesize") {
+      throwIfCanceled(synthesis);
       const prepared = JSON.parse(globalThis.utauttsWasm.call("prefetchSources", requestJSON || "{}"));
       if (prepared.ok && Array.isArray(prepared.result)) {
         await virtualFs.prefetchFiles(prepared.result);
       }
+      throwIfCanceled(synthesis);
+      response = JSON.parse(await globalThis.utauttsWasm.callAsync(method, requestJSON || "{}"));
+    } else {
+      response = JSON.parse(globalThis.utauttsWasm.call(method, requestJSON || "{}"));
     }
-    response = JSON.parse(globalThis.utauttsWasm.call(method, requestJSON || "{}"));
   } catch (error) {
     response = { ok: false, error: String((error && error.message) || error) };
   }
@@ -285,17 +301,22 @@ self.onmessage = (event) => {
       callChain = callChain.then(() => {
         if (virtualFs && virtualFs.readFile(data.path)) virtualFs._unlink(data.path);
       }).catch(error => self.postMessage({ type: "error", message: String(error) }));
+    } else if (data.type === "call" && data.method === "cancelSynthesis") {
+      cancelSynthesis(data.id);
     } else if (data.type === "call") {
+      const synthesis = { canceled: false };
+      if (data.method === "synthesize") pendingSyntheses.add(synthesis);
       // 非同期のランタイム読み込みを含むため直列化する。
       callChain = callChain
-        .then(() => handleCall(data.id, data.method, data.request))
+        .then(() => handleCall(data.id, data.method, data.request, synthesis))
         .catch((error) => {
           self.postMessage({
             type: "callResult", id: data.id,
             response: { ok: false, error: String((error && error.message) || error) },
             files: [],
           });
-        });
+        })
+        .finally(() => pendingSyntheses.delete(synthesis));
     }
   } catch (error) {
     const message = String((error && error.message) || error);

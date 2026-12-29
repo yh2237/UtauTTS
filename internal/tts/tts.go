@@ -10,6 +10,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/g2p"
 	_ "github.com/yh2237/UtauTTS/internal/g2p/all"
 	"github.com/yh2237/UtauTTS/internal/g2p/ja"
+	"github.com/yh2237/UtauTTS/internal/lifecycle"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/openjtalk"
 	"github.com/yh2237/UtauTTS/internal/plan"
@@ -352,10 +353,8 @@ func synthesisContextError(ctx context.Context) error {
 	if ctx == nil {
 		return nil
 	}
-	select {
-	case <-ctx.Done():
-		return fmt.Errorf("synthesis canceled: %w", ctx.Err())
-	default:
-		return nil
+	if err := lifecycle.Err(ctx); err != nil {
+		return fmt.Errorf("synthesis canceled: %w", err)
 	}
+	return nil
 }

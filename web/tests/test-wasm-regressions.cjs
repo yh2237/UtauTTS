@@ -167,7 +167,7 @@ test("Worker waits for candidate prefetch before synthesis and still mirrors out
       if (method === "prefetchSources") return '{"ok":true,"result":["/voice/bank/a.wav"]}';
       vfs.mountFile("/tmp/output.wav", new Uint8Array([1, 2]));
       return '{"ok":true,"result":{}}';
-    }},
+    }, async callAsync(method) { return this.call(method); }},
   });
   const worker = source("qt/wasm/engine-worker.js");
   vm.runInContext(worker.slice(0, worker.indexOf("\ninit().catch(")), context);
@@ -180,6 +180,45 @@ test("Worker waits for candidate prefetch before synthesis and still mirrors out
   assert.deepEqual(calls, ["prefetchSources", "fetch:/voice/bank/a.wav", "synthesize"]);
   const result = messages.find(message => message.type === "callResult");
   assert.equal(result.files[0].path, "/tmp/output.wav");
+});
+
+test("Worker cancels a running synthesis without waiting for the call queue", async () => {
+  const vfs = createVirtualFs();
+  const calls = [], messages = [];
+  let finish;
+  const context = vm.createContext({
+    importScripts() {}, console, Uint8Array, URL, testFs: vfs,
+    location: {href: "https://example.test/app/engine-worker.js"}, createUtauTTSAssetPaths,
+    self: {postMessage(message) { messages.push(message); }},
+    utauttsWasm: {
+      call(method) {
+        calls.push(method);
+        if (method === "cancelSynthesis") finish?.('{"error":"synthesis canceled"}');
+        return '{"ok":true,"result":[]}';
+      },
+      callAsync(method) {
+        calls.push(method);
+        return new Promise(resolve => { finish = resolve; });
+      },
+    },
+  });
+  const worker = source("qt/wasm/engine-worker.js");
+  vm.runInContext(worker.slice(0, worker.indexOf("\ninit().catch(")), context);
+  vm.runInContext("virtualFs = testFs; runtimePromise = Promise.resolve()", context);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const send = (id, method) => context.self.onmessage({data: {type: "call", id, method, request: "{}"}});
+  send(1, "synthesize");
+  await settle();
+  send(2, "synthesize");
+  send(3, "cancelSynthesis");
+  await settle();
+  assert.deepEqual(calls, ["prefetchSources", "synthesize", "cancelSynthesis"]);
+  const results = new Map(messages.map(message => [message.id, message.response]));
+  assert.ok(results.get(1).error && results.get(2).error);
+  assert.equal(results.get(3).ok, true);
+  send(4, "synthesize");
+  await settle();
+  assert.equal(calls.at(-1), "synthesize");
 });
 
 test("Worker applies file messages in order around an asynchronous call", async () => {
@@ -723,7 +762,7 @@ test("Worker excludes the internal cache from mirroring and stores voice adaptat
       vfs._unlink("/cache/UtauTTS/voice-adaptation/stale.json");
       vfs.mountText("/tmp/output.wav", "wavdata");
       return '{"ok":true,"result":{}}';
-    } },
+    }, async callAsync(method) { return this.call(method); } },
   });
   const worker = source("qt/wasm/engine-worker.js");
   vm.runInContext(worker.slice(0, worker.indexOf("\ninit().catch(")), context);

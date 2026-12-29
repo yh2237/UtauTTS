@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yh2237/UtauTTS/internal/lifecycle"
 	"github.com/yh2237/UtauTTS/internal/pan"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 )
@@ -86,7 +87,7 @@ func runWorldPhrase(ctx context.Context, engine worldEngine, input phraseInput, 
 	}
 	pipeline := &worldPhrasePipeline{ctx: ctx, engine: engine, cache: cache, input: input, report: map[int]SpeechResult{}, timings: map[string]float64{}}
 	for _, stage := range slices.Concat(stages...) {
-		if err := ctx.Err(); err != nil {
+		if err := lifecycle.Err(ctx); err != nil {
 			return nil, err
 		}
 		started := time.Now()
@@ -300,7 +301,7 @@ func prepareWorldUnits(ctx context.Context, engine worldEngine, input phraseInpu
 	results := make([]worldAnalysisResult, len(jobs))
 	parallelWorldWork(len(jobs), workers, func(jobIndex int) {
 		job := jobs[jobIndex]
-		if err := ctx.Err(); err != nil {
+		if err := lifecycle.Err(ctx); err != nil {
 			results[jobIndex] = worldAnalysisResult{err: err}
 			return
 		}

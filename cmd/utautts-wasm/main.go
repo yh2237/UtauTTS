@@ -21,8 +21,9 @@ type errorResponse struct {
 
 func main() {
 	api := map[string]any{
-		"version": version,
-		"call":    js.FuncOf(engineCall),
+		"version":   version,
+		"call":      js.FuncOf(engineCall),
+		"callAsync": js.FuncOf(engineCallAsync),
 	}
 	js.Global().Set("utauttsWasm", js.ValueOf(api))
 	if os.Getenv("UTAUTTS_TTS_PROFILE") != "" {

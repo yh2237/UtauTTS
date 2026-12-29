@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"sync"
 	"syscall/js"
+	"time"
 
 	"github.com/yh2237/UtauTTS/internal/native"
 )
@@ -21,9 +22,39 @@ func sharedEngine() (*native.Engine, error) {
 		engine, engineErr = native.New(native.Config{
 			VoiceDir:         "/voice",
 			ModelDirectories: []string{"/models"},
+			Yield:            yieldToHost,
 		})
 	})
 	return engine, engineErr
+}
+
+const yieldInterval = 50 * time.Millisecond
+
+var (
+	asyncCalls int
+	lastYield  time.Time
+)
+
+func yieldToHost() {
+	if asyncCalls > 0 && time.Since(lastYield) >= yieldInterval {
+		time.Sleep(time.Millisecond)
+		lastYield = time.Now()
+	}
+}
+
+func engineCallAsync(this js.Value, args []js.Value) any {
+	var start js.Func
+	start = js.FuncOf(func(_ js.Value, callbacks []js.Value) any {
+		start.Release()
+		go func() {
+			asyncCalls++
+			result := engineCall(this, args)
+			asyncCalls--
+			callbacks[0].Invoke(result)
+		}()
+		return nil
+	})
+	return js.Global().Get("Promise").New(start)
 }
 
 // engineCall(method, requestJSON) は native.Engine.Call の結果を {ok, result} JSON で返す。

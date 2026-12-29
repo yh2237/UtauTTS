@@ -28,6 +28,7 @@ type Config struct {
 	CacheDir            string   `json:"cache_dir,omitempty"`
 	ModelDirectories    []string `json:"model_directories,omitempty"`
 	ToolDirectories     []string `json:"tool_directories,omitempty"`
+	Yield               func()   `json:"-"`
 }
 
 type Engine struct {

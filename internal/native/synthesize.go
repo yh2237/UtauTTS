@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/yh2237/UtauTTS/internal/entryinput"
+	"github.com/yh2237/UtauTTS/internal/lifecycle"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/synth"
 )
@@ -112,7 +113,7 @@ func (e *Engine) beginSynthesis() (context.Context, func()) {
 	}
 	e.synthesisCancels[id] = cancel
 	e.synthesisMu.Unlock()
-	return ctx, func() {
+	return lifecycle.WithYield(ctx, e.config.Yield), func() {
 		cancel()
 		e.synthesisMu.Lock()
 		delete(e.synthesisCancels, id)

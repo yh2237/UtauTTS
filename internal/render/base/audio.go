@@ -7,6 +7,7 @@ import (
 	"math"
 	"sync"
 
+	"github.com/yh2237/UtauTTS/internal/lifecycle"
 	"github.com/yh2237/UtauTTS/internal/sourceaudio"
 	"github.com/yh2237/audiodsp/stretch"
 	"github.com/yh2237/audiodsp/wav"
@@ -188,10 +189,8 @@ func ContextError(ctx context.Context) error {
 	if ctx == nil {
 		return nil
 	}
-	select {
-	case <-ctx.Done():
-		return fmt.Errorf("render canceled: %w", ctx.Err())
-	default:
-		return nil
+	if err := lifecycle.Err(ctx); err != nil {
+		return fmt.Errorf("render canceled: %w", err)
 	}
+	return nil
 }
