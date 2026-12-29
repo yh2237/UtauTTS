@@ -243,8 +243,7 @@ ApplicationWindow {
     // Web版の一括書き出しをZIPにまとめているか。デスクトップでは常にfalse。
     property bool batchArchiveActive: false
     property url batchExportDirectory
-    // 書き出し先への一括書き出しで、ファイル名ごとに使った数。
-    property var batchExportNameCounts: ({})
+    property var batchExportUsedNames: ({})
     property var dragExportFiles: []
     property bool dragExportSelectedOnly: false
     property int dragExportFrameRate: 60

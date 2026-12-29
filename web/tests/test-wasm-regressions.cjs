@@ -632,6 +632,42 @@ test("shared controller coalesces identical prosody requests and retries busy Ba
   assert.equal(requests, 2);
 });
 
+test("batch export numbers utterances that share a file name", () => {
+  const texts = ["あ", "あ", "あ (2)", "HELLO", "hello"];
+  const items = texts.map((text, index) => ({ utteranceId: String(index), revision: 0, text }));
+  const run = mode => {
+    const context = sharedState(items);
+    const files = [];
+    Object.assign(context, {
+      batchExportActive: true,
+      batchExportMode: mode,
+      batchArchiveActive: mode === "archive",
+      batchExportDirectory: "out",
+      batchExportUsedNames: {},
+      batchExportCompleted: 0,
+      audioFileName: item => item.text + ".wav",
+      synthesizeBatchItem() {},
+      finishBatchExport() { assert.fail("batch export stopped"); }
+    });
+    Object.assign(context.appBackend, {
+      exportDirectory: "out",
+      addPreviewToBatchArchive: name => files.push(name),
+      savePreview: destination => files.push(destination),
+      fileInDirectory: (directory, name) => directory + "/" + name,
+      exportFile: (directory, name, skip) => directory + "/" + (skip ? name.replace(".wav", " (" + (skip + 1) + ").wav") : name)
+    });
+    for (const item of items) {
+      context.pendingUtteranceId = item.utteranceId;
+      context.pendingRevision = 0;
+      UtteranceCore.handlePreviewReady(context);
+    }
+    return files.map(name => name.replace("out/", ""));
+  };
+  const names = ["あ.wav", "あ (2).wav", "あ (2) (2).wav", "HELLO.wav", "hello (2).wav"];
+  for (const mode of ["archive", "save", "export"])
+    assert.deepEqual(run(mode), names, mode);
+});
+
 test("shared controller does not display or play synthesis from an older revision or another utterance", () => {
   const item = { utteranceId: "a", revision: 2 };
   const context = sharedState([item]);

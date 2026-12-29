@@ -114,6 +114,21 @@ function handleProsodyChanged(ctx) {
     host.scheduleExtendedEditorWaveform();
 }
 
+function unusedBatchName(host, candidate) {
+    for (let number = 1; ; ++number) {
+        const name = candidate(number);
+        const key = name.toString().toLowerCase();
+        if (key.length && host.batchExportUsedNames[key])
+            continue;
+        host.batchExportUsedNames[key] = true;
+        return name;
+    }
+}
+
+function numberedFileName(fileName, number) {
+    return number === 1 ? fileName : fileName.replace(/(\.[^.]*)?$/, " (" + number + ")$1");
+}
+
 function handlePreviewReady(ctx) {
     const host = ctx.window;
     const audio = host.appBackend.previewUrl;
@@ -132,7 +147,8 @@ function handlePreviewReady(ctx) {
         host.pendingRevision = -1;
         // Web版は1件ずつダウンロードせず、ZIPにまとめて最後に1回だけ保存する。
         if (host.batchArchiveActive) {
-            if (!host.appBackend.addPreviewToBatchArchive(fileName, host.batchExportWithSidecars)) {
+            const entryName = unusedBatchName(host, number => numberedFileName(fileName, number));
+            if (!host.appBackend.addPreviewToBatchArchive(entryName, host.batchExportWithSidecars)) {
                 host.finishBatchExport(false);
                 return;
             }
@@ -140,14 +156,9 @@ function handlePreviewReady(ctx) {
             ctx.qt.callLater(function() { host.synthesizeBatchItem(); });
             return;
         }
-        let destination;
-        if (host.batchExportMode === "export") {
-            const used = host.batchExportNameCounts[fileName] || 0;
-            host.batchExportNameCounts[fileName] = used + 1;
-            destination = host.appBackend.exportFile(host.appBackend.exportDirectory, fileName, used);
-        } else {
-            destination = host.appBackend.fileInDirectory(host.batchExportDirectory, fileName);
-        }
+        const destination = unusedBatchName(host, number => host.batchExportMode === "export"
+                ? host.appBackend.exportFile(host.appBackend.exportDirectory, fileName, number - 1)
+                : host.appBackend.fileInDirectory(host.batchExportDirectory, numberedFileName(fileName, number)));
         if (!destination.toString().length || !host.appBackend.savePreview(destination, host.batchExportWithSidecars)) {
             host.finishBatchExport(false);
             return;

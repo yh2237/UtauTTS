@@ -342,7 +342,7 @@ function beginBatchExport(ctx, directory, mode, queue, withSidecars) {
     host.batchExportMode = mode;
     host.batchExportWithSidecars = withSidecars === true;
     host.batchExportQueue = queue;
-    host.batchExportNameCounts = ({});
+    host.batchExportUsedNames = ({});
     host.batchExportOriginalIndex = host.selectedIndex;
     host.batchExportIndex = 0;
     host.batchExportCompleted = 0;
