@@ -36,4 +36,11 @@ endif()
 
 if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_link_options(utautts-world-engine PRIVATE -static -static-libgcc -static-libstdc++)
+    set(UCRT_MATH_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/libucrtmath.a")
+    add_custom_command(OUTPUT "${UCRT_MATH_LIBRARY}"
+        COMMAND "${CMAKE_DLLTOOL}" -d "${CMAKE_CURRENT_SOURCE_DIR}/ucrtmath.def" -l "${UCRT_MATH_LIBRARY}"
+        DEPENDS ucrtmath.def VERBATIM)
+    add_custom_target(ucrtmath DEPENDS "${UCRT_MATH_LIBRARY}")
+    add_dependencies(utautts-world-engine ucrtmath)
+    target_link_libraries(utautts-world-engine PRIVATE "${UCRT_MATH_LIBRARY}")
 endif()

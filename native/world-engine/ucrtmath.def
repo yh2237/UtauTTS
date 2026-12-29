@@ -1,0 +1,9 @@
+LIBRARY ucrtbase.dll
+EXPORTS
+exp
+log
+log10
+sin
+cos
+pow
+fmod
