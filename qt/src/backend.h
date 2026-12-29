@@ -23,7 +23,6 @@ class QBuffer;
 class QFile;
 class QNetworkAccessManager;
 class QNetworkReply;
-class QSettings;
 class QTranslator;
 class QZipWriter;
 
@@ -326,10 +325,10 @@ private:
     // Goエンジンは英語のメッセージだけを返すため、既知のものを訳す。
     QString translateEngineError(const QString &message);
     QString setEngineError(const QVariantMap &result);
-    void reportSettingsStatus(QSettings &settings);
+    void saveSettings(const QList<std::pair<QString, QVariant>> &values);
     void runStartupMigrations();
     QByteArray previewCacheKey(const QVariantMap &request) const;
-    QVariant settingOrDefault(const QString &settingId, const QVariant &fallback) const;
+    double numberSetting(const QString &settingId, double fallback) const;
     bool restorePreviewCache(const QByteArray &key);
     void storePreviewCache(const QByteArray &key, const PreviewCacheEntry &entry);
     void trimPreviewCache();

@@ -22,11 +22,8 @@ bool Backend::setDictionaryEntries(const QVariantList &entries) {
         return false;
     }
     m_dictionaryEntries = normalized;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue("dictionary/entries", QJsonDocument(QJsonArray::fromVariantList(m_dictionaryEntries)).toJson(QJsonDocument::Compact));
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{"dictionary/entries",
+                   QJsonDocument(QJsonArray::fromVariantList(m_dictionaryEntries)).toJson(QJsonDocument::Compact)}});
     emit dictionaryChanged();
     return true;
 }

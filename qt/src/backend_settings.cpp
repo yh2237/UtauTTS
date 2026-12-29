@@ -8,6 +8,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -23,13 +24,10 @@
 
 #include <algorithm>
 #include <memory>
+#include <tuple>
 
 namespace {
 constexpr int maxRecentProjects = 10;
-constexpr int fallbackMoraDurationMS = 120;
-constexpr int fallbackPauseDurationMS = 180;
-constexpr int fallbackLeadingPreutteranceMS = 0;
-constexpr double fallbackIntonationStrength = 4.0;
 
 QString sanitizeLanguageCode(const QString &code) {
     const QString lower = code.trimmed().toLower();
@@ -149,50 +147,103 @@ QVariant portableSettingValue(const QString &key, const QVariant &defaultValue) 
     return settings->value(key, defaultValue);
 }
 
+namespace {
+struct Preference {
+    QString key;
+    QVariant fallback;
+
+    QVariant load() const { return portableSettingValue(key, fallback); }
+};
+
+const QHash<QString, Preference> &preferences() {
+    static const QHash<QString, Preference> entries{
+        {"darkMode", {"appearance/darkMode", false}},
+        {"language", {"appearance/language", QStringLiteral("auto")}},
+        {"closeLogOnSuccess", {"logging/closeOnSuccess", true}},
+        {"updateCheckEnabled", {"appearance/updateCheckEnabled", true}},
+        {"preReleaseUpdateCheckEnabled", {"appearance/preReleaseUpdateCheckEnabled", false}},
+        {"previewCacheFileCount", {"performance/previewCacheFileCount", 32}},
+        {"autoPreviewEnabled", {"editor/autoPreview", true}},
+        {"extendedDetailsVisible", {"editor/extendedDetails", false}},
+        {"tachieVisible", {"editor/tachieVisible", true}},
+        {"ffmpegPath", {"media/ffmpegPath", QString()}},
+        {"audioOutputDeviceId", {"media/audioOutputDeviceId", QString()}},
+        {"defaultVoicebankId", {"voicebank/defaultId", QString()}},
+        {"defaultTone", {"synthesis/defaultBaseTone", QString()}},
+        {"defaultAliasPolicy", {"synthesis/defaultAliasPolicy", QStringLiteral("auto")}},
+        {"defaultRenderer", {"synthesis/defaultRenderer", QString()}},
+        {"defaultResampler", {"synthesis/defaultResampler", QString()}},
+        {"defaultWavtool", {"synthesis/defaultWavtool", QString()}},
+        {"defaultFlagEntries", {"synthesis/defaultFlagEntries", QStringLiteral("[]")}},
+        {"exportTextEncoding", {"export/textEncoding", QStringLiteral("utf-8")}},
+        {"exportDirectory", {"export/directory", QString()}},
+        {"exportOverwrite", {"export/overwrite", false}},
+        {"exportTextWithWav", {"export/writeTextWithWav", false}},
+        {"exportLabWithWav", {"export/writeLabWithWav", false}},
+        {"synthesizeShortcut", {"shortcuts/synthesize", QStringLiteral("Ctrl+Enter")}},
+        {"saveProjectShortcut", {"shortcuts/saveProject", QStringLiteral("Ctrl+S")}},
+        {"reloadVoicebanksShortcut", {"shortcuts/reloadVoicebanks", QStringLiteral("Ctrl+O")}},
+        {"addUtteranceShortcut", {"shortcuts/addUtterance", QStringLiteral("Ctrl+D")}},
+        {"removeUtteranceShortcut", {"shortcuts/removeUtterance", QStringLiteral("Delete")}},
+        {"undoShortcut", {"shortcuts/undo", QStringLiteral("Ctrl+Z")}},
+        {"redoShortcut", {"shortcuts/redo", QStringLiteral("Ctrl+Y")}},
+        {"exportShortcut", {"shortcuts/export", QStringLiteral("Ctrl+E")}},
+        {"exportAllShortcut", {"shortcuts/exportAll", QStringLiteral("Ctrl+Shift+E")}},
+    };
+    return entries;
+}
+
+const Preference &preference(const QString &field) {
+    const auto &entries = preferences();
+    const auto it = entries.constFind(field);
+    if (it == entries.cend())
+        qFatal("Unknown preference: %s", qPrintable(field));
+    return it.value();
+}
+}
+
 Backend::Backend(QObject *parent)
     : QObject(parent),
-      m_darkMode(portableSettingValue("appearance/darkMode", false).toBool()),
+      m_darkMode(preference("darkMode").load().toBool()),
       m_onboardingCompleted(portableSettingValue("appearance/onboardingCompleted", false).toBool()),
-      m_language(portableSettingValue("appearance/language", QStringLiteral("auto")).toString()),
+      m_language(preference("language").load().toString()),
       m_translator(new QTranslator(this)),
-      m_closeLogOnSuccess(portableSettingValue("logging/closeOnSuccess", true).toBool()),
-      m_updateCheckEnabled(portableSettingValue("appearance/updateCheckEnabled", true).toBool()),
-      m_preReleaseUpdateCheckEnabled(portableSettingValue(
-          "appearance/preReleaseUpdateCheckEnabled", false).toBool()),
-      m_previewCacheFileCount(portableSettingValue("performance/previewCacheFileCount", 32).toInt()),
-      m_autoPreviewEnabled(portableSettingValue("editor/autoPreview", true).toBool()),
-      m_extendedDetailsVisible(portableSettingValue("editor/extendedDetails", false).toBool()),
-      m_tachieVisible(portableSettingValue("editor/tachieVisible", true).toBool()),
+      m_closeLogOnSuccess(preference("closeLogOnSuccess").load().toBool()),
+      m_updateCheckEnabled(preference("updateCheckEnabled").load().toBool()),
+      m_preReleaseUpdateCheckEnabled(preference("preReleaseUpdateCheckEnabled").load().toBool()),
+      m_previewCacheFileCount(preference("previewCacheFileCount").load().toInt()),
+      m_autoPreviewEnabled(preference("autoPreviewEnabled").load().toBool()),
+      m_extendedDetailsVisible(preference("extendedDetailsVisible").load().toBool()),
+      m_tachieVisible(preference("tachieVisible").load().toBool()),
       m_tachieWidth(qBound(0, portableSettingValue("editor/tachieWidth", 0).toInt(), 720)),
       m_parameterWidth(qMax(0, portableSettingValue("editor/parameterWidth", 268).toInt())),
       m_ffmpegPath(normalizeFfmpegPath(
-          portableSettingValue("media/ffmpegPath", QString()).toString())),
-      m_audioOutputDeviceId(portableSettingValue(
-          "media/audioOutputDeviceId", QString()).toString().trimmed()),
+          preference("ffmpegPath").load().toString())),
+      m_audioOutputDeviceId(preference("audioOutputDeviceId").load().toString().trimmed()),
       m_defaultModelId(portableSettingValue("synthesis/defaultModelId", QString()).toString().trimmed()),
-      m_defaultVoicebankId(portableSettingValue("voicebank/defaultId", QString()).toString().trimmed()),
-      m_defaultTone(portableSettingValue("synthesis/defaultBaseTone", QString()).toString().trimmed()),
+      m_defaultVoicebankId(preference("defaultVoicebankId").load().toString().trimmed()),
+      m_defaultTone(preference("defaultTone").load().toString().trimmed()),
       m_defaultAliasPolicy(normalizeAliasPolicySetting(
-          portableSettingValue("synthesis/defaultAliasPolicy", QStringLiteral("auto")).toString())),
-      m_defaultRenderer(portableSettingValue("synthesis/defaultRenderer", QString()).toString().trimmed()),
-      m_defaultResampler(portableSettingValue("synthesis/defaultResampler", QString()).toString().trimmed()),
-      m_defaultWavtool(portableSettingValue("synthesis/defaultWavtool", QString()).toString().trimmed()),
+          preference("defaultAliasPolicy").load().toString())),
+      m_defaultRenderer(preference("defaultRenderer").load().toString().trimmed()),
+      m_defaultResampler(preference("defaultResampler").load().toString().trimmed()),
+      m_defaultWavtool(preference("defaultWavtool").load().toString().trimmed()),
       m_defaultFlagEntries(normalizeFlagEntriesJson(
-          portableSettingValue("synthesis/defaultFlagEntries", QString()).toString())),
-      m_exportTextWithWav(portableSettingValue("export/writeTextWithWav", false).toBool()),
-      m_exportLabWithWav(portableSettingValue("export/writeLabWithWav", false).toBool()),
-      m_exportTextEncoding(portableSettingValue("export/textEncoding", QStringLiteral("utf-8")).toString().trimmed().toLower()),
-      m_exportDirectory(portableSettingValue("export/directory", QString()).toString().trimmed()),
-      m_exportOverwrite(portableSettingValue("export/overwrite", false).toBool()),
-      m_synthesizeShortcut(portableSettingValue("shortcuts/synthesize", QStringLiteral("Ctrl+Enter")).toString()),
-      m_saveProjectShortcut(portableSettingValue("shortcuts/saveProject", QStringLiteral("Ctrl+S")).toString()),
-      m_reloadVoicebanksShortcut(portableSettingValue("shortcuts/reloadVoicebanks", QStringLiteral("Ctrl+O")).toString()),
-      m_addUtteranceShortcut(portableSettingValue("shortcuts/addUtterance", QStringLiteral("Ctrl+D")).toString()),
-      m_removeUtteranceShortcut(portableSettingValue("shortcuts/removeUtterance", QStringLiteral("Delete")).toString()),
-      m_undoShortcut(portableSettingValue("shortcuts/undo", QStringLiteral("Ctrl+Z")).toString()),
-      m_redoShortcut(portableSettingValue("shortcuts/redo", QStringLiteral("Ctrl+Y")).toString()),
-      m_exportShortcut(portableSettingValue("shortcuts/export", QStringLiteral("Ctrl+E")).toString()),
-      m_exportAllShortcut(portableSettingValue("shortcuts/exportAll", QStringLiteral("Ctrl+Shift+E")).toString()),
+          preference("defaultFlagEntries").load().toString())),
+      m_exportTextWithWav(preference("exportTextWithWav").load().toBool()),
+      m_exportLabWithWav(preference("exportLabWithWav").load().toBool()),
+      m_exportTextEncoding(preference("exportTextEncoding").load().toString().trimmed().toLower()),
+      m_exportDirectory(preference("exportDirectory").load().toString().trimmed()),
+      m_exportOverwrite(preference("exportOverwrite").load().toBool()),
+      m_synthesizeShortcut(preference("synthesizeShortcut").load().toString()),
+      m_saveProjectShortcut(preference("saveProjectShortcut").load().toString()),
+      m_reloadVoicebanksShortcut(preference("reloadVoicebanksShortcut").load().toString()),
+      m_addUtteranceShortcut(preference("addUtteranceShortcut").load().toString()),
+      m_removeUtteranceShortcut(preference("removeUtteranceShortcut").load().toString()),
+      m_undoShortcut(preference("undoShortcut").load().toString()),
+      m_redoShortcut(preference("redoShortcut").load().toString()),
+      m_exportShortcut(preference("exportShortcut").load().toString()),
+      m_exportAllShortcut(preference("exportAllShortcut").load().toString()),
       m_recentProjects(portableSettingValue("projects/recent", QStringList()).toStringList()),
       m_updateNetwork(new QNetworkAccessManager(this)) {
     if (platformIsWeb() || platformIsAndroid()) {
@@ -229,10 +280,7 @@ Backend::Backend(QObject *parent)
     }
     if (m_recentProjects != existingProjects) {
         m_recentProjects = existingProjects;
-        auto settingsPtr = createPortableSettings();
-        QSettings &settings = *settingsPtr;
-        settings.setValue(QStringLiteral("projects/recent"), m_recentProjects);
-        settings.sync();
+        saveSettings({{QStringLiteral("projects/recent"), m_recentProjects}});
     }
     const QByteArray dictionaryJSON = portableSettingValue("dictionary/entries").toByteArray();
     QJsonParseError parseError;
@@ -266,23 +314,18 @@ Backend::Backend(QObject *parent)
                     m_synthesisSettings.insert(settingId, it.value());
             }
         }
-        auto settingsPtr = createPortableSettings();
-        QSettings &settings = *settingsPtr;
-        settings.setValue("synthesis/settings",
-                          QJsonDocument(QJsonObject::fromVariantMap(m_synthesisSettings)).toJson(QJsonDocument::Compact));
-        settings.remove("synthesis/rendererSettings");
-        settings.remove("synthesis/defaultRendererId");
-        settings.sync();
+        saveSettings({
+                {"synthesis/settings", QJsonDocument(QJsonObject::fromVariantMap(m_synthesisSettings)).toJson(QJsonDocument::Compact)},
+                {"synthesis/rendererSettings", QVariant()},
+                {"synthesis/defaultRendererId", QVariant()},
+        });
     }
     runStartupMigrations();
     if (platformHasFfmpegBackend()) {
         if (m_ffmpegPath.isEmpty()) {
             m_ffmpegPath = detectFfmpegPath();
             if (!m_ffmpegPath.isEmpty()) {
-                auto settingsPtr = createPortableSettings();
-                QSettings &settings = *settingsPtr;
-                settings.setValue(QStringLiteral("media/ffmpegPath"), m_ffmpegPath);
-                settings.sync();
+                saveSettings({{preference("ffmpegPath").key, m_ffmpegPath}});
             }
         }
         configureFfmpegPath(m_ffmpegPath);
@@ -302,8 +345,8 @@ void Backend::runStartupMigrations() {
         settings.setValue(QStringLiteral("migration/legacy_install"), true);
         settings.setValue(QStringLiteral("migration/schema"), currentMigrationSchema);
     }
-    if (!settings.contains(QStringLiteral("appearance/preReleaseUpdateCheckEnabled"))) {
-        settings.setValue(QStringLiteral("appearance/preReleaseUpdateCheckEnabled"), false);
+    if (!settings.contains(preference("preReleaseUpdateCheckEnabled").key)) {
+        settings.setValue(preference("preReleaseUpdateCheckEnabled").key, false);
     }
 
     // 更新時は初回起動ウィンドウを再表示しない。
@@ -388,9 +431,16 @@ void Backend::configureFfmpegPath(const QString &path) {
     for (const QString &root : environmentRoots)
         platformPrependSearchPath(root);
 }
-// 設定の保存に失敗したことを画面へ伝える。次に保存できたら消す。
-void Backend::reportSettingsStatus(QSettings &settings) {
-    if (settings.status() == QSettings::NoError) {
+void Backend::saveSettings(const QList<std::pair<QString, QVariant>> &values) {
+    auto settings = createPortableSettings();
+    for (const auto &[key, value] : values) {
+        if (value.isValid())
+            settings->setValue(key, value);
+        else
+            settings->remove(key);
+    }
+    settings->sync();
+    if (settings->status() == QSettings::NoError) {
         if (m_settingsError.isEmpty())
             return;
         m_settingsError.clear();
@@ -408,11 +458,7 @@ void Backend::setDarkMode(bool value) {
         return;
     }
     m_darkMode = value;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue("appearance/darkMode", value);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("darkMode").key, value}});
     emit themeChanged();
 }
 
@@ -422,11 +468,7 @@ void Backend::setLanguage(const QString &value) {
         return;
     }
     m_language = normalized;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue("appearance/language", normalized);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("language").key, normalized}});
     applyLanguage();
     emit languageChanged();
 }
@@ -436,11 +478,7 @@ void Backend::setOnboardingCompleted(bool value) {
         return;
     }
     m_onboardingCompleted = value;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue("appearance/onboardingCompleted", value);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{"appearance/onboardingCompleted", value}});
     emit onboardingChanged();
 }
 
@@ -521,11 +559,7 @@ QString Backend::suppressedUpdateVersion() const {
 }
 
 void Backend::setSuppressedUpdateVersion(const QString &version) {
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue(QStringLiteral("appearance/suppressedUpdateVersion"), version);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{QStringLiteral("appearance/suppressedUpdateVersion"), version}});
 }
 
 void Backend::setCloseLogOnSuccess(bool value) {
@@ -533,11 +567,7 @@ void Backend::setCloseLogOnSuccess(bool value) {
         return;
     }
     m_closeLogOnSuccess = value;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue("logging/closeOnSuccess", value);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("closeLogOnSuccess").key, value}});
     emit logSettingsChanged();
 }
 
@@ -548,11 +578,7 @@ void Backend::setUpdateCheckEnabled(bool value) {
         return;
     }
     m_updateCheckEnabled = value;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue("appearance/updateCheckEnabled", value);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("updateCheckEnabled").key, value}});
     emit updateSettingsChanged();
 }
 
@@ -562,11 +588,7 @@ void Backend::setPreReleaseUpdateCheckEnabled(bool value) {
     if (m_preReleaseUpdateCheckEnabled == value)
         return;
     m_preReleaseUpdateCheckEnabled = value;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue(QStringLiteral("appearance/preReleaseUpdateCheckEnabled"), value);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("preReleaseUpdateCheckEnabled").key, value}});
     emit updateSettingsChanged();
 }
 
@@ -574,11 +596,7 @@ void Backend::setAutoPreviewEnabled(bool value) {
     if (m_autoPreviewEnabled == value)
         return;
     m_autoPreviewEnabled = value;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue(QStringLiteral("editor/autoPreview"), value);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("autoPreviewEnabled").key, value}});
     emit editorSettingsChanged();
 }
 
@@ -586,11 +604,7 @@ void Backend::setExtendedDetailsVisible(bool value) {
     if (m_extendedDetailsVisible == value)
         return;
     m_extendedDetailsVisible = value;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue(QStringLiteral("editor/extendedDetails"), value);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("extendedDetailsVisible").key, value}});
     emit editorSettingsChanged();
 }
 
@@ -598,11 +612,7 @@ void Backend::setTachieVisible(bool value) {
     if (m_tachieVisible == value)
         return;
     m_tachieVisible = value;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue(QStringLiteral("editor/tachieVisible"), value);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("tachieVisible").key, value}});
     emit editorSettingsChanged();
 }
 
@@ -611,11 +621,7 @@ void Backend::setTachieWidth(int value) {
     if (m_tachieWidth == normalized)
         return;
     m_tachieWidth = normalized;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue(QStringLiteral("editor/tachieWidth"), normalized);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{QStringLiteral("editor/tachieWidth"), normalized}});
     emit editorSettingsChanged();
 }
 
@@ -624,11 +630,7 @@ void Backend::setParameterWidth(int value) {
     if (m_parameterWidth == normalized)
         return;
     m_parameterWidth = normalized;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue(QStringLiteral("editor/parameterWidth"), normalized);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{QStringLiteral("editor/parameterWidth"), normalized}});
     emit editorSettingsChanged();
 }
 
@@ -637,14 +639,7 @@ void Backend::setFfmpegPath(const QString &value) {
     if (m_ffmpegPath == normalized)
         return;
     m_ffmpegPath = normalized;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    if (m_ffmpegPath.isEmpty())
-        settings.remove(QStringLiteral("media/ffmpegPath"));
-    else
-        settings.setValue(QStringLiteral("media/ffmpegPath"), m_ffmpegPath);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("ffmpegPath").key, m_ffmpegPath.isEmpty() ? QVariant() : QVariant(m_ffmpegPath)}});
     configureFfmpegPath(m_ffmpegPath);
     emit ffmpegSettingsChanged();
 }
@@ -654,14 +649,7 @@ void Backend::setAudioOutputDeviceId(const QString &value) {
     if (m_audioOutputDeviceId == normalized)
         return;
     m_audioOutputDeviceId = normalized;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    if (m_audioOutputDeviceId.isEmpty())
-        settings.remove(QStringLiteral("media/audioOutputDeviceId"));
-    else
-        settings.setValue(QStringLiteral("media/audioOutputDeviceId"), m_audioOutputDeviceId);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("audioOutputDeviceId").key, m_audioOutputDeviceId.isEmpty() ? QVariant() : QVariant(m_audioOutputDeviceId)}});
     emit audioOutputSettingsChanged();
 }
 
@@ -679,11 +667,7 @@ void Backend::setDefaultVoicebank(const QString &value) {
         return;
     }
     m_defaultVoicebankId = normalized;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue("voicebank/defaultId", m_defaultVoicebankId);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("defaultVoicebankId").key, m_defaultVoicebankId}});
     emit voicebankSettingsChanged();
 }
 
@@ -692,11 +676,7 @@ void Backend::setPreviewCacheFileCount(int value) {
     if (m_previewCacheFileCount == bounded)
         return;
     m_previewCacheFileCount = bounded;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue(QStringLiteral("performance/previewCacheFileCount"), bounded);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("previewCacheFileCount").key, bounded}});
     trimPreviewCache();
     emit cacheSettingsChanged();
 }
@@ -716,82 +696,18 @@ void Backend::setExportSettings(bool writeText, bool writeLab, const QString &te
     m_exportTextWithWav = writeText;
     m_exportLabWithWav = writeLab;
     m_exportTextEncoding = normalizedEncoding;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue("export/writeTextWithWav", m_exportTextWithWav);
-    settings.setValue("export/writeLabWithWav", m_exportLabWithWav);
-    settings.setValue("export/textEncoding", m_exportTextEncoding);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({
+            {preference("exportTextWithWav").key, m_exportTextWithWav},
+            {preference("exportLabWithWav").key, m_exportLabWithWav},
+            {preference("exportTextEncoding").key, m_exportTextEncoding},
+    });
     emit exportSettingsChanged();
 }
 
 QVariant Backend::defaultSettingValue(const QString &field) const {
-    if (field == QLatin1String("darkMode"))
-        return false;
-    if (field == QLatin1String("language"))
-        return QStringLiteral("auto");
-    if (field == QLatin1String("closeLogOnSuccess"))
-        return true;
-    if (field == QLatin1String("updateCheckEnabled"))
-        return true;
-    if (field == QLatin1String("preReleaseUpdateCheckEnabled"))
-        return false;
-    if (field == QLatin1String("previewCacheFileCount"))
-        return 32;
-    if (field == QLatin1String("autoPreviewEnabled"))
-        return true;
-    if (field == QLatin1String("extendedDetailsVisible"))
-        return false;
-    if (field == QLatin1String("tachieVisible"))
-        return true;
-    if (field == QLatin1String("ffmpegPath"))
-        return QString();
-    if (field == QLatin1String("audioOutputDeviceId"))
-        return QString();
-    if (field == QLatin1String("defaultVoicebankId"))
-        return QString();
-    if (field == QLatin1String("defaultTone"))
-        return QString();
-    if (field == QLatin1String("defaultAliasPolicy"))
-        return QStringLiteral("auto");
-    if (field == QLatin1String("defaultRenderer"))
-        return QString();
-    if (field == QLatin1String("defaultResampler"))
-        return QString();
-    if (field == QLatin1String("defaultWavtool"))
-        return QString();
-    if (field == QLatin1String("defaultFlagEntries"))
-        return QStringLiteral("[]");
-    if (field == QLatin1String("exportTextEncoding"))
-        return QStringLiteral("utf-8");
     if (field == QLatin1String("exportDirectory"))
         return defaultExportDirectory();
-    if (field == QLatin1String("exportOverwrite"))
-        return false;
-    if (field == QLatin1String("exportTextWithWav"))
-        return false;
-    if (field == QLatin1String("exportLabWithWav"))
-        return false;
-    if (field == QLatin1String("synthesizeShortcut"))
-        return QStringLiteral("Ctrl+Enter");
-    if (field == QLatin1String("saveProjectShortcut"))
-        return QStringLiteral("Ctrl+S");
-    if (field == QLatin1String("reloadVoicebanksShortcut"))
-        return QStringLiteral("Ctrl+O");
-    if (field == QLatin1String("addUtteranceShortcut"))
-        return QStringLiteral("Ctrl+D");
-    if (field == QLatin1String("removeUtteranceShortcut"))
-        return QStringLiteral("Delete");
-    if (field == QLatin1String("undoShortcut"))
-        return QStringLiteral("Ctrl+Z");
-    if (field == QLatin1String("redoShortcut"))
-        return QStringLiteral("Ctrl+Y");
-    if (field == QLatin1String("exportShortcut"))
-        return QStringLiteral("Ctrl+E");
-    if (field == QLatin1String("exportAllShortcut"))
-        return QStringLiteral("Ctrl+Shift+E");
-    return {};
+    return preferences().value(field).fallback;
 }
 
 QString Backend::defaultExportDirectory() const {
@@ -807,14 +723,7 @@ void Backend::setExportDirectory(const QString &path) {
     if (m_exportDirectory == normalized)
         return;
     m_exportDirectory = normalized;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    if (m_exportDirectory.isEmpty())
-        settings.remove(QStringLiteral("export/directory"));
-    else
-        settings.setValue(QStringLiteral("export/directory"), m_exportDirectory);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("exportDirectory").key, m_exportDirectory.isEmpty() ? QVariant() : QVariant(m_exportDirectory)}});
     emit exportSettingsChanged();
 }
 
@@ -822,11 +731,7 @@ void Backend::setExportOverwrite(bool overwrite) {
     if (m_exportOverwrite == overwrite)
         return;
     m_exportOverwrite = overwrite;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue(QStringLiteral("export/overwrite"), m_exportOverwrite);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{preference("exportOverwrite").key, m_exportOverwrite}});
     emit exportSettingsChanged();
 }
 
@@ -843,19 +748,17 @@ void Backend::setSynthesisDefaults(const QString &modelId, const QString &tone,
     m_defaultModelId = normalizedModelId;
     m_defaultTone = normalizedTone;
     m_defaultAliasPolicy = normalizedAliasPolicy;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.remove("synthesis/defaultMoraDuration");
-    settings.remove("synthesis/defaultPauseDuration");
-    settings.remove("synthesis/defaultLeadingPreutterance");
-    settings.remove("synthesis/defaultIntonationStrength");
-    settings.remove("synthesis/defaultApplyPitch");
-    settings.setValue("synthesis/defaultModelId", m_defaultModelId);
-    settings.remove("synthesis/defaultTone");
-    settings.setValue("synthesis/defaultBaseTone", m_defaultTone);
-    settings.setValue("synthesis/defaultAliasPolicy", m_defaultAliasPolicy);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({
+            {"synthesis/defaultMoraDuration", QVariant()},
+            {"synthesis/defaultPauseDuration", QVariant()},
+            {"synthesis/defaultLeadingPreutterance", QVariant()},
+            {"synthesis/defaultIntonationStrength", QVariant()},
+            {"synthesis/defaultApplyPitch", QVariant()},
+            {"synthesis/defaultModelId", m_defaultModelId},
+            {"synthesis/defaultTone", QVariant()},
+            {preference("defaultTone").key, m_defaultTone},
+            {preference("defaultAliasPolicy").key, m_defaultAliasPolicy},
+    });
     emit synthesisDefaultsChanged();
 }
 
@@ -876,42 +779,30 @@ void Backend::setRendererDefaults(const QString &renderer, const QString &resamp
     m_defaultResampler = normalizedResampler;
     m_defaultWavtool = normalizedWavtool;
     m_defaultFlagEntries = normalizedFlagEntries;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue("synthesis/defaultRenderer", m_defaultRenderer);
-    settings.setValue("synthesis/defaultResampler", m_defaultResampler);
-    settings.setValue("synthesis/defaultWavtool", m_defaultWavtool);
-    settings.setValue("synthesis/defaultFlagEntries", m_defaultFlagEntries);
-    settings.remove("synthesis/defaultFlags");
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({
+            {preference("defaultRenderer").key, m_defaultRenderer},
+            {preference("defaultResampler").key, m_defaultResampler},
+            {preference("defaultWavtool").key, m_defaultWavtool},
+            {preference("defaultFlagEntries").key, m_defaultFlagEntries},
+            {"synthesis/defaultFlags", QVariant()},
+    });
     emit synthesisDefaultsChanged();
 }
-int Backend::defaultMoraDuration() const {
-    return qBound(20, settingOrDefault(QStringLiteral("mora_duration_ms"), fallbackMoraDurationMS).toInt(), 1000);
-}
+int Backend::defaultMoraDuration() const { return qRound(numberSetting("mora_duration_ms", 120)); }
+int Backend::defaultPauseDuration() const { return qRound(numberSetting("pause_duration_ms", 180)); }
+int Backend::defaultLeadingPreutterance() const { return qRound(numberSetting("leading_preutterance_ms", 0)); }
+double Backend::defaultIntonationStrength() const { return numberSetting("intonation_strength", 4); }
 
-int Backend::defaultPauseDuration() const {
-    return qBound(0, settingOrDefault(QStringLiteral("pause_duration_ms"), fallbackPauseDurationMS).toInt(), 3000);
-}
-
-int Backend::defaultLeadingPreutterance() const {
-    return qBound(0, settingOrDefault(QStringLiteral("leading_preutterance_ms"), fallbackLeadingPreutteranceMS).toInt(), 300);
-}
-
-double Backend::defaultIntonationStrength() const {
-    return qBound(0.0, settingOrDefault(QStringLiteral("intonation_strength"), fallbackIntonationStrength).toDouble(), 8.0);
-}
-
-QVariant Backend::settingOrDefault(const QString &settingId, const QVariant &fallback) const {
-    if (m_synthesisSettings.contains(settingId))
-        return m_synthesisSettings.value(settingId);
+double Backend::numberSetting(const QString &settingId, double fallback) const {
     for (const QVariant &value : m_settingDefinitions) {
         const QVariantMap setting = value.toMap();
-        if (setting.value(QStringLiteral("id")).toString() == settingId)
-            return setting.value(QStringLiteral("default"));
+        if (setting.value(QStringLiteral("id")).toString() != settingId)
+            continue;
+        return qBound(setting.value(QStringLiteral("min")).toDouble(),
+                      m_synthesisSettings.value(settingId, setting.value(QStringLiteral("default"))).toDouble(),
+                      setting.value(QStringLiteral("max")).toDouble());
     }
-    return fallback;
+    return m_synthesisSettings.value(settingId, fallback).toDouble();
 }
 
 QVariant Backend::synthesisSetting(const QString &settingId, const QVariant &fallback) const {
@@ -923,13 +814,8 @@ void Backend::setSynthesisSetting(const QString &settingId, const QVariant &valu
     if (cleanedSettingId.isEmpty() || m_synthesisSettings.value(cleanedSettingId) == value)
         return;
     m_synthesisSettings.insert(cleanedSettingId, value);
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue("synthesis/settings",
-                      QJsonDocument(QJsonObject::fromVariantMap(m_synthesisSettings))
-                          .toJson(QJsonDocument::Compact));
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{"synthesis/settings", QJsonDocument(QJsonObject::fromVariantMap(m_synthesisSettings))
+                          .toJson(QJsonDocument::Compact)}});
     emit synthesisSettingsChanged();
     emit synthesisDefaultsChanged();
 }
@@ -943,39 +829,27 @@ void Backend::setShortcutSequences(const QString &synthesize,
                                    const QString &redo,
                                    const QString &exportAudio,
                                    const QString &exportAllAudio) {
-    if (m_synthesizeShortcut == synthesize.trimmed()
-            && m_saveProjectShortcut == saveProject.trimmed()
-            && m_reloadVoicebanksShortcut == reloadVoicebanks.trimmed()
-            && m_addUtteranceShortcut == addUtterance.trimmed()
-            && m_removeUtteranceShortcut == removeUtterance.trimmed()
-            && m_undoShortcut == undo.trimmed()
-            && m_redoShortcut == redo.trimmed()
-            && m_exportShortcut == exportAudio.trimmed()
-            && m_exportAllShortcut == exportAllAudio.trimmed()) {
-        return;
+    const std::tuple<const char *, QString &, const QString &> shortcuts[] = {
+        {"synthesizeShortcut", m_synthesizeShortcut, synthesize},
+        {"saveProjectShortcut", m_saveProjectShortcut, saveProject},
+        {"reloadVoicebanksShortcut", m_reloadVoicebanksShortcut, reloadVoicebanks},
+        {"addUtteranceShortcut", m_addUtteranceShortcut, addUtterance},
+        {"removeUtteranceShortcut", m_removeUtteranceShortcut, removeUtterance},
+        {"undoShortcut", m_undoShortcut, undo},
+        {"redoShortcut", m_redoShortcut, redo},
+        {"exportShortcut", m_exportShortcut, exportAudio},
+        {"exportAllShortcut", m_exportAllShortcut, exportAllAudio},
+    };
+    QList<std::pair<QString, QVariant>> changed;
+    for (const auto &[field, current, value] : shortcuts) {
+        if (current == value.trimmed())
+            continue;
+        current = value.trimmed();
+        changed.append({preference(field).key, current});
     }
-    m_synthesizeShortcut = synthesize.trimmed();
-    m_saveProjectShortcut = saveProject.trimmed();
-    m_reloadVoicebanksShortcut = reloadVoicebanks.trimmed();
-    m_addUtteranceShortcut = addUtterance.trimmed();
-    m_removeUtteranceShortcut = removeUtterance.trimmed();
-    m_undoShortcut = undo.trimmed();
-    m_redoShortcut = redo.trimmed();
-    m_exportShortcut = exportAudio.trimmed();
-    m_exportAllShortcut = exportAllAudio.trimmed();
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue("shortcuts/synthesize", m_synthesizeShortcut);
-    settings.setValue("shortcuts/saveProject", m_saveProjectShortcut);
-    settings.setValue("shortcuts/reloadVoicebanks", m_reloadVoicebanksShortcut);
-    settings.setValue("shortcuts/addUtterance", m_addUtteranceShortcut);
-    settings.setValue("shortcuts/removeUtterance", m_removeUtteranceShortcut);
-    settings.setValue("shortcuts/undo", m_undoShortcut);
-    settings.setValue("shortcuts/redo", m_redoShortcut);
-    settings.setValue("shortcuts/export", m_exportShortcut);
-    settings.setValue("shortcuts/exportAll", m_exportAllShortcut);
-    settings.sync();
-    reportSettingsStatus(settings);
+    if (changed.isEmpty())
+        return;
+    saveSettings(changed);
     emit shortcutSettingsChanged();
 }
 void Backend::rememberRecentProject(const QUrl &source) {
@@ -998,11 +872,7 @@ void Backend::rememberRecentProject(const QUrl &source) {
     if (m_recentProjects == updated)
         return;
     m_recentProjects = updated;
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.setValue(QStringLiteral("projects/recent"), m_recentProjects);
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{QStringLiteral("projects/recent"), m_recentProjects}});
     emit recentProjectsChanged();
 }
 
@@ -1010,10 +880,6 @@ void Backend::clearRecentProjects() {
     if (m_recentProjects.isEmpty())
         return;
     m_recentProjects.clear();
-    auto settingsPtr = createPortableSettings();
-    QSettings &settings = *settingsPtr;
-    settings.remove(QStringLiteral("projects/recent"));
-    settings.sync();
-    reportSettingsStatus(settings);
+    saveSettings({{QStringLiteral("projects/recent"), QVariant()}});
     emit recentProjectsChanged();
 }
