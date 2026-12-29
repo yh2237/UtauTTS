@@ -2,11 +2,14 @@ package base
 
 import (
 	"math"
+	"path/filepath"
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
+	"github.com/yh2237/UtauTTS/internal/wavfile"
+	"github.com/yh2237/audiodsp/wav"
 )
 
 func TestNormalizePlanTiming(t *testing.T) {
@@ -99,6 +102,35 @@ func TestRenderPhraseKeepsValidVCVAnchors(t *testing.T) {
 	}
 	if p.Units[0].PreutteranceMS != 210 || p.Units[0].ConsonantMS != 360 {
 		t.Fatalf("source plan was mutated: %+v", p.Units[0])
+	}
+}
+
+func TestShortLeadingPreutteranceKeepsWorldPlacement(t *testing.T) {
+	source := filepath.Join(t.TempDir(), "a.wav")
+	if err := wavfile.Write(source, &wav.PCM{SampleRate: 16000, Channels: 1, Data: make([]int16, 8000)}); err != nil {
+		t.Fatal(err)
+	}
+	prepare := func(leadingMS float64) *WorldPhrase {
+		p := &plan.Plan{DurationMS: 280, Units: []plan.Unit{
+			{Role: "mora", AliasKind: "VCV", Source: source, DurationMS: 140, PreutteranceMS: 120, OverlapMS: 40, ConsonantMS: 180},
+			{Role: "mora", AliasKind: "VCV", Source: source, Position: 1, NoteStartMS: 140, DurationMS: 140, PreutteranceMS: 120, OverlapMS: 40, ConsonantMS: 180},
+		}}
+		phrase, err := prepareWorld(p, Config{ReleaseMS: 20, LeadingPreutteranceMS: leadingMS})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return phrase
+	}
+	full, short := prepare(0), prepare(40)
+	if short.LeadingMS != 40 || short.Phones[0].PositionMS >= 0 {
+		t.Fatalf("leading %.1f, first position %.1f", short.LeadingMS, short.Phones[0].PositionMS)
+	}
+	for i := range full.Phones {
+		wantShift, shift := full.LeadingMS-short.LeadingMS, full.Phones[i].PositionMS-short.Phones[i].PositionMS
+		if math.Abs(shift-wantShift) > 1e-9 || short.Processing[i].SkipMS != full.Processing[i].SkipMS {
+			t.Errorf("phone %d moved %.1fms (want %.1f), skip %.1f (want %.1f)", i, shift, wantShift,
+				short.Processing[i].SkipMS, full.Processing[i].SkipMS)
+		}
 	}
 }
 

@@ -96,10 +96,6 @@ func (proc *WorldPhone) prepareWorldRange(phone *RenderPhone, singleCV bool) {
 	correction := t.DurationCorrection()
 	length := math.Max(phone.DurationMS+correction, phone.Envelope[4].XMS+t.Preutter)
 	proc.RequiredLengthMS = math.Max(length+proc.SkipMS, fixed)
-	if phone.PositionMS < 0 {
-		proc.SkipMS -= phone.PositionMS
-		phone.PositionMS = 0
-	}
 }
 
 type worldSpeechStrategy struct {
