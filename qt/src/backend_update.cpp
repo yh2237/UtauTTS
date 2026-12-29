@@ -369,10 +369,10 @@ bool updateLockActive(const QFileInfo &info) {
         return false;
     const qint64 ageMS = startedAt.toUTC().msecsTo(QDateTime::currentDateTimeUtc());
     const qint64 pid = state.value(QStringLiteral("updater_pid")).toInteger();
-    if (pid > 0 && platformUpdaterProcessAlive(pid))
-        return true;
     if (ageMS >= maxUpdateLockAgeMS)
         return false;
+    if (pid > 0 && platformUpdaterProcessAlive(pid))
+        return true;
     return ageMS >= -5000 && ageMS < 60 * 1000;
 }
 

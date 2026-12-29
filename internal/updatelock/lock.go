@@ -18,6 +18,8 @@ const Suffix = ".update-lock.json"
 
 const fallbackPrefix = "utautts-update-lock-"
 
+const MaxAge = 30 * time.Minute
+
 const restoreFailedMarker = ".utautts-restore-failed"
 
 func MarkRestoreFailed(backup string) error {

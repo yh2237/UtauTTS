@@ -105,7 +105,7 @@ func updateBlocked(root string) bool {
 
 func lockStateActive(state updatelock.State, now time.Time, alive func(int) bool) bool {
 	if state.UpdaterPID > 0 {
-		return alive(state.UpdaterPID)
+		return now.Sub(state.StartedAt) < updatelock.MaxAge && alive(state.UpdaterPID)
 	}
 	return !state.StartedAt.IsZero() && now.Sub(state.StartedAt) < time.Minute
 }

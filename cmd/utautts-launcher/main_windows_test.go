@@ -49,8 +49,9 @@ func TestLockStateActive(t *testing.T) {
 		alive bool
 		want  bool
 	}{
-		{name: "running updater", state: updatelock.State{UpdaterPID: 42}, alive: true, want: true},
-		{name: "stopped updater", state: updatelock.State{UpdaterPID: 42}, alive: false, want: false},
+		{name: "running updater", state: updatelock.State{UpdaterPID: 42, StartedAt: now.Add(-10 * time.Minute)}, alive: true, want: true},
+		{name: "stopped updater", state: updatelock.State{UpdaterPID: 42, StartedAt: now.Add(-10 * time.Minute)}, alive: false, want: false},
+		{name: "reused process ID", state: updatelock.State{UpdaterPID: 42, StartedAt: now.Add(-24 * time.Hour)}, alive: true, want: false},
 		{name: "pending handoff", state: updatelock.State{StartedAt: now.Add(-10 * time.Second)}, want: true},
 		{name: "stale pending handoff", state: updatelock.State{StartedAt: now.Add(-2 * time.Minute)}, want: false},
 	}
