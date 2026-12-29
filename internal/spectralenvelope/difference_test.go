@@ -76,6 +76,21 @@ func TestApplyKeepsNoiseBetweenHarmonics(t *testing.T) {
 	}
 }
 
+func TestApplyStopsAtTheShortestInput(t *testing.T) {
+	const fftSize, bins = 8, 5
+	spectrum, difference := make([]float64, 2*bins), make([]float64, 2*Bands)
+	for i := range spectrum {
+		spectrum[i] = 1
+	}
+	for i := range difference {
+		difference[i] = 10 * perDB
+	}
+	Apply(spectrum, make([]float64, bins), []float64{200}, difference, fftSize, 44100)
+	if spectrum[1] < 9 || spectrum[bins+1] != 1 {
+		t.Fatalf("power = %.2f, %.2f, want about 10 and 1", spectrum[1], spectrum[bins+1])
+	}
+}
+
 func TestDifferenceLeavesTheVoice(t *testing.T) {
 	output := vowel(900, -60)
 	if got := largest(Difference(output, Target{Track: vowel(900, -20)})); got > 0.01 {

@@ -55,6 +55,7 @@ func FromCepstrum(coefficients, levelsDB []float64, voiced []bool, frameMS float
 
 func Apply(spectrum, aperiodicity, f0, difference []float64, fftSize, sampleRate int) {
 	bins := fftSize/2 + 1
+	frames := min(len(difference)/Bands, len(spectrum)/bins, len(aperiodicity)/bins, len(f0))
 	hz := bandHz()
 	lefts, fractions := make([]int, bins), make([]float64, bins)
 	band := 0
@@ -65,7 +66,7 @@ func Apply(spectrum, aperiodicity, f0, difference []float64, fftSize, sampleRate
 		}
 		lefts[bin], fractions[bin] = band, min((at-hz[band])/(hz[band+1]-hz[band]), 1)
 	}
-	for frame := range min(len(difference)/Bands, len(spectrum)/bins) {
+	for frame := range frames {
 		row := difference[frame*Bands : (frame+1)*Bands]
 		if !slices.ContainsFunc(row, func(v float64) bool { return v != 0 }) {
 			continue
