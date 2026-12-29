@@ -77,8 +77,14 @@ Un TTS que aplica ajuste de entonación basado en aprendizaje a la concatenació
 Actualiza manualmente desde la página de la versión o inténtalo más tarde.</translation>
     </message>
     <message>
-        <source>アップデーターが同梱されていません。リリースページから手動で更新してください。</source>
-        <translation type="vanished">El actualizador no está incluido. Actualiza manualmente desde la página de la versión.</translation>
+        <source>更新を適用できなかったため、元の版を起動しました。
+%1
+
+リリースページから手動で更新するか、時間をおいて再度お試しください。</source>
+        <translation>No se pudo aplicar la actualización, así que se inició la versión anterior.
+%1
+
+Actualiza manualmente desde la página de la versión o inténtalo más tarde.</translation>
     </message>
     <message>
         <location line="+21"/>

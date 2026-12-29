@@ -77,8 +77,14 @@ Developed by yh
 请从发布页手动更新，或稍后重试。</translation>
     </message>
     <message>
-        <source>アップデーターが同梱されていません。リリースページから手動で更新してください。</source>
-        <translation type="vanished">未附带更新程序。请从发布页手动更新。</translation>
+        <source>更新を適用できなかったため、元の版を起動しました。
+%1
+
+リリースページから手動で更新するか、時間をおいて再度お試しください。</source>
+        <translation>无法应用更新，因此启动了原来的版本。
+%1
+
+请从发布页手动更新，或稍后重试。</translation>
     </message>
     <message>
         <location line="+21"/>

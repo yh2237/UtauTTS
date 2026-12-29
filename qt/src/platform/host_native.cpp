@@ -9,6 +9,8 @@
 
 #ifdef Q_OS_WIN
 #include <windows.h>
+#elif !defined(Q_OS_ANDROID)
+#include <QMessageBox>
 #endif
 
 #ifdef Q_OS_WIN
@@ -61,11 +63,17 @@ bool platformShowMessageBox(const QString &title, const QString &text, bool warn
                 reinterpret_cast<LPCWSTR>(title.utf16()),
                 MB_OK | (warning ? MB_ICONWARNING : MB_ICONINFORMATION));
     return true;
-#else
+#elif defined(Q_OS_ANDROID)
     Q_UNUSED(title);
     Q_UNUSED(text);
     Q_UNUSED(warning);
     return false;
+#else
+    if (warning)
+        QMessageBox::warning(nullptr, title, text);
+    else
+        QMessageBox::information(nullptr, title, text);
+    return true;
 #endif
 }
 

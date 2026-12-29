@@ -52,6 +52,7 @@ Backend::~Backend() {
     }
 }
 bool Backend::showNativeAboutDialog() {
+#ifdef Q_OS_WIN
     const QString title = tr("About UtauTTS");
     const QString text = tr(
         "UtauTTS %1\n\n"
@@ -59,6 +60,9 @@ bool Backend::showNativeAboutDialog() {
         "UTAUボイスバンクの原音接続に、学習ベースのイントネーション調整を用いたTTS"
         ).arg(QCoreApplication::applicationVersion());
     return platformShowMessageBox(title, text, false);
+#else
+    return false;
+#endif
 }
 void Backend::setBusy(bool value) {
     if (m_busy == value) {

@@ -365,5 +365,6 @@ int main(int argc, char *argv[]) {
         return runSelfTest(backend, engine.rootObjects().constFirst());
     }
     backend.initializeAsync();
+    QTimer::singleShot(0, &backend, &Backend::reportFailedUpdate);
     return app.exec();
 }

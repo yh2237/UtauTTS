@@ -77,8 +77,14 @@ A TTS that applies learned intonation adjustment to UTAU voicebank sample concat
 Update manually from the release page, or try again later.</translation>
     </message>
     <message>
-        <source>アップデーターが同梱されていません。リリースページから手動で更新してください。</source>
-        <translation type="vanished">The updater is not bundled. Update manually from the release page.</translation>
+        <source>更新を適用できなかったため、元の版を起動しました。
+%1
+
+リリースページから手動で更新するか、時間をおいて再度お試しください。</source>
+        <translation>The update could not be applied, so the previous version was started.
+%1
+
+Update manually from the release page, or try again later.</translation>
     </message>
     <message>
         <location line="+21"/>

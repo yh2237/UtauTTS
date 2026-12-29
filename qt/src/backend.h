@@ -222,6 +222,7 @@ public:
     Q_INVOKABLE bool installUpdate(const QString &downloadedPath, const QString &version);
     Q_INVOKABLE void cancelUpdateDownload();
     void showUpdateError(const QString &title, const QString &text);
+    void reportFailedUpdate();
     Q_INVOKABLE void clearLogs();
     Q_INVOKABLE void clearError();
     Q_INVOKABLE void setCloseLogOnSuccess(bool value);

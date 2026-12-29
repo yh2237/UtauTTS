@@ -351,6 +351,15 @@ void Backend::showUpdateError(const QString &title, const QString &text) {
     platformShowMessageBox(title, text, true);
 }
 
+void Backend::reportFailedUpdate() {
+    const QString detail = qEnvironmentVariable("UTAUTTS_UPDATE_ERROR");
+    if (detail.isEmpty())
+        return;
+    qunsetenv("UTAUTTS_UPDATE_ERROR");
+    showUpdateError(tr("更新に失敗しました"),
+                    tr("更新を適用できなかったため、元の版を起動しました。\n%1\n\nリリースページから手動で更新するか、時間をおいて再度お試しください。").arg(detail));
+}
+
 constexpr qint64 maxUpdateLockAgeMS = 30 * 60 * 1000;
 
 namespace {

@@ -77,8 +77,14 @@ UTAU 음원의 원음 연결에 학습 기반 억양 조정을 적용한 TTS</tr
 릴리스 페이지에서 직접 업데이트하거나 잠시 후 다시 시도하세요.</translation>
     </message>
     <message>
-        <source>アップデーターが同梱されていません。リリースページから手動で更新してください。</source>
-        <translation type="vanished">업데이터가 포함되어 있지 않습니다. 릴리스 페이지에서 직접 업데이트하세요.</translation>
+        <source>更新を適用できなかったため、元の版を起動しました。
+%1
+
+リリースページから手動で更新するか、時間をおいて再度お試しください。</source>
+        <translation>업데이트를 적용하지 못해 이전 버전을 실행했습니다.
+%1
+
+릴리스 페이지에서 직접 업데이트하거나 잠시 후 다시 시도하세요.</translation>
     </message>
     <message>
         <location line="+21"/>
