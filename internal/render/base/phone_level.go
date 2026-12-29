@@ -10,7 +10,7 @@ import (
 func phoneLevels(p *plan.Plan, phrase *RenderPhrase) []worldrender.PhoneLevel {
 	start := func(i int) float64 {
 		placement := phrase.Phones[i].Placement
-		return p.Units[i].NoteStartMS - placement.Preutter + placement.Overlap/2
+		return phrase.Phones[i].NoteStartMS - placement.Preutter + placement.Overlap/2
 	}
 	var levels []worldrender.PhoneLevel
 	unit := 0

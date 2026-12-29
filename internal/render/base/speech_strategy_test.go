@@ -49,3 +49,14 @@ func TestDiphthongTimingWithoutPreutterance(t *testing.T) {
 		t.Fatalf("timing = %+v", speech)
 	}
 }
+
+func TestPhoneLevelsStartStopsAfterTheClosure(t *testing.T) {
+	p := &plan.Plan{
+		Units:        []plan.Unit{{Role: "mora"}, {Role: "mora", NoteStartMS: 100, ClosureMS: 30}},
+		PhoneTimings: []plan.PhoneTiming{{Symbol: "a", Role: "nucleus", DurationMS: 130, LevelDB: -10}},
+	}
+	phrase := &RenderPhrase{Phones: []RenderPhone{{Volume: 100}, {NoteStartMS: 130, Volume: 100}}}
+	if levels := phoneLevels(p, phrase); len(levels) != 1 || levels[0].EndMS != 130 {
+		t.Fatalf("levels = %+v", levels)
+	}
+}
