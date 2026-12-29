@@ -28,7 +28,7 @@ func TestHTSUsesLeadingMarginAndEffectivePreutterance(t *testing.T) {
 			{Position: 4, Role: "mora", Mora: "は", NoteStartMS: 390, DurationMS: 100},
 		},
 	}
-	got, err := HTS(rendered(p, 60, 60, 0, 40, 35, 45), []float64{100, 90, 100, 100, 100, 180}, 830)
+	got, err := HTS(nil, rendered(p, 60, 60, 0, 40, 35, 45), []float64{100, 90, 100, 100, 100, 180}, 830)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,6 +40,28 @@ func TestHTSUsesLeadingMarginAndEffectivePreutterance(t *testing.T) {
 		if !strings.Contains(got, want+"\n") {
 			t.Fatalf("label missing %q:\n%s", want, got)
 		}
+	}
+}
+
+func TestHTSKeepsEveryPhoneWhenPreutteranceCoversPreviousMora(t *testing.T) {
+	p := &plan.Plan{
+		Reading: "さくら",
+		Units: []plan.Unit{
+			{Position: 0, Role: "mora", Mora: "さ", Alias: "- さ"},
+			{Position: 1, Role: "mora", Mora: "く", Alias: "a く"},
+			{Position: 2, Role: "mora", Mora: "ら", Alias: "u ら"},
+		},
+	}
+	got, err := HTS(nil, rendered(p, 100, 100, 130, 150), []float64{120, 120, 120}, 460)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var phones []string
+	for _, line := range strings.Split(strings.TrimSpace(got), "\n") {
+		phones = append(phones, strings.Fields(line)[2])
+	}
+	if strings.Join(phones, " ") != "s a k u r a" {
+		t.Fatalf("phones = %v\n%s", phones, got)
 	}
 }
 
@@ -55,7 +77,7 @@ func TestHTSUsesAnalyzedEnglishUnits(t *testing.T) {
 			{Position: 1, Role: "mora"},
 		},
 	}
-	got, err := HTS(rendered(p, 20, 20, 20), []float64{100, 100}, 220)
+	got, err := HTS(nil, rendered(p, 20, 20, 20), []float64{100, 100}, 220)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +89,7 @@ func TestHTSUsesAnalyzedEnglishUnits(t *testing.T) {
 }
 
 func TestHTSRejectsMismatchedMoraDurations(t *testing.T) {
-	_, err := HTS(rendered(&plan.Plan{Reading: "あ", Units: []plan.Unit{{Position: 0, Role: "mora"}}}, 0), nil, 100)
+	_, err := HTS(nil, rendered(&plan.Plan{Reading: "あ", Units: []plan.Unit{{Position: 0, Role: "mora"}}}, 0), nil, 100)
 	if err == nil {
 		t.Fatal("expected mora duration mismatch")
 	}
@@ -78,7 +100,7 @@ func TestHTSLabelsLeadingSilenceBeforeVowel(t *testing.T) {
 		Reading: "あ",
 		Units:   []plan.Unit{{Position: 0, Role: "mora", Mora: "あ"}},
 	}
-	got, err := HTS(rendered(p, 40), []float64{100}, 160)
+	got, err := HTS(nil, rendered(p, 40), []float64{100}, 160)
 	if err != nil {
 		t.Fatal(err)
 	}

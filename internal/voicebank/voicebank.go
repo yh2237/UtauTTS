@@ -39,6 +39,7 @@ type Bank struct {
 	validationMu       sync.Mutex
 	validationCache    map[oto.Entry]cachedEntryValidation
 	speechProfiles     map[oto.Entry]SpeechProfile
+	consonantSpans     map[consonantSpanKey]measuredConsonantSpan
 	enhancedOnce       sync.Once
 	enhanced           bool
 }

@@ -7,10 +7,16 @@ import (
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/oto"
+	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render"
+	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
-const htkTicksPerMillisecond = 10000.0
+const (
+	htkTicksPerMillisecond = 10000.0
+	minimumPhoneMS         = 5.0
+)
 
 type anchor struct {
 	startMS float64
@@ -18,7 +24,7 @@ type anchor struct {
 }
 
 // 時刻は合成済みWAV基準。
-func HTS(rendered *render.RenderedPlan, moraDurationsMS []float64, audioDurationMS float64) (string, error) {
+func HTS(bank *voicebank.Bank, rendered *render.RenderedPlan, moraDurationsMS []float64, audioDurationMS float64) (string, error) {
 	if rendered == nil {
 		return "", fmt.Errorf("synthesis plan is nil")
 	}
@@ -41,7 +47,7 @@ func HTS(rendered *render.RenderedPlan, moraDurationsMS []float64, audioDuration
 	var err error
 	if rendered.PhoneAligned() {
 		anchors, cursor = phoneAnchors(rendered)
-	} else if anchors, cursor, err = moraAnchors(rendered, morae, moraDurationsMS); err != nil {
+	} else if anchors, cursor, err = moraAnchors(bank, rendered, morae, moraDurationsMS); err != nil {
 		return "", err
 	}
 	if len(anchors) == 0 {
@@ -95,7 +101,7 @@ func phoneAnchors(rendered *render.RenderedPlan) ([]anchor, float64) {
 	return anchors, end
 }
 
-func moraAnchors(rendered *render.RenderedPlan, morae []linguistics.Mora, moraDurationsMS []float64) ([]anchor, float64, error) {
+func moraAnchors(bank *voicebank.Bank, rendered *render.RenderedPlan, morae []linguistics.Mora, moraDurationsMS []float64) ([]anchor, float64, error) {
 	mainUnits := make(map[int]render.RenderedUnit, len(rendered.Units))
 	for _, unit := range rendered.Units {
 		if unit.Role == "mora" || unit.Role == "" {
@@ -125,14 +131,33 @@ func moraAnchors(rendered *render.RenderedPlan, morae []linguistics.Mora, moraDu
 			anchors = append(anchors, anchor{startMS: noteStart, phone: phone})
 		} else {
 			if mora.Consonant != "" {
-				preutterance := math.Max(0, unit.EffectivePreutteranceMS)
-				anchors = append(anchors, anchor{startMS: math.Max(0, noteStart-preutterance), phone: mora.Consonant})
+				start := math.Max(0, noteStart-consonantLengthMS(bank, rendered.Language, mora, unit))
+				if position > 0 {
+					previous := math.Max(0, moraDurationsMS[position-1])
+					start = math.Max(start, noteStart-previous+math.Min(minimumPhoneMS, previous/2))
+				}
+				anchors = append(anchors, anchor{startMS: start, phone: mora.Consonant})
 			}
 			anchors = append(anchors, anchor{startMS: noteStart, phone: mora.Vowel})
 		}
 		cursor += duration
 	}
 	return anchors, cursor, nil
+}
+
+func consonantLengthMS(bank *voicebank.Bank, language string, mora linguistics.Mora, unit render.RenderedUnit) float64 {
+	length := math.Max(0, unit.EffectivePreutteranceMS)
+	if bank == nil || !voicebank.IsContextVCVAlias(unit.Alias) {
+		return length
+	}
+	length = math.Max(0, length-unit.EffectiveOverlapMS/2)
+	span, ok := bank.ConsonantSpan(oto.Entry{
+		Filename: unit.Source, Alias: unit.Alias, Offset: unit.OffsetMS, Blank: unit.CutoffMS, Preutterance: unit.PreutteranceMS,
+	}, plan.HasBurst(language, mora.Consonant))
+	if !ok {
+		return length
+	}
+	return math.Min(length, math.Max(0, unit.PreutteranceMS-span.StartMS))
 }
 
 func clamp(value, minimum, maximum float64) float64 {

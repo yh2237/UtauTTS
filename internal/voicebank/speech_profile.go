@@ -50,7 +50,7 @@ type SpeechProfile struct {
 func (b *Bank) ClearSpeechProfiles() {
 	b.validationMu.Lock()
 	defer b.validationMu.Unlock()
-	b.speechProfiles = nil
+	b.speechProfiles, b.consonantSpans = nil, nil
 }
 
 func (b *Bank) CalibrateSpeech(entry oto.Entry) SpeechProfile {

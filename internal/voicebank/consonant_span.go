@@ -2,6 +2,7 @@ package voicebank
 
 import (
 	"math"
+	"os"
 
 	"github.com/yh2237/UtauTTS/internal/acoustic"
 	"github.com/yh2237/UtauTTS/internal/oto"
@@ -32,7 +33,40 @@ func (span ConsonantSpan) HasClosure() bool {
 	return span.ReleaseMS-span.StartMS >= minimumClosureMS
 }
 
+type consonantSpanKey struct {
+	entry  oto.Entry
+	closed bool
+}
+
+type measuredConsonantSpan struct {
+	span          ConsonantSpan
+	ok            bool
+	size, modTime int64
+}
+
 func (b *Bank) ConsonantSpan(entry oto.Entry, closed bool) (ConsonantSpan, bool) {
+	info, err := os.Stat(entry.Filename)
+	if err != nil {
+		return ConsonantSpan{}, false
+	}
+	key, size, modTime := consonantSpanKey{entry, closed}, info.Size(), info.ModTime().UnixNano()
+	b.validationMu.Lock()
+	cached, found := b.consonantSpans[key]
+	b.validationMu.Unlock()
+	if found && cached.size == size && cached.modTime == modTime {
+		return cached.span, cached.ok
+	}
+	span, ok := measureConsonantSpan(entry, closed)
+	b.validationMu.Lock()
+	defer b.validationMu.Unlock()
+	if b.consonantSpans == nil || len(b.consonantSpans) >= 4096 {
+		b.consonantSpans = make(map[consonantSpanKey]measuredConsonantSpan)
+	}
+	b.consonantSpans[key] = measuredConsonantSpan{span, ok, size, modTime}
+	return span, ok
+}
+
+func measureConsonantSpan(entry oto.Entry, closed bool) (ConsonantSpan, bool) {
 	pcm, wave, err := sourceaudio.TrimmedMono(entry.Filename, entry.Offset, entry.Blank)
 	if err != nil || pcm.SampleRate <= 0 {
 		return ConsonantSpan{}, false
