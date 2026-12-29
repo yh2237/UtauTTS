@@ -39,6 +39,27 @@ func TestMoraPhones(t *testing.T) {
 	}
 }
 
+func TestProsodyPhonesPlacesConsonantsInsideMorae(t *testing.T) {
+	phones := ProsodyPhones([]speechtiming.Mora{
+		{Text: "か", NoteStartMS: 0, DurationMS: 100},
+		{Text: "ー", NoteStartMS: 100, DurationMS: 100},
+		{Text: "さ", NoteStartMS: 300, DurationMS: 200},
+	}, 60)
+	want := []speechtiming.Span{
+		{Label: "k", Start: 0, End: 0.04}, {Label: "a", Start: 0.04, End: 0.1}, {Label: "a", Start: 0.1, End: 0.2},
+		{Label: "sil", Start: 0.2, End: 0.3}, {Label: "s", Start: 0.3, End: 0.35}, {Label: "a", Start: 0.35, End: 0.5},
+		{Label: "sil", Start: 0.5, End: 0.6},
+	}
+	if len(phones) != len(want) {
+		t.Fatalf("phones = %v, want %v", phones, want)
+	}
+	for i, phone := range phones {
+		if phone.Label != want[i].Label || math.Abs(phone.Start-want[i].Start) > 1e-9 || math.Abs(phone.End-want[i].End) > 1e-9 {
+			t.Fatalf("phones[%d] = %v, want %v", i, phone, want[i])
+		}
+	}
+}
+
 func TestPhoneTimelineMarksPhraseEnds(t *testing.T) {
 	morae := []speechtiming.Mora{
 		{Text: "か", NoteStartMS: 0, DurationMS: 120, EffectivePreutteranceMS: 40},

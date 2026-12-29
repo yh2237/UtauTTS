@@ -50,15 +50,15 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 	}
 	const pitchToleranceCents = 1e-3
 	for index, want := range map[int]float64{
-		0: -31.3250548971411, 12: -4.87169909897725, 24: -22.5160530000444,
-		42: -253.808609667546, 54: -158.255286184227, 65: -20.832039513697,
+		0: -24.3187048484798, 12: -94.0890746653095, 24: -32.0509201438498,
+		42: -110.294984377673, 54: -111.975455236391, 65: -45.6771028307366,
 	} {
 		if got := pitch.Curve.Cents[index]; !(math.Abs(got-want) <= pitchToleranceCents) {
 			t.Fatalf("cents[%d] = %g, want %g (tolerance %g cents)", index, got, want, pitchToleranceCents)
 		}
 	}
-	for index, want := range []float64{1.3, 1.3, 0.75, 1.3} {
-		if got := planned.plan.Units[index].EnergyFactor; math.Abs(got-want) > 1e-9 {
+	for index, want := range []float64{0.753019183, 0.75, 1.3, 1.3} {
+		if got := planned.plan.Units[index].EnergyFactor; math.Abs(got-want) > 1e-6 {
 			t.Fatalf("energy[%d] = %g, want %g", index, got, want)
 		}
 	}
@@ -91,15 +91,15 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 func TestUnifiedProsodyEnergyPreservesExistingEnergyFactor(t *testing.T) {
 	planned, _ := unifiedProsodyFixture(t)
 	cfg := Config{ApplyPitch: true, IntonationStrength: 4}
-	planned.plan.Units[0].EnergyFactor = 0.5
+	planned.plan.Units[2].EnergyFactor = 0.5
 	applyPredictedEnergy(cfg, planned)
-	if got := planned.plan.Units[0].EnergyFactor; math.Abs(got-0.65) > 1e-9 {
+	if got := planned.plan.Units[2].EnergyFactor; math.Abs(got-0.65) > 1e-9 {
 		t.Fatalf("energy with model = %g, want 0.5 * 1.3", got)
 	}
-	planned.plan.Units[0].EnergyFactor = 0.5
+	planned.plan.Units[2].EnergyFactor = 0.5
 	planned.prosody = nil
 	applyPredictedEnergy(cfg, planned)
-	if got := planned.plan.Units[0].EnergyFactor; got != 0.5 {
+	if got := planned.plan.Units[2].EnergyFactor; got != 0.5 {
 		t.Fatalf("energy without model = %g, want override preserved", got)
 	}
 }

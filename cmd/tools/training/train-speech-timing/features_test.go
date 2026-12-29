@@ -1,8 +1,12 @@
 package main
 
 import (
+	"math"
 	"reflect"
 	"testing"
+
+	"github.com/yh2237/UtauTTS/internal/speechtimeline"
+	"github.com/yh2237/UtauTTS/internal/speechtiming"
 )
 
 func TestVocabularyFromSymbols(t *testing.T) {
@@ -33,6 +37,35 @@ func TestPhonesFromTokensFillsGaps(t *testing.T) {
 	}
 	if phones[0].start != 0 || phones[0].end != 0.05 {
 		t.Fatalf("leading sil = %v..%v", phones[0].start, phones[0].end)
+	}
+}
+
+func TestPlanPhonesMatchSynthesisInput(t *testing.T) {
+	tokens := []datasetToken{
+		{Mora: "きょ", Vowel: "o", StartMS: 0, EndMS: 120}, {Mora: "ー", Vowel: "o", StartMS: 120, EndMS: 264},
+		{Mora: "っ", Vowel: "cl", StartMS: 264, EndMS: 384}, {Mora: "、", Pause: true, StartMS: 384, EndMS: 510},
+		{Mora: "し", Vowel: "i", StartMS: 510, EndMS: 580}, {Mora: "ん", Vowel: "n", StartMS: 580, EndMS: 688},
+	}
+	var morae []speechtiming.Mora
+	for _, token := range tokens {
+		if !token.Pause {
+			morae = append(morae, speechtiming.Mora{Text: token.Mora, NoteStartMS: token.StartMS, DurationMS: token.EndMS - token.StartMS})
+		}
+	}
+	var synthesis []speechtiming.Span
+	for _, span := range speechtimeline.ProsodyPhones(morae, 75) {
+		if span.Label != "sil" {
+			synthesis = append(synthesis, span)
+		}
+	}
+	training := planPhones(tokens)
+	if len(synthesis) != len(training) {
+		t.Fatalf("synthesis = %v, training = %v", synthesis, training)
+	}
+	for i, want := range training {
+		if got := synthesis[i]; got.Label != want.name || math.Abs(got.Start-want.start) > 1e-9 || math.Abs(got.End-want.end) > 1e-9 {
+			t.Fatalf("phones[%d]: synthesis = %v, training = %v", i, got, want)
+		}
 	}
 }
 

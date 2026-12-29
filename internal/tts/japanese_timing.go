@@ -24,7 +24,7 @@ func (japaneseProfile) TimingTarget(cfg Config) (render.TimingTarget, error) {
 		for i, phone := range phrase.Phones {
 			preutterancesMS[i] = phone.Timing.PreutteranceMS
 		}
-		return &render.TimingWarp{Model: model, Timeline: speechtimeline.PhoneTimelineWithSilentGaps(japaneseMorae(p, preutterancesMS), phrase.LeadingMS, frames)}
+		return &render.TimingWarp{Model: model, Timeline: speechtimeline.PhoneTimeline(japaneseMorae(p, preutterancesMS), phrase.LeadingMS, frames)}
 	}, nil
 }
 

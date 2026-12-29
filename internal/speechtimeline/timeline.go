@@ -7,32 +7,11 @@ import (
 	"github.com/yh2237/UtauTTS/internal/speechtiming"
 )
 
-const longPauseSec = 0.15
-
-// PhoneTimelineはモーラ列からフレーズの音素区間と固定点を作る。
 func PhoneTimeline(morae []speechtiming.Mora, marginMS float64, frames int) speechtiming.Timeline {
-	spans, starts, ends := phoneTimelineMode(morae, marginMS, frames, false)
-	return speechtiming.Timeline{Spans: spans, Starts: starts, Ends: ends}
-}
-
-// PhoneTimelineWithSilentGapsは短い空白も直前の音素で埋めずsilにする。
-func PhoneTimelineWithSilentGaps(morae []speechtiming.Mora, marginMS float64, frames int) speechtiming.Timeline {
-	spans, starts, ends := phoneTimelineMode(morae, marginMS, frames, true)
-	return speechtiming.Timeline{Spans: spans, Starts: starts, Ends: ends}
-}
-
-// phoneTimelineModeは音素区間と固定点（秒）を作る。startsはノート開始、endsは休止直前と発話末。
-func phoneTimelineMode(morae []speechtiming.Mora, marginMS float64, frames int, gapsAsSilence bool) ([]speechtiming.Span, []float64, []float64) {
 	var phones []speechtiming.Span
 	var starts, ends []float64
 	cursor := 0.0
 	previousVowel := ""
-	gapLabel := func(gap float64) string {
-		if !gapsAsSilence && len(phones) > 0 && gap <= longPauseSec {
-			return phones[len(phones)-1].Label
-		}
-		return "sil"
-	}
 	for _, mora := range morae {
 		note := (marginMS + mora.NoteStartMS) / 1000
 		end := (marginMS + mora.NoteStartMS + mora.DurationMS) / 1000
@@ -51,7 +30,7 @@ func phoneTimelineMode(morae []speechtiming.Mora, marginMS float64, frames int, 
 		}
 		onset = math.Max(onset, 0)
 		if onset > cursor+1e-3 {
-			phones = append(phones, speechtiming.Span{Label: gapLabel(onset - cursor), Start: cursor, End: onset})
+			phones = append(phones, speechtiming.Span{Label: "sil", Start: cursor, End: onset})
 		}
 		if len(consonants) > 0 && note > onset {
 			step := (note - onset) / float64(len(consonants))
@@ -74,7 +53,36 @@ func phoneTimelineMode(morae []speechtiming.Mora, marginMS float64, frames int, 
 	if total := float64(frames) * speechtiming.FrameMS / 1000; total > cursor {
 		phones = append(phones, speechtiming.Span{Label: "sil", Start: cursor, End: total})
 	}
-	return phones, starts, ends
+	return speechtiming.Timeline{Spans: phones, Starts: starts, Ends: ends}
+}
+
+func ProsodyPhones(morae []speechtiming.Mora, frames int) []speechtiming.Span {
+	var phones []speechtiming.Span
+	cursor := 0.0
+	previousVowel := ""
+	for _, mora := range morae {
+		start, end := mora.NoteStartMS/1000, (mora.NoteStartMS+mora.DurationMS)/1000
+		if start > cursor+1e-3 {
+			phones = append(phones, speechtiming.Span{Label: "sil", Start: cursor, End: start})
+		}
+		labels := moraPhones(mora.Text, previousVowel)
+		vowel := labels[len(labels)-1]
+		if len(labels) > 1 {
+			onset := start
+			start += math.Min(0.05, (end-start)*0.4)
+			phones = append(phones, speechtiming.Span{Label: labels[0], Start: onset, End: start})
+		}
+		phones = append(phones, speechtiming.Span{Label: vowel, Start: start, End: end})
+		cursor = end
+		switch vowel {
+		case "a", "i", "u", "e", "o":
+			previousVowel = vowel
+		}
+	}
+	if total := float64(frames) * speechtiming.FrameMS / 1000; total > cursor {
+		phones = append(phones, speechtiming.Span{Label: "sil", Start: cursor, End: total})
+	}
+	return phones
 }
 
 func moraPhones(text, previousVowel string) []string {

@@ -150,7 +150,7 @@ func unifiedProsodyContext(model *speechtiming.TCN, features []prosody.FeatureFr
 	if frames < 2 {
 		return nil, nil, nil, fmt.Errorf("unified prosody unavailable")
 	}
-	timeline := speechtimeline.PhoneTimeline(morae, 0, frames)
+	phones := speechtimeline.ProsodyPhones(morae, frames)
 	extras := make([][]float32, frames)
 	var positions [][speechtiming.PositionFeatures]float32
 	if model.F0Position() {
@@ -175,7 +175,7 @@ func unifiedProsodyContext(model *speechtiming.TCN, features []prosody.FeatureFr
 		}
 	}
 	speech := make([]bool, frames)
-	for _, span := range timeline.Spans {
+	for _, span := range phones {
 		if span.Label == "sil" {
 			continue
 		}
@@ -186,7 +186,7 @@ func unifiedProsodyContext(model *speechtiming.TCN, features []prosody.FeatureFr
 			speech[t] = true
 		}
 	}
-	ids, cont, err := model.F0Inputs(timeline.Spans, extras, frames)
+	ids, cont, err := model.F0Inputs(phones, extras, frames)
 	if err != nil {
 		return nil, nil, nil, err
 	}
