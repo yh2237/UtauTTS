@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/yh2237/UtauTTS/internal/g2p"
 )
@@ -12,7 +13,8 @@ var (
 	ptCurrencyPattern = regexp.MustCompile(`(?i)(US\$|R\$|€|£)\s*(-?[0-9]+(?:[.,][0-9]+)*)`)
 	ptPercentPattern  = regexp.MustCompile(`(-?[0-9]+(?:[.,][0-9]+)*)\s*%`)
 	ptNumberPattern   = regexp.MustCompile(`(-?\b[0-9]+(?:[.,][0-9]+)*)\b(\s+\pL+)?`)
-	ptOrdinalPattern  = regexp.MustCompile(`\b([0-9]{1,2})\.?([ºª°])(C)?`)
+	ptDegreePattern   = regexp.MustCompile(`([0-9])\s*º\s*C\b`)
+	ptOrdinalPattern  = regexp.MustCompile(`([0-9]+(?:\.[0-9]{3})*)\.?([ºª])`)
 	ptTimePattern     = regexp.MustCompile(`\b([01]?[0-9]|2[0-4])(?:(?:h|:)([0-5][0-9])|h)\b`)
 	ptUnitPattern     = regexp.MustCompile(`([0-9])\s*(km/h|km|kg|cm|mm|ml|°C|°|m²|m|g)([^\pL]|$)`)
 )
@@ -39,7 +41,13 @@ var ptHundreds = []string{"", "cento", "duzentos", "trezentos", "quatrocentos", 
 	"seiscentos", "setecentos", "oitocentos", "novecentos"}
 
 func Normalize(text string) string {
-	text = expandAbbreviations(text)
+	text = ptDegreePattern.ReplaceAllString(text, "$1 °C")
+	text = ptOrdinalPattern.ReplaceAllStringFunc(text, func(match string) string {
+		parts := ptOrdinalPattern.FindStringSubmatch(match)
+		return ptOrdinal(parts[1], parts[2] == "ª")
+	})
+	text = strings.NewReplacer("º", "o", "ª", "a").Replace(expandAbbreviations(text))
+	text = ptSplitHyphenatedNumbers(text)
 	text = ptCurrencyPattern.ReplaceAllStringFunc(text, func(match string) string {
 		parts := ptCurrencyPattern.FindStringSubmatch(match)
 		return ptCurrencyWords(parts[1], parts[2])
@@ -64,15 +72,6 @@ func Normalize(text string) string {
 		parts := ptUnitPattern.FindStringSubmatch(match)
 		return parts[1] + " " + ptMeasures[parts[2]][1] + parts[3]
 	})
-	text = ptOrdinalPattern.ReplaceAllStringFunc(text, func(match string) string {
-		parts := ptOrdinalPattern.FindStringSubmatch(match)
-		value, _ := strconv.Atoi(parts[1])
-		words := strings.TrimSpace(ptOrdinalTens[value/10] + " " + ptOrdinals[value%10])
-		if parts[2] == "ª" {
-			words = strings.NewReplacer("o ", "a ").Replace(words + " ")
-		}
-		return strings.TrimSpace(words)
-	})
 	return ptNumberPattern.ReplaceAllStringFunc(text, func(match string) string {
 		parts := ptNumberPattern.FindStringSubmatch(match)
 		words, next := ptNumberTokenWords(parts[1]), strings.ToLower(strings.TrimSpace(parts[2]))
@@ -84,6 +83,34 @@ func Normalize(text string) string {
 		}
 		return words + parts[2]
 	})
+}
+
+func ptOrdinal(digits string, feminine bool) string {
+	n, err := strconv.Atoi(digits)
+	if err != nil || n >= 200 {
+		return digits
+	}
+	if n == 0 {
+		return digits + "°"
+	}
+	words := ptOrdinalTens[n%100/10] + " " + ptOrdinals[n%10] + " "
+	if n >= 100 {
+		words = "centésimo " + words
+	}
+	if feminine {
+		words = strings.ReplaceAll(words, "o ", "a ")
+	}
+	return strings.Join(strings.Fields(words), " ")
+}
+
+func ptSplitHyphenatedNumbers(text string) string {
+	runes := []rune(text)
+	for i := 1; i+1 < len(runes); i++ {
+		if runes[i] == '-' && unicode.IsDigit(runes[i+1]) && (unicode.IsLetter(runes[i-1]) || unicode.IsDigit(runes[i-1])) {
+			runes[i] = ' '
+		}
+	}
+	return string(runes)
 }
 
 var ptSingularMeasures = func() map[string]string {

@@ -79,6 +79,27 @@ func TestPortugueseMoraeAreSyllables(t *testing.T) {
 	}
 }
 
+func TestPortugueseOrdinalsAndHyphenatedNumbers(t *testing.T) {
+	for text, want := range map[string]string{
+		"O 1º lugar.":             "O primeiro lugar.",
+		"A 22.ª vez.":             "A vigésima segunda vez.",
+		"O 100º gol.":             "O centésimo gol.",
+		"A 250ª edição.":          "A duzentas e cinquenta edição.",
+		"Faz 25ºC.":               "Faz vinte e cinco graus.",
+		"A Dr.ª Ana e a Mª José.": "A doutora Ana e a Maria José.",
+		"A COVID-19 chegou.":      "A COVID dezenove chegou.",
+		"De 10-20 dias.":          "De dez vinte dias.",
+		"Faz -5 graus.":           "Faz menos cinco graus.",
+	} {
+		if got := Normalize(text); got != want {
+			t.Errorf("Normalize(%q) = %q, want %q", text, got, want)
+		}
+		if _, err := Parse(text, "", nil); err != nil {
+			t.Errorf("%q: %v", text, err)
+		}
+	}
+}
+
 func TestPortugueseNegativePercent(t *testing.T) {
 	if got := Normalize("-5%"); got != "menos cinco por cento" {
 		t.Fatalf("Normalize(\"-5%%\") = %q, want %q", got, "menos cinco por cento")

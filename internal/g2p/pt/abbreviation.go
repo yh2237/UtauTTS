@@ -32,6 +32,8 @@ var ptPhraseAbbreviations = []g2p.PhraseAbbreviation{
 	{Pattern: regexp.MustCompile(`(^|[^\pL])a\. ?C\.`), Words: "${1}antes de Cristo"},
 	{Pattern: regexp.MustCompile(`(^|[^\pL])d\. ?C\.`), Words: "${1}depois de Cristo"},
 	{Pattern: regexp.MustCompile(`(^|[^\pL])[nN]\.? ?[º°]`), Words: "${1}número"},
+	{Pattern: regexp.MustCompile(`(^|[^\pL])M\.? ?ª`), Words: "${1}Maria"},
+	{Pattern: regexp.MustCompile(`(^|[^\pL])D\.? ?ª`), Words: "${1}dona"},
 }
 
 var (
