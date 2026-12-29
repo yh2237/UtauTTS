@@ -1,9 +1,9 @@
-//go:build linux && cgo
+//go:build (linux || darwin) && cgo
 
 package worldrender
 
 /*
-#cgo LDFLAGS: -ldl
+#cgo linux LDFLAGS: -ldl
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -47,7 +47,7 @@ import (
 	"unsafe"
 )
 
-type linuxWorldEngine struct{ pointer *C.WorldEngine }
+type unixWorldEngine struct{ pointer *C.WorldEngine }
 
 func openWorldEngine(path string) (worldEngine, error) {
 	cPath := C.CString(path)
@@ -57,20 +57,20 @@ func openWorldEngine(path string) (worldEngine, error) {
 	if pointer == nil {
 		return nil, fmt.Errorf("load UtauTTS WORLD engine: %s", cString(errorBuffer))
 	}
-	return &linuxWorldEngine{pointer: pointer}, nil
+	return &unixWorldEngine{pointer: pointer}, nil
 }
 
-func (engine *linuxWorldEngine) Close() error {
+func (engine *unixWorldEngine) Close() error {
 	C.world_close(engine.pointer)
 	engine.pointer = nil
 	return nil
 }
 
-func (engine *linuxWorldEngine) Analyze(samples []float64, sampleRate int, inputF0 []float64) (worldFeatures, error) {
+func (engine *unixWorldEngine) Analyze(samples []float64, sampleRate int, inputF0 []float64) (worldFeatures, error) {
 	return engine.AnalyzeWith(samples, sampleRate, inputF0, worldFramePeriodMS, unitD4CThreshold)
 }
 
-func (engine *linuxWorldEngine) AnalyzeWith(samples []float64, sampleRate int, inputF0 []float64, frameMS, d4cThreshold float64) (worldFeatures, error) {
+func (engine *unixWorldEngine) AnalyzeWith(samples []float64, sampleRate int, inputF0 []float64, frameMS, d4cThreshold float64) (worldFeatures, error) {
 	if err := validateWorldSampleRate(sampleRate); err != nil {
 		return worldFeatures{}, err
 	}
@@ -105,7 +105,7 @@ func (engine *linuxWorldEngine) AnalyzeWith(samples []float64, sampleRate int, i
 	return features, nil
 }
 
-func (engine *linuxWorldEngine) Synthesize(features worldFeatures, sampleRate int) ([]float64, error) {
+func (engine *unixWorldEngine) Synthesize(features worldFeatures, sampleRate int) ([]float64, error) {
 	length, err := worldSynthesisOutputLength(features, sampleRate)
 	if err != nil {
 		return nil, err
