@@ -164,8 +164,8 @@ function updateUtteranceField(ctx, name, value) {
         utterances.setProperty(host.selectedIndex, "moraPositionsJson", JSON.stringify(timing.positions));
     }
     utterances.setProperty(host.selectedIndex, name, value);
-    if (["voicebankId", "modelId", "aliasPolicy", "phonemizer", "tone", "color", "moraDuration",
-         "pauseDuration", "intonation", "applyPitch"].indexOf(name) >= 0)
+    const prosodyChanged = HistoryCore.affectsProsody(name);
+    if (prosodyChanged)
         clearAutomaticProsody(ctx, host.selectedIndex);
     if (name === "moraDuration")
         editorContent.pitchEditor.defaultMoraDuration = value;
@@ -181,10 +181,8 @@ function updateUtteranceField(ctx, name, value) {
     }
     if (["renderer", "resampler", "wavtool"].indexOf(name) >= 0)
         host.flagRevision += 1;
-    if (["voicebankId", "aliasPolicy", "modelId", "tone", "color", "moraDuration",
-         "pauseDuration", "intonation", "applyPitch"].indexOf(name) >= 0) {
+    if (prosodyChanged && name !== "phonemizer")
         host.requestMissingProsodyPreview(host.selectedIndex);
-    }
     host.scheduleAutoPreview();
 }
 

@@ -1,45 +1,29 @@
 // 編集履歴のスナップショットとundo/redo。QMLのidに依存せず、ctxで受け取る。
 // ctx = {window: ApplicationWindow相当, utterances: ListModel, mergeTimer: Timer}
 
+const PROSODY_FIELDS = ["voicebankId", "modelId", "aliasPolicy", "phonemizer", "tone", "color", "moraDuration",
+                        "pauseDuration", "intonation"];
+const RENDER_FIELDS = ["renderer", "resampler", "wavtool", "flagEntriesJson"];
+const SETTING_FIELDS = PROSODY_FIELDS.concat(RENDER_FIELDS, ["leadingPreutterance", "imagePath"]);
+const TEXT_FIELDS = ["content", "reading", "moraeJson"];
+const EDIT_FIELDS = ["pointsJson", "pitchFramesJson", "moraDurationsJson", "moraPositionsJson",
+                     "phonemeOverridesJson", "manualPitchEdited", "manualMoraDurationEdited", "applyPitch"];
+const AUTO_FIELDS = ["autoPointsJson", "autoPitchFramesJson", "autoFrameMs",
+                     "autoMoraDurationsJson", "autoMoraPositionsJson"];
+const PROJECT_FIELDS = ["content", "language"].concat(PROSODY_FIELDS, RENDER_FIELDS, ["leadingPreutterance"], EDIT_FIELDS);
+const HISTORY_FIELDS = ["utteranceId", "language", "trainingAccepted", "labEntryId"]
+        .concat(TEXT_FIELDS, SETTING_FIELDS, EDIT_FIELDS, AUTO_FIELDS);
+
+function affectsProsody(field) {
+    return field === "applyPitch" || PROSODY_FIELDS.includes(field);
+}
+
 // 削除した発話を戻せるよう、編集対象だけでなく発話の全項目を控える。
 function historyUtterance(item) {
-    return {
-        utteranceId: item.utteranceId,
-        content: item.content,
-        language: item.language,
-        phonemizer: item.phonemizer,
-        reading: item.reading,
-        moraeJson: item.moraeJson,
-        pointsJson: item.pointsJson,
-        pitchFramesJson: item.pitchFramesJson,
-        moraDurationsJson: item.moraDurationsJson,
-        moraPositionsJson: item.moraPositionsJson,
-        autoPointsJson: item.autoPointsJson,
-        autoPitchFramesJson: item.autoPitchFramesJson,
-        autoFrameMs: item.autoFrameMs,
-        autoMoraDurationsJson: item.autoMoraDurationsJson,
-        autoMoraPositionsJson: item.autoMoraPositionsJson,
-        phonemeOverridesJson: item.phonemeOverridesJson,
-        manualPitchEdited: item.manualPitchEdited,
-        manualMoraDurationEdited: item.manualMoraDurationEdited,
-        trainingAccepted: item.trainingAccepted,
-        labEntryId: item.labEntryId,
-        voicebankId: item.voicebankId,
-        imagePath: item.imagePath,
-        modelId: item.modelId,
-        aliasPolicy: item.aliasPolicy,
-        renderer: item.renderer,
-        resampler: item.resampler,
-        wavtool: item.wavtool,
-        flagEntriesJson: item.flagEntriesJson,
-        tone: item.tone,
-        color: item.color,
-        moraDuration: item.moraDuration,
-        pauseDuration: item.pauseDuration,
-        leadingPreutterance: item.leadingPreutterance,
-        intonation: item.intonation,
-        applyPitch: item.applyPitch
-    };
+    const saved = {};
+    for (const key of HISTORY_FIELDS)
+        saved[key] = item[key];
+    return saved;
 }
 
 function savedUtteranceItem(saved) {
@@ -114,33 +98,12 @@ function historySnapshot(ctx) {
 function editableFingerprint(ctx) {
     const items = [];
     for (let index = 0; index < ctx.utterances.count; ++index) {
-        const item = ctx.utterances.get(index);
-        items.push({
-            content: item.content,
-            language: item.language,
-            phonemizer: item.phonemizer,
-            voicebankId: item.voicebankId,
-            modelId: item.modelId,
-            aliasPolicy: item.aliasPolicy,
-            renderer: item.renderer,
-            resampler: item.resampler,
-            wavtool: item.wavtool,
-            flagEntriesJson: item.flagEntriesJson || "[]",
-            tone: item.tone,
-            color: item.color,
-            moraDuration: item.moraDuration,
-            pauseDuration: item.pauseDuration,
-            leadingPreutterance: item.leadingPreutterance,
-            intonation: item.intonation,
-            applyPitch: item.applyPitch,
-            pointsJson: item.manualPitchEdited ? item.pointsJson : "[]",
-            pitchFramesJson: item.manualPitchEdited ? item.pitchFramesJson : "[]",
-            moraDurationsJson: item.manualMoraDurationEdited ? item.moraDurationsJson : "[]",
-            moraPositionsJson: item.manualMoraDurationEdited ? item.moraPositionsJson : "[]",
-            phonemeOverridesJson: item.phonemeOverridesJson || "[]",
-            manualPitchEdited: item.manualPitchEdited,
-            manualMoraDurationEdited: item.manualMoraDurationEdited
-        });
+        const item = savedUtteranceItem(ctx.utterances.get(index));
+        if (!item.manualPitchEdited)
+            item.pointsJson = item.pitchFramesJson = "[]";
+        if (!item.manualMoraDurationEdited)
+            item.moraDurationsJson = item.moraPositionsJson = "[]";
+        items.push(PROJECT_FIELDS.map(key => item[key]));
     }
     return JSON.stringify(items);
 }
@@ -197,13 +160,6 @@ function clearEditHistory(ctx) {
     endHistoryGesture(ctx);
 }
 
-// 右メニューの値。PROSODY_FIELDSは変えると自動の抑揚を作り直す値で、戻すときは控えた自動の抑揚も戻す。
-const SETTING_FIELDS = ["voicebankId", "imagePath", "modelId", "aliasPolicy", "phonemizer", "renderer", "resampler",
-                        "wavtool", "flagEntriesJson", "tone", "color", "moraDuration", "pauseDuration",
-                        "leadingPreutterance", "intonation"];
-const PROSODY_FIELDS = ["voicebankId", "modelId", "aliasPolicy", "phonemizer", "tone", "color", "moraDuration",
-                        "pauseDuration", "intonation"];
-
 function restoreHistorySnapshot(ctx, snapshot) {
     const host = ctx.window;
     let savedItems;
@@ -229,60 +185,31 @@ function restoreHistorySnapshot(ctx, snapshot) {
         const index = host.utteranceIndex(String(saved.utteranceId || ""));
         if (index < 0)
             continue;
-        const item = ctx.utterances.get(index);
-        const savedApplyPitch = saved.applyPitch === undefined ? true : !!saved.applyPitch;
-        const speechChanged = item.language !== saved.language;
-        const textChanged = item.content !== saved.content
-                || item.reading !== (saved.reading || "")
-                || item.moraeJson !== (saved.moraeJson || "[]");
+        const item = savedUtteranceItem(ctx.utterances.get(index));
+        const restored = savedUtteranceItem(saved);
+        const changed = key => item[key] !== restored[key];
+        const speechChanged = changed("language");
+        const textChanged = TEXT_FIELDS.some(changed);
+        const settings = SETTING_FIELDS.filter(key => saved[key] !== undefined && changed(key));
+        const prosodyChanged = speechChanged || textChanged || changed("applyPitch")
+                || settings.some(affectsProsody);
+        if (!speechChanged && !textChanged && !settings.length && !EDIT_FIELDS.some(changed))
+            continue;
         if (textChanged)
             textRestored = true;
-        const settings = SETTING_FIELDS.filter(key => saved[key] !== undefined && item[key] !== saved[key]);
-        const prosodyChanged = speechChanged || textChanged || item.applyPitch !== savedApplyPitch
-                || settings.some(key => PROSODY_FIELDS.indexOf(key) >= 0);
-        if (!speechChanged && !settings.length
-                && item.content === saved.content
-                && item.reading === saved.reading
-                && item.moraeJson === saved.moraeJson
-                && item.pointsJson === saved.pointsJson
-                && item.pitchFramesJson === saved.pitchFramesJson
-                && item.moraDurationsJson === saved.moraDurationsJson
-                && item.moraPositionsJson === saved.moraPositionsJson
-                && item.phonemeOverridesJson === saved.phonemeOverridesJson
-                && item.manualPitchEdited === !!saved.manualPitchEdited
-                && item.manualMoraDurationEdited === !!saved.manualMoraDurationEdited
-                && item.applyPitch === savedApplyPitch)
-            continue;
-        ctx.utterances.setProperty(index, "content", String(saved.content || ""));
-        ctx.utterances.setProperty(index, "reading", String(saved.reading || ""));
-        ctx.utterances.setProperty(index, "moraeJson", String(saved.moraeJson || "[]"));
-        ctx.utterances.setProperty(index, "pointsJson", String(saved.pointsJson || "[]"));
-        ctx.utterances.setProperty(index, "pitchFramesJson", String(saved.pitchFramesJson || "[]"));
-        ctx.utterances.setProperty(index, "moraDurationsJson", String(saved.moraDurationsJson || "[]"));
-        ctx.utterances.setProperty(index, "moraPositionsJson", String(saved.moraPositionsJson || "[]"));
-        ctx.utterances.setProperty(index, "phonemeOverridesJson",
-                                   String(saved.phonemeOverridesJson || "[]"));
-        ctx.utterances.setProperty(index, "manualPitchEdited", !!saved.manualPitchEdited);
-        ctx.utterances.setProperty(index, "manualMoraDurationEdited", !!saved.manualMoraDurationEdited);
-        ctx.utterances.setProperty(index, "applyPitch", savedApplyPitch);
-        for (const key of settings)
-            ctx.utterances.setProperty(index, key, saved[key]);
-        if (settings.some(key => ["renderer", "resampler", "wavtool", "flagEntriesJson"].indexOf(key) >= 0))
+        const fields = TEXT_FIELDS.concat(EDIT_FIELDS, settings);
+        if (speechChanged)
+            fields.push("language");
+        if (prosodyChanged)
+            fields.push(...AUTO_FIELDS);
+        for (const key of fields) {
+            if (changed(key))
+                ctx.utterances.setProperty(index, key, restored[key]);
+        }
+        if (settings.some(key => RENDER_FIELDS.includes(key)))
             host.flagRevision += 1;
-        if (speechChanged) {
-            ctx.utterances.setProperty(index, "language", String(saved.language));
-            ctx.utterances.setProperty(index, "phonemizer", String(saved.phonemizer));
-            ctx.utterances.setProperty(index, "modelId", String(saved.modelId));
-            if (host.synthesisViewUtteranceId === item.utteranceId)
-                host.clearSynthesisView();
-        }
-        if (prosodyChanged) {
-            ctx.utterances.setProperty(index, "autoPointsJson", String(saved.autoPointsJson || "[]"));
-            ctx.utterances.setProperty(index, "autoPitchFramesJson", String(saved.autoPitchFramesJson || "[]"));
-            ctx.utterances.setProperty(index, "autoFrameMs", Number(saved.autoFrameMs) || 10);
-            ctx.utterances.setProperty(index, "autoMoraDurationsJson", String(saved.autoMoraDurationsJson || "[]"));
-            ctx.utterances.setProperty(index, "autoMoraPositionsJson", String(saved.autoMoraPositionsJson || "[]"));
-        }
+        if (speechChanged && host.synthesisViewUtteranceId === item.utteranceId)
+            host.clearSynthesisView();
         host.markUtteranceDirty(index, false);
     }
     if (ctx.utterances.count) {
@@ -303,32 +230,25 @@ function restoreHistorySnapshot(ctx, snapshot) {
     return true;
 }
 
-function undo(ctx) {
+function moveHistory(ctx, source, target) {
     const host = ctx.window;
-    if (!host.canUndo)
-        return;
     endHistoryGesture(ctx);
-    const previous = host.undoStack[host.undoStack.length - 1];
-    const remaining = host.undoStack.slice(0, host.undoStack.length - 1);
-    const currentSnapshot = historySnapshot(ctx);
-    if (!restoreHistorySnapshot(ctx, previous))
+    const stack = host[source];
+    const current = historySnapshot(ctx);
+    if (!restoreHistorySnapshot(ctx, stack[stack.length - 1]))
         return;
-    host.undoStack = remaining;
-    host.redoStack = limitedHistory(host.redoStack, currentSnapshot);
+    host[source] = stack.slice(0, -1);
+    host[target] = limitedHistory(host[target], current);
+}
+
+function undo(ctx) {
+    if (ctx.window.canUndo)
+        moveHistory(ctx, "undoStack", "redoStack");
 }
 
 function redo(ctx) {
-    const host = ctx.window;
-    if (!host.canRedo)
-        return;
-    endHistoryGesture(ctx);
-    const next = host.redoStack[host.redoStack.length - 1];
-    const remaining = host.redoStack.slice(0, host.redoStack.length - 1);
-    const currentSnapshot = historySnapshot(ctx);
-    if (!restoreHistorySnapshot(ctx, next))
-        return;
-    host.redoStack = remaining;
-    host.undoStack = limitedHistory(host.undoStack, currentSnapshot);
+    if (ctx.window.canRedo)
+        moveHistory(ctx, "redoStack", "undoStack");
 }
 
 if (typeof module !== "undefined" && module.exports)
