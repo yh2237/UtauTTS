@@ -3,6 +3,7 @@ package worldrender
 import (
 	"context"
 	"fmt"
+	"runtime"
 
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 	"github.com/yh2237/audiodsp/wav"
@@ -61,8 +62,16 @@ type EnvelopePoint struct {
 func newRendererState() *rendererState {
 	return &rendererState{
 		worldEngines: make(map[string]worldEngine),
-		worldUnits:   newWorldFeatureCache(128),
+		worldUnits:   newWorldFeatureCache(worldFeatureCacheEntries()),
 	}
+}
+
+func worldFeatureCacheEntries() int {
+	switch runtime.GOOS {
+	case "android", "js":
+		return 128
+	}
+	return 1024
 }
 
 // Rendererは読み込んだWORLDエンジンと分析結果を持ち続ける。同時には呼ばない。
