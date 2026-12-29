@@ -83,7 +83,8 @@ func TestChinesePercentAndNumbers(t *testing.T) {
 	if !strings.Contains(got.Reading, "bai3 fen1 zhi1 wu3 shi2") {
 		t.Fatalf("reading = %q", got.Reading)
 	}
-	for input, want := range map[string]string{"2026年9月9日": "二零二六年九月九日", "101": "一百零一", "110": "一百一十", "10010": "一万零一十", "3.14": "三点一四"} {
+	for input, want := range map[string]string{"2026年9月9日": "二零二六年九月九日", "101": "一百零一", "110": "一百一十", "10010": "一万零一十", "3.14": "三点一四",
+		"2026年有2026人": "二零二六年有二千零二十六人", "10年": "十年", "100年": "一百年", "90年代": "九十年代", "98年": "九八年", "10年5月": "一零年五月"} {
 		if norm := Normalize(input); norm != want {
 			t.Errorf("%q: %q want %q", input, norm, want)
 		}

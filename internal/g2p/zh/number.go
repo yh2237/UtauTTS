@@ -13,6 +13,7 @@ var (
 	groupedNumberPattern = regexp.MustCompile(`\b[0-9]{1,3}(?:,[0-9]{3})+\b`)
 	percentPattern       = regexp.MustCompile(`([0-9]+(?:\.[0-9]+)?)\s*%`)
 	numberPattern        = regexp.MustCompile(`[0-9]+(?:\.[0-9]+)?`)
+	yearMonthPattern     = regexp.MustCompile(`^\s*年\s*[0-9]+\s*月`)
 )
 
 var chineseDigits = []rune("零一二三四五六七八九")
@@ -53,11 +54,13 @@ func Normalize(text string) string {
 	text = ellipsisPattern.ReplaceAllString(norm.NFKC.String(text), "…")
 	text = groupedNumberPattern.ReplaceAllStringFunc(text, func(s string) string { return strings.ReplaceAll(s, ",", "") })
 	text = percentPattern.ReplaceAllString(text, "百分之$1")
-	return numberPattern.ReplaceAllStringFunc(text, func(s string) string {
-		integer, fraction, decimal := strings.Cut(s, ".")
+	var b strings.Builder
+	last := 0
+	for _, at := range numberPattern.FindAllStringIndex(text, -1) {
+		integer, fraction, decimal := strings.Cut(text[at[0]:at[1]], ".")
 		n, err := strconv.ParseUint(integer, 10, 64)
-		// 年や長い識別子は1桁ずつ読む。
-		digitwise := err != nil || len(integer) > 8 || (len(integer) > 1 && integer[0] == '0') || strings.Contains(text, s+"年")
+		digitwise := err != nil || len(integer) > 8 || (len(integer) > 1 && integer[0] == '0') ||
+			!decimal && isYear(n, text[:at[0]], text[at[1]:])
 		value := ""
 		if digitwise {
 			for _, r := range integer {
@@ -72,6 +75,24 @@ func Normalize(text string) string {
 				value += string(chineseDigits[r-'0'])
 			}
 		}
-		return value
-	})
+		b.WriteString(text[last:at[0]])
+		b.WriteString(value)
+		last = at[1]
+	}
+	return b.String() + text[last:]
+}
+
+func isYear(n uint64, before, after string) bool {
+	if !strings.HasPrefix(strings.TrimSpace(after), "年") {
+		return false
+	}
+	switch {
+	case n >= 1000:
+		return n <= 9999
+	case n >= 100:
+		return strings.HasSuffix(strings.TrimSpace(before), "公元")
+	case n >= 10:
+		return yearMonthPattern.MatchString(after) || n > 80 && n%10 != 0
+	}
+	return false
 }
