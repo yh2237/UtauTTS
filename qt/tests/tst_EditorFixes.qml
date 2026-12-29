@@ -220,6 +220,15 @@ Item {
                 compare(model.get(0).reading, "HH AH0 L OW1");
             }
 
+            function test_audioFileNameFitsFileSystem() {
+                const item = { voicebankId: "", utteranceId: "1", content: "あ".repeat(300) + "😀" };
+                const name = appWindow.audioFileName(item);
+                verify(name.endsWith("あ.wav"));
+                verify(name.length <= 204);
+                verify(appWindow.audioFileName({ voicebankId: "", utteranceId: "1", content: "短い文。" })
+                       .endsWith("_短い文。.wav"));
+            }
+
             function test_modelChangeKeepsPhonemeOverrides() {
                 appWindow.addUtterance(false);
                 const model = appWindow.utterancesModel;

@@ -191,10 +191,25 @@ QtObject {
         return result || fallback;
     }
 
+    function limitFileName(name) {
+        const windows = Qt.platform.os === "windows";
+        const limit = windows ? 200 : 220;
+        let length = 0;
+        let result = "";
+        for (const character of name) {
+            const code = character.codePointAt(0);
+            length += windows ? character.length : code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+            if (length > limit)
+                break;
+            result += character;
+        }
+        return result.replace(/[ .]+$/, "");
+    }
+
     function audioFileName(item) {
         const voice = core.fileNamePart(core.voicebankName(item.voicebankId), "voicebank");
         const text = core.fileNamePart(item.content, "utterance-" + item.utteranceId);
-        return voice + "_" + text + ".wav";
+        return core.limitFileName(voice + "_" + text) + ".wav";
     }
 
     function dragAudioFileName(item, index) {
