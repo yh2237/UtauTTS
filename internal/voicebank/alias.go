@@ -159,10 +159,13 @@ func isConsonantContext(value string) bool {
 
 // RecommendCVVCEnhancedは、少数の補助VCを持つVCV音源を除外してCVVC向け音源を判定する。
 func (b *Bank) RecommendCVVCEnhanced() bool {
-	capabilities := b.AliasCapabilities()
-	vc := capabilities.Counts[AliasVC]
-	vcv := capabilities.ContextVCV
-	return vc >= 24 && (vcv == 0 || vc*2 >= vcv)
+	b.enhancedOnce.Do(func() {
+		capabilities := b.AliasCapabilities()
+		vc := capabilities.Counts[AliasVC]
+		vcv := capabilities.ContextVCV
+		b.enhanced = vc >= 24 && (vcv == 0 || vc*2 >= vcv)
+	})
+	return b.enhanced
 }
 
 func (b *Bank) AliasCapabilities() AliasCapabilities {

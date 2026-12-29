@@ -39,6 +39,8 @@ type Bank struct {
 	validationMu       sync.Mutex
 	validationCache    map[oto.Entry]cachedEntryValidation
 	speechProfiles     map[oto.Entry]SpeechProfile
+	enhancedOnce       sync.Once
+	enhanced           bool
 }
 
 func Load(root string) (*Bank, error) {
