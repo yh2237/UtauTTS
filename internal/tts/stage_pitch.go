@@ -17,7 +17,7 @@ type synthesisPitch struct {
 
 // 自動輪郭に境界音調を加え、最後に手動補正を適用する。
 func resolveSynthesisPitch(cfg Config, planned waveformPlan, utterance linguistics.Utterance) (synthesisPitch, error) {
-	timings, durationMS := planned.timings(cfg, utterance)
+	timings, durationMS := planned.timings(cfg)
 	automatic := cfg.PitchCurve
 	if automatic == nil && applyPitchEnabled(cfg) {
 		curve, err := automaticPitchCurve(cfg, planned, utterance)
@@ -38,9 +38,9 @@ func resolveSynthesisPitch(cfg Config, planned waveformPlan, utterance linguisti
 }
 
 func automaticPitchCurve(cfg Config, planned waveformPlan, utterance linguistics.Utterance) (*render.PitchCurve, error) {
-	timings, durationMS := planned.timings(cfg, utterance)
+	timings, durationMS := planned.timings(cfg)
 	question := finalPhraseIsQuestion(cfg.Text)
-	if curve := f0HeadPitchCurve(cfg, planned.prosody, utterance.Morae, planned.features, timings, durationMS, planned.unifiedProsody(cfg, utterance, false).contour); curve != nil {
+	if curve := f0HeadPitchCurve(cfg, planned.prosody, utterance.Morae, planned.features, timings, durationMS, planned.unifiedProsody(cfg, false).contour); curve != nil {
 		return curve, nil
 	}
 	if shouldPredictFrameContour(cfg, planned.prosody) {
@@ -50,21 +50,21 @@ func automaticPitchCurve(cfg Config, planned waveformPlan, utterance linguistics
 			}
 		}
 	}
-	return planned.profile.DefaultPitchCurve(cfg, utterance.Morae, timings, durationMS, question)
+	return planned.profile.DefaultPitchCurve(cfg, planned.plan, durationMS)
 }
 
-func applyPredictedEnergy(cfg Config, planned waveformPlan, utterance linguistics.Utterance) {
+func applyPredictedEnergy(cfg Config, planned waveformPlan) {
 	if head := unifiedF0Head(planned.prosody); head != nil && planned.prosody.F0HeadEnergy && !cfg.ProsodyPitchOnly {
-		planned.unifiedProsody(cfg, utterance, true).applyEnergy(head, planned.plan)
+		planned.unifiedProsody(cfg, true).applyEnergy(head, planned.plan)
 	}
 }
 
-func (p waveformPlan) timings(cfg Config, utterance linguistics.Utterance) ([]prosody.MoraTiming, float64) {
-	return moraTimings(utterance.Morae, p.plan), p.plan.DurationMS + cfg.ReleaseMS
+func (p waveformPlan) timings(cfg Config) ([]prosody.MoraTiming, float64) {
+	return p.plan.MoraTimings, p.plan.DurationMS + cfg.ReleaseMS
 }
 
-func (p waveformPlan) unifiedProsody(cfg Config, utterance linguistics.Utterance, includeEnergy bool) unifiedProsodyPrediction {
-	timings, durationMS := p.timings(cfg, utterance)
+func (p waveformPlan) unifiedProsody(cfg Config, includeEnergy bool) unifiedProsodyPrediction {
+	timings, durationMS := p.timings(cfg)
 	return predictUnifiedProsody(cfg.Context, unifiedF0Head(p.prosody), p.features, timings, durationMS, p.plan, finalPhraseIsQuestion(cfg.Text), includeEnergy)
 }
 

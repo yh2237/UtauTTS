@@ -7,17 +7,18 @@ import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
-	"github.com/yh2237/UtauTTS/internal/render"
-	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
 type englishProfile struct{ defaultWaveformProfile }
 
 func (englishProfile) Language() string { return linguistics.LanguageEnglish }
 
-func (englishProfile) LevelsSourcePitch() bool { return true }
-
-func (englishProfile) SingleCV([]voicebank.Selection) bool { return false }
+func (englishProfile) Placement(u linguistics.Utterance) plan.Placement {
+	if isEnglishPhoneGranularity(u.Morae) {
+		return plan.PlaceBySinglePhone
+	}
+	return plan.PlaceByPhoneSpan
+}
 
 func (englishProfile) InnerPauseFactors() map[string]float64 {
 	return map[string]float64{
@@ -27,41 +28,16 @@ func (englishProfile) InnerPauseFactors() map[string]float64 {
 	}
 }
 
-func (englishProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error) {
-	if isEnglishPhoneGranularity(morae) {
-		return nil, nil
+func (englishProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame, lengths [][]float64) []prosody.Prediction {
+	if model != nil || len(morae) == 0 || cfg.ProsodyPitchOnly {
+		return predictions
 	}
-	lengths, err := englishPhoneLengthsMS(cfg, morae)
-	if err != nil {
-		return nil, err
-	}
-	if cfg.MoraDurationMS > 0 {
-		for _, values := range lengths {
-			for k := range values {
-				values[k] *= cfg.MoraDurationMS / plan.DefaultMoraDurationMS
-			}
-		}
-	}
-	return lengths, nil
+	return phoneDurationPredictions(morae, predictions, lengths, durationRules{predictPause: true, individualPhones: isEnglishPhoneGranularity(morae), absoluteLengths: true})
 }
 
 func (englishProfile) PhoneLevelsDB(cfg Config, morae []linguistics.Mora) []float64 {
 	function, _ := mapEnglishWordFunctionFlags(cfg.Text, morae)
 	return englishPhoneLevelsDB(morae, function)
-}
-
-func (englishProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame) ([]prosody.Prediction, error) {
-	if model != nil || len(morae) == 0 {
-		return predictions, nil
-	}
-	return englishPredictions(cfg, morae, predictions)
-}
-
-func (englishProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, _ bool) (*render.PitchCurve, error) {
-	if len(morae) == 0 || len(timings) != len(morae) || durationMS <= 0 {
-		return nil, nil
-	}
-	return englishPitchCurve(cfg, morae, timings, durationMS)
 }
 
 var englishFunctionWords = map[string]bool{
@@ -131,41 +107,4 @@ func isEnglishPhoneGranularity(morae []linguistics.Mora) bool {
 
 func isEnglishCodaMora(m linguistics.Mora) bool {
 	return len(m.Phones) == 1 && m.Phones[0].Role == "coda"
-}
-
-func englishPredictions(cfg Config, morae []linguistics.Mora, existing []prosody.Prediction) ([]prosody.Prediction, error) {
-	predictions := make([]prosody.Prediction, len(morae))
-	copy(predictions, existing)
-	for i := range predictions {
-		if predictions[i].DurationFactor <= 0 {
-			predictions[i].DurationFactor = 1
-		}
-	}
-	if cfg.ProsodyPitchOnly {
-		return predictions, nil
-	}
-
-	lengths, err := englishPhoneLengthsMS(cfg, morae)
-	if err != nil {
-		return nil, err
-	}
-	durations := make([]float64, len(morae))
-	if isEnglishPhoneGranularity(morae) {
-		for i := range morae {
-			durations[i] = lengths[i][0]
-		}
-	} else {
-		for i, duration := range syllableDurationsMS(morae, lengths) {
-			durations[i] = max(60, duration)
-		}
-	}
-	for i, m := range morae {
-		switch {
-		case m.Pause && lengths[i][0] > 0:
-			predictions[i].DurationFactor *= lengths[i][0] / plan.DefaultPauseDurationMS
-		case !m.Pause:
-			predictions[i].DurationFactor *= durations[i] / m.LengthScale() / plan.DefaultMoraDurationMS
-		}
-	}
-	return predictions, nil
 }

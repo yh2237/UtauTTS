@@ -12,7 +12,7 @@ import (
 )
 
 func (japaneseProfile) TimingTarget(cfg Config) (render.TimingTarget, error) {
-	if !cfg.TimingWarp {
+	if !cfg.TimingWarp || linguistics.Approximate(cfg.Phonemizer) {
 		return nil, nil
 	}
 	model, err := speechtiming.FromFile(linguistics.LanguageJapanese, cfg.TimingModelPath)
@@ -29,7 +29,7 @@ func (japaneseProfile) TimingTarget(cfg Config) (render.TimingTarget, error) {
 }
 
 func japaneseMorae(p *plan.Plan, preutterancesMS []float64) []speechtiming.Mora {
-	if p.PhoneAligned() {
+	if preutterancesMS == nil && len(p.MoraTimings) > 0 {
 		var morae []speechtiming.Mora
 		for i, mora := range p.Morae {
 			if timing := p.MoraTimings[i]; !mora.Pause {

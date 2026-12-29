@@ -12,7 +12,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
-	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
 type syllableProfile struct {
@@ -31,10 +30,6 @@ type syllableLevels struct {
 	slopeDB                             float64
 }
 
-func (syllableProfile) LevelsSourcePitch() bool { return true }
-
-func (syllableProfile) SingleCV([]voicebank.Selection) bool { return false }
-
 func (syllableProfile) InnerPauseFactors() map[string]float64 {
 	return map[string]float64{
 		linguistics.PauseKindComma:    1,
@@ -44,21 +39,6 @@ func (syllableProfile) InnerPauseFactors() map[string]float64 {
 }
 
 func (p syllableProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error) {
-	lengths, err := p.predictLengthsMS(cfg, morae)
-	if err != nil {
-		return nil, err
-	}
-	if cfg.MoraDurationMS > 0 {
-		for _, values := range lengths {
-			for k := range values {
-				values[k] *= cfg.MoraDurationMS / plan.DefaultMoraDurationMS
-			}
-		}
-	}
-	return lengths, nil
-}
-
-func (p syllableProfile) predictLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error) {
 	model, err := phoneprosody.FromFile(p.language, cfg.ProsodyModelPath)
 	if err != nil {
 		return nil, err
@@ -67,30 +47,15 @@ func (p syllableProfile) predictLengthsMS(cfg Config, morae []linguistics.Mora) 
 	return sentenceLengthsMS(model, phoneSentences(cfg.Text, morae, phones, starts), starts), nil
 }
 
-func (p syllableProfile) AdjustPredictions(cfg Config, _ *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame) ([]prosody.Prediction, error) {
-	if len(morae) == 0 || cfg.ProsodyPitchOnly {
-		return predictions, nil
+func (syllableProfile) AdjustPredictions(cfg Config, _ *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame, lengths [][]float64) []prosody.Prediction {
+	if cfg.ProsodyPitchOnly {
+		return predictions
 	}
-	lengths, err := p.predictLengthsMS(cfg, morae)
-	if err != nil {
-		return nil, err
-	}
-	result := make([]prosody.Prediction, len(morae))
-	copy(result, predictions)
-	for i, duration := range syllableDurationsMS(morae, lengths) {
-		if result[i].DurationFactor <= 0 {
-			result[i].DurationFactor = 1
-		}
-		if !morae[i].Pause {
-			result[i].DurationFactor *= max(60, duration) / plan.DefaultMoraDurationMS
-		} else if lengths[i][0] > 0 {
-			result[i].DurationFactor *= lengths[i][0] / plan.DefaultPauseDurationMS
-		}
-	}
-	return result, nil
+	return phoneDurationPredictions(morae, predictions, lengths, durationRules{predictPause: true})
 }
 
-func (p syllableProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, _ bool) (*render.PitchCurve, error) {
+func (p syllableProfile) DefaultPitchCurve(cfg Config, synthesis *plan.Plan, durationMS float64) (*render.PitchCurve, error) {
+	morae, timings := synthesis.Morae, synthesis.MoraTimings
 	if len(morae) == 0 || len(timings) != len(morae) || durationMS <= 0 || cfg.NoDefaultPitch || cfg.IntonationStrength <= 0 {
 		return nil, nil
 	}
@@ -98,12 +63,8 @@ func (p syllableProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora,
 	if err != nil {
 		return nil, err
 	}
-	lengths, err := p.PhoneLengthsMS(cfg, morae)
-	if err != nil {
-		return nil, err
-	}
 	phones, starts := p.phones(morae)
-	placePhones(phones, starts, morae, lengths, timings)
+	placePhones(phones, starts, synthesis)
 	cents := sentencePitchCents(model, phoneSentences(cfg.Text, morae, phones, starts), durationMS, 0)
 	if cents == nil {
 		return nil, nil
@@ -153,6 +114,9 @@ func (p syllableProfile) phones(morae []linguistics.Mora) ([]phoneprosody.Phone,
 }
 
 func (p syllableProfile) EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error) {
+	if len(p.adaptationTexts) == 0 {
+		return nil, nil
+	}
 	model, err := acousticmodel.FromFile(p.language, cfg.AcousticModelPath)
 	if err != nil {
 		return nil, fmt.Errorf("load acoustic model: %w", err)

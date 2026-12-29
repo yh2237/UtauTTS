@@ -13,24 +13,27 @@ func pauseContext(cfg Config, profile languageProfile) plan.PauseContext {
 	return plan.PauseContext{Enabled: cfg.PauseContext, Strength: cfg.PauseContextStrength, Inner: profile.InnerPauseFactors()}
 }
 
-func planConfig(cfg Config, profile languageProfile, predictions []prosody.Prediction) plan.Config {
+func planConfig(cfg Config, profile languageProfile, u linguistics.Utterance, computed prosodyComputation) plan.Config {
 	return plan.Config{
 		PauseDurationSet: cfg.PauseDurationSet,
 		MoraDurationMS:   cfg.MoraDurationMS,
 		PauseDurationMS:  cfg.PauseDurationMS,
 		PauseContext:     pauseContext(cfg, profile),
 		MoraDurationsMS:  cfg.MoraDurationsMS,
-		Predictions:      predictions,
+		Predictions:      computed.predictions,
+		PhoneLengthsMS:   computed.lengths,
+		Placement:        profile.Placement(u),
+		FitConsonants:    linguistics.Approximate(u.Phonemizer),
+		ExtendToClosure:  profile.ExtendToClosure(),
 		AliasPolicy:      cfg.AliasPolicy,
 		Tone:             cfg.Tone,
 		Color:            cfg.Color,
 	}
 }
 
-func buildSynthesisPlan(cfg Config, profile languageProfile, utterance linguistics.Utterance, selections []voicebank.Selection, predictions []prosody.Prediction, metadataOnly bool) (*plan.Plan, bool, error) {
+func buildSynthesisPlan(cfg Config, profile languageProfile, utterance linguistics.Utterance, selections []voicebank.Selection, config plan.Config, metadataOnly bool) (*plan.Plan, bool, error) {
 	morae := utterance.Morae
-	singleCV := profile.SingleCV(selections)
-	phoneWeights, phoneTimingSource := profile.PhoneTiming(cfg, morae, singleCV)
+	predictions := config.Predictions
 	if len(cfg.PitchFactors) > 0 {
 		if len(cfg.PitchFactors) != len(morae) {
 			return nil, false, fmt.Errorf("pitch factors: got %d values for %d morae", len(cfg.PitchFactors), len(morae))
@@ -52,24 +55,20 @@ func buildSynthesisPlan(cfg Config, profile languageProfile, utterance linguisti
 			predictions[i].PitchFactor = factor
 		}
 	}
-	phoneLengths, err := profile.PhoneLengthsMS(cfg, morae)
-	if err != nil {
-		return nil, false, err
-	}
-	// 短いモーラでは不要な原音解析を避ける。
-	stretchAdapt := stretchAdaptEnabled(cfg) && profile.SupportsStretchAdapt()
-	config := planConfig(cfg, profile, predictions)
-	config.PhoneWeights, config.PhoneWeightsSource = phoneWeights, phoneTimingSource
-	config.PhoneLengthsMS = phoneLengths
-	config.SingleCV = singleCV
+	config.Predictions = predictions
+	config.SingleCV = config.Placement == plan.PlaceByMora && voicebank.IsSingleCVSelections(selections)
+	stretchAdapt := config.Placement == plan.PlaceByMora && stretchAdaptEnabled(cfg)
 	config.StretchAdapt = stretchAdapt
-	config.FitConsonants = linguistics.Approximate(utterance.Phonemizer)
 	config.MetadataOnly = metadataOnly
 	synthesisPlan, err := plan.Build(cfg.Voicebank, utterance.Reading, morae, selections, config)
 	if err != nil {
 		return nil, false, fmt.Errorf("build synthesis plan: %w", err)
 	}
-	if levels := profile.PhoneLevelsDB(cfg, morae); len(levels) == len(synthesisPlan.PhoneTimings) {
+	if config.Placement != plan.PlaceByMora {
+		levels := profile.PhoneLevelsDB(cfg, morae)
+		if len(levels) != 0 && len(levels) != len(synthesisPlan.PhoneTimings) {
+			return nil, false, fmt.Errorf("got %d levels for %d phones", len(levels), len(synthesisPlan.PhoneTimings))
+		}
 		for i, level := range levels {
 			synthesisPlan.PhoneTimings[i].LevelDB = level
 		}

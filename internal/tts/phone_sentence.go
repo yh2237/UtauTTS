@@ -75,10 +75,10 @@ func phoneMark(text string) string {
 	return text
 }
 
-func placePhones(phones []phoneprosody.Phone, starts []int, morae []linguistics.Mora, lengths [][]float64, timings []prosody.MoraTiming) {
-	spreadPhones(phones, starts, timings)
+func placePhones(phones []phoneprosody.Phone, starts []int, synthesis *plan.Plan) {
+	spreadPhones(phones, starts, synthesis.MoraTimings)
 	j := 0
-	for _, timing := range plan.VowelAlignedPhones(morae, lengths, timings) {
+	for _, timing := range synthesis.PhoneTimings {
 		for phones[j].Pause {
 			j++
 		}

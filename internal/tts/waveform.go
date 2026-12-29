@@ -20,7 +20,7 @@ type waveformPlan struct {
 	profile      languageProfile
 	prosody      *prosody.Model
 	features     []prosody.FeatureFrame
-	predictions  []prosody.Prediction
+	timing       plan.Config
 	stretchAdapt bool
 }
 
@@ -35,15 +35,20 @@ func planWaveform(cfg Config, utterance linguistics.Utterance) (waveformPlan, er
 
 func predictWaveform(cfg Config, utterance linguistics.Utterance) (waveformPlan, error) {
 	start := time.Now()
-	result := waveformPlan{profile: languageProfileFor(utterance.Language, utterance.Phonemizer)}
+	result := waveformPlan{profile: languageProfileFor(utterance.Language)}
 	var err error
 	if result.prosody, err = resolveProsodyModelForProfile(cfg, result.profile); err != nil {
 		return result, fmt.Errorf("load prosody model: %w", err)
 	}
 	traceMark(&start, "prosodyModel")
-	result.features, result.predictions, err = resolveProsodyComputation(cfg, result.profile, result.prosody, utterance.Morae, utterance.Reading)
+	computed, err := resolveProsodyComputation(cfg, result.profile, result.prosody, utterance.Morae, utterance.Reading)
+	if err != nil {
+		return result, err
+	}
+	result.features = computed.features
+	result.timing = planConfig(cfg, result.profile, utterance, computed)
 	traceMark(&start, "prosody")
-	return result, err
+	return result, nil
 }
 
 func (p *waveformPlan) selectUnits(cfg Config, utterance linguistics.Utterance, metadataOnly bool) error {
@@ -64,7 +69,7 @@ func (p *waveformPlan) selectUnits(cfg Config, utterance linguistics.Utterance, 
 		return fmt.Errorf("resolve voicebank units: %w", err)
 	}
 	traceMark(&start, "select")
-	p.plan, p.stretchAdapt, err = buildSynthesisPlan(cfg, p.profile, utterance, selections, p.predictions, metadataOnly)
+	p.plan, p.stretchAdapt, err = buildSynthesisPlan(cfg, p.profile, utterance, selections, p.timing, metadataOnly)
 	traceMark(&start, "plan")
 	return err
 }
@@ -105,7 +110,7 @@ func synthesizeUtterance(cfg Config, utterance linguistics.Utterance) (*Result, 
 	if err != nil {
 		return nil, err
 	}
-	applyPredictedEnergy(cfg, planned, utterance)
+	applyPredictedEnergy(cfg, planned)
 	traceMark(&start, "pitch")
 	target, err := envelopeTarget(cfg, profile)
 	if err != nil {
@@ -127,7 +132,7 @@ func synthesizeUtterance(cfg Config, utterance linguistics.Utterance) (*Result, 
 		LeadingPreutteranceMS: cfg.LeadingPreutteranceMS,
 		IntonationStrength:    pitch.RendererStrength,
 		ApplyPitch:            pitch.Apply,
-		LevelSourcePitch:      pitch.Apply && profile.LevelsSourcePitch(),
+		LevelSourcePitch:      pitch.Apply && synthesisPlan.Placement != plan.PlaceByMora,
 		PitchCurve:            pitch.Curve,
 		PitchDetails:          profile.PitchDetails(cfg, synthesisPlan),
 		StretchAdapt:          planned.stretchAdapt,
@@ -139,7 +144,7 @@ func synthesizeUtterance(cfg Config, utterance linguistics.Utterance) (*Result, 
 		return nil, fmt.Errorf("render: %w", err)
 	}
 	traceMark(&start, "render")
-	durations, positions := moraLayout(moraTimings(utterance.Morae, synthesisPlan))
+	durations, positions := moraLayout(synthesisPlan.MoraTimings)
 	return &Result{
 		Voicebank:           cfg.Voicebank,
 		Plan:                synthesisPlan,
@@ -176,7 +181,10 @@ func predictUtteranceProsody(cfg Config, utterance linguistics.Utterance) (*Pros
 	if err != nil {
 		return nil, err
 	}
-	planned.plan = plan.Outline(utterance.Morae, planConfig(cfg, planned.profile, planned.predictions))
+	planned.plan, err = plan.Outline(utterance.Morae, planned.timing)
+	if err != nil {
+		return nil, err
+	}
 	durations, positions := moraLayout(planned.plan.MoraTimings)
 	result := &ProsodyPreview{
 		Reading: utterance.Reading, Morae: append([]linguistics.Mora(nil), utterance.Morae...),
@@ -186,13 +194,6 @@ func predictUtteranceProsody(cfg Config, utterance linguistics.Utterance) (*Pros
 		ProsodyModelApplied: waveformProsodyModelApplied(cfg, planned.profile, planned.prosody),
 	}
 	if applyPitchEnabled(cfg) {
-		if unifiedF0Head(planned.prosody) != nil && cfg.PitchCurve == nil && cfg.Voicebank != nil {
-			placed, config := planned, cfg
-			config.Phonemizer = utterance.Phonemizer
-			if applyAliasProfile(cfg.Voicebank, &config) == nil && placed.selectUnits(config, utterance, true) == nil {
-				planned = placed
-			}
-		}
 		pitch, err := resolveSynthesisPitch(cfg, planned, utterance)
 		if err != nil {
 			return nil, err

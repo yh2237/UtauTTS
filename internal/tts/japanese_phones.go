@@ -1,13 +1,6 @@
 package tts
 
-import (
-	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauTTS/internal/plan"
-	"github.com/yh2237/UtauTTS/internal/render"
-	"github.com/yh2237/UtauTTS/internal/voicebank"
-)
-
-type japaneseApproximateProfile struct{ japaneseProfile }
+import "github.com/yh2237/UtauTTS/internal/linguistics"
 
 var japaneseConsonantLengthMS = map[string]float64{
 	"k": 70, "g": 70, "s": 76, "sh": 76, "z": 70, "j": 72, "t": 65, "ch": 71, "ts": 70, "d": 60, "n": 70, "h": 75, "f": 73,
@@ -32,23 +25,7 @@ var japanesePhoneLevelDB = map[string]float64{
 	"b": -3, "p": -4.8, "m": -1.2, "y": -0.9, "r": -5.5, "w": -3.6, "v": -3.5,
 }
 
-func (japaneseApproximateProfile) SupportsStretchAdapt() bool { return false }
-
-func (japaneseApproximateProfile) LevelsSourcePitch() bool { return true }
-
-func (japaneseApproximateProfile) SingleCV([]voicebank.Selection) bool { return false }
-
-func (japaneseApproximateProfile) PhoneTiming(Config, []linguistics.Mora, bool) ([][]float64, string) {
-	return nil, ""
-}
-
-func (japaneseApproximateProfile) TimingTarget(Config) (render.TimingTarget, error) { return nil, nil }
-
-func (japaneseApproximateProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error) {
-	scale := 1.0
-	if cfg.MoraDurationMS > 0 {
-		scale = cfg.MoraDurationMS / plan.DefaultMoraDurationMS
-	}
+func (japaneseProfile) PhoneLengthsMS(_ Config, morae []linguistics.Mora) ([][]float64, error) {
 	lengths := make([][]float64, len(morae))
 	for i, mora := range morae {
 		lengths[i] = make([]float64, max(1, len(mora.Phones)))
@@ -67,13 +44,13 @@ func (japaneseApproximateProfile) PhoneLengthsMS(cfg Config, morae []linguistics
 			case phone.Role == "onset":
 				length = japaneseConsonantLengthMS[phone.Symbol]
 			}
-			lengths[i][k] = length * scale
+			lengths[i][k] = length
 		}
 	}
 	return lengths, nil
 }
 
-func (japaneseApproximateProfile) PhoneLevelsDB(_ Config, morae []linguistics.Mora) []float64 {
+func (japaneseProfile) PhoneLevelsDB(_ Config, morae []linguistics.Mora) []float64 {
 	var levels []float64
 	for start := 0; start < len(morae); start++ {
 		first, last := len(levels), -1
@@ -108,17 +85,4 @@ func (japaneseApproximateProfile) PhoneLevelsDB(_ Config, morae []linguistics.Mo
 		}
 	}
 	return levels
-}
-
-func (japaneseApproximateProfile) PitchDetails(cfg Config, synthesisPlan *plan.Plan) []render.PitchDetail {
-	if !cfg.Microprosody {
-		return nil
-	}
-	var details []render.PitchDetail
-	for i, mora := range synthesisPlan.Morae {
-		if template := microprosodyTemplates[microprosodyClass(linguistics.ConsonantOf(mora.Text))]; template != nil && !mora.Pause {
-			details = append(details, render.PitchDetail{StartMS: synthesisPlan.MoraTimings[i].StartMS + microprosodyStartMS, Cents: template})
-		}
-	}
-	return details
 }

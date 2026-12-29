@@ -1,6 +1,9 @@
 package plan
 
 import (
+	"fmt"
+	"math"
+
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/oto"
 	"github.com/yh2237/UtauTTS/internal/prosody"
@@ -19,6 +22,66 @@ const (
 type Join struct {
 	AtMS    float64 `json:"at_ms"`
 	WidthMS float64 `json:"width_ms"`
+}
+
+func (cfg Config) buildTimeline(p *Plan) error {
+	if math.IsNaN(cfg.MoraDurationMS) || math.IsInf(cfg.MoraDurationMS, 0) {
+		return fmt.Errorf("mora duration must be finite, got %v", cfg.MoraDurationMS)
+	}
+	if math.IsNaN(cfg.PauseDurationMS) || math.IsInf(cfg.PauseDurationMS, 0) {
+		return fmt.Errorf("pause duration must be finite, got %v", cfg.PauseDurationMS)
+	}
+	if cfg.MoraDurationMS <= 0 {
+		cfg.MoraDurationMS = DefaultMoraDurationMS
+	}
+	if cfg.PauseDurationMS <= 0 && !cfg.PauseDurationSet {
+		cfg.PauseDurationMS = DefaultPauseDurationMS
+	}
+	for index, duration := range cfg.MoraDurationsMS {
+		if math.IsNaN(duration) || math.IsInf(duration, 0) {
+			return fmt.Errorf("mora duration at position %d must be finite, got %v", index, duration)
+		}
+	}
+	p.MoraTimings, p.DurationMS = cfg.moraTimings(p.Morae)
+	if p.Placement == PlaceBySinglePhone || cfg.PhoneLengthsMS == nil {
+		if p.PhoneAligned() {
+			return fmt.Errorf("phone placement requires phone lengths")
+		}
+		for i, m := range p.Morae {
+			if m.Pause {
+				continue
+			}
+			t := p.MoraTimings[i]
+			spans := linguistics.PhoneSpans(m.Phones, t.DurationMS)
+			for j, phone := range m.Phones {
+				p.PhoneTimings = append(p.PhoneTimings, PhoneTiming{Position: i, Symbol: phone.Symbol, Role: phone.Role, StartMS: t.StartMS, DurationMS: spans[j]})
+				t.StartMS += spans[j]
+			}
+		}
+		return nil
+	}
+	if len(cfg.PhoneLengthsMS) != len(p.Morae) {
+		return fmt.Errorf("phone lengths: got %d rows for %d units", len(cfg.PhoneLengthsMS), len(p.Morae))
+	}
+	for i, m := range p.Morae {
+		if m.Pause {
+			continue
+		}
+		row := cfg.PhoneLengthsMS[i]
+		if len(m.Phones) == 0 || len(row) != len(m.Phones) {
+			return fmt.Errorf("phone lengths at position %d: got %d values for %d phones", i, len(row), len(m.Phones))
+		}
+		for j, ms := range row {
+			if !finite(ms) || ms < 0 {
+				return fmt.Errorf("invalid phone length at position %d/%d: %v", i, j, ms)
+			}
+		}
+	}
+	p.PhoneTimings = VowelAlignedPhones(p.Morae, cfg.PhoneLengthsMS, p.MoraTimings)
+	if !p.PhoneAligned() {
+		p.PhoneTimingSource = "vowel-aligned"
+	}
+	return nil
 }
 
 func VowelAlignedPhones(morae []linguistics.Mora, lengths [][]float64, timings []prosody.MoraTiming) []PhoneTiming {
@@ -101,9 +164,6 @@ type phoneUnit struct {
 
 func (cfg Config) placeOnPhones(bank *voicebank.Bank, result *Plan, selections map[int]voicebank.Selection) error {
 	morae := result.Morae
-	result.MoraTimings, result.DurationMS = cfg.moraTimings(morae)
-	result.PhoneTimings = VowelAlignedPhones(morae, cfg.PhoneLengthsMS, result.MoraTimings)
-
 	phones := result.PhoneTimings
 	for start := 0; start < len(morae); {
 		if morae[start].Pause {
@@ -125,7 +185,7 @@ func (cfg Config) placeOnPhones(bank *voicebank.Bank, result *Plan, selections m
 		for i := range units {
 			units[i].fit = cfg.fitConsonant(bank, &units[i], morae[start].Language, phones)
 			if item := &units[i]; item.unit.Role != "mora" && !item.unit.Silent && item.boundary <= item.last && HasBurst(morae[start].Language, phones[item.boundary].Symbol) {
-				if morae[start].Language == linguistics.LanguageChinese {
+				if cfg.ExtendToClosure {
 					if entry := bank.ExtendToClosure(item.entry); entry.Blank != item.entry.Blank {
 						item.entry = entry
 						item.unit.preserveTiming()
@@ -157,7 +217,7 @@ func (cfg Config) phraseUnits(bank *voicebank.Bank, morae []linguistics.Mora, se
 		span := selection.Span
 		units = append(units, phoneUnit{
 			entry: selection.Entry,
-			unit:  unitFromSelection(selection, position, 0, 0, cfg.predictionAt(position), role),
+			unit:  cfg.unitFromSelection(selection, position, 0, 0, cfg.predictionAt(position), role),
 			first: max(0, vowel+span.First), boundary: max(0, vowel+span.Boundary), last: vowel + span.Last,
 			release: span.Release, part: span.Part,
 		})

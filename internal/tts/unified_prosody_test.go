@@ -28,8 +28,12 @@ func unifiedProsodyFixture(t *testing.T) (waveformPlan, linguistics.Utterance) {
 		{"accent_phrase_start": 1, "word_start": 1, "pos=名詞": 1},
 		{"accent_phrase_end": 1, "word_end": 1, "pos=名詞": 1},
 	}
+	outline, err := plan.Outline(morae, plan.Config{MoraDurationsMS: []float64{120, 120, 180, 120, 120}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	return waveformPlan{
-		plan: plan.Outline(morae, plan.Config{MoraDurationsMS: []float64{120, 120, 180, 120, 120}}), profile: japaneseProfile{}, prosody: model, features: features,
+		plan: outline, profile: japaneseProfile{}, prosody: model, features: features,
 	}, linguistics.Utterance{Language: "ja", Reading: "あか、さな", Morae: morae}
 }
 
@@ -40,7 +44,7 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	applyPredictedEnergy(cfg, planned, utterance)
+	applyPredictedEnergy(cfg, planned)
 	if pitch.Curve == nil || len(pitch.Curve.Cents) != 66 {
 		t.Fatalf("curve = %+v", pitch.Curve)
 	}
@@ -76,7 +80,7 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 	for index := range planned.plan.Units {
 		planned.plan.Units[index].EnergyFactor = 1
 	}
-	applyPredictedEnergy(cfg, planned, utterance)
+	applyPredictedEnergy(cfg, planned)
 	for _, unit := range planned.plan.Units {
 		if unit.EnergyFactor != 1 {
 			t.Fatalf("pitch-only mode changed energy: %g", unit.EnergyFactor)
@@ -85,16 +89,16 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 }
 
 func TestUnifiedProsodyEnergyPreservesExistingEnergyFactor(t *testing.T) {
-	planned, utterance := unifiedProsodyFixture(t)
+	planned, _ := unifiedProsodyFixture(t)
 	cfg := Config{ApplyPitch: true, IntonationStrength: 4}
 	planned.plan.Units[0].EnergyFactor = 0.5
-	applyPredictedEnergy(cfg, planned, utterance)
+	applyPredictedEnergy(cfg, planned)
 	if got := planned.plan.Units[0].EnergyFactor; math.Abs(got-0.65) > 1e-9 {
 		t.Fatalf("energy with model = %g, want 0.5 * 1.3", got)
 	}
 	planned.plan.Units[0].EnergyFactor = 0.5
 	planned.prosody = nil
-	applyPredictedEnergy(cfg, planned, utterance)
+	applyPredictedEnergy(cfg, planned)
 	if got := planned.plan.Units[0].EnergyFactor; got != 0.5 {
 		t.Fatalf("energy without model = %g, want override preserved", got)
 	}
@@ -105,7 +109,11 @@ func TestUnifiedProsodyIncludesSokuonWithAndWithoutSource(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	outline := japaneseMorae(plan.Outline(morae, plan.Config{MoraDurationMS: 120}), nil)
+	p, err := plan.Outline(morae, plan.Config{MoraDurationMS: 120})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outline := japaneseMorae(p, nil)
 	for _, silent := range []bool{false, true} {
 		synthesis := &plan.Plan{Morae: morae, Units: []plan.Unit{
 			{Position: 0, Role: "mora", Mora: "あ", NoteStartMS: 0, DurationMS: 120},
@@ -132,7 +140,7 @@ func TestResolveProsodyModelRejectsLanguageMismatch(t *testing.T) {
 	}
 	_, err := englishProfile{}.DefaultPitchCurve(Config{
 		Text: "Hello.", IntonationStrength: 4, ProsodyModelPath: "japanese.json",
-	}, []linguistics.Mora{{Text: "HH AH L OW", Vowel: "OW"}}, []prosody.MoraTiming{{DurationMS: 200}}, 200, false)
+	}, &plan.Plan{Morae: []linguistics.Mora{{Text: "HH AH L OW", Vowel: "OW"}}, MoraTimings: []prosody.MoraTiming{{DurationMS: 200}}}, 200)
 	if err == nil {
 		t.Fatal("non-English model path silently fell back to the default English model")
 	}
@@ -187,14 +195,14 @@ func TestUnifiedProsodyPreviewMatchesSynthesisForCVVC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	preview, err := PredictProsody(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if preview.FramePitchCurve == nil || pitch.Curve == nil {
-		t.Fatalf("preview curve = %+v synthesis curve = %+v", preview.FramePitchCurve, pitch.Curve)
-	}
-	if !reflect.DeepEqual(preview.FramePitchCurve.Cents, pitch.Curve.Cents) {
-		t.Fatalf("preview and synthesis pitch differ for CVVC")
+	for _, path := range []string{root, ""} {
+		cfg.VoicebankPath = path
+		preview, err := PredictProsody(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pitch.Curve == nil || !reflect.DeepEqual(preview.FramePitchCurve, pitch.Curve) {
+			t.Fatalf("preview and synthesis pitch differ for CVVC with bank %q", path)
+		}
 	}
 }

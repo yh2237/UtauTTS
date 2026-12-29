@@ -6,12 +6,13 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/g2p/en"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauTTS/internal/prosody"
+	"github.com/yh2237/UtauTTS/internal/plan"
 )
 
 func englishFactors(t *testing.T, text string, morae []linguistics.Mora) []float64 {
 	t.Helper()
-	predictions, err := englishProfile{}.AdjustPredictions(Config{Text: text}, nil, morae, nil, nil)
+	computed, err := predictMorae(Config{Text: text}, englishProfile{}, nil, morae, nil)
+	predictions := computed.predictions
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,23 +50,21 @@ func TestEnglishProfileStressDuration(t *testing.T) {
 }
 
 func TestEnglishProfilePitchCurveQuestionVsDeclarative(t *testing.T) {
-	end := func(text string, question bool) float64 {
+	end := func(text string) float64 {
 		u, err := en.Parse(linguistics.PhonemizerEnglish, text, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		cfg := Config{Text: text, IntonationStrength: 4}
-		timings := make([]prosody.MoraTiming, len(u.Morae))
-		cursor := 0.0
-		for i, factor := range englishFactors(t, text, u.Morae) {
-			if !u.Morae[i].Pause {
-				timings[i] = prosody.MoraTiming{StartMS: cursor, DurationMS: factor * 120}
-				cursor += timings[i].DurationMS
-			} else {
-				timings[i] = prosody.MoraTiming{StartMS: cursor}
-			}
+		cfg := Config{Text: text, IntonationStrength: 4, MoraDurationMS: plan.DefaultMoraDurationMS}
+		computed, err := predictMorae(cfg, englishProfile{}, nil, u.Morae, nil)
+		if err != nil {
+			t.Fatal(err)
 		}
-		curve, err := englishProfile{}.DefaultPitchCurve(cfg, u.Morae, timings, cursor, question)
+		p, err := plan.Outline(u.Morae, planConfig(cfg, englishProfile{}, u, computed))
+		if err != nil {
+			t.Fatal(err)
+		}
+		curve, err := englishProfile{}.DefaultPitchCurve(cfg, p, p.DurationMS)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +73,7 @@ func TestEnglishProfilePitchCurveQuestionVsDeclarative(t *testing.T) {
 		}
 		return curve.Cents[len(curve.Cents)-1]
 	}
-	question, statement := end("Can you hear me?", true), end("Can you hear me.", false)
+	question, statement := end("Can you hear me?"), end("Can you hear me.")
 	if question <= statement+300 {
 		t.Fatalf("yes/no question end %.1fc should be much higher than declarative %.1fc", question, statement)
 	}
@@ -103,10 +102,16 @@ func TestEnglishPhonesPlaceSyllableOnsetsBeforeNotes(t *testing.T) {
 		{Language: "en", Text: "k ey p", Vowel: "ey", Stress: 1, Phones: []linguistics.Phone{phone("k", "onset"), phone("ey", "nucleus"), phone("p", "coda")}},
 		{Language: "en", WordIndex: 1, Text: "k aa d", Vowel: "aa", Stress: 1, Phones: []linguistics.Phone{phone("k", "onset"), phone("aa", "nucleus"), phone("d", "coda")}},
 	}
-	phones, _, err := englishTimedPhones(Config{Text: "Cape Cod."}, morae, []prosody.MoraTiming{{StartMS: 0, DurationMS: 220}, {StartMS: 220, DurationMS: 250}})
+	cfg := Config{Text: "Cape Cod."}
+	lengths, err := englishProfile{}.PhoneLengthsMS(cfg, morae)
 	if err != nil {
 		t.Fatal(err)
 	}
+	p, err := plan.Outline(morae, plan.Config{MoraDurationsMS: []float64{220, 250}, PhoneLengthsMS: lengths})
+	if err != nil {
+		t.Fatal(err)
+	}
+	phones, _ := englishTimedPhones(cfg, p)
 	if len(phones) != 6 || phones[0].StartMS >= 0 || phones[1].StartMS != 0 || phones[3].StartMS <= phones[2].StartMS ||
 		math.Abs(phones[4].StartMS-220) > 1e-6 || math.Abs(phones[5].EndMS-470) > 1e-6 {
 		t.Fatalf("got %+v", phones)

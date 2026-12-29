@@ -21,46 +21,6 @@ import (
 	"github.com/yh2237/audiodsp/wav"
 )
 
-func TestMoraTimings(t *testing.T) {
-	t.Run("ignores coda and transition units", testMoraTimingsIgnoreCodaAndTransitionUnits)
-	t.Run("includes missing pauses", testMoraTimingsIncludePausesMissingFromPlanUnits)
-	t.Run("distributes trailing pauses", testMoraTimingsDistributeConsecutiveTrailingPauses)
-	t.Run("keeps the length of split morae", testMoraTimingsKeepSplitMoraLength)
-}
-
-func testMoraTimingsKeepSplitMoraLength(t *testing.T) {
-	morae := []linguistics.Mora{{Text: "d ih d"}, {Text: "y uw"}}
-	p := &plan.Plan{DurationMS: 300, Units: []plan.Unit{
-		{Position: 0, Role: "mora", NoteStartMS: 0, DurationMS: 80},
-		{Position: 0, Role: "ending", NoteStartMS: 80, DurationMS: 60},
-		{Position: 1, Role: "transition", NoteStartMS: 140, DurationMS: 40},
-		{Position: 1, Role: "mora", NoteStartMS: 180, DurationMS: 120},
-	}, PhoneTimings: []plan.PhoneTiming{
-		{Position: 0, StartMS: 0, DurationMS: 40}, {Position: 0, StartMS: 40, DurationMS: 90}, {Position: 0, StartMS: 130, DurationMS: 50},
-		{Position: 1, StartMS: 180, DurationMS: 30}, {Position: 1, StartMS: 210, DurationMS: 90},
-	}}
-	want := []prosody.MoraTiming{{StartMS: 0, DurationMS: 180}, {StartMS: 180, DurationMS: 120}}
-	if got := moraTimings(morae, p); !reflect.DeepEqual(got, want) {
-		t.Fatalf("timings=%v want=%v", got, want)
-	}
-}
-
-func testMoraTimingsIgnoreCodaAndTransitionUnits(t *testing.T) {
-	morae := []linguistics.Mora{{Text: "test"}, {Pause: true}, {Text: "a"}}
-	p := &plan.Plan{DurationMS: 400, Units: []plan.Unit{
-		{Position: 0, Role: "mora", NoteStartMS: 0, DurationMS: 200},
-		{Position: 0, Role: "ending", NoteStartMS: 150, DurationMS: 25},
-		{Position: 0, Role: "ending", NoteStartMS: 175, DurationMS: 25},
-		{Position: 2, Role: "transition", NoteStartMS: 300, DurationMS: 30},
-		{Position: 2, Role: "mora", NoteStartMS: 300, DurationMS: 100},
-	}}
-	got := moraTimings(morae, p)
-	want := []prosody.MoraTiming{{StartMS: 0, DurationMS: 200}, {StartMS: 200, DurationMS: 100}, {StartMS: 300, DurationMS: 100}}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("timings=%v want=%v", got, want)
-	}
-}
-
 func TestSynthesizeHonorsCanceledContextBeforeLoadingInputs(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -144,18 +104,6 @@ func TestAliasProfilesBundleSelectionAndTimingSettings(t *testing.T) {
 	applyAliasProfile(nil, &expert)
 	if expert.AliasPolicy != voicebank.AliasPolicyVCVPrefer || expert.CVVCTiming != render.CVVCTimingSequential || expert.CVVCTransitionGain != 0.6 {
 		t.Fatalf("expert settings were overwritten: %+v", expert)
-	}
-}
-
-func testMoraTimingsIncludePausesMissingFromPlanUnits(t *testing.T) {
-	morae := []linguistics.Mora{{Text: "a"}, {Pause: true}, {Text: "i"}}
-	p := &plan.Plan{DurationMS: 380, Units: []plan.Unit{
-		{Position: 0, NoteStartMS: 0, DurationMS: 100},
-		{Position: 2, NoteStartMS: 280, DurationMS: 100},
-	}}
-	got := moraTimings(morae, p)
-	if len(got) != 3 || got[0].DurationMS != 100 || got[1].StartMS != 100 || got[1].DurationMS != 180 || got[2].StartMS != 280 {
-		t.Fatalf("timings=%+v", got)
 	}
 }
 
@@ -419,15 +367,6 @@ func TestSynthesizePitchOverrideDoesNotChangeCachedProsody(t *testing.T) {
 		if got := automatic.Plan.Units[index].PitchFactor; got != 1 {
 			t.Fatalf("cached automatic pitch %d = %g, want 1", index, got)
 		}
-	}
-}
-
-func testMoraTimingsDistributeConsecutiveTrailingPauses(t *testing.T) {
-	morae := []linguistics.Mora{{Text: "a"}, {Pause: true}, {Pause: true}}
-	p := &plan.Plan{DurationMS: 300, Units: []plan.Unit{{Position: 0, NoteStartMS: 0, DurationMS: 100}}}
-	got := moraTimings(morae, p)
-	if got[1].DurationMS != 100 || got[2].StartMS != 200 || got[2].DurationMS != 100 {
-		t.Fatalf("timings=%+v", got)
 	}
 }
 

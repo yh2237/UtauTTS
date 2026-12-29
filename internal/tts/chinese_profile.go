@@ -10,14 +10,11 @@ import (
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/settings"
-	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
 type chineseProfile struct{ defaultWaveformProfile }
 
-func (chineseProfile) LevelsSourcePitch() bool { return true }
-
-func (chineseProfile) SingleCV([]voicebank.Selection) bool { return false }
+func (chineseProfile) ExtendToClosure() bool { return true }
 
 func (chineseProfile) InnerPauseFactors() map[string]float64 {
 	return map[string]float64{
@@ -33,56 +30,25 @@ func (chineseProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]
 	if err != nil {
 		return nil, err
 	}
-	result := make([][]float64, len(morae))
 	for i, m := range morae {
-		if !m.Pause {
-			result[i] = splitChineseLengths(m, lengths[i])
-		}
+		lengths[i] = splitChineseLengths(m, lengths[i])
 	}
-	if cfg.MoraDurationMS > 0 {
-		for _, values := range result {
-			for k := range values {
-				values[k] *= cfg.MoraDurationMS / plan.DefaultMoraDurationMS
-			}
-		}
-	}
-	return result, nil
+	return lengths, nil
 }
 
-func (chineseProfile) AdjustPredictions(cfg Config, _ *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame) ([]prosody.Prediction, error) {
-	if len(morae) == 0 || cfg.ProsodyPitchOnly {
-		return predictions, nil
+func (chineseProfile) AdjustPredictions(cfg Config, _ *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame, lengths [][]float64) []prosody.Prediction {
+	if cfg.ProsodyPitchOnly {
+		return predictions
 	}
-	lengths, err := chinesePhoneLengthsMS(cfg, morae)
-	if err != nil {
-		return nil, err
-	}
-	split := make([][]float64, len(morae))
-	for i, m := range morae {
-		split[i] = splitChineseLengths(m, lengths[i])
-	}
-	result := make([]prosody.Prediction, len(morae))
-	copy(result, predictions)
-	for i, duration := range syllableDurationsMS(morae, split) {
-		if result[i].DurationFactor <= 0 {
-			result[i].DurationFactor = 1
-		}
-		if !morae[i].Pause {
-			result[i].DurationFactor *= max(60, duration) / plan.DefaultMoraDurationMS
-		}
-	}
-	return result, nil
+	return phoneDurationPredictions(morae, predictions, lengths, durationRules{})
 }
 
-func (chineseProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, timings []prosody.MoraTiming, durationMS float64, _ bool) (*render.PitchCurve, error) {
+func (chineseProfile) DefaultPitchCurve(cfg Config, synthesis *plan.Plan, durationMS float64) (*render.PitchCurve, error) {
+	morae, timings := synthesis.Morae, synthesis.MoraTimings
 	if len(morae) == 0 || len(timings) != len(morae) || durationMS <= 0 || cfg.NoDefaultPitch || cfg.IntonationStrength <= 0 {
 		return nil, nil
 	}
 	model, err := phoneprosody.FromFile(linguistics.LanguageChinese, cfg.ProsodyModelPath)
-	if err != nil {
-		return nil, err
-	}
-	lengths, err := (chineseProfile{}).PhoneLengthsMS(cfg, morae)
 	if err != nil {
 		return nil, err
 	}
@@ -93,7 +59,7 @@ func (chineseProfile) DefaultPitchCurve(cfg Config, morae []linguistics.Mora, ti
 		}
 	}
 	placed := make([]bool, len(phones))
-	for _, timing := range plan.VowelAlignedPhones(morae, lengths, timings) {
+	for _, timing := range synthesis.PhoneTimings {
 		index := starts[timing.Position+1] - 1
 		if timing.Role == "onset" {
 			index = starts[timing.Position]

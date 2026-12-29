@@ -6,6 +6,8 @@ import (
 	"hash/fnv"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"sort"
 	"sync"
 
@@ -69,6 +71,7 @@ type prosodyComputation struct {
 	morae       []linguistics.Mora
 	features    []prosody.FeatureFrame
 	predictions []prosody.Prediction
+	lengths     [][]float64
 }
 
 type prosodyComputationKey struct {
@@ -128,58 +131,49 @@ func prosodyComputationKeyFor(cfg Config) prosodyComputationKey {
 	}
 }
 
-func moraeEqual(a, b []linguistics.Mora) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for index := range a {
-		if a[index].Text != b[index].Text || a[index].Pause != b[index].Pause ||
-			a[index].Vowel != b[index].Vowel || a[index].DurationScale != b[index].DurationScale {
-			return false
+func resolveProsodyComputation(cfg Config, profile languageProfile, model *prosody.Model, morae []linguistics.Mora, reading string) (prosodyComputation, error) {
+	if len(cfg.ProsodyFeatures) > 0 || cfg.ProsodyModel != nil {
+		features, err := resolveProsodyFeatures(cfg, model, morae, reading)
+		if err != nil {
+			return prosodyComputation{}, err
 		}
-	}
-	return true
-}
-
-func resolveProsodyComputation(cfg Config, profile languageProfile, model *prosody.Model, morae []linguistics.Mora, reading string) ([]prosody.FeatureFrame, []prosody.Prediction, error) {
-	if len(cfg.ProsodyFeatures) > 0 {
-		features := cfg.ProsodyFeatures
-		predictions, err := predictMorae(cfg, profile, model, morae, features)
-		return features, predictions, err
+		return predictMorae(cfg, profile, model, morae, features)
 	}
 	cache, err := cacheFor(cfg.Context)
 	if err != nil {
-		return nil, nil, err
+		return prosodyComputation{}, err
 	}
 	key := prosodyComputationKeyFor(cfg)
 	cache.RLock()
 	entry, ok := cache.computations[key]
 	cache.RUnlock()
-	if ok && moraeEqual(entry.morae, morae) {
-		return entry.features, entry.predictions, nil
+	if ok && reflect.DeepEqual(entry.morae, morae) {
+		return entry, nil
 	}
 	features, err := resolveProsodyFeatures(cfg, model, morae, reading)
 	if err != nil {
-		return nil, nil, err
+		return prosodyComputation{}, err
 	}
-	predictions, err := predictMorae(cfg, profile, model, morae, features)
+	entry, err = predictMorae(cfg, profile, model, morae, features)
 	if err != nil {
-		return nil, nil, err
+		return prosodyComputation{}, err
+	}
+	entry.morae = slices.Clone(morae)
+	for i := range entry.morae {
+		entry.morae[i].Phones = slices.Clone(morae[i].Phones)
 	}
 	cache.Lock()
 	if _, exists := cache.computations[key]; !exists {
 		cache.computationOrder = append(cache.computationOrder, key)
 	}
-	cache.computations[key] = prosodyComputation{
-		morae: append([]linguistics.Mora(nil), morae...), features: features, predictions: predictions,
-	}
+	cache.computations[key] = entry
 	if len(cache.computationOrder) > maxProsodyCacheEntries {
 		oldest := cache.computationOrder[0]
 		cache.computationOrder = cache.computationOrder[1:]
 		delete(cache.computations, oldest)
 	}
 	cache.Unlock()
-	return features, predictions, nil
+	return entry, nil
 }
 
 func loadVoicebankCachedContext(ctx context.Context, path string) (*voicebank.Bank, error) {

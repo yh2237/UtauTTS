@@ -3,7 +3,6 @@ package tts
 import (
 	"context"
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -374,54 +373,4 @@ func synthesisContextError(ctx context.Context) error {
 	default:
 		return nil
 	}
-}
-
-func moraTimings(morae []linguistics.Mora, synthesisPlan *plan.Plan) []prosody.MoraTiming {
-	if synthesisPlan.MoraTimings != nil {
-		return synthesisPlan.MoraTimings
-	}
-	byPosition := make(map[int]plan.Unit, len(synthesisPlan.Units))
-	for _, unit := range synthesisPlan.Units {
-		if unit.Role == "transition" || unit.Role == "ending" {
-			continue
-		}
-		byPosition[unit.Position] = unit
-	}
-	phoneTotals := make(map[int]float64, len(byPosition))
-	for _, phone := range synthesisPlan.PhoneTimings {
-		phoneTotals[phone.Position] += phone.DurationMS
-	}
-	timings := make([]prosody.MoraTiming, len(morae))
-	cursor := 0.0
-	for position := 0; position < len(morae); {
-		if unit, ok := byPosition[position]; ok {
-			cursor = unit.NoteStartMS
-			duration := unit.DurationMS
-			if total := phoneTotals[position]; total > duration+0.01 {
-				duration = total
-			}
-			timings[position] = prosody.MoraTiming{StartMS: cursor, DurationMS: duration}
-			cursor += duration
-			position++
-			continue
-		}
-		nextPosition := position + 1
-		for nextPosition < len(morae) {
-			if _, ok := byPosition[nextPosition]; ok {
-				break
-			}
-			nextPosition++
-		}
-		nextStart := synthesisPlan.DurationMS
-		if nextPosition < len(morae) {
-			nextStart = byPosition[nextPosition].NoteStartMS
-		}
-		duration := math.Max(0, nextStart-cursor) / float64(nextPosition-position)
-		for position < nextPosition {
-			timings[position] = prosody.MoraTiming{StartMS: cursor, DurationMS: duration}
-			cursor += duration
-			position++
-		}
-	}
-	return timings
 }

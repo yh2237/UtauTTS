@@ -46,12 +46,12 @@ func (japaneseProfile) PitchDetails(cfg Config, synthesisPlan *plan.Plan) []rend
 		return nil
 	}
 	var details []render.PitchDetail
-	for _, unit := range synthesisPlan.Units {
-		if unit.Role != "mora" || unit.Silent {
+	for i, mora := range synthesisPlan.Morae {
+		if mora.Pause {
 			continue
 		}
-		if template := microprosodyTemplates[microprosodyClass(linguistics.ConsonantOf(unit.Mora))]; template != nil {
-			details = append(details, render.PitchDetail{StartMS: unit.NoteStartMS + microprosodyStartMS, Cents: template})
+		if template := microprosodyTemplates[microprosodyClass(linguistics.ConsonantOf(mora.Text))]; template != nil {
+			details = append(details, render.PitchDetail{StartMS: synthesisPlan.MoraTimings[i].StartMS + microprosodyStartMS, Cents: template})
 		}
 	}
 	return details

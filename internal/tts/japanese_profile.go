@@ -2,6 +2,7 @@ package tts
 
 import (
 	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
 )
@@ -10,24 +11,21 @@ type japaneseProfile struct{ defaultWaveformProfile }
 
 func (japaneseProfile) Language() string { return linguistics.LanguageJapanese }
 
-func (japaneseProfile) SupportsStretchAdapt() bool { return true }
-
-func (japaneseProfile) PhoneTiming(_ Config, morae []linguistics.Mora, singleCV bool) ([][]float64, string) {
-	if !singleCV {
-		return nil, ""
+func (japaneseProfile) Placement(u linguistics.Utterance) plan.Placement {
+	if u.Phonemizer == linguistics.PhonemizerJapanese {
+		return plan.PlaceByMora
 	}
-	japaneseSpeechPhones(morae)
-	return languagePhoneWeights(morae), "language-phone-v1"
+	return plan.PlaceByPhoneSpan
 }
 
-func (japaneseProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame) ([]prosody.Prediction, error) {
+func (japaneseProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame, _ [][]float64) []prosody.Prediction {
 	if model != nil && model.HasMoraDuration() {
-		return predictions, nil
+		return predictions
 	}
 	if cfg.ProsodyPitchOnly {
-		return predictions, nil
+		return predictions
 	}
-	return applyJapaneseContextDuration(cfg, morae, features, predictions, finalPhraseIsQuestion(cfg.Text)), nil
+	return applyJapaneseContextDuration(cfg, morae, features, predictions, finalPhraseIsQuestion(cfg.Text))
 }
 
 func (japaneseProfile) ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, durationMS float64, question bool) *render.PitchCurve {
@@ -35,19 +33,4 @@ func (japaneseProfile) ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, d
 		return curve
 	}
 	return applyBoundaryTone(curve, durationMS, question, cfg.BoundaryToneStrength)
-}
-
-func japaneseSpeechPhones(morae []linguistics.Mora) {
-	for i := range morae {
-		m := &morae[i]
-		if m.Pause {
-			continue
-		}
-		m.Language = linguistics.LanguageJapanese
-		m.Phones = nil
-		if m.Consonant != "" && m.Vowel != "n" && m.Vowel != "cl" {
-			m.Phones = append(m.Phones, linguistics.Phone{Symbol: m.Consonant, Role: "onset"})
-		}
-		m.Phones = append(m.Phones, linguistics.Phone{Symbol: m.Vowel, Role: "nucleus"})
-	}
 }

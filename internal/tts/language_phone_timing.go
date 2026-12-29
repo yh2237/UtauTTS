@@ -1,18 +1,53 @@
 package tts
 
-import "github.com/yh2237/UtauTTS/internal/linguistics"
+import (
+	"github.com/yh2237/UtauTTS/internal/linguistics"
+	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/prosody"
+)
 
-func languagePhoneWeights(morae []linguistics.Mora) [][]float64 {
-	result := make([][]float64, len(morae))
-	for i, mora := range morae {
-		if mora.Pause || len(mora.Phones) == 0 {
+type durationRules struct {
+	predictPause     bool
+	individualPhones bool
+	absoluteLengths  bool
+}
+
+func phoneDurationPredictions(morae []linguistics.Mora, predictions []prosody.Prediction, lengths [][]float64, rules durationRules) []prosody.Prediction {
+	result := make([]prosody.Prediction, len(morae))
+	copy(result, predictions)
+	for i, duration := range syllableDurationsMS(morae, lengths) {
+		if result[i].DurationFactor <= 0 {
+			result[i].DurationFactor = 1
+		}
+		if morae[i].Pause {
+			if rules.predictPause && len(lengths[i]) > 0 && lengths[i][0] > 0 {
+				result[i].DurationFactor *= lengths[i][0] / plan.DefaultPauseDurationMS
+			}
 			continue
 		}
-		weights := make([]float64, len(mora.Phones))
-		for j, phone := range mora.Phones {
-			weights[j] = linguistics.PhoneWeight(phone.Symbol, phone.Role)
+		if rules.individualPhones {
+			duration = lengths[i][0]
+		} else {
+			duration = max(60, duration)
 		}
-		result[i] = weights
+		if rules.absoluteLengths {
+			duration /= morae[i].LengthScale()
+		}
+		result[i].DurationFactor *= duration / plan.DefaultMoraDurationMS
 	}
 	return result
+}
+
+func syllableDurationsMS(morae []linguistics.Mora, lengths [][]float64) []float64 {
+	durations := make([]float64, len(morae))
+	for i, m := range morae {
+		for k, p := range m.Phones {
+			if p.Role != "onset" {
+				durations[i] += lengths[i][k]
+			} else if i > 0 {
+				durations[i-1] += lengths[i][k]
+			}
+		}
+	}
+	return durations
 }

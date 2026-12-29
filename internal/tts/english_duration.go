@@ -7,27 +7,13 @@ import (
 	"github.com/yh2237/UtauTTS/internal/phoneprosody"
 )
 
-func englishPhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error) {
+func (englishProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error) {
 	model, err := phoneprosody.FromFile(linguistics.LanguageEnglish, cfg.ProsodyModelPath)
 	if err != nil {
 		return nil, err
 	}
 	phones, starts := englishPhones(cfg.Text, morae)
 	return sentenceLengthsMS(model, phoneSentences(cfg.Text, morae, phones, starts), starts), nil
-}
-
-func syllableDurationsMS(morae []linguistics.Mora, lengths [][]float64) []float64 {
-	durations := make([]float64, len(morae))
-	for i, m := range morae {
-		for k, p := range m.Phones {
-			if p.Role != "onset" {
-				durations[i] += lengths[i][k]
-			} else if i > 0 {
-				durations[i-1] += lengths[i][k]
-			}
-		}
-	}
-	return durations
 }
 
 func englishPhones(text string, morae []linguistics.Mora) ([]phoneprosody.Phone, []int) {

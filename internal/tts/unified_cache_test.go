@@ -11,12 +11,12 @@ import (
 )
 
 func TestUnifiedProsodyCacheSharesPreviewAndEnergyWithoutMutation(t *testing.T) {
-	planned, utterance := unifiedProsodyFixture(t)
+	planned, _ := unifiedProsodyFixture(t)
 	head, features, synthesisPlan := planned.prosody.F0Head, planned.features, planned.plan
 	scope := lifecycle.New()
 	t.Cleanup(func() { _ = scope.Close() })
 	ctx := scope.Bind(context.Background())
-	timings := moraTimings(utterance.Morae, synthesisPlan)
+	timings := synthesisPlan.MoraTimings
 	duration := synthesisPlan.DurationMS + 20
 	preview := predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false, false)
 	full := predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false, true)
@@ -67,9 +67,9 @@ func TestUnifiedProsodyCacheSharesPreviewAndEnergyWithoutMutation(t *testing.T) 
 }
 
 func TestUnifiedProsodyCacheKeyTracksTimingAndMask(t *testing.T) {
-	planned, utterance := unifiedProsodyFixture(t)
+	planned, _ := unifiedProsodyFixture(t)
 	head, features, synthesisPlan := planned.prosody.F0Head, planned.features, planned.plan
-	timings := moraTimings(utterance.Morae, synthesisPlan)
+	timings := synthesisPlan.MoraTimings
 	ids, cont, speech, err := unifiedProsodyContext(head, features, timings, 680, synthesisPlan, false)
 	if err != nil {
 		t.Fatal(err)
@@ -110,12 +110,12 @@ func TestUnifiedProsodyCacheLimits(t *testing.T) {
 }
 
 func TestUnifiedProsodyCacheConcurrentPredictions(t *testing.T) {
-	planned, utterance := unifiedProsodyFixture(t)
+	planned, _ := unifiedProsodyFixture(t)
 	head, features, synthesisPlan := planned.prosody.F0Head, planned.features, planned.plan
 	scope := lifecycle.New()
 	t.Cleanup(func() { _ = scope.Close() })
 	ctx := scope.Bind(context.Background())
-	timings := moraTimings(utterance.Morae, synthesisPlan)
+	timings := synthesisPlan.MoraTimings
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(1)

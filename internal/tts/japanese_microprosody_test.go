@@ -4,17 +4,17 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
 )
 
 func TestMicroprosodyFollowsConsonants(t *testing.T) {
-	synthesisPlan := &plan.Plan{Units: []plan.Unit{
-		{Role: "mora", Mora: "か", NoteStartMS: 100},
-		{Role: "mora", Mora: "あ", NoteStartMS: 300},
-		{Role: "transition", Mora: "さ", NoteStartMS: 500},
-		{Role: "mora", Mora: "さ", NoteStartMS: 500},
-	}}
+	synthesisPlan := &plan.Plan{
+		Morae:       []linguistics.Mora{{Text: "か"}, {Text: "あ"}, {Text: "さ"}},
+		MoraTimings: []prosody.MoraTiming{{StartMS: 100}, {StartMS: 300}, {StartMS: 500}},
+	}
 	want := []render.PitchDetail{
 		{StartMS: 80, Cents: microprosodyTemplates["voiceless_stop"]},
 		{StartMS: 480, Cents: microprosodyTemplates["voiceless_fricative"]},
