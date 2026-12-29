@@ -322,30 +322,19 @@ func (e *Engine) analyze(data []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	items := make([]map[string]any, 0, len(preview.Morae))
-	for index, mora := range preview.Morae {
-		items = append(items, map[string]any{"position": index, "mora": mora.Text, "consonant": mora.Consonant, "vowel": mora.Vowel, "pause": mora.Pause})
-	}
-	return map[string]any{"reading": preview.Reading, "morae": items}, nil
+	return synth.AnalysisFromPreview(preview), nil
 }
 
 type prosodyPreviewRequest struct {
-	entryinput.JSONRequest
+	entryinput.Fields
 	RequestID string `json:"request_id"`
 }
 
 func decodeProsodyPreviewRequest(data []byte) (prosodyPreviewRequest, error) {
-	var request prosodyPreviewRequest
-	if err := entryinput.DecodeRequestLenient(data, &request.JSONRequest); err != nil {
+	request := prosodyPreviewRequest{Fields: entryinput.DefaultFields()}
+	if err := json.Unmarshal(data, &request); err != nil {
 		return prosodyPreviewRequest{}, fmt.Errorf("decode prosody preview request: %w", err)
 	}
-	var envelope struct {
-		RequestID string `json:"request_id"`
-	}
-	if err := json.Unmarshal(data, &envelope); err != nil {
-		return prosodyPreviewRequest{}, fmt.Errorf("decode prosody preview request: %w", err)
-	}
-	request.RequestID = envelope.RequestID
 	return request, nil
 }
 

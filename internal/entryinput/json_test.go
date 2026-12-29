@@ -2,6 +2,7 @@ package entryinput
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/synth"
@@ -69,5 +70,45 @@ func TestJSONRequestRejectsUnknownFields(t *testing.T) {
 	var request JSONRequest
 	if err := json.Unmarshal([]byte(`{"text":"あ","diffsinger_steps":20}`), &request); err == nil {
 		t.Fatal("removed field was accepted")
+	}
+}
+
+func TestRequestFieldsAreSharedAcrossDecoders(t *testing.T) {
+	for _, raw := range []string{
+		"{}",
+		`{"kana":"あ","pause_duration_ms":0,"apply_pitch":false,"boundary_tone":false,"stretch_adapt":false,"pause_context":false,"release_ms":0,"release_set":true}`,
+		`{"text":"cat","reading":"K AE T","kana":"ignored","dictionary":[{"surface":"cat","reading":"K AE T"}],"settings":{"microprosody":false},"mora_durations_ms":[80],"context_duration_strength":0.2,"flags":"g1"}`,
+	} {
+		var strict JSONRequest
+		fields := DefaultFields()
+		if err := json.Unmarshal([]byte(raw), &strict); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal([]byte(raw), &fields); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(strict.Fields, fields) {
+			t.Fatalf("different defaults: %s", raw)
+		}
+		got := strict.InternalRequest()
+		if !got.PauseDurationSet || got.Reading != fields.ReadingOrKana() || got.Kana != "" {
+			t.Fatalf("request normalization: %+v", got)
+		}
+		if raw == "{}" {
+			want := synth.DefaultRequest()
+			want.PauseDurationSet = true
+			if !reflect.DeepEqual(got, want) {
+				t.Fatalf("defaults: %+v, want %+v", got, want)
+			}
+		}
+	}
+}
+
+func TestJSONRequestRejectsInternalAndNativeFields(t *testing.T) {
+	for _, field := range []string{"voicebank_path", "manual_pitch_path", "prosody_features", "output_path", "request_id", "world", "classic", "pause_duration_set"} {
+		var request JSONRequest
+		if err := json.Unmarshal([]byte(`{"`+field+`":null}`), &request); err == nil {
+			t.Errorf("accepted %s", field)
+		}
 	}
 }

@@ -94,8 +94,8 @@ func (e *Engine) exportUstx(data []byte) (any, error) {
 	}
 	synthesisRequests := make([]synth.Request, len(request.Requests))
 	for index, raw := range request.Requests {
-		var decoded entryinput.JSONRequest
-		if err := entryinput.DecodeRequestLenient(raw, &decoded); err != nil {
+		decoded := entryinput.DefaultFields()
+		if err := json.Unmarshal(raw, &decoded); err != nil {
 			return nil, fmt.Errorf("decode synthesis request %d: %w", index, err)
 		}
 		synthesisRequests[index] = decoded.InternalRequest()

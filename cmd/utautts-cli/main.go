@@ -15,7 +15,8 @@ import (
 	"syscall"
 	"time"
 
-	utautts "github.com/yh2237/UtauTTS"
+	"github.com/yh2237/audiodsp/wav"
+
 	"github.com/yh2237/UtauTTS/internal/appinfo"
 	"github.com/yh2237/UtauTTS/internal/entryinput"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -355,32 +356,22 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 		if err != nil {
 			return cliFailure("input_error", err)
 		}
-		request := utautts.Request{
-			Text: text, Reading: reading, Language: language, Phonemizer: phonemizer,
-			Tone: tone, Color: color, ModelID: prosodyPath, Dictionary: dictionary,
-			Method:    method,
-			Renderer:  rendererID,
-			Resampler: resamplerID,
-			Wavtool:   wavtoolID,
-			Flags:     utauFlags,
-			Options: utautts.Options{
-				MoraDurationMS: &moraMS, PauseDurationMS: &pauseMS, ReleaseMS: &releaseMS,
-				IntonationStrength: &intonationStrength, ApplyPitch: &applyPitch,
-				ContextDuration: &contextDuration, BoundaryTone: &boundaryTone,
-				StretchAdapt: &stretchAdapt, PauseContext: &pauseContext,
-			},
-		}
 		var classicOpts render.ClassicOptions
 		if info, statErr := os.Stat(resamplerID); statErr == nil && !info.IsDir() {
 			classicOpts.ResamplerPath, _ = filepath.Abs(resamplerID)
-			request.Resampler = ""
+			resamplerID = ""
 		}
 		if info, statErr := os.Stat(wavtoolID); statErr == nil && !info.IsDir() {
 			classicOpts.WavtoolPath, _ = filepath.Abs(wavtoolID)
-			request.Wavtool = ""
+			wavtoolID = ""
 		}
-		// 配置、詳細編集、評価用入力は通常の発話要求に含めない。
-		synthesisRequest = entryinput.Apply(request, synth.Request{
+		synthesisRequest = synth.Request{
+			Text: text, Reading: reading, Language: language, Phonemizer: phonemizer,
+			Tone: tone, Color: color, ModelID: prosodyPath, Dictionary: dictionary, Method: method,
+			RenderSettings: render.RenderSettings{Renderer: rendererID, Resampler: resamplerID, Wavtool: wavtoolID, Flags: utauFlags},
+			MoraDurationMS: moraMS, PauseDurationMS: pauseMS, PauseDurationSet: true, ReleaseMS: releaseMS, ReleaseSet: true,
+			IntonationStrength: intonationStrength, ApplyPitch: applyPitch,
+			ContextDuration: contextDuration, BoundaryTone: boundaryTone, StretchAdapt: stretchAdapt, PauseContext: pauseContext,
 			VoicebankPath:           voicebankPath,
 			Classic:                 classicOpts,
 			MoraDurationsMS:         moraDurations,
@@ -399,7 +390,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 			CVVCPreBoundaryFade:     cvvcPreBoundaryFade,
 			AliasPolicy:             voicebank.AliasPolicy(aliasPolicy),
 			World:                   synth.WorldOptions{TimingWarp: &timingWarp, Microprosody: &microprosody, PronunciationCorrection: &pronunciationCorrection},
-		})
+		}
 	} else {
 		synthesisRequest = jsonRequest.InternalRequest()
 		synthesisRequest.VoicebankPath = voicebankPath
@@ -459,8 +450,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 	duration := output.DurationMS / 1000
 	summary := stdout
 	if outPath == "-" {
-		audio := utautts.Audio{SampleRate: output.Audio.SampleRate, Channels: output.Audio.Channels, Samples: output.Audio.Data}
-		if err := audio.WriteWAV(stdout); err != nil {
+		if err := wav.Encode(stdout, output.Audio); err != nil {
 			return cliFailure("output_error", fmt.Errorf("write WAV to standard output: %w", err))
 		}
 		summary = stderr
@@ -483,7 +473,7 @@ func flagOutside(flags *flagpkg.FlagSet, allowed map[string]bool) string {
 	return conflict
 }
 
-func loadDictionary(path string) ([]utautts.DictionaryEntry, error) {
+func loadDictionary(path string) ([]synth.DictionaryEntry, error) {
 	if path == "" {
 		return nil, nil
 	}
@@ -491,7 +481,7 @@ func loadDictionary(path string) ([]utautts.DictionaryEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	var entries []utautts.DictionaryEntry
+	var entries []synth.DictionaryEntry
 	if err := json.Unmarshal(data, &entries); err != nil {
 		return nil, fmt.Errorf("decode user dictionary: %w", err)
 	}

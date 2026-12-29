@@ -15,22 +15,15 @@ import (
 
 // synthesizeRequest adds the native output path to the shared request fields.
 type synthesizeRequest struct {
-	entryinput.JSONRequest
+	entryinput.Fields
 	OutputPath string `json:"output_path"`
 }
 
 func decodeSynthesizeRequest(data []byte) (synthesizeRequest, error) {
-	var request synthesizeRequest
-	if err := entryinput.DecodeRequestLenient(data, &request.JSONRequest); err != nil {
+	request := synthesizeRequest{Fields: entryinput.DefaultFields()}
+	if err := json.Unmarshal(data, &request); err != nil {
 		return synthesizeRequest{}, fmt.Errorf("decode synthesis request: %w", err)
 	}
-	var envelope struct {
-		OutputPath string `json:"output_path"`
-	}
-	if err := json.Unmarshal(data, &envelope); err != nil {
-		return synthesizeRequest{}, fmt.Errorf("decode synthesis request: %w", err)
-	}
-	request.OutputPath = envelope.OutputPath
 	return request, nil
 }
 

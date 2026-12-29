@@ -14,7 +14,7 @@ func (r Request) internal() (synth.Request, error) {
 	if strings.TrimSpace(r.Text) == "" && strings.TrimSpace(r.Reading) == "" {
 		return synth.Request{}, fmt.Errorf("%w: text or reading is required", ErrInvalidRequest)
 	}
-	input := synth.ApplyCommonOptions(synth.DefaultRequest(), synth.CommonOptions(r.Options))
+	input := r.Options.apply(synth.DefaultRequest())
 	input.Text, input.Reading, input.Language, input.Phonemizer = r.Text, r.Reading, r.Language, r.Phonemizer
 	input.VoicebankID, input.ModelID = r.VoicebankID, r.ModelID
 	input.Tone, input.Color = r.Tone, r.Color
@@ -70,4 +70,33 @@ func (r Request) internal() (synth.Request, error) {
 		input.Settings[id] = append(json.RawMessage(nil), raw...)
 	}
 	return input, nil
+}
+
+func (options Options) apply(input synth.Request) synth.Request {
+	for _, option := range []struct{ value, target *float64 }{
+		{options.MoraDurationMS, &input.MoraDurationMS},
+		{options.PauseDurationMS, &input.PauseDurationMS},
+		{options.IntonationStrength, &input.IntonationStrength},
+		{options.ReleaseMS, &input.ReleaseMS},
+	} {
+		if option.value != nil {
+			*option.target = *option.value
+		}
+	}
+	if options.PauseDurationMS != nil {
+		input.PauseDurationSet = true
+	}
+	if options.ReleaseMS != nil {
+		input.ReleaseSet = true
+	}
+	for _, option := range []struct{ value, target *bool }{
+		{options.ApplyPitch, &input.ApplyPitch}, {options.ContextDuration, &input.ContextDuration},
+		{options.BoundaryTone, &input.BoundaryTone}, {options.StretchAdapt, &input.StretchAdapt},
+		{options.PauseContext, &input.PauseContext},
+	} {
+		if option.value != nil {
+			*option.target = *option.value
+		}
+	}
+	return input
 }

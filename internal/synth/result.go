@@ -10,6 +10,27 @@ import (
 	"github.com/yh2237/UtauTTS/internal/wavfile"
 )
 
+type AnalysisMora struct {
+	Position  int    `json:"position"`
+	Mora      string `json:"mora"`
+	Consonant string `json:"consonant"`
+	Vowel     string `json:"vowel"`
+	Pause     bool   `json:"pause"`
+}
+
+type Analysis struct {
+	Reading string         `json:"reading"`
+	Morae   []AnalysisMora `json:"morae"`
+}
+
+func AnalysisFromPreview(preview *tts.ProsodyPreview) Analysis {
+	result := Analysis{Reading: preview.Reading, Morae: make([]AnalysisMora, len(preview.Morae))}
+	for i, m := range preview.Morae {
+		result.Morae[i] = AnalysisMora{Position: i, Mora: m.Text, Consonant: m.Consonant, Vowel: m.Vowel, Pause: m.Pause}
+	}
+	return result
+}
+
 type Result struct {
 	*tts.Result
 	DurationMS float64

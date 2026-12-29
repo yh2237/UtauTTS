@@ -15,7 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	utautts "github.com/yh2237/UtauTTS"
 	"github.com/yh2237/UtauTTS/internal/appinfo"
 	"github.com/yh2237/UtauTTS/internal/entryinput"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -267,9 +266,9 @@ func (s *Server) handleSettings(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 	var request struct {
-		Language   string                    `json:"language"`
-		Text       string                    `json:"text"`
-		Dictionary []utautts.DictionaryEntry `json:"dictionary"`
+		Language   string                  `json:"language"`
+		Text       string                  `json:"text"`
+		Dictionary []synth.DictionaryEntry `json:"dictionary"`
 	}
 	if err := decodeJSONBody(w, r, &request); err != nil {
 		writeAPIError(w, jsonDecodeStatus(err), err)
@@ -293,18 +292,14 @@ func (s *Server) handleAnalyze(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	preview, err := s.runtime.Service.AnalyzeContext(r.Context(), entryinput.Apply(utautts.Request{
+	preview, err := s.runtime.Service.AnalyzeContext(r.Context(), synth.Request{
 		Text: request.Text, Language: request.Language, Dictionary: request.Dictionary,
-	}, synth.DefaultRequest()))
+	})
 	if err != nil {
 		writeAPIError(w, contextErrorStatus(err, http.StatusUnprocessableEntity), err)
 		return
 	}
-	items := make([]map[string]any, 0, len(preview.Morae))
-	for index, mora := range preview.Morae {
-		items = append(items, map[string]any{"position": index, "mora": mora.Text, "consonant": mora.Consonant, "vowel": mora.Vowel, "pause": mora.Pause})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"reading": preview.Reading, "morae": items})
+	writeJSON(w, http.StatusOK, synth.AnalysisFromPreview(preview))
 }
 
 func (s *Server) handleListVoicebanks(w http.ResponseWriter, _ *http.Request) {

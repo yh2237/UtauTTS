@@ -433,11 +433,10 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 			}
 		}
 	}
-	reading := request.Reading
 	cfg := tts.Config{
 		PauseDurationSet:        request.PauseDurationSet,
 		Text:                    request.Text,
-		Reading:                 reading,
+		Reading:                 request.Reading,
 		Language:                request.Language,
 		Phonemizer:              request.Phonemizer,
 		Dictionary:              DictionaryMap(request.Dictionary),
@@ -469,9 +468,7 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		CVVCTransitionGain:      request.CVVCTransitionGain,
 		CVVCPreBoundaryFade:     request.CVVCPreBoundaryFade,
 	}
-	cfg.Renderer = settings.NormalizeRenderer(cfg.Renderer)
 	diagnostics := resolveSettings(request, &cfg)
-	cfg.Renderer = settings.NormalizeRenderer(cfg.Renderer)
 	cfg, err := tts.ResolveConfig(cfg)
 	if err != nil {
 		return tts.Config{}, nil, err

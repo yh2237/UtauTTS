@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 
-	utautts "github.com/yh2237/UtauTTS"
 	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
@@ -15,7 +14,9 @@ import (
 )
 
 // JSONRequestはCLI・HTTPの入力形式。編集・互換フィールドも同じ階層で受け取る。
-type JSONRequest struct {
+type JSONRequest struct{ Fields }
+
+type Fields struct {
 	Text               string                     `json:"text"`
 	Reading            string                     `json:"reading"`
 	Language           string                     `json:"language"`
@@ -29,7 +30,7 @@ type JSONRequest struct {
 	Resampler          string                     `json:"resampler"`
 	Wavtool            string                     `json:"wavtool"`
 	Flags              string                     `json:"flags"`
-	Dictionary         []utautts.DictionaryEntry  `json:"dictionary"`
+	Dictionary         []synth.DictionaryEntry    `json:"dictionary"`
 	MoraDurationMS     float64                    `json:"mora_duration_ms"`
 	PauseDurationMS    float64                    `json:"pause_duration_ms"`
 	IntonationStrength float64                    `json:"intonation_strength"`
@@ -64,11 +65,9 @@ type compatibilityRequest struct {
 	PauseContextStrength    float64               `json:"pause_context_strength"`
 }
 
-type jsonRequestAlias JSONRequest
-
-func defaultJSONRequest() JSONRequest {
+func DefaultFields() Fields {
 	defaults := synth.DefaultRequest()
-	return JSONRequest{
+	return Fields{
 		MoraDurationMS: defaults.MoraDurationMS, PauseDurationMS: defaults.PauseDurationMS,
 		IntonationStrength: defaults.IntonationStrength, ApplyPitch: defaults.ApplyPitch,
 		ContextDuration: defaults.ContextDuration, BoundaryTone: defaults.BoundaryTone,
@@ -83,7 +82,7 @@ func defaultJSONRequest() JSONRequest {
 }
 
 func (request *JSONRequest) UnmarshalJSON(data []byte) error {
-	decoded := jsonRequestAlias(defaultJSONRequest())
+	decoded := DefaultFields()
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&decoded); err != nil {
@@ -92,57 +91,31 @@ func (request *JSONRequest) UnmarshalJSON(data []byte) error {
 	if err := decoder.Decode(&struct{}{}); err != io.EOF {
 		return errors.New("unexpected trailing JSON data")
 	}
-	*request = JSONRequest(decoded)
+	request.Fields = decoded
 	return nil
 }
 
-// DecodeRequestLenientは共通既定値を適用し、未知のフィールドを無視する。
-// 同梱UIのnative/C ABI向け。CLI・HTTPは厳密に検証する。
-func DecodeRequestLenient(data []byte, request *JSONRequest) error {
-	*request = defaultJSONRequest()
-	return json.Unmarshal(data, (*jsonRequestAlias)(request))
-}
-
-func (request JSONRequest) ReadingOrKana() string {
+func (request Fields) ReadingOrKana() string {
 	if request.Reading != "" {
 		return request.Reading
 	}
 	return request.Kana
 }
 
-func (request JSONRequest) publicRequest() utautts.Request {
-	return utautts.Request{
-		Text: request.Text, Reading: request.ReadingOrKana(),
-		Language: request.Language, Phonemizer: request.Phonemizer,
-		VoicebankID: request.VoicebankID, ModelID: request.ModelID,
-		Tone: request.Tone, Color: request.Color, Dictionary: request.Dictionary,
-		Method:    request.Method,
-		Renderer:  request.Renderer,
-		Resampler: request.Resampler,
-		Wavtool:   request.Wavtool,
-		Flags:     request.Flags,
-		Settings:  request.Settings,
-		Options: utautts.Options{
-			MoraDurationMS: &request.MoraDurationMS, PauseDurationMS: &request.PauseDurationMS,
-			IntonationStrength: &request.IntonationStrength, ApplyPitch: &request.ApplyPitch,
-			ContextDuration: &request.ContextDuration, BoundaryTone: &request.BoundaryTone,
-			StretchAdapt: &request.StretchAdapt, PauseContext: &request.PauseContext,
-		},
+func (r Fields) InternalRequest() synth.Request {
+	return synth.Request{
+		Text: r.Text, Reading: r.ReadingOrKana(), Language: r.Language, Phonemizer: r.Phonemizer,
+		VoicebankID: r.VoicebankID, ModelID: r.ModelID, ModelPath: r.ModelPath,
+		Tone: r.Tone, Color: r.Color, Dictionary: r.Dictionary, Method: r.Method,
+		RenderSettings: render.RenderSettings{Renderer: r.Renderer, Resampler: r.Resampler, Wavtool: r.Wavtool, Flags: r.Flags},
+		AliasPolicy:    r.AliasPolicy, Settings: r.Settings,
+		MoraDurationMS: r.MoraDurationMS, PauseDurationMS: r.PauseDurationMS, PauseDurationSet: true,
+		LeadingPreutteranceMS: r.LeadingPreutteranceMS, ReleaseMS: r.ReleaseMS, ReleaseSet: r.ReleaseSet,
+		IntonationStrength: r.IntonationStrength, ApplyPitch: r.ApplyPitch,
+		ContextDuration: r.ContextDuration, ContextDurationStrength: r.ContextDurationStrength,
+		BoundaryTone: r.BoundaryTone, BoundaryToneStrength: r.BoundaryToneStrength,
+		StretchAdapt: r.StretchAdapt, StretchAdaptStrength: r.StretchAdaptStrength,
+		PauseContext: r.PauseContext, PauseContextStrength: r.PauseContextStrength,
+		MoraDurationsMS: r.MoraDurationsMS, UnitOverrides: r.UnitOverrides, ManualPitch: r.ManualPitch, PitchCurve: r.PitchCurve,
 	}
-}
-
-func (request JSONRequest) InternalRequest() synth.Request {
-	input := Apply(request.publicRequest(), synth.DefaultRequest())
-	input.MoraDurationsMS = request.MoraDurationsMS
-	input.UnitOverrides = request.UnitOverrides
-	input.ManualPitch, input.PitchCurve = request.ManualPitch, request.PitchCurve
-	input.ModelPath = request.ModelPath
-	input.AliasPolicy = request.AliasPolicy
-	input.LeadingPreutteranceMS = request.LeadingPreutteranceMS
-	input.ReleaseMS, input.ReleaseSet = request.ReleaseMS, request.ReleaseSet
-	input.ContextDurationStrength = request.ContextDurationStrength
-	input.BoundaryToneStrength = request.BoundaryToneStrength
-	input.StretchAdaptStrength = request.StretchAdaptStrength
-	input.PauseContextStrength = request.PauseContextStrength
-	return input
 }
