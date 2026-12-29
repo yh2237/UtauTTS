@@ -3,6 +3,7 @@ package worldrender
 import (
 	"math"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -34,7 +35,7 @@ func TestMixProtectedStopBurstAddsOnlyProtectedWindow(t *testing.T) {
 	sourceSamples[800] = 1
 	source := protectedStopSource{sampleRate: 16000, samples: sourceSamples, transient: highPass(sourceSamples, 16000, 280)}
 	wave := make([]float64, 1600)
-	gain := mixProtectedStopBurst(wave, source, 42, 42, 8, 10, 100, 1)
+	gain := mixProtectedStopBurst(wave, source, 42, 42, 8, 10, 1)
 	if gain < .7 {
 		t.Fatalf("localized burst gain = %f", gain)
 	}
@@ -107,6 +108,12 @@ func TestMixProtectedStopBurstsAlignsTimingVariants(t *testing.T) {
 			mixProtectedStopBursts(input, prepared, wave, rate)
 			if wave[rate*50/1000] == 0 {
 				t.Fatal("burst was not aligned to the target onset")
+			}
+			input.Units[0].Volume, input.Units[0].VolumeSet = 0, true
+			silent := make([]float64, len(samples))
+			gains := mixProtectedStopBursts(input, prepared, silent, rate)
+			if gains[0] != 0 || slices.ContainsFunc(silent, func(sample float64) bool { return sample != 0 }) {
+				t.Fatal("burst was restored at zero volume")
 			}
 		})
 	}

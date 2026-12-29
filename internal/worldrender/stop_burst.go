@@ -36,11 +36,11 @@ func mixProtectedStopBursts(input phraseInput, prepared []preparedWorldUnit, wav
 			sources[item.Source] = source
 		}
 		// ささやき化（Mv < 50）が掛かる区間には、有声破裂音の生波形を混ぜ戻さない。
-		mix := func(sourceStartMS, targetStartMS, preMS, postMS, volume float64) float64 {
+		mix := func(sourceStartMS, targetStartMS, preMS, postMS float64) float64 {
 			if isWhisperDuring(input.Flags, targetStartMS, preMS+postMS) {
 				return 0
 			}
-			return mixProtectedStopBurst(wave, source, sourceStartMS, targetStartMS, preMS, postMS, volume, scale)
+			return mixProtectedStopBurst(wave, source, sourceStartMS, targetStartMS, preMS, postMS, math.Min(1.25, item.AmplitudeGain())*scale)
 		}
 		if len(item.Speech.Anchors) > 0 {
 			anchors, ok := worldSpeechAnchors(item, prepared[index].cached.duration)
@@ -59,14 +59,13 @@ func mixProtectedStopBursts(input phraseInput, prepared []preparedWorldUnit, wav
 			if target-4 < item.SkipMS || target+post > item.SkipMS+item.LengthMS {
 				continue
 			}
-			result[item.Speech.UnitIndex] = mix(sourceStart, targetStart, 4, post, item.Volume*worldUnitEnergy(item))
+			result[item.Speech.UnitIndex] = mix(sourceStart, targetStart, 4, post)
 			continue
 		}
 		if item.Speech.PreserveStopOnly {
 			sourceOnset, targetOnset := stopBurstOnsets(item, sourceExactBaseMS(item.OffsetMS), item.Speech.SourceOnsetMS, item.Speech.TargetOnsetMS)
 			postMS := stopTransientPostMS(item.Speech.SourceTransientDurationMS, 32)
-			result[item.Speech.UnitIndex] = mix(sourceOnset-8,
-				targetOnset-8, 8, postMS, item.Volume*worldUnitEnergy(item))
+			result[item.Speech.UnitIndex] = mix(sourceOnset-8, targetOnset-8, 8, postMS)
 			continue
 		}
 		anchors, ok := worldSpeechAnchors(item, prepared[index].cached.duration)
@@ -75,8 +74,7 @@ func mixProtectedStopBursts(input phraseInput, prepared []preparedWorldUnit, wav
 		}
 		sourceOnset, targetOnset := stopBurstOnsets(item, sourceFrameBaseMS(item.OffsetMS), anchors.sourceOnset, anchors.targetOnset)
 		postMS := stopTransientPostMS(item.Speech.SourceTransientDurationMS, 32)
-		result[item.Speech.UnitIndex] = mix(sourceOnset-8,
-			targetOnset-8, 8, postMS, item.Volume*worldUnitEnergy(item))
+		result[item.Speech.UnitIndex] = mix(sourceOnset-8, targetOnset-8, 8, postMS)
 	}
 	return result
 }
@@ -101,14 +99,6 @@ func stopBurstOnsets(item Unit, sourceBaseMS, sourceAnchorMS, targetAnchorMS flo
 	return sourceBaseMS + sourceOnset, targetOnset
 }
 
-func worldUnitEnergy(item Unit) float64 {
-	energy := item.EnergyFactor
-	if energy <= 0 || math.IsNaN(energy) || math.IsInf(energy, 0) {
-		return 1
-	}
-	return math.Min(1.5, energy)
-}
-
 func highPass(samples []float64, sampleRate int, cutoffHz float64) []float64 {
 	result := make([]float64, len(samples))
 	if sampleRate <= 0 || cutoffHz <= 0 {
@@ -124,14 +114,10 @@ func highPass(samples []float64, sampleRate int, cutoffHz float64) []float64 {
 	return result
 }
 
-func mixProtectedStopBurst(wave []float64, source protectedStopSource, sourceStartMS, targetStartMS, preMS, postMS, volume, scale float64) float64 {
+func mixProtectedStopBurst(wave []float64, source protectedStopSource, sourceStartMS, targetStartMS, preMS, postMS, volumeGain float64) float64 {
 	if source.sampleRate <= 0 || len(source.samples) == 0 || len(source.transient) != len(source.samples) || preMS < 0 || postMS <= 0 {
 		return 0
 	}
-	if volume < 0 {
-		volume = 100
-	}
-	volumeGain := math.Min(1.25, math.Max(0.25, volume/100)) * scale
 	durationMS := preMS + postMS
 	sourceDurationMS := float64(len(source.samples)) * 1000 / float64(source.sampleRate)
 	if sourceStartMS < 0 {
