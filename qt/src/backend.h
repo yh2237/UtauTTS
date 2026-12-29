@@ -418,6 +418,7 @@ private:
     QString m_exportAllShortcut;
     QStringList m_recentProjects;
     QStringList m_logLines;
+    QStringList m_reportLogLines;
     QString m_settingsError;
     // 訳せなかったエラーを毎回ログに出さないための控え。
     QSet<QString> m_loggedEngineErrors;
@@ -431,7 +432,7 @@ private:
     quint64 m_nextAnalysisGeneration = 0;
     quint64 m_nextProsodyGeneration = 0;
 
-    void appendLog(const QString &message);
+    void appendLog(const QString &message, const QString &reportMessage = {});
     bool startDeltaUpdate(const QString &downloadUrl, const QString &version);
     bool startFullUpdateDownload(const QString &downloadUrl, const QString &version);
     QHash<QString, QString> languageDisplayNames() const;

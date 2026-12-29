@@ -404,7 +404,8 @@ void Backend::synthesize(const QVariantMap &input) {
         "utautts-" + QUuid::createUuid().toString(QUuid::WithoutBraces) + ".wav");
     request.insert("output_path", outputPath);
     setLogOperation(QStringLiteral("synthesis"), QStringLiteral("running"));
-    appendLog(tr("音声合成を開始しました: %1").arg(request.value("text").toString()));
+    const QString started = tr("音声合成を開始しました: %1");
+    appendLog(started.arg(request.value("text").toString()), started.arg(QStringLiteral("<redacted>")));
     m_synthesisCancelRequested = false;
     setBusy(true);
     setError({});

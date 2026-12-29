@@ -4,15 +4,17 @@
 #include <QDateTime>
 #include <QRegularExpression>
 
-void Backend::appendLog(const QString &message) {
+void Backend::appendLog(const QString &message, const QString &reportMessage) {
     if (message.trimmed().isEmpty()) {
         return;
     }
-    const QString timestamp = QDateTime::currentDateTime().toString("HH:mm:ss");
-    m_logLines.append(QStringLiteral("[%1] %2").arg(timestamp, message));
+    const QString prefix = QStringLiteral("[%1] ").arg(QDateTime::currentDateTime().toString("HH:mm:ss"));
+    m_logLines.append(prefix + message);
+    m_reportLogLines.append(prefix + (reportMessage.isEmpty() ? message : reportMessage));
     constexpr int maxLogLines = 500;
     while (m_logLines.size() > maxLogLines) {
         m_logLines.removeFirst();
+        m_reportLogLines.removeFirst();
     }
     emit logsChanged();
 }
@@ -24,6 +26,7 @@ void Backend::clearLogs() {
         return;
     }
     m_logLines.clear();
+    m_reportLogLines.clear();
     emit logsChanged();
 }
 

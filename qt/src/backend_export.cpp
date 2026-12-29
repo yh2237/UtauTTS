@@ -658,14 +658,7 @@ bool Backend::exportDiagnosticReport(const QUrl &destination, const QVariantMap 
     const QString homePath = QDir::toNativeSeparators(QDir::homePath());
     const QString applicationPath = QDir::toNativeSeparators(platformResourceRoot().absolutePath());
     QStringList logs;
-    // 見出しは翻訳されるため、伏せ字の対象は翻訳後の文言から作る。
-    QString synthesisHeading = tr("音声合成を開始しました: %1");
-    synthesisHeading.remove(QStringLiteral("%1"));
-    const QRegularExpression synthesisText(
-        QStringLiteral("^(\\[[^\\]]+\\]\\s+%1\\s*).*$")
-            .arg(QRegularExpression::escape(synthesisHeading.trimmed())));
-    for (QString line : m_logLines) {
-        line.replace(synthesisText, QStringLiteral("\\1<redacted>"));
+    for (QString line : m_reportLogLines) {
         if (!homePath.isEmpty())
             line.replace(homePath, QStringLiteral("<home>"), Qt::CaseInsensitive);
         if (!applicationPath.isEmpty())
