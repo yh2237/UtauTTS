@@ -3,6 +3,8 @@ package g2p
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"golang.org/x/text/unicode/norm"
@@ -65,6 +67,7 @@ func (a SyllableAnalyzer) Parse(text, reading string, dictionary map[string]stri
 func (a SyllableAnalyzer) Reading(text string, dictionary map[string]string) (string, error) {
 	text = a.NormalizeText(text)
 	tokens := a.Tokens(text)
+	dictionary = lowerSurfaces(dictionary)
 	words := 0
 	for _, token := range tokens {
 		if token.Word != "" {
@@ -103,6 +106,14 @@ func (a SyllableAnalyzer) Reading(text string, dictionary map[string]string) (st
 	}
 	a.AcrossWords(fields)
 	return strings.Join(fields, " "), nil
+}
+
+func lowerSurfaces(dictionary map[string]string) map[string]string {
+	lowered := make(map[string]string, len(dictionary))
+	for _, surface := range slices.Sorted(maps.Keys(dictionary)) {
+		lowered[strings.ToLower(norm.NFC.String(surface))] = dictionary[surface]
+	}
+	return lowered
 }
 
 func SplitSyllableTokens(text string, inWord func(rune) bool, spelledOut func(word string, mixedCase bool) bool) []SyllableToken {

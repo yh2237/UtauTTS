@@ -106,6 +106,13 @@ func TestSpanishOrdinals(t *testing.T) {
 	}
 }
 
+func TestSpanishDictionaryIgnoresCase(t *testing.T) {
+	got, err := Parse("Vive en Quito.", "", map[string]string{"Quito": "kˈi.ta"})
+	if err != nil || got.Reading != "bˈi.βe eŋ kˈi.ta ." && got.Reading != "bˈi.βe en kˈi.ta ." {
+		t.Fatalf("reading = %q, %v", got.Reading, err)
+	}
+}
+
 func TestSpanishNumberWords(t *testing.T) {
 	tests := map[string]string{
 		"0":       "cero",
