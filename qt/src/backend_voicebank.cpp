@@ -190,8 +190,9 @@ void Backend::installVoicebankArchives(const QVariantList &archives) {
     emit metadataReloadStarted();
     emit metadataReloadStageChanged(QStringLiteral("voicebanks"));
     appendLog(tr("音源を追加しています..."));
+    auto installed = std::make_shared<QVariantMap>();
     auto completed = std::make_shared<std::function<void(const QVariantMap &)>>(
-        [this, paths](const QVariantMap &result) {
+        [this, paths, installed](const QVariantMap &result) {
             setBusy(false);
             if (platformIsAndroid()) {
                 for (const QString &path : paths) {
@@ -200,24 +201,28 @@ void Backend::installVoicebankArchives(const QVariantList &archives) {
                     }
                 }
             }
+            if (!installed->isEmpty()) {
+                clearPreviewCache();
+                m_voicebanks = installed->value("voicebanks").toList();
+                emit metadataChanged();
+                if (platformIsWeb())
+                    refreshMetadataFromWasm();
+            }
             if (result.contains("_error")) {
                 const QString error = setEngineError(result);
                 appendLog(tr("音源を追加できませんでした: %1").arg(error));
                 setLogOperation(QStringLiteral("voicebankInstall"), QStringLiteral("failed"));
                 return;
             }
-            m_voicebanks = result.value("voicebanks").toList();
-            emit metadataChanged();
             appendLog(tr("音源を追加しました。"));
             setLogOperation(QStringLiteral("voicebankInstall"), QStringLiteral("completed"));
-            if (platformIsWeb()) {
-                refreshMetadataFromWasm();
-            }
         });
     auto index = std::make_shared<int>(0);
     auto step = std::make_shared<std::function<void(const QVariantMap &)>>();
     std::weak_ptr<std::function<void(const QVariantMap &)>> weakStep = step;
-    *step = [this, paths, index, weakStep, completed](const QVariantMap &previous) {
+    *step = [this, paths, index, weakStep, installed, completed](const QVariantMap &previous) {
+        if (!previous.contains("_error"))
+            *installed = previous;
         if (previous.contains("_error") || *index >= paths.size()) {
             (*completed)(previous);
             return;
