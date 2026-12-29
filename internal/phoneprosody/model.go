@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/modelstore"
 	"github.com/yh2237/UtauTTS/internal/nn"
 	"github.com/yh2237/UtauTTS/internal/safetensors"
@@ -17,7 +16,7 @@ import (
 var FromFile = modelstore.Loader(modelstore.KindProsody, load)
 
 func Supports(language string) bool {
-	return linguistics.NormalizeLanguage(language) != linguistics.LanguageJapanese && modelstore.DefaultID(modelstore.KindProsody, language) != ""
+	return modelstore.FindRole(modelstore.KindProsody, language).PhoneProsody
 }
 
 const (
