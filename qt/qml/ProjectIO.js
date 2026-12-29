@@ -140,6 +140,14 @@ function projectData(ctx) {
     return project;
 }
 
+function savedSetting(value, id, fallback) {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed))
+        return fallback;
+    const range = QmlCore.settingRange(id);
+    return Math.max(range.min, Math.min(range.max, parsed));
+}
+
 // utteranceFromSavedは、保存された発話から、模型へ入れる項目を作る。
 function utteranceFromSaved(saved, ctx) {
     const host = ctx.host;
@@ -195,10 +203,11 @@ function utteranceFromSaved(saved, ctx) {
         tone: ctx.formatVersion < 9 && String(saved.tone) === "C4"
                 ? "" : String(saved.tone === undefined ? host.appBackend.defaultTone : saved.tone),
         color: String(saved.color || ""),
-        moraDuration: host.projectNumber(saved.mora_duration_ms, host.appBackend.defaultMoraDuration, 20, 1000, true),
-        pauseDuration: host.projectNumber(saved.pause_duration_ms, host.appBackend.defaultPauseDuration, 0, 3000, true),
-        leadingPreutterance: host.projectNumber(saved.leading_preutterance_ms, host.appBackend.defaultLeadingPreutterance, 0, 300, true),
-        intonation: host.projectNumber(saved.intonation, host.defaultIntonationStrength, 0, host.maxIntonationStrength, false),
+        moraDuration: Math.round(savedSetting(saved.mora_duration_ms, "mora_duration_ms", host.appBackend.defaultMoraDuration)),
+        pauseDuration: Math.round(savedSetting(saved.pause_duration_ms, "pause_duration_ms", host.appBackend.defaultPauseDuration)),
+        leadingPreutterance: Math.round(savedSetting(saved.leading_preutterance_ms, "leading_preutterance_ms",
+                                                     host.appBackend.defaultLeadingPreutterance)),
+        intonation: savedSetting(saved.intonation, "intonation_strength", host.defaultIntonationStrength),
         applyPitch: saved.apply_pitch === undefined ? true : !!saved.apply_pitch,
         revision: 0
     };

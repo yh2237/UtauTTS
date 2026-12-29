@@ -48,6 +48,23 @@ function defaultModelId(models, configured) {
     return models.some(model => model.id === id) ? id : String(models[0].id);
 }
 
+const settingRanges = {
+    mora_duration_ms: {min: 20, max: 1000},
+    pause_duration_ms: {min: 0, max: 3000},
+    leading_preutterance_ms: {min: 0, max: 300},
+    intonation_strength: {min: 0, max: 8}
+};
+
+function settingRange(id) {
+    return settingRanges[id];
+}
+
+function settingRangesMatch(definitions) {
+    return Object.keys(settingRanges).every(id => Array.from(definitions).some(
+            setting => setting.id === id && setting.min === settingRanges[id].min
+                    && setting.max === settingRanges[id].max));
+}
+
 // normalizeLanguageは、言語コードを比較用の形へそろえる。未指定は日本語として扱う。
 function normalizeLanguage(language) {
     let value = String(language === undefined || language === null ? "" : language).trim().toLowerCase();
@@ -63,4 +80,4 @@ function normalizeLanguage(language) {
 
 if (typeof module !== "undefined" && module.exports)
     module.exports = {decodeSequence, copySequence, currentUtterance, utteranceIndex, defaultModelId,
-                      standardVoicebankIndex, normalizeLanguage};
+                      standardVoicebankIndex, settingRange, normalizeLanguage};

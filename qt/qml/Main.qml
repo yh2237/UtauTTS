@@ -93,7 +93,6 @@ ApplicationWindow {
                                              && !window.appBackend.onboardingCompleted
     readonly property var licenseDocuments: injectedLegalDocuments
     readonly property real defaultIntonationStrength: appBackend.defaultIntonationStrength
-    readonly property real maxIntonationStrength: 8.0
     readonly property string defaultLanguage: core.defaultLanguage
     readonly property string projectDisplayName: {
         const name = window.projectFileName(window.displayPath(window.projectFile));
@@ -1139,14 +1138,6 @@ ApplicationWindow {
 
     function openDragExportDialog(selectedOnly) {
         SynthesisFlow.openDragExportDialog(window.synthesisContext, selectedOnly);
-    }
-
-    function projectNumber(value, fallback, minimum, maximum, integer) {
-        const parsed = Number(value);
-        if (!Number.isFinite(parsed))
-            return fallback;
-        const normalized = integer ? Math.round(parsed) : parsed;
-        return Math.max(minimum, Math.min(maximum, normalized));
     }
 
     function editableFingerprint() {

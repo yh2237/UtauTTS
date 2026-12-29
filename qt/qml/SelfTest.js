@@ -1,3 +1,6 @@
+.import QtQml as Qml
+.import "QmlCore.js" as QmlCore
+
 // GUIセルフテスト。QMLのidに依存せず、ctxで受け取る。
 // ctx = {window, utterances, editorContent, analyzeTimer, textAnalysisTimer}
 
@@ -38,6 +41,10 @@ function run(ctx) {
         return error;
     error = check(host.current().phonemizer === "auto",
                   "normal GUI defaults are incorrect");
+    if (error.length)
+        return error;
+    error = check(QmlCore.settingRangesMatch(host.appBackend.settingDefinitions),
+                  "GUI setting ranges differ from the engine");
     if (error.length)
         return error;
     const contextRequest = host.buildSynthesisRequest(host.current());
@@ -185,9 +192,9 @@ function run(ctx) {
 function checkNoteEditScroll(editorContent) {
     const pitchComponent = Qt.createComponent("editors/PitchEditor.qml");
     const component = Qt.createComponent("editors/PhonemeEditor.qml");
-    if (pitchComponent.status !== Component.Ready)
+    if (pitchComponent.status !== Qml.Component.Ready)
         return pitchComponent.errorString();
-    if (component.status !== Component.Ready)
+    if (component.status !== Qml.Component.Ready)
         return component.errorString();
     const morae = [], points = [], durations = [], positions = [];
     for (let i = 0; i < 20; ++i) {
@@ -245,7 +252,7 @@ function checkNoteEditScroll(editorContent) {
 
 function checkFrameEditing(editorContent) {
     const component = Qt.createComponent("editors/PhonemeEditor.qml");
-    if (component.status !== Component.Ready)
+    if (component.status !== Qml.Component.Ready)
         return component.errorString();
     const editor = component.createObject(editorContent, {
         visible: false, translator: editorContent.phonemeEditor.translator,

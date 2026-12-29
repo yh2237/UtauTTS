@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import "../controls"
+import "../QmlCore.js" as QmlCore
 import "EditorCommon.js" as EditorCommon
 import "EditorTiming.js" as EditorTiming
 import "PitchPainter.js" as PitchPainter
@@ -39,9 +40,9 @@ Item {
     property var moraPositions: []
     property int defaultMoraDuration: 120
     property int defaultPauseDuration: 180
-    property int minimumMoraDuration: 20
-    property int maximumMoraDuration: 1000
-    property int maximumPauseDuration: 3000
+    readonly property int minimumMoraDuration: QmlCore.settingRange("mora_duration_ms").min
+    readonly property int maximumMoraDuration: QmlCore.settingRange("mora_duration_ms").max
+    readonly property int maximumPauseDuration: QmlCore.settingRange("pause_duration_ms").max
     property color accentColor: Theme.accentForeground
     property color axisColor: Theme.axisLine
     property color labelColor: Theme.viewText

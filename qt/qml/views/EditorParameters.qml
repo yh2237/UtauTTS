@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import "../EditorValues.js" as EditorValues
+import "../QmlCore.js" as QmlCore
 import UtauTTS.Platform 1.0
 
 ScrollView {
@@ -241,7 +242,7 @@ ScrollView {
                 Layout.preferredHeight: editor.mobileLayout ? editor.paramSpinHeight : implicitHeight
                 font.pixelSize: editor.labelFontSize
                 from: 0
-                to: Math.round(window.maxIntonationStrength * 100)
+                to: Math.round(intonationSlider.to * 100)
                 stepSize: 5
                 value: Math.round(intonationSlider.value * 100)
                 textFromValue: value => (value / 100).toFixed(2)
@@ -257,7 +258,7 @@ ScrollView {
             Layout.fillWidth: true
             Layout.preferredHeight: editor.mobileLayout ? editor.paramSliderHeight : implicitHeight
             from: 0
-            to: window.maxIntonationStrength
+            to: QmlCore.settingRange("intonation_strength").max
             stepSize: .05
             onMoved: window.updateUtteranceField("intonation", value)
             onResetRequested: window.resetIntonation()
@@ -654,7 +655,7 @@ ScrollView {
                 Layout.preferredHeight: editor.mobileLayout ? editor.paramSpinHeight : implicitHeight
                 font.pixelSize: editor.labelFontSize
                 from: 0
-                to: 300
+                to: leadingPreutteranceSlider.to
                 stepSize: 5
                 property string automaticText: window.translator.tr("main.aliasPolicy.auto")
                 value: Math.round(leadingPreutteranceSlider.value)
@@ -675,7 +676,7 @@ ScrollView {
             Layout.fillWidth: true
             Layout.preferredHeight: editor.mobileLayout ? editor.paramSliderHeight : implicitHeight
             from: 0
-            to: 300
+            to: QmlCore.settingRange("leading_preutterance_ms").max
             stepSize: 5
             onMoved: window.updateUtteranceField("leadingPreutterance", value)
             onResetRequested: window.resetLeadingPreutterance()
