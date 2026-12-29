@@ -172,12 +172,8 @@ function paintCurve(ctx, root, viewport, canvasX, theme, width, height) {
     const accentText = theme.accentText;
     const radius = theme.radius;
     const textMargin = theme.spacingSmall;
-    const positions = root.gesture && root.gestureLayout.positions.length
-            ? root.gestureLayout.positions : root.moraPositions;
-    const durations = root.gesture && root.gestureLayout.durations.length
-            ? root.gestureLayout.durations : root.moraDurations;
-    const posLen = positions ? positions.length : 0;
-    const durLen = durations ? durations.length : 0;
+    const positions = PhonemeData.shownPositions(root);
+    const durations = PhonemeData.shownDurations(root);
     const labelFont = root.labelFontSize + "px sans-serif";
     const visibleLabels = [];
 
@@ -186,13 +182,8 @@ function paintCurve(ctx, root, viewport, canvasX, theme, width, height) {
         if (!u)
             continue;
         const pos = Number(u.position);
-        let noteStart = 0;
-        if (pos > 0) {
-            const pVal = pos < posLen ? Number(positions[pos]) : NaN;
-            noteStart = Number.isFinite(pVal) ? Math.max(0, pVal) : Math.max(0, Number(u.note_start_ms) || 0);
-        }
-        const dVal = pos >= 0 && pos < durLen ? Number(durations[pos]) : NaN;
-        const noteDur = (Number.isFinite(dVal) && dVal > 0) ? dVal : Math.max(1, Number(u.duration_ms) || 1);
+        const noteStart = PhonemeData.noteStartAt(positions, pos, u.note_start_ms);
+        const noteDur = PhonemeData.noteDurationAt(durations, pos, u.duration_ms);
         const startX = Math.round(sidePadding + (noteStart + leadingMargin) * pxPerMs);
         const endX = Math.round(sidePadding + (noteStart + leadingMargin + noteDur) * pxPerMs);
         if (endX < viewLeft || startX > viewRight)
@@ -394,12 +385,8 @@ function paintLanes(ctx, root, viewport, canvasX, theme, width, height) {
     const pxPerMs = root.pixelsPerMs * root.zoomFactor;
     const sidePadding = root.sidePadding;
     const leadingMargin = root.leadingMargin;
-    const positions = root.gesture && root.gestureLayout.positions.length
-            ? root.gestureLayout.positions : root.moraPositions;
-    const durations = root.gesture && root.gestureLayout.durations.length
-            ? root.gestureLayout.durations : root.moraDurations;
-    const posLen = positions ? positions.length : 0;
-    const durLen = durations ? durations.length : 0;
+    const positions = PhonemeData.shownPositions(root);
+    const durations = PhonemeData.shownDurations(root);
 
     const visibleUnits = [];
     for (let ei = 0; ei < unitCount; ++ei) {
@@ -407,13 +394,8 @@ function paintLanes(ctx, root, viewport, canvasX, theme, width, height) {
         if (!eunit || eunit.silent)
             continue;
         const pos = Number(eunit.position);
-        let noteStart = 0;
-        if (pos > 0) {
-            const pVal = pos < posLen ? Number(positions[pos]) : NaN;
-            noteStart = Number.isFinite(pVal) ? Math.max(0, pVal) : Math.max(0, Number(eunit.note_start_ms) || 0);
-        }
-        const dVal = pos >= 0 && pos < durLen ? Number(durations[pos]) : NaN;
-        const noteDur = (Number.isFinite(dVal) && dVal > 0) ? dVal : Math.max(1, Number(eunit.duration_ms) || 1);
+        const noteStart = PhonemeData.noteStartAt(positions, pos, eunit.note_start_ms);
+        const noteDur = PhonemeData.noteDurationAt(durations, pos, eunit.duration_ms);
         const cx = Math.round(sidePadding + (noteStart + leadingMargin) * pxPerMs);
         const endX = Math.round(sidePadding + (noteStart + leadingMargin + noteDur) * pxPerMs);
         const span = Math.max(4, endX - cx - 2);

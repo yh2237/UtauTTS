@@ -155,16 +155,30 @@ function frameManualAt(root, index) {
     return Number.isFinite(value) ? value : 0;
 }
 
+function shownPositions(root) {
+    return root.gesture && root.gestureLayout.positions.length ? root.gestureLayout.positions : root.moraPositions;
+}
+
+function shownDurations(root) {
+    return root.gesture && root.gestureLayout.durations.length ? root.gestureLayout.durations : root.moraDurations;
+}
+
+function noteStartAt(positions, position, fallback) {
+    if (position === 0)
+        return 0;
+    const value = position > 0 && position < positions.length ? Number(positions[position]) : NaN;
+    return Math.max(0, Number.isFinite(value) ? value : Number(fallback) || 0);
+}
+
+function noteDurationAt(durations, position, fallback) {
+    const value = position >= 0 && position < durations.length ? Number(durations[position]) : NaN;
+    return Number.isFinite(value) && value > 0 ? value : Math.max(1, Number(fallback) || 1);
+}
+
 function noteSpanFor(root, layout, unit) {
     const position = Number(unit.position);
-    let start = position === 0 ? 0 : Number(layout.positions[position]);
-    if (!Number.isFinite(start))
-        start = Number(unit.note_start_ms) || 0;
-    let duration = Number(layout.durations[position]);
-    if (!Number.isFinite(duration) || duration <= 0)
-        duration = Number(unit.duration_ms);
-    start = Math.max(0, start);
-    return {start: start, end: start + Math.max(1, Number.isFinite(duration) ? duration : 1)};
+    const start = noteStartAt(layout.positions, position, unit.note_start_ms);
+    return {start: start, end: start + noteDurationAt(layout.durations, position, unit.duration_ms)};
 }
 
 function pitchAnchorsFor(root, layout) {

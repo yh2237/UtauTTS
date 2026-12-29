@@ -669,12 +669,8 @@ Item {
         const pxPerMs = root.pixelsPerMs * root.zoomFactor;
         const sidePadding = root.sidePadding;
         const leadingMargin = root.leadingMargin;
-        const positions = root.gesture && root.gestureLayout.positions.length
-                ? root.gestureLayout.positions : root.moraPositions;
-        const durations = root.gesture && root.gestureLayout.durations.length
-                ? root.gestureLayout.durations : root.moraDurations;
-        const posLen = positions ? positions.length : 0;
-        const durLen = durations ? durations.length : 0;
+        const positions = PhonemeData.shownPositions(root);
+        const durations = PhonemeData.shownDurations(root);
         const units = root.units || [];
         let outside = null;
         for (let i = 0; i < units.length; ++i) {
@@ -682,16 +678,11 @@ Item {
             if (!unit || unit.silent || String(unit.role || "") !== "mora")
                 continue;
             const pos = Number(unit.position);
-            let noteStart = 0;
-            if (pos > 0) {
-                const pVal = pos < posLen ? Number(positions[pos]) : NaN;
-                noteStart = Number.isFinite(pVal) ? Math.max(0, pVal) : Math.max(0, Number(unit.note_start_ms) || 0);
-            }
+            const noteStart = PhonemeData.noteStartAt(positions, pos, unit.note_start_ms);
             const startX = sidePadding + (noteStart + leadingMargin) * pxPerMs;
             if (startX > canvasX)
                 break;
-            const dVal = pos >= 0 && pos < durLen ? Number(durations[pos]) : NaN;
-            const noteDur = (Number.isFinite(dVal) && dVal > 0) ? dVal : Math.max(1, Number(unit.duration_ms) || 1);
+            const noteDur = PhonemeData.noteDurationAt(durations, pos, unit.duration_ms);
             const endX = sidePadding + (noteStart + leadingMargin + noteDur) * pxPerMs;
             if (canvasX > endX + reach / 2)
                 continue;
@@ -754,28 +745,19 @@ Item {
         const pxPerMs = root.pixelsPerMs * root.zoomFactor;
         const sidePadding = root.sidePadding;
         const leadingMargin = root.leadingMargin;
-        const positions = root.gesture && root.gestureLayout.positions.length
-                ? root.gestureLayout.positions : root.moraPositions;
-        const durations = root.gesture && root.gestureLayout.durations.length
-                ? root.gestureLayout.durations : root.moraDurations;
-        const posLen = positions ? positions.length : 0;
-        const durLen = durations ? durations.length : 0;
+        const positions = PhonemeData.shownPositions(root);
+        const durations = PhonemeData.shownDurations(root);
         const units = root.units || [];
         for (let u = 0; u < units.length; ++u) {
             const unit = units[u];
             if (!root.exprLaneShowsUnit(key, unit))
                 continue;
             const pos = Number(unit.position);
-            let noteStart = 0;
-            if (pos > 0) {
-                const pVal = pos < posLen ? Number(positions[pos]) : NaN;
-                noteStart = Number.isFinite(pVal) ? Math.max(0, pVal) : Math.max(0, Number(unit.note_start_ms) || 0);
-            }
+            const noteStart = PhonemeData.noteStartAt(positions, pos, unit.note_start_ms);
             const x0 = sidePadding + (noteStart + leadingMargin) * pxPerMs;
             if (x0 > canvasX)
                 break;
-            const dVal = pos >= 0 && pos < durLen ? Number(durations[pos]) : NaN;
-            const noteDur = (Number.isFinite(dVal) && dVal > 0) ? dVal : Math.max(1, Number(unit.duration_ms) || 1);
+            const noteDur = PhonemeData.noteDurationAt(durations, pos, unit.duration_ms);
             const x1 = sidePadding + (noteStart + leadingMargin + noteDur) * pxPerMs;
             if (canvasX <= x1)
                 return {u: u, l: laneIndex, key: key};
@@ -848,27 +830,11 @@ Item {
     }
 
     function moraStartAt(position, fallback) {
-        if (position === 0)
-            return 0;
-        const positions = root.gesture && root.gestureLayout.positions.length
-                ? root.gestureLayout.positions : root.moraPositions;
-        if (position >= 0 && position < positions.length) {
-            const value = Number(positions[position]);
-            if (Number.isFinite(value))
-                return Math.max(0, value);
-        }
-        return Number.isFinite(Number(fallback)) ? Math.max(0, Number(fallback)) : 0;
+        return PhonemeData.noteStartAt(PhonemeData.shownPositions(root), position, fallback);
     }
 
     function moraDurationAt(position, fallback) {
-        const durations = root.gesture && root.gestureLayout.durations.length
-                ? root.gestureLayout.durations : root.moraDurations;
-        if (position >= 0 && position < durations.length) {
-            const value = Number(durations[position]);
-            if (Number.isFinite(value) && value > 0)
-                return value;
-        }
-        return Number.isFinite(Number(fallback)) ? Math.max(1, Number(fallback)) : 1;
+        return PhonemeData.noteDurationAt(PhonemeData.shownDurations(root), position, fallback);
     }
 
     function unitNoteStart(unit) {
