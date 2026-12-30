@@ -192,11 +192,11 @@ func isVowelContext(value string) bool {
 }
 
 func measureBoundary(entry oto.Entry) Boundary {
-	pcm, wave, err := sourceaudio.ReadMono(entry.Filename)
-	if err != nil || pcm.SampleRate <= 0 || pcm.Channels <= 0 {
+	source, err := sourceaudio.Open(entry.Filename)
+	if err != nil {
 		return Boundary{}
 	}
-	trimEndMS := float64(len(wave)) * 1000 / float64(pcm.SampleRate)
+	trimEndMS := float64(source.Frames()) * 1000 / float64(source.PCM.SampleRate)
 	if entry.Blank < 0 {
 		trimEndMS = entry.Offset - entry.Blank
 	} else {
@@ -208,20 +208,20 @@ func measureBoundary(entry oto.Entry) Boundary {
 	if outgoingMS < stableStartMS {
 		outgoingMS = stableStartMS
 	}
-	incomingFrame, incomingWave := frameFeatures(wave, pcm.SampleRate, incomingMS)
-	outgoingFrame, outgoingWave := frameFeatures(wave, pcm.SampleRate, outgoingMS)
+	incomingFrame, incomingWave := frameFeatures(source, incomingMS)
+	outgoingFrame, outgoingWave := frameFeatures(source, outgoingMS)
 	return Boundary{Incoming: incomingFrame, Outgoing: outgoingFrame, incomingWave: incomingWave, outgoingWave: outgoingWave}
 }
 
-func frameFeatures(wave []float64, sampleRate int, centerMS float64) (acoustic.Frame, []float64) {
+func frameFeatures(source *sourceaudio.Source, centerMS float64) (acoustic.Frame, []float64) {
+	sampleRate := source.PCM.SampleRate
 	halfWindow := max(16, int(math.Round(0.015*float64(sampleRate))))
-	if len(wave) < halfWindow*2 {
+	if source.Frames() < halfWindow*2 {
 		return acoustic.Frame{}, nil
 	}
 	center := int(math.Round(centerMS * float64(sampleRate) / 1000))
-	center = max(halfWindow, min(len(wave)-halfWindow, center))
-	start, end := center-halfWindow, center+halfWindow
-	frameWave := wave[start:end]
+	center = max(halfWindow, min(source.Frames()-halfWindow, center))
+	frameWave := source.Mono(center-halfWindow, center+halfWindow)
 	return acoustic.AnalyzeFrame(frameWave, sampleRate, 10, true), stretch.Linear(frameWave, 240)
 }
 

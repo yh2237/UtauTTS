@@ -38,9 +38,9 @@ func TestSharedSourceTrimMatchesIndependentConversionAndDoesNotMutate(t *testing
 	if err != nil || !reflect.DeepEqual(got, want) || !reflect.DeepEqual(wave, acoustic.Mono(want)) {
 		t.Fatalf("trim/float channel mixing changed: %v, %v", got, err)
 	}
-	_, whole, err := ReadMono(path)
-	if err != nil || &wave[0] != &whole[10] {
-		t.Fatal("mono conversion was not reused")
+	source, err := Open(path)
+	if err != nil || source.Peak() != acoustic.Peak(source.Mono(0, source.Frames())) {
+		t.Fatal("peak differs from the mono conversion")
 	}
 	copyPCM, err := TrimPCM(got, 0, 0)
 	if err != nil {
@@ -88,21 +88,20 @@ func TestCacheInvalidatesModifiedDeletedAndClearedSources(t *testing.T) {
 	}
 }
 
-func TestCacheCountsMonoMemory(t *testing.T) {
+func TestCacheEvictsOldSources(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "source.wav")
 	writeFixture(t, path, 100)
-	c := newCache(400 + 800)
-	_, wave, err := c.readMono(path)
-	if err != nil || len(wave) != 100 {
-		t.Fatalf("read mono: length=%d err=%v", len(wave), err)
+	c := newCache(400)
+	if _, err := c.load(path); err != nil {
+		t.Fatal(err)
 	}
-	if c.bytes != 1200 || c.order.Len() != 1 {
+	if c.bytes != 400 || c.order.Len() != 1 {
 		t.Fatalf("bytes=%d entries=%d", c.bytes, c.order.Len())
 	}
-	c.maxBytes = 1199
+	c.maxBytes = 399
 	c.evict()
 	if c.bytes != 0 || c.order.Len() != 0 {
-		t.Fatal("mono memory was not included in eviction")
+		t.Fatal("source over the limit was kept")
 	}
 }
 
@@ -131,14 +130,14 @@ func TestCacheSharesInFlightLoadOfSameSource(t *testing.T) {
 	writeFixture(t, path, 100)
 	c := newCache(1 << 20)
 	started, release, calls, mu := blockReads(t)
-	results := make(chan *wav.PCM, 4)
+	results := make(chan *Source, 4)
 	for i := 0; i < 4; i++ {
 		go func() {
-			pcm, _, err := c.readMono(path)
+			source, err := c.load(path)
 			if err != nil {
 				t.Error(err)
 			}
-			results <- pcm
+			results <- source
 		}()
 	}
 	<-started
@@ -152,7 +151,7 @@ func TestCacheSharesInFlightLoadOfSameSource(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if *calls != 1 || c.bytes != 400+800 {
+	if *calls != 1 || c.bytes != 400 {
 		t.Fatalf("calls=%d bytes=%d", *calls, c.bytes)
 	}
 }
@@ -278,7 +277,7 @@ func TestOlderLoadDoesNotReplaceNewerEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.mu.Lock()
-	entry := c.byPath[path].Value.(*cachedSource)
+	entry := c.byPath[path].Value.(*Source)
 	c.mu.Unlock()
 	if entry.modTime != later.UnixNano() {
 		t.Fatal("the load that started before the file changed replaced the newer entry")

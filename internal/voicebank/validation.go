@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/yh2237/UtauTTS/internal/acoustic"
@@ -105,14 +104,14 @@ func inspectEntryWAV(entry oto.Entry) EntryValidation {
 	if invalid := invalidSource(entry); invalid.Status != "" {
 		return invalid
 	}
-	pcm, mono, err := sourceaudio.ReadMono(filepath.Clean(entry.Filename))
+	source, err := sourceaudio.Open(entry.Filename)
 	if err != nil {
 		return EntryValidation{Status: "unusable", Reason: fmt.Sprintf("wav-read: %v", err)}
 	}
-	if pcm.SampleRate < minSourceSampleRate || pcm.SampleRate > maxSourceSampleRate {
+	if pcm := source.PCM; pcm.SampleRate < minSourceSampleRate || pcm.SampleRate > maxSourceSampleRate {
 		return EntryValidation{Status: "unusable", Reason: fmt.Sprintf("wav-sample-rate: %d", pcm.SampleRate)}
 	}
-	start, end, err := sourceaudio.TrimFrames(pcm, entry.Offset, entry.Blank)
+	start, end, err := sourceaudio.TrimFrames(source.PCM, entry.Offset, entry.Blank)
 	if err != nil {
 		return EntryValidation{Status: "unusable", Reason: fmt.Sprintf("trim-range: %v", err)}
 	}
@@ -120,7 +119,7 @@ func inspectEntryWAV(entry oto.Entry) EntryValidation {
 	if frames < 32 {
 		return EntryValidation{Status: "unusable", Reason: fmt.Sprintf("trim-too-short: %d frames", frames)}
 	}
-	mono = mono[start:end]
+	mono := source.Mono(start, end)
 	rms := acoustic.RMS(mono)
 	if rms < 1e-5 {
 		return EntryValidation{Status: "unusable", Reason: "trim-silent"}

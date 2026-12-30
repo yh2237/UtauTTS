@@ -38,7 +38,7 @@ func BenchmarkCacheConcurrentMiss(b *testing.B) {
 			group.Add(1)
 			go func() {
 				defer group.Done()
-				if _, _, err := c.readMono(path); err != nil {
+				if _, err := c.load(path); err != nil {
 					b.Error(err)
 				}
 			}()
@@ -71,7 +71,7 @@ func BenchmarkCacheHitDuringMiss(b *testing.B) {
 				c.remove(element)
 			}
 			c.mu.Unlock()
-			if _, _, err := c.readMono(path); err != nil {
+			if _, err := c.load(path); err != nil {
 				b.Error(err)
 				return
 			}

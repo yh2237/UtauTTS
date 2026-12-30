@@ -53,6 +53,30 @@ func Mono(pcm *wav.PCM) []float64 {
 	return result
 }
 
+func Peak(values []float64) float64 {
+	peak := 0.0
+	for _, value := range values {
+		if value = math.Abs(value); value > peak {
+			peak = value
+		}
+	}
+	return peak
+}
+
+func PeakPCM(pcm *wav.PCM) float64 {
+	peak := 0.0
+	for start := 0; start+pcm.Channels <= len(pcm.Data); start += pcm.Channels {
+		sum := 0.0
+		for _, sample := range pcm.Data[start : start+pcm.Channels] {
+			sum += float64(sample) / 32768
+		}
+		if value := math.Abs(sum / float64(pcm.Channels)); value > peak {
+			peak = value
+		}
+	}
+	return peak
+}
+
 func RMS(values []float64) float64 {
 	energy := 0.0
 	for _, value := range values {

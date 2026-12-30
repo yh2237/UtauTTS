@@ -11,19 +11,31 @@ import (
 	"github.com/yh2237/audiodsp/wav"
 )
 
-type cachedSource struct {
+type Source struct {
+	PCM           *wav.PCM
 	path          string
 	size, modTime int64
-	pcm           *wav.PCM
-	monoOnce      sync.Once
-	mono          []float64
+	peakOnce      sync.Once
+	peak          float64
+}
+
+func (s *Source) Frames() int { return len(s.PCM.Data) / s.PCM.Channels }
+
+func (s *Source) Mono(start, end int) []float64 {
+	channels := s.PCM.Channels
+	return acoustic.Mono(&wav.PCM{Channels: channels, Data: s.PCM.Data[start*channels : end*channels]})
+}
+
+func (s *Source) Peak() float64 {
+	s.peakOnce.Do(func() { s.peak = acoustic.PeakPCM(s.PCM) })
+	return s.peak
 }
 
 // 同じ原音・同じ更新状態の初回読込を1回にまとめる。
 type pendingLoad struct {
 	size, modTime int64
 	done          chan struct{}
-	entry         *cachedSource
+	entry         *Source
 	err           error
 }
 
@@ -45,33 +57,38 @@ func newCache(limit int64) *cache {
 // 試験で読込の開始・完了を制御するために差し替える。
 var readWavFile = wav.ReadFile
 
-// アプリ内の原音専用。生PCMと解析用モノラルを合わせて256MiBまで保持する。
 var shared = newCache(256 << 20)
 
-// ReadWavとReadMonoが返す配列は共有・読取専用。編集する場合は呼び出し側で複製する。
+func Open(path string) (*Source, error) { return shared.load(path) }
+
 func ReadWav(path string) (*wav.PCM, error) {
-	entry, err := shared.load(path)
+	source, err := shared.load(path)
 	if err != nil {
 		return nil, err
 	}
-	return entry.pcm, nil
+	return source.PCM, nil
 }
 
 func ReadMono(path string) (*wav.PCM, []float64, error) {
-	return shared.readMono(path)
+	source, err := shared.load(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	return source.PCM, source.Mono(0, source.Frames()), nil
 }
 
 func TrimmedMono(path string, offset, blank float64) (*wav.PCM, []float64, error) {
-	pcm, wave, err := ReadMono(path)
+	source, err := shared.load(path)
 	if err != nil {
 		return nil, nil, err
 	}
-	start, end, err := TrimFrames(pcm, offset, blank)
+	start, end, err := TrimFrames(source.PCM, offset, blank)
 	if err != nil {
 		return nil, nil, err
 	}
+	pcm := source.PCM
 	return &wav.PCM{SampleRate: pcm.SampleRate, Channels: pcm.Channels,
-		Data: pcm.Data[start*pcm.Channels : end*pcm.Channels]}, wave[start:end], nil
+		Data: pcm.Data[start*pcm.Channels : end*pcm.Channels]}, source.Mono(start, end), nil
 }
 
 func Clear() {
@@ -85,8 +102,8 @@ func Clear() {
 }
 
 func (c *cache) remove(element *list.Element) {
-	entry := element.Value.(*cachedSource)
-	c.bytes -= int64(len(entry.pcm.Data))*2 + int64(len(entry.mono))*8
+	entry := element.Value.(*Source)
+	c.bytes -= int64(len(entry.PCM.Data)) * 2
 	delete(c.byPath, entry.path)
 	c.order.Remove(element)
 }
@@ -98,12 +115,12 @@ func (c *cache) evict() {
 }
 
 // ファイルの読込・復号はロックの外で行い、他の原音の取得を待たせない。
-func (c *cache) load(path string) (*cachedSource, error) {
+func (c *cache) load(path string) (*Source, error) {
 	path = filepath.Clean(path)
 	info, err := os.Stat(path)
 	c.mu.Lock()
 	if element, ok := c.byPath[path]; ok {
-		entry := element.Value.(*cachedSource)
+		entry := element.Value.(*Source)
 		if err == nil && entry.size == info.Size() && entry.modTime == info.ModTime().UnixNano() {
 			c.order.MoveToFront(element)
 			c.mu.Unlock()
@@ -131,7 +148,7 @@ func (c *cache) load(path string) (*cachedSource, error) {
 		err = errors.New("invalid pcm format")
 	}
 	if err == nil {
-		pending.entry = &cachedSource{path: path, size: size, modTime: modTime, pcm: pcm}
+		pending.entry = &Source{PCM: pcm, path: path, size: size, modTime: modTime}
 	}
 	pending.err = err
 
@@ -151,22 +168,4 @@ func (c *cache) load(path string) (*cachedSource, error) {
 	c.mu.Unlock()
 	close(pending.done)
 	return pending.entry, pending.err
-}
-
-func (c *cache) readMono(path string) (*wav.PCM, []float64, error) {
-	entry, err := c.load(path)
-	if err != nil {
-		return nil, nil, err
-	}
-	entry.monoOnce.Do(func() {
-		mono := acoustic.Mono(entry.pcm)
-		c.mu.Lock()
-		entry.mono = mono
-		if element := c.byPath[entry.path]; element != nil && element.Value.(*cachedSource) == entry {
-			c.bytes += int64(len(mono)) * 8
-			c.evict()
-		}
-		c.mu.Unlock()
-	})
-	return entry.pcm, entry.mono, nil
 }
