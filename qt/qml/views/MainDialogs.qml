@@ -35,6 +35,7 @@ Item {
     property alias frameRateDialog : frameRateDialog
     property alias projectSaveDialog : projectSaveDialog
     property alias projectNameDialog : projectNameDialog
+    property alias projectOverwriteDialog : projectOverwriteDialog
     property alias ustxExportFileDialog : ustxExportFileDialog
     property alias projectOpenDialog : projectOpenDialog
     property alias closeWarningDialog : closeWarningDialog
@@ -172,6 +173,29 @@ Item {
                     color: Theme.inactiveText
                 }
             }
+        }
+    }
+
+    Dialog {
+        id: projectOverwriteDialog
+        property url destination
+        onAboutToShow: {
+            root.translateStandardButtons(projectOverwriteDialog);
+            projectOverwriteDialog.standardButton(Dialog.Ok).text = root.host.translator.tr("main.projectOverwrite");
+        }
+        title: root.host.translator.tr("main.projectOverwriteTitle")
+        modal: true
+        width: Math.min(root.host.width - Theme.spacingXLarge * 2, Theme.dialogWidth)
+        anchors.centerIn: Overlay.overlay
+        closePolicy: Popup.CloseOnEscape
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: root.host.saveProjectTo(destination)
+        onRejected: projectNameDialog.open()
+
+        contentItem: Label {
+            wrapMode: Text.WordWrap
+            text: root.host.translator.tr("main.projectOverwriteText",
+                                          root.host.projectFileName(root.host.displayPath(projectOverwriteDialog.destination)))
         }
     }
 

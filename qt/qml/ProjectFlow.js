@@ -35,7 +35,13 @@ function saveProjectAsNamed(ctx, name) {
         base = base.slice(0, -8).trim();
     if (!base.length)
         base = host.translator.tr("main.untitled");
-    saveProjectTo(ctx, host.appBackend.defaultSaveFile(base + ".utautts"));
+    const destination = host.appBackend.defaultSaveFile(base + ".utautts");
+    if (ctx.platform.isAndroid && host.appBackend.fileExists(destination)) {
+        ctx.dialogs.projectOverwriteDialog.destination = destination;
+        ctx.dialogs.projectOverwriteDialog.open();
+        return;
+    }
+    saveProjectTo(ctx, destination);
 }
 
 function saveCurrentProject(ctx) {

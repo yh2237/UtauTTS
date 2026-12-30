@@ -134,7 +134,7 @@ bool captureInterface(QObject *rootObject, QQuickWindow *window, QQuickWindow *s
         settle();
     }
     if (QObject *dialogs = rootObject->findChild<QObject *>(QStringLiteral("mainDialogs"))) {
-        for (const char *name : {"aboutDialog", "closeWarningDialog", "projectNameDialog"}) {
+        for (const char *name : {"aboutDialog", "closeWarningDialog", "projectNameDialog", "projectOverwriteDialog"}) {
             auto *dialog = dialogs->property(name).value<QObject *>();
             if (!dialog)
                 continue;

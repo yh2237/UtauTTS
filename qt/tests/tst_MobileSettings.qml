@@ -204,6 +204,47 @@ Item {
             drawer.close();
         }
 
+        function test_overwriteIsConfirmedOnlyOnAndroid() {
+            const dialogs = findChild(appWindow, "mainDialogs");
+            verify(dialogs !== null);
+            const nameDialog = dialogs.projectNameDialog;
+            const overwriteDialog = dialogs.projectOverwriteDialog;
+            testBackend.existingFiles = ["first.utautts"];
+            testBackend.savedProjects = [];
+            try {
+                Platform.setTestPlatform("android");
+                appWindow.projectFile = "";
+                appWindow.saveCurrentProject();
+                tryCompare(nameDialog, "opened", true);
+                nameDialog.projectName = "first";
+                nameDialog.accept();
+                tryCompare(overwriteDialog, "opened", true);
+                compare(testBackend.savedProjects.length, 0);
+
+                overwriteDialog.reject();
+                tryCompare(nameDialog, "opened", true);
+                compare(nameDialog.projectName, "first");
+                nameDialog.projectName = "second";
+                nameDialog.accept();
+                tryCompare(testBackend, "savedProjects", ["second.utautts"]);
+                compare(overwriteDialog.visible, false);
+
+                appWindow.saveProjectAsNamed("first");
+                tryCompare(overwriteDialog, "opened", true);
+                overwriteDialog.accept();
+                compare(testBackend.savedProjects, ["second.utautts", "first.utautts"]);
+
+                Platform.setTestPlatform("web-mobile");
+                appWindow.saveProjectAsNamed("first");
+                compare(testBackend.savedProjects.length, 3);
+                compare(overwriteDialog.opened, false);
+            } finally {
+                testBackend.existingFiles = [];
+                testBackend.savedProjects = [];
+                appWindow.projectFile = "";
+            }
+        }
+
         function test_platformCapabilitiesDriveRendererChoices() {
             const originalRenderers = testBackend.renderers;
             try {

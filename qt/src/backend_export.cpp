@@ -455,6 +455,10 @@ QUrl Backend::defaultSaveFile(const QString &fileName) const {
     return QUrl::fromLocalFile(QDir(directoryPath).filePath(fileName));
 }
 
+bool Backend::fileExists(const QUrl &file) const {
+    return file.isLocalFile() && QFileInfo::exists(file.toLocalFile());
+}
+
 QUrl Backend::fileInDirectory(const QUrl &directory, const QString &fileName) const {
     const QFileInfo fileInfo(fileName);
     if (!directory.isLocalFile() || fileName.isEmpty() || fileInfo.fileName() != fileName) {

@@ -87,6 +87,14 @@ QtObject {
     property string logOperationKind: ""
     property string logOperationState: ""
     function defaultSaveFile(name) { return String(name || ""); }
+    property var existingFiles: []
+    function fileExists(file) { return existingFiles.includes(String(file)); }
+    property var savedProjects: []
+    function saveProject(destination, project) {
+        savedProjects = savedProjects.concat([String(destination)]);
+        return true;
+    }
+    function rememberRecentProject(source) {}
 
     // asyncParseのときはWebと同じく、parseFlagsは_asyncを返し、結果は後からflagsParsedで届く。
     property bool asyncParse: false
