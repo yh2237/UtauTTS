@@ -1,13 +1,9 @@
 package en
 
 import (
-	"bufio"
 	"bytes"
-	"compress/gzip"
 	_ "embed"
-	"fmt"
 	"strings"
-	"sync"
 
 	"github.com/yh2237/UtauTTS/internal/g2p"
 )
@@ -20,11 +16,11 @@ type EnglishEntry struct {
 //go:embed lexicon/cmudict.dict.gz
 var cmuDictionary []byte
 
-var (
-	englishLexiconOnce sync.Once
-	cmuWords           map[string]string
-	cmuError           error
-)
+var cmuText = sortedText{gzipped: cmuDictionary, key: func(line []byte) []byte {
+	word, _, _ := bytes.Cut(line, []byte{' '})
+	word, _, _ = bytes.Cut(word, []byte{'('})
+	return word
+}}
 
 // Non-word abbreviation expansions in CMUdict that misread lowercase or ordinary inputs.
 var cmuExcludedWords = map[string]bool{
@@ -45,20 +41,11 @@ func LookupEnglish(word string) (EnglishEntry, error) {
 	if phones, err := lookupMisakiGold(word); err == nil && phones != "" {
 		return EnglishEntry{Phones: phones, Source: g2p.SourceMisaki}, nil
 	}
-	englishLexiconOnce.Do(func() {
-		cmuWords, cmuError = loadCMUDict(cmuDictionary)
-		if cmuError == nil && len(cmuWords) < 100000 {
-			cmuError = fmt.Errorf("incomplete embedded English dictionary")
-		}
-	})
-	if cmuError != nil {
-		return EnglishEntry{}, cmuError
+	phones, err := lookupCMUDict(strings.ToLower(word))
+	if err != nil || phones == "" {
+		return EnglishEntry{}, err
 	}
-	key := strings.ToLower(word)
-	if phones := cmuWords[key]; phones != "" {
-		return EnglishEntry{Phones: phones, Source: g2p.SourceCMU}, nil
-	}
-	return EnglishEntry{}, nil
+	return EnglishEntry{Phones: phones, Source: g2p.SourceCMU}, nil
 }
 
 func lookupEnglishDictionary(word string) (string, error) {
@@ -66,30 +53,22 @@ func lookupEnglishDictionary(word string) (string, error) {
 	return entry.Phones, err
 }
 
-func loadCMUDict(data []byte) (map[string]string, error) {
-	reader, err := gzip.NewReader(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
+func lookupCMUDict(word string) (string, error) {
+	text, err := cmuText.find(word)
+	if err != nil || text == nil {
+		return "", err
 	}
-	defer reader.Close()
-	words := make(map[string]string, 130000)
-	scanner := bufio.NewScanner(reader)
-	for scanner.Scan() {
-		line := scanner.Text()
-		// CMUdictは「語 音素...」の空白区切りで、#以降は注釈。
-		line, _, _ = strings.Cut(line, "#")
-		fields := strings.Fields(line)
-		if len(fields) < 2 || strings.Contains(fields[0], "(") {
-			continue
-		}
-		word := strings.ToLower(fields[0])
-		phones := strings.Join(fields[1:], " ")
-		if skipCMUEntry(word, phones) {
-			continue
-		}
-		words[word] = phones
+	line, _, _ := bytes.Cut(text, []byte{'\n'})
+	line, _, _ = bytes.Cut(line, []byte{'#'})
+	fields := strings.Fields(string(line))
+	if len(fields) < 2 || fields[0] != word {
+		return "", nil
 	}
-	return words, scanner.Err()
+	phones := strings.Join(fields[1:], " ")
+	if skipCMUEntry(word, phones) {
+		return "", nil
+	}
+	return phones, nil
 }
 
 func skipCMUEntry(word, phones string) bool {

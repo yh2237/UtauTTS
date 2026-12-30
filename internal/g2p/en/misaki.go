@@ -2,21 +2,22 @@ package en
 
 import (
 	"bytes"
-	"compress/gzip"
 	_ "embed"
 	"encoding/json"
 	"strings"
-	"sync"
 )
 
 //go:embed lexicon/us_gold.json.gz
 var misakiGoldDictionary []byte
 
-var (
-	misakiGoldOnce  sync.Once
-	misakiGoldWords map[string]string
-	misakiGoldError error
-)
+var misakiGoldText = sortedText{gzipped: misakiGoldDictionary, key: func(line []byte) []byte {
+	line, found := bytes.CutPrefix(line, []byte(`  "`))
+	if !found {
+		return nil
+	}
+	word, _, _ := bytes.Cut(line, []byte{'"'})
+	return word
+}}
 
 // Standalone function-word defaults matching natural General American speech.
 var misakiFunctionDefaults = map[string]string{
@@ -28,69 +29,39 @@ var misakiFunctionDefaults = map[string]string{
 }
 
 func lookupMisakiGold(word string) (string, error) {
-	misakiGoldOnce.Do(func() {
-		misakiGoldWords, misakiGoldError = loadMisakiGold(misakiGoldDictionary)
-	})
-	if misakiGoldError != nil {
-		return "", misakiGoldError
-	}
 	lower := strings.ToLower(word)
 	if phones, ok := misakiFunctionDefaults[lower]; ok && word != "A" {
 		return phones, nil
 	}
-	if ipa := misakiGoldWords[word]; ipa != "" {
+	for _, key := range []string{word, lower} {
+		ipa, err := lookupMisakiIPA(key)
+		if err != nil {
+			return "", err
+		}
 		if phones := misakiToARPAbet(ipa); phones != "" {
 			return phones, nil
-		}
-	}
-	if word != lower {
-		if ipa := misakiGoldWords[lower]; ipa != "" {
-			if phones := misakiToARPAbet(ipa); phones != "" {
-				return phones, nil
-			}
 		}
 	}
 	return "", nil
 }
 
-func loadMisakiGold(data []byte) (map[string]string, error) {
-	reader, err := gzip.NewReader(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
+func lookupMisakiIPA(word string) (string, error) {
+	text, err := misakiGoldText.find(word)
+	if err != nil || text == nil {
+		return "", err
 	}
-	defer reader.Close()
-	var raw map[string]json.RawMessage
-	if err := json.NewDecoder(reader).Decode(&raw); err != nil {
-		return nil, err
+	_, text, _ = bytes.Cut(text, []byte(`": `))
+	var value json.RawMessage
+	if err := json.NewDecoder(bytes.NewReader(text)).Decode(&value); err != nil {
+		return "", err
 	}
-	words := make(map[string]string, len(raw))
-	for word, value := range raw {
-		if len(value) == 0 {
-			continue
-		}
-		var ipa string
-		if value[0] == '{' {
-			var variants map[string]*string
-			if err := json.Unmarshal(value, &variants); err != nil {
-				return nil, err
-			}
-			if def := variants["DEFAULT"]; def != nil {
-				ipa = *def
-			}
-		} else {
-			var single *string
-			if err := json.Unmarshal(value, &single); err != nil {
-				return nil, err
-			}
-			if single != nil {
-				ipa = *single
-			}
-		}
-		if ipa != "" {
-			words[word] = ipa
-		}
+	if value[0] == '{' {
+		var variants map[string]string
+		err := json.Unmarshal(value, &variants)
+		return variants["DEFAULT"], err
 	}
-	return words, nil
+	var ipa string
+	return ipa, json.Unmarshal(value, &ipa)
 }
 
 // misakiToARPAbet converts Misaki US IPA symbols into space-separated ARPAbet with lexical stress.
