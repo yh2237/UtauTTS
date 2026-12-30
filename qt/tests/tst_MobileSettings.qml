@@ -204,6 +204,19 @@ Item {
             drawer.close();
         }
 
+        function test_androidMenuListsProjectsWithoutClear() {
+            Platform.setTestPlatform("android");
+            testBackend.recentProjects = ["/data/user/0/app/files/documents/first.utautts"];
+            const chrome = findChild(appWindow, "mobileChrome");
+            chrome.openMenu();
+            const drawer = findChild(chrome, "mobileMenuDrawer");
+            tryCompare(drawer, "opened", true);
+            verify(findTextItem(drawer.contentItem, "first.utautts", item => item.visible) !== null);
+            compare(findTextItem(drawer.contentItem, "menu.file.recent.clear", item => item.visible), null);
+            drawer.close();
+            tryCompare(drawer, "opened", false);
+        }
+
         function test_overwriteIsConfirmedOnlyOnAndroid() {
             const dialogs = findChild(appWindow, "mainDialogs");
             verify(dialogs !== null);

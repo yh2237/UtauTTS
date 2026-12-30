@@ -23,11 +23,14 @@
 #include <private/qzipwriter_p.h>
 
 #include <algorithm>
+#include <limits>
 #include <memory>
 #include <tuple>
 
 namespace {
-constexpr int maxRecentProjects = 10;
+int maxRecentProjects() {
+    return platformIsAndroid() ? std::numeric_limits<int>::max() : 10;
+}
 
 QString sanitizeLanguageCode(const QString &code) {
     const QString lower = code.trimmed().toLower();
@@ -270,12 +273,18 @@ Backend::Backend(QObject *parent)
     m_previewCacheFileCount = qBound(1, m_previewCacheFileCount, 256);
     if (m_exportTextEncoding != QStringLiteral("shift_jis"))
         m_exportTextEncoding = QStringLiteral("utf-8");
+    QStringList knownProjects = m_recentProjects;
+    if (platformIsAndroid()) {
+        const QDir documents(platformDocumentsDirectory());
+        for (const QString &name : documents.entryList({QStringLiteral("*.utautts")}, QDir::Files, QDir::Time))
+            knownProjects.append(documents.absoluteFilePath(name));
+    }
     QStringList existingProjects;
-    for (const QString &path : m_recentProjects) {
+    for (const QString &path : knownProjects) {
         const QString absolutePath = QFileInfo(path).absoluteFilePath();
         if (QFileInfo(absolutePath).isFile() && !existingProjects.contains(absolutePath))
             existingProjects.append(absolutePath);
-        if (existingProjects.size() >= maxRecentProjects)
+        if (existingProjects.size() >= maxRecentProjects())
             break;
     }
     if (m_recentProjects != existingProjects) {
@@ -865,7 +874,7 @@ void Backend::rememberRecentProject(const QUrl &source) {
     QStringList updated{path};
     for (const QString &existing : m_recentProjects) {
         const QString absolutePath = QFileInfo(existing).absoluteFilePath();
-        if (!QFileInfo(absolutePath).isFile() || absolutePath == path || updated.size() >= maxRecentProjects)
+        if (!QFileInfo(absolutePath).isFile() || absolutePath == path || updated.size() >= maxRecentProjects())
             continue;
         updated.append(absolutePath);
     }

@@ -190,7 +190,7 @@ Item {
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             ScrollBar.vertical.policy: ScrollBar.AlwaysOff
 
-            // デスクトップのメニューバーと同じ順に並べる。スマホで使わない項目と重複項目は省く。
+            // スマホで使わない項目と重複項目は省く。
             ColumnLayout {
                 width: menuScroll.availableWidth
                 spacing: 0
@@ -223,6 +223,12 @@ Item {
                     onClicked: { menuDrawer.close(); root.window.openProject(); }
                 }
                 MenuRow {
+                    text: root.window.translator.tr("menu.file.save")
+                    enabled: !root.backend.busy && !root.window.batchExportActive
+                    onClicked: { menuDrawer.close(); root.window.saveCurrentProject(); }
+                }
+                SectionDivider {}
+                MenuRow {
                     text: root.window.translator.tr("menu.file.recent")
                     enabled: false
                 }
@@ -244,16 +250,10 @@ Item {
                     enabled: false
                 }
                 MenuRow {
-                    visible: (root.backend.recentProjects || []).length > 0
+                    visible: !Platform.isAndroid && (root.backend.recentProjects || []).length > 0
                     text: root.window.translator.tr("menu.file.recent.clear")
                     enabled: !root.backend.busy && !root.window.batchExportActive
                     onClicked: root.backend.clearRecentProjects()
-                }
-                SectionDivider {}
-                MenuRow {
-                    text: root.window.translator.tr("menu.file.save")
-                    enabled: !root.backend.busy && !root.window.batchExportActive
-                    onClicked: { menuDrawer.close(); root.window.saveCurrentProject(); }
                 }
 
                 SectionDivider {}
