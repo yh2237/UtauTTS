@@ -598,16 +598,37 @@ int runSelfTest(Backend &backend, QObject *rootObject) {
                  QStringLiteral("project round trip failed")))
         return 1;
     backend.clearRecentProjects();
+    const auto loadAndSave = [&](const QVariantMap &saved, QVariant *state) {
+        return require(backend.saveProject(projectURL, saved)
+                       && QMetaObject::invokeMethod(rootObject, "loadProjectFrom",
+                                                    Q_ARG(QVariant, QVariant(projectURL)))
+                       && QMetaObject::invokeMethod(rootObject, "projectData",
+                                                    Q_RETURN_ARG(QVariant, *state)),
+                       QStringLiteral("QML project migration could not be invoked"));
+    };
+    {
+        QVariantMap utterance = project.value("utterances").toList().first().toMap();
+        utterance.insert("text", "Hello");
+        utterance.insert("language", "en");
+        utterance.insert("method", "reference-matching");
+        utterance.insert("phonemizer", "en-arpasing");
+        utterance.insert("model_id", "none");
+        QVariantMap referenceProject = project;
+        referenceProject.insert("utterances", QVariantList{utterance});
+        QVariant savedState;
+        if (!loadAndSave(referenceProject, &savedState))
+            return 1;
+        const QVariantMap row = savedState.toMap().value("utterances").toList().value(0).toMap();
+        if (!require(row.value("phonemizer").toString() == QStringLiteral("auto")
+                     && row.value("model_id").toString().startsWith(QStringLiteral("english-prosody")),
+                     QStringLiteral("reference matching utterance was not migrated")))
+            return 1;
+    }
     for (int formatVersion : {9, 5}) {
         QVariantMap compatibilityProject = project;
         compatibilityProject.insert("format_version", formatVersion);
         QVariant savedState;
-        if (!require(backend.saveProject(projectURL, compatibilityProject)
-                     && QMetaObject::invokeMethod(rootObject, "loadProjectFrom",
-                                                  Q_ARG(QVariant, QVariant(projectURL)))
-                     && QMetaObject::invokeMethod(rootObject, "projectData",
-                                                  Q_RETURN_ARG(QVariant, savedState)),
-                     QStringLiteral("QML project migration could not be invoked")))
+        if (!loadAndSave(compatibilityProject, &savedState))
             return 1;
         const QVariantList rows = savedState.toMap().value("utterances").toList();
         if (!require(rootObject->property("projectFile").toUrl() == projectURL,

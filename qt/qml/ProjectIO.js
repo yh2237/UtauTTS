@@ -154,6 +154,7 @@ function utteranceFromSaved(saved, ctx) {
     const bank = ctx.voicebank;
     const language = QmlCore.normalizeLanguage(saved.language || host.defaultLanguage);
     const voicebankId = String(saved.voicebank_id || "");
+    const referenceMatched = String(saved.method || "").startsWith("reference");
     const points = host.copySequence(saved.pitch_points);
     const pitchFrames = host.copySequence(saved.pitch_frames);
     const manualDurations = host.copySequence(saved.mora_durations_ms);
@@ -168,7 +169,7 @@ function utteranceFromSaved(saved, ctx) {
         utteranceId: "utterance-" + ctx.id,
         content: String(saved.text || ""),
         language: language,
-        phonemizer: String(saved.phonemizer || host.defaultPhonemizer(language)),
+        phonemizer: referenceMatched ? "auto" : String(saved.phonemizer || host.defaultPhonemizer(language)),
         reading: "",
         moraeJson: "[]",
         pointsJson: JSON.stringify(points),
@@ -192,7 +193,8 @@ function utteranceFromSaved(saved, ctx) {
         labEntryId: String(saved.lab_entry_id || ""),
         voicebankId: voicebankId,
         imagePath: bank ? bank.image_path || "" : "",
-        modelId: host.normalizeModelId(saved.model_id, language),
+        modelId: referenceMatched ? host.defaultModelIdForLanguage(language)
+                                  : host.normalizeModelId(saved.model_id, language),
         aliasPolicy: saved.alias_policy === undefined
                 ? host.appBackend.defaultAliasPolicy : host.normalizeAliasPolicy(saved.alias_policy),
         renderer: String(saved.renderer || "").trim(),
