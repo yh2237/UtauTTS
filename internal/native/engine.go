@@ -352,14 +352,11 @@ func (e *Engine) predictProsody(data []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	morae := make([]map[string]any, len(preview.Morae))
-	for index, mora := range preview.Morae {
-		morae[index] = map[string]any{"position": index, "mora": mora.Text, "pause": mora.Pause}
-	}
+	analysis := synth.AnalysisFromPreview(preview)
 	response := map[string]any{
 		"request_id":            request.RequestID,
-		"reading":               preview.Reading,
-		"morae":                 morae,
+		"reading":               analysis.Reading,
+		"morae":                 analysis.Morae,
 		"features":              preview.Features,
 		"mora_durations_ms":     preview.MoraDurationsMS,
 		"mora_positions_ms":     preview.MoraPositionsMS,

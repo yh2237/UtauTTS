@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -352,6 +353,31 @@ func TestEnginePredictProsodyUsesVoicebankEnglishDictionary(t *testing.T) {
 	}
 	if preview.Reading != "hh ah l ow" || len(preview.Morae) != 4 {
 		t.Fatalf("prosody preview did not use voicebank dictionary: %s", response)
+	}
+}
+
+func TestEngineAnalysisAndProsodyReturnSameMorae(t *testing.T) {
+	engine := newTestEngine(t, Config{VoiceDir: t.TempDir()})
+	for language, text := range map[string]string{
+		"en": "Hello, world.", "zh": "你好，朋友。", "es": "Hola, amigo.", "pt": "Olá, amigo.",
+	} {
+		request, _ := json.Marshal(map[string]any{"text": text, "language": language, "apply_pitch": false})
+		var results [2]struct {
+			Reading string           `json:"reading"`
+			Morae   []map[string]any `json:"morae"`
+		}
+		for i, method := range []string{"analyze", "predictProsody"} {
+			response, err := engine.Call(method, request)
+			if err != nil {
+				t.Fatalf("%s %s: %v", language, method, err)
+			}
+			if err := json.Unmarshal(response, &results[i]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if len(results[0].Morae) == 0 || !reflect.DeepEqual(results[0], results[1]) {
+			t.Errorf("%s: analyze=%v predictProsody=%v", language, results[0], results[1])
+		}
 	}
 }
 
