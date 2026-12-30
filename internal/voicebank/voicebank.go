@@ -45,6 +45,7 @@ type Bank struct {
 	suggestedOnce      sync.Once
 	suggestedLanguage  string
 	suggestedFormat    string
+	rootEntries        [][]os.DirEntry
 }
 
 func Load(root string) (*Bank, error) {
@@ -114,6 +115,8 @@ func Load(root string) (*Bank, error) {
 		Entries:   map[string][]oto.Entry{},
 		PrefixMap: map[string]Affix{},
 		extractor: connection.NewExtractor(),
+
+		rootEntries: [][]os.DirEntry{rootEntries},
 	}
 	bank.loadMetadata(rootEntries)
 	bank.loadARPAsing(rootEntries)

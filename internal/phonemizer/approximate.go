@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sync"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/notation"
@@ -63,14 +64,12 @@ func (p approximatePhonemizer) Aliases(utterance linguistics.Utterance, config v
 	if config.Inventory == nil {
 		return nil, fmt.Errorf("phonemizer %s needs the aliases of the voicebank", p.id)
 	}
-	suggested, aliases, others := config.Inventory()
-	units := notation.Detect(suggested, aliases).Inventory(aliases, others)
-	if len(units) == 0 {
+	selector := recordedUnits.selector(config.Inventory())
+	if len(selector.units) == 0 {
 		return nil, fmt.Errorf("voicebank has no aliases in a known notation")
 	}
 	morae := utterance.Morae
 	hints := make([]voicebank.AliasHints, len(morae))
-	selector := newUnitSelector(units)
 	selector.categories = soundCategories[p.language]
 	for start := 0; start < len(morae); {
 		if morae[start].Pause {
@@ -125,9 +124,29 @@ type unitSelector struct {
 	index   map[string]int
 	indexed [][]int
 	near    [][]float64
+	missing [][]float64
 	endings []int
 
 	categories []string
+}
+
+type unitSelectorCache struct {
+	sync.Mutex
+	suggested       string
+	aliases, others []string
+	value           *unitSelector
+}
+
+var recordedUnits unitSelectorCache
+
+func (c *unitSelectorCache) selector(suggested string, aliases, others []string) unitSelector {
+	c.Lock()
+	defer c.Unlock()
+	if c.value == nil || c.suggested != suggested || !slices.Equal(c.aliases, aliases) || !slices.Equal(c.others, others) {
+		c.suggested, c.aliases, c.others = suggested, aliases, others
+		c.value = newUnitSelector(notation.Detect(suggested, aliases).Inventory(aliases, others))
+	}
+	return *c.value
 }
 
 func newUnitSelector(units []notation.Unit) *unitSelector {
@@ -144,6 +163,11 @@ func newUnitSelector(units []notation.Unit) *unitSelector {
 			ids[i] = id
 		}
 		s.indexed = append(s.indexed, ids)
+		missing := make([]float64, len(unit.Sounds))
+		for used := 1; used < len(missing); used++ {
+			missing[used] = dropped(unit, used)
+		}
+		s.missing = append(s.missing, missing)
 	}
 	for i, unit := range units {
 		if unit.End && (unit.Context == len(unit.Sounds) || len(unit.Sounds) == 1) {
@@ -317,7 +341,7 @@ func (s *unitSelector) extend(best [][]unitStep, sounds []speechSound, distance 
 		}
 		total := cost
 		if used < len(ids) {
-			total += s.dropped(unit, used)
+			total += s.missing[u][used]
 		}
 		step := unitStep{cost: total, unit: u, first: first, used: used, last: end - 1, from: at, tail: tail}
 		s.relax(best, end, ids[used-1], step)
@@ -346,7 +370,7 @@ func (s *unitSelector) relax(best [][]unitStep, end, tail int, step unitStep) {
 	}
 }
 
-func (s *unitSelector) dropped(unit notation.Unit, used int) float64 {
+func dropped(unit notation.Unit, used int) float64 {
 	cost := 0.0
 	for i, next := range unit.Sounds[used:] {
 		last := unit.Sounds[used+i-1]

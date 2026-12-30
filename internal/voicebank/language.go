@@ -68,7 +68,7 @@ func (b *Bank) suggestLanguage() (string, string) {
 	for _, config := range []struct{ file, phonemizer string }{
 		{"envccv.yaml", linguistics.PhonemizerEnglishVCCV}, {"en-xsampa.yaml", linguistics.PhonemizerEnglishDelta}, {"en-cPv.yaml", linguistics.PhonemizerEnglishCV},
 	} {
-		if b.Root == "" || findRootFile(b.Root, config.file) == "" {
+		if b.Root == "" || findRootFile(b.Root, config.file, b.rootEntries...) == "" {
 			continue
 		}
 		// C+VとARPAsingの両方の設定を同梱した音源は、二音素があればARPAsingで使う。
