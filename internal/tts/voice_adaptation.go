@@ -15,6 +15,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/acousticmodel"
 	"github.com/yh2237/UtauTTS/internal/appinfo"
 	"github.com/yh2237/UtauTTS/internal/atomicfile"
+	"github.com/yh2237/UtauTTS/internal/plan"
 	"github.com/yh2237/UtauTTS/internal/render"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
@@ -79,17 +80,16 @@ func resolveVoiceAdaptation(cfg Config, model *acousticmodel.Model, texts []stri
 func measureVoiceAdaptation(cfg Config, model *acousticmodel.Model, texts []string) (*acousticmodel.Adaptation, error) {
 	var tracks []spectralenvelope.Track
 	var failure error
-	for _, text := range texts {
-		track, err := measureVoice(cfg, text)
+	for batch := range slices.Chunk(texts, 4) {
+		measured, err := measureVoice(cfg, batch)
 		render.ClearWAVCache()
 		if canceled := synthesisContextError(cfg.Context); canceled != nil {
 			return nil, canceled
 		}
+		tracks = append(tracks, measured...)
 		if err != nil {
 			failure = err
-			continue
 		}
-		tracks = append(tracks, track)
 	}
 	if len(tracks) == 0 {
 		return nil, failure
@@ -97,22 +97,39 @@ func measureVoiceAdaptation(cfg Config, model *acousticmodel.Model, texts []stri
 	return model.Adapt(tracks)
 }
 
-func measureVoice(cfg Config, text string) (spectralenvelope.Track, error) {
+func measureVoice(cfg Config, texts []string) ([]spectralenvelope.Track, error) {
+	var plans []*plan.Plan
+	var failure error
+	for _, text := range texts {
+		planned, err := planVoice(cfg, text)
+		if err != nil {
+			failure = err
+			continue
+		}
+		plans = append(plans, planned)
+	}
+	if len(plans) == 0 {
+		return nil, failure
+	}
+	return render.MeasureEnvelopes(plans, render.Config{
+		RenderSettings: render.RenderSettings{Renderer: render.RendererWorld}, Renderers: cfg.Renderers, Context: cfg.Context, WorldEnginePath: cfg.WorldEnginePath,
+	})
+}
+
+func planVoice(cfg Config, text string) (*plan.Plan, error) {
 	cfg, utterance, err := prepareSynthesis(Config{
 		Context: cfg.Context, Voicebank: cfg.Voicebank, VoicebankPath: cfg.VoicebankPath, WorldEnginePath: cfg.WorldEnginePath, Renderers: cfg.Renderers,
 		Text: text, Language: cfg.Language, Phonemizer: cfg.Phonemizer, Tone: cfg.Tone, Color: cfg.Color, AliasPolicy: cfg.requestedAliasPolicy,
 		RenderSettings: render.RenderSettings{Renderer: render.RendererWorld},
 	})
 	if err != nil {
-		return spectralenvelope.Track{}, err
+		return nil, err
 	}
 	planned, err := planWaveform(cfg, utterance)
 	if err != nil {
-		return spectralenvelope.Track{}, err
+		return nil, err
 	}
-	return render.MeasureEnvelope(planned.plan, render.Config{
-		RenderSettings: cfg.RenderSettings, Renderers: cfg.Renderers, Context: cfg.Context, WorldEnginePath: cfg.WorldEnginePath, ReleaseMS: cfg.ReleaseMS,
-	})
+	return planned.plan, nil
 }
 
 type voiceAdaptationFile struct {

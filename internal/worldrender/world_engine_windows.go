@@ -12,8 +12,8 @@ import (
 )
 
 type windowsWorldEngine struct {
-	dll                                            *syscall.DLL
-	shape, analyze, analyzeD4C, synthesize, f0Proc *syscall.Proc
+	dll                                *syscall.DLL
+	shape, analyze, synthesize, f0Proc *syscall.Proc
 }
 
 type windowsWorldShape struct {
@@ -22,13 +22,9 @@ type windowsWorldShape struct {
 	FrameCount, FFTSize     int32
 }
 
-type windowsWorldAnalysis struct {
-	Samples                 uintptr
-	SampleCount, SampleRate int32
-	FramePeriodMS           float64
-	InputF0                 uintptr
-	InputF0Count            int32
-	F0, Spectrum, AP        uintptr
+type windowsWorldUnit struct {
+	Samples, InputF0, F0, Spectrum, AP                    uintptr
+	SampleCount, InputF0Count, FirstFrame, SpectrumFrames int32
 }
 
 type windowsWorldSynthesis struct {
@@ -67,7 +63,7 @@ func openWorldEngine(path string) (worldEngine, error) {
 		_ = dll.Release()
 		return nil, err
 	}
-	analyze, err := find("UtauTTSWorldAnalyze")
+	analyze, err := find("UtauTTSWorldAnalyzeUnits")
 	if err != nil {
 		_ = dll.Release()
 		return nil, err
@@ -77,9 +73,8 @@ func openWorldEngine(path string) (worldEngine, error) {
 		_ = dll.Release()
 		return nil, err
 	}
-	analyzeD4C, _ := dll.FindProc("UtauTTSWorldAnalyzeD4C")
 	f0Proc, _ := dll.FindProc("UtauTTSWorldF0")
-	return &windowsWorldEngine{dll: dll, shape: shape, analyze: analyze, analyzeD4C: analyzeD4C, synthesize: synthesize, f0Proc: f0Proc}, nil
+	return &windowsWorldEngine{dll: dll, shape: shape, analyze: analyze, synthesize: synthesize, f0Proc: f0Proc}, nil
 }
 
 func (engine *windowsWorldEngine) Close() error {
@@ -95,47 +90,34 @@ func worldError(buffer []byte) string {
 	return string(buffer)
 }
 
-func (engine *windowsWorldEngine) Analyze(samples []float64, sampleRate int, inputF0 []float64) (worldFeatures, error) {
-	return engine.AnalyzeWith(samples, sampleRate, inputF0, worldFramePeriodMS, unitD4CThreshold)
-}
-
-func (engine *windowsWorldEngine) AnalyzeWith(samples []float64, sampleRate int, inputF0 []float64, frameMS, d4cThreshold float64) (worldFeatures, error) {
+func (engine *windowsWorldEngine) Analyze(units []worldAnalysisUnit, sampleRate int, options worldAnalysisOptions) ([]worldFeatures, error) {
 	if err := validateWorldSampleRate(sampleRate); err != nil {
-		return worldFeatures{}, err
-	}
-	if d4cThreshold != 0 && engine.analyzeD4C == nil {
-		return worldFeatures{}, fmt.Errorf("WORLD engine export UtauTTSWorldAnalyzeD4C is missing")
+		return nil, err
 	}
 	errorBuffer := make([]byte, 512)
-	shape := windowsWorldShape{SampleCount: int32(len(samples)), SampleRate: int32(sampleRate), FramePeriodMS: frameMS}
-	ok, _, _ := engine.shape.Call(uintptr(unsafe.Pointer(&shape)), windowsSlicePointer(errorBuffer), uintptr(len(errorBuffer)))
-	if ok == 0 {
-		return worldFeatures{}, fmt.Errorf("WORLD analysis shape: %s", worldError(errorBuffer))
+	features, requests := make([]worldFeatures, len(units)), make([]windowsWorldUnit, len(units))
+	for i, unit := range units {
+		shape := windowsWorldShape{SampleCount: int32(len(unit.samples)), SampleRate: int32(sampleRate), FramePeriodMS: options.frameMS}
+		ok, _, _ := engine.shape.Call(uintptr(unsafe.Pointer(&shape)), windowsSlicePointer(errorBuffer), uintptr(len(errorBuffer)))
+		if ok == 0 {
+			return nil, fmt.Errorf("WORLD analysis shape: %s", worldError(errorBuffer))
+		}
+		result := newWorldFeatures(unit, int(shape.FrameCount), int(shape.FFTSize), options)
+		features[i] = result
+		requests[i] = windowsWorldUnit{
+			Samples: windowsSlicePointer(unit.samples), SampleCount: int32(len(unit.samples)),
+			InputF0: windowsSlicePointer(unit.inputF0), InputF0Count: int32(len(unit.inputF0)),
+			F0: windowsSlicePointer(result.F0), Spectrum: windowsSlicePointer(result.Spectrum), AP: windowsSlicePointer(result.Aperiodicity),
+			FirstFrame: int32(unit.first), SpectrumFrames: int32(result.spectrumFrames()),
+		}
 	}
-	frames := int(shape.FrameCount)
-	if len(inputF0) >= 2 {
-		frames = len(inputF0)
-	}
-	features := worldFeatures{Frames: frames, FFTSize: int(shape.FFTSize), FramePeriodMS: frameMS}
-	bins := features.FFTSize/2 + 1
-	features.F0 = make([]float64, features.Frames)
-	features.Spectrum = make([]float64, features.Frames*bins)
-	features.Aperiodicity = make([]float64, features.Frames*bins)
-	request := windowsWorldAnalysis{
-		Samples: windowsSlicePointer(samples), SampleCount: int32(len(samples)), SampleRate: int32(sampleRate), FramePeriodMS: frameMS,
-		InputF0: windowsSlicePointer(inputF0), InputF0Count: int32(len(inputF0)),
-		F0: windowsSlicePointer(features.F0), Spectrum: windowsSlicePointer(features.Spectrum), AP: windowsSlicePointer(features.Aperiodicity),
-	}
-	if d4cThreshold != 0 {
-		ok, _, _ = engine.analyzeD4C.Call(uintptr(unsafe.Pointer(&request)), uintptr(math.Float64bits(d4cThreshold)), windowsSlicePointer(errorBuffer), uintptr(len(errorBuffer)))
-	} else {
-		ok, _, _ = engine.analyze.Call(uintptr(unsafe.Pointer(&request)), windowsSlicePointer(errorBuffer), uintptr(len(errorBuffer)))
-	}
-	runtime.KeepAlive(samples)
-	runtime.KeepAlive(inputF0)
+	ok, _, _ := engine.analyze.Call(windowsSlicePointer(requests), uintptr(len(requests)), uintptr(sampleRate),
+		uintptr(math.Float64bits(options.frameMS)), uintptr(math.Float64bits(options.d4cThreshold)), windowsSlicePointer(errorBuffer), uintptr(len(errorBuffer)))
+	runtime.KeepAlive(units)
 	runtime.KeepAlive(features)
+	runtime.KeepAlive(requests)
 	if ok == 0 {
-		return worldFeatures{}, fmt.Errorf("WORLD analysis: %s", worldError(errorBuffer))
+		return nil, fmt.Errorf("WORLD analysis: %s", worldError(errorBuffer))
 	}
 	return features, nil
 }

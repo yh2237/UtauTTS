@@ -51,9 +51,9 @@ func (Renderer) FlagDescriptors() []flags.Descriptor { return Descriptors() }
 func (Renderer) Render(timing *base.WorldPhrase, cfg base.WorldConfig) (*base.WorldOutput, error) {
 	started := time.Now()
 	out := &base.WorldOutput{}
-	err := withWorldPhrase(timing, cfg, func(ctx context.Context, phrase worldrender.Phrase, enginePath string) (err error) {
+	err := withWorldPhrases([]*base.WorldPhrase{timing}, cfg, func(ctx context.Context, phrases []worldrender.Phrase, enginePath string) (err error) {
 		traceMark(&started, "units")
-		out.Audio, out.Speech, err = worldRenderer.Render(ctx, phrase, enginePath)
+		out.Audio, out.Speech, err = worldRenderer.Render(ctx, phrases[0], enginePath)
 		return err
 	})
 	if err != nil {
@@ -68,34 +68,33 @@ func (Renderer) Render(timing *base.WorldPhrase, cfg base.WorldConfig) (*base.Wo
 	return out, nil
 }
 
-func (Renderer) Envelope(timing *base.WorldPhrase, cfg base.WorldConfig) (spectralenvelope.Track, error) {
-	var track spectralenvelope.Track
-	err := withWorldPhrase(timing, cfg, func(ctx context.Context, phrase worldrender.Phrase, enginePath string) (err error) {
-		track, err = worldRenderer.Envelope(ctx, phrase, enginePath)
+func (Renderer) Envelopes(timings []*base.WorldPhrase, cfg base.WorldConfig) ([]spectralenvelope.Track, error) {
+	var tracks []spectralenvelope.Track
+	err := withWorldPhrases(timings, cfg, func(ctx context.Context, phrases []worldrender.Phrase, enginePath string) (err error) {
+		tracks, err = worldRenderer.Envelopes(ctx, phrases, enginePath)
 		return err
 	})
-	return track, err
+	return tracks, err
 }
 
-func withWorldPhrase(timing *base.WorldPhrase, cfg base.WorldConfig, work func(context.Context, worldrender.Phrase, string) error) error {
+func withWorldPhrases(timings []*base.WorldPhrase, cfg base.WorldConfig, work func(context.Context, []worldrender.Phrase, string) error) error {
 	enginePath, err := resolveWorldEngine(cfg.WorldEnginePath)
 	if err != nil {
 		return err
 	}
-	tempDir, err := os.MkdirTemp("", "utautts-world-")
-	if err != nil {
-		return err
+	var sources resampledSources
+	defer sources.remove()
+	phrases := make([]worldrender.Phrase, len(timings))
+	for i, timing := range timings {
+		if phrases[i], err = buildPhrase(timing, &sources); err != nil {
+			return err
+		}
 	}
-	defer os.RemoveAll(tempDir)
-	phrase, err := buildPhrase(timing, tempDir)
-	if err != nil {
-		return err
-	}
-	return useWorld(cfg.Context, func(ctx context.Context) error { return work(ctx, phrase, enginePath) })
+	return useWorld(cfg.Context, func(ctx context.Context) error { return work(ctx, phrases, enginePath) })
 }
 
-func buildPhrase(timing *base.WorldPhrase, tempDir string) (worldrender.Phrase, error) {
-	normalizedSources, err := normalizeWorldSources(timing, tempDir)
+func buildPhrase(timing *base.WorldPhrase, sources *resampledSources) (worldrender.Phrase, error) {
+	normalizedSources, err := sources.normalize(timing)
 	if err != nil {
 		return worldrender.Phrase{}, err
 	}
@@ -124,35 +123,62 @@ func buildPhrase(timing *base.WorldPhrase, tempDir string) (worldrender.Phrase, 
 	return phrase, nil
 }
 
-func normalizeWorldSources(phrase *base.WorldPhrase, tempDir string) (map[string]string, error) {
-	cache, sampleRate := phrase.Cache, phrase.SampleRate
-	normalizedSources := make(map[string]string)
-	for index := range phrase.Phones {
-		unit := &phrase.Phones[index]
+type resampledSources struct {
+	directory string
+	paths     map[resampledSource]string
+}
+
+type resampledSource struct {
+	path       string
+	sampleRate int
+}
+
+func (s *resampledSources) remove() {
+	if s.directory != "" {
+		_ = os.RemoveAll(s.directory)
+	}
+}
+
+func (s *resampledSources) normalize(phrase *base.WorldPhrase) (map[string]string, error) {
+	normalized := make(map[string]string)
+	for _, unit := range phrase.Phones {
 		if unit.Silent {
 			continue
 		}
-		if _, ok := normalizedSources[unit.Path]; ok {
-			continue
-		}
-		mono, err := cache.LoadMono(unit.Path)
+		mono, err := phrase.Cache.LoadMono(unit.Path)
 		if err != nil {
 			return nil, fmt.Errorf("read unit %q: %w", unit.Alias, err)
 		}
-		if mono.SampleRate == sampleRate {
+		if mono.SampleRate == phrase.SampleRate {
 			continue
 		}
-		resampled, err := cache.LoadNormalized(unit.Path, sampleRate)
-		if err != nil {
-			return nil, fmt.Errorf("normalize unit %q to %d Hz: %w", unit.Alias, sampleRate, err)
+		if normalized[unit.Path], err = s.resample(phrase.Cache, resampledSource{unit.Path, phrase.SampleRate}); err != nil {
+			return nil, fmt.Errorf("normalize unit %q to %d Hz: %w", unit.Alias, phrase.SampleRate, err)
 		}
-		tempPath := filepath.Join(tempDir, fmt.Sprintf("resampled-%d.wav", index))
-		if err := wavfile.Write(tempPath, resampled); err != nil {
-			return nil, fmt.Errorf("write resampled unit %q: %w", unit.Alias, err)
-		}
-		normalizedSources[unit.Path] = tempPath
 	}
-	return normalizedSources, nil
+	return normalized, nil
+}
+
+func (s *resampledSources) resample(cache *base.SourceCache, source resampledSource) (string, error) {
+	if path, ok := s.paths[source]; ok {
+		return path, nil
+	}
+	resampled, err := cache.LoadNormalized(source.path, source.sampleRate)
+	if err != nil {
+		return "", err
+	}
+	if s.directory == "" {
+		if s.directory, err = os.MkdirTemp("", "utautts-world-"); err != nil {
+			return "", err
+		}
+		s.paths = make(map[resampledSource]string)
+	}
+	path := filepath.Join(s.directory, fmt.Sprintf("resampled-%d.wav", len(s.paths)))
+	if err := wavfile.Write(path, resampled); err != nil {
+		return "", err
+	}
+	s.paths[source] = path
+	return path, nil
 }
 
 type worldUnitBuilder struct {

@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -41,17 +42,18 @@ func TestPrepareWorldUnitsCacheKeyIncludesFRQPath(t *testing.T) {
 		{Source: source, OffsetMS: 0, CutoffMS: 0, LengthMS: 200, RequiredLengthMS: 200, FRQPath: frqPath},
 		{Source: source, OffsetMS: 0, CutoffMS: 0, LengthMS: 200, RequiredLengthMS: 200},
 	}}
-	prepared, err := prepareWorldUnits(context.Background(), engine, input, newWorldFeatureCache(4), 1)
+	prepared, err := worldAnalysis{ctx: context.Background(), engine: engine, inputs: []phraseInput{input}}.prepare(newWorldFeatureCache(4))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if engine.analyzeCalls != 2 {
 		t.Fatalf("analyze calls = %d, want 2 (FRQPath must be part of the fallback cache key)", engine.analyzeCalls)
 	}
-	if len(engine.inputF0Lens) != 2 || engine.inputF0Lens[0] == 0 || engine.inputF0Lens[1] != 0 {
-		t.Fatalf("input F0 lengths = %v, want [non-zero 0]", engine.inputF0Lens)
+	slices.Sort(engine.inputF0Lens)
+	if len(engine.inputF0Lens) != 2 || engine.inputF0Lens[0] != 0 || engine.inputF0Lens[1] == 0 {
+		t.Fatalf("input F0 lengths = %v, want [0 non-zero]", engine.inputF0Lens)
 	}
-	if len(prepared) != 2 {
-		t.Fatalf("prepared units = %d, want 2", len(prepared))
+	if len(prepared[0]) != 2 {
+		t.Fatalf("prepared units = %d, want 2", len(prepared[0]))
 	}
 }

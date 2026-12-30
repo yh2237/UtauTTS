@@ -10,11 +10,6 @@
 #include <math.h>
 #include <algorithm>  // for std::sort()
 #include <vector>
-#ifdef __EMSCRIPTEN_PTHREADS__
-#include <atomic>
-#include <system_error>
-#include <thread>
-#endif
 
 #include "world/common.h"
 #include "world/constantnumbers.h"
@@ -248,7 +243,7 @@ static void GetCoarseAperiodicity(const double *static_group_delay, int fs,
   }
 }
 
-static double D4CLoveTrainSub(const double *x, int fs, int x_length,
+[[gnu::noinline]] static double D4CLoveTrainSub(const double *x, int fs, int x_length,
     double current_f0, double current_position, int f0_length, int fft_size,
     int boundary0, int boundary1, int boundary2,
     ForwardRealFFT *forward_real_fft, RandnState *randn_state) {
@@ -294,47 +289,6 @@ static void D4CLoveTrain(const double *x, int fs, int x_length,
   int boundary0 = static_cast<int>(ceil(100.0 * fft_size / fs));
   int boundary1 = static_cast<int>(ceil(4000.0 * fft_size / fs));
   int boundary2 = static_cast<int>(ceil(7900.0 * fft_size / fs));
-#ifdef __EMSCRIPTEN_PTHREADS__
-  int threads = WorldMaxThreads();
-  if (threads <= 0) threads = 4;
-  threads = MyMinInt(threads, f0_length / 2);
-  if (threads > 1) {
-    std::vector<ForwardRealFFT> fwds(static_cast<size_t>(threads));
-    for (int t = 0; t < threads; ++t) {
-      fwds[t] = {0};
-      InitializeForwardRealFFT(fft_size, &fwds[t]);
-    }
-    std::atomic<int> next_frame(0);
-    auto work = [&](int worker) {
-      for (int i = next_frame++; i < f0_length; i = next_frame++) {
-        if (f0[i] == 0.0) {
-          aperiodicity0[i] = 0.0;
-          continue;
-        }
-        RandnState local_rng = {};
-        randn_reseed(&local_rng);
-        local_rng.g_randn_x ^= static_cast<uint32_t>(i + 1) * 2654435761u;
-        local_rng.g_randn_w ^= static_cast<uint32_t>(i + 1) * 2246822519u;
-        aperiodicity0[i] = D4CLoveTrainSub(x, fs, x_length,
-            MyMaxDouble(f0[i], lowest_f0), temporal_positions[i], f0_length,
-            fft_size, boundary0, boundary1, boundary2, &fwds[worker],
-            &local_rng);
-      }
-    };
-    std::vector<std::thread> helpers;
-    helpers.reserve(static_cast<size_t>(threads - 1));
-    try {
-      for (int worker = 1; worker < threads; ++worker)
-        helpers.emplace_back(work, worker);
-    } catch (const std::system_error &) {
-    }
-    work(0);
-    for (std::thread &helper : helpers) helper.join();
-    for (int t = 0; t < threads; ++t) DestroyForwardRealFFT(&fwds[t]);
-    DestroyForwardRealFFT(&forward_real_fft);
-    return;
-  }
-#endif
   for (int i = 0; i < f0_length; ++i) {
     if (f0[i] == 0.0) {
       aperiodicity0[i] = 0.0;
@@ -355,7 +309,7 @@ static void D4CLoveTrain(const double *x, int fs, int x_length,
 // Caution:
 //   forward_fft is allocated in advance to speed up the processing.
 //-----------------------------------------------------------------------------
-static void D4CGeneralBody(const double *x, int x_length, int fs,
+[[gnu::noinline]] static void D4CGeneralBody(const double *x, int x_length, int fs,
     double current_f0, int fft_size, double current_position,
     int number_of_aperiodicities, const double *window, int window_length,
     const ForwardRealFFT *forward_real_fft, double *coarse_aperiodicity,
@@ -450,62 +404,16 @@ void D4C(const double *x, int x_length, int fs,
   for (int i = 0; i <= fft_size / 2; ++i)
     frequency_axis[i] = static_cast<double>(i) * fs / fft_size;
 
-#ifdef __EMSCRIPTEN_PTHREADS__
-  int threads = WorldMaxThreads();
-  if (threads <= 0) threads = 4;
-  threads = MyMinInt(threads, f0_length / 2);
-  if (threads > 1) {
-    std::vector<ForwardRealFFT> fwds(static_cast<size_t>(threads));
-    std::vector<std::vector<double>> coarse_bufs(static_cast<size_t>(threads),
-        std::vector<double>(static_cast<size_t>(number_of_aperiodicities + 2)));
-    for (int t = 0; t < threads; ++t) {
-      fwds[t] = {0};
-      InitializeForwardRealFFT(fft_size_d4c, &fwds[t]);
-      coarse_bufs[t][0] = -60.0;
-      coarse_bufs[t][number_of_aperiodicities + 1] = -world::kMySafeGuardMinimum;
-    }
-    std::atomic<int> next_frame(0);
-    auto work = [&](int worker) {
-      double *local_coarse = coarse_bufs[worker].data();
-      for (int i = next_frame++; i < f0_length; i = next_frame++) {
-        if (f0[i] == 0 || aperiodicity0[i] <= option->threshold) continue;
-        RandnState local_rng = {};
-        randn_reseed(&local_rng);
-        local_rng.g_randn_x ^= static_cast<uint32_t>(i + 1) * 2654435761u;
-        local_rng.g_randn_w ^= static_cast<uint32_t>(i + 1) * 2246822519u;
-        D4CGeneralBody(x, x_length, fs, MyMaxDouble(world::kFloorF0D4C, f0[i]),
-            fft_size_d4c, temporal_positions[i], number_of_aperiodicities, window,
-            window_length, &fwds[worker], &local_coarse[1], &local_rng);
-        GetAperiodicity(coarse_frequency_axis, local_coarse,
-            number_of_aperiodicities, frequency_axis, fft_size, aperiodicity[i]);
-      }
-    };
-    std::vector<std::thread> helpers;
-    helpers.reserve(static_cast<size_t>(threads - 1));
-    try {
-      for (int worker = 1; worker < threads; ++worker)
-        helpers.emplace_back(work, worker);
-    } catch (const std::system_error &) {
-    }
-    work(0);
-    for (std::thread &helper : helpers) helper.join();
-    for (int t = 0; t < threads; ++t) {
-      DestroyForwardRealFFT(&fwds[t]);
-    }
-  } else
-#endif
-  {
-    for (int i = 0; i < f0_length; ++i) {
-      if (f0[i] == 0 || aperiodicity0[i] <= option->threshold) continue;
-      D4CGeneralBody(x, x_length, fs, MyMaxDouble(world::kFloorF0D4C, f0[i]),
-          fft_size_d4c, temporal_positions[i], number_of_aperiodicities, window,
-          window_length, &forward_real_fft, &coarse_aperiodicity[1], &randn_state);
+  for (int i = 0; i < f0_length; ++i) {
+    if (f0[i] == 0 || aperiodicity0[i] <= option->threshold) continue;
+    D4CGeneralBody(x, x_length, fs, MyMaxDouble(world::kFloorF0D4C, f0[i]),
+        fft_size_d4c, temporal_positions[i], number_of_aperiodicities, window,
+        window_length, &forward_real_fft, &coarse_aperiodicity[1], &randn_state);
 
-      // Linear interpolation to convert the coarse aperiodicity into its
-      // spectral representation.
-      GetAperiodicity(coarse_frequency_axis, coarse_aperiodicity,
-          number_of_aperiodicities, frequency_axis, fft_size, aperiodicity[i]);
-    }
+    // Linear interpolation to convert the coarse aperiodicity into its
+    // spectral representation.
+    GetAperiodicity(coarse_frequency_axis, coarse_aperiodicity,
+        number_of_aperiodicities, frequency_axis, fft_size, aperiodicity[i]);
   }
 
   DestroyForwardRealFFT(&forward_real_fft);

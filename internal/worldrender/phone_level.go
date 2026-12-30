@@ -135,13 +135,17 @@ func (phone PhoneLevel) levelWithin(gains []float64, measuredDB, referenceDB flo
 }
 
 func smoothPhoneLevels(curve []float64) []float64 {
+	var weights [2*phoneLevelSmoothMS - 1]float64
+	total := 0.0
+	for i := range weights {
+		weights[i] = 0.5 + 0.5*math.Cos(math.Pi*float64(i-phoneLevelSmoothMS+1)/phoneLevelSmoothMS)
+		total += weights[i]
+	}
 	result := make([]float64, len(curve))
 	for i := range curve {
-		sum, total := 0.0, 0.0
-		for offset := -phoneLevelSmoothMS + 1; offset < phoneLevelSmoothMS; offset++ {
-			weight := 0.5 + 0.5*math.Cos(math.Pi*float64(offset)/phoneLevelSmoothMS)
-			sum += weight * curve[min(max(0, i+offset), len(curve)-1)]
-			total += weight
+		sum := 0.0
+		for k, weight := range weights {
+			sum += weight * curve[min(max(0, i+k-phoneLevelSmoothMS+1), len(curve)-1)]
 		}
 		result[i] = sum / total
 	}

@@ -21,73 +21,62 @@ func openWorldEngine(path string) (worldEngine, error) {
 
 func (engine *wasmWorldEngine) Close() error { return nil }
 
-func (engine *wasmWorldEngine) Analyze(samples []float64, sampleRate int, inputF0 []float64) (worldFeatures, error) {
-	return engine.AnalyzeWith(samples, sampleRate, inputF0, worldFramePeriodMS, unitD4CThreshold)
-}
-
-func (engine *wasmWorldEngine) AnalyzeWith(samples []float64, sampleRate int, inputF0 []float64, frameMS, d4cThreshold float64) (worldFeatures, error) {
+func (engine *wasmWorldEngine) Analyze(units []worldAnalysisUnit, sampleRate int, options worldAnalysisOptions) ([]worldFeatures, error) {
+	counts := make([]int32, 0, 4*len(units))
+	for _, unit := range units {
+		counts = append(counts, int32(len(unit.samples)), int32(len(unit.inputF0)), int32(unit.first), int32(unit.frames))
+	}
 	api := js.Global().Get("utauttsWorld")
-	if api.Get("prepareAnalyze").Type() == js.TypeFunction {
-		return analyzeDirect(api, samples, sampleRate, inputF0, frameMS, d4cThreshold)
-	}
-	result, ok := callWorld(api, "analyze", float64SliceToJS(samples), sampleRate, float64SliceToJS(inputF0), frameMS, d4cThreshold)
+	countBytes := js.Global().Get("Uint8Array").New(len(counts) * 4)
+	js.CopyBytesToJS(countBytes, valueBytes(counts))
+	prep, ok := callWorld(api, "prepareAnalyze", countBytes, sampleRate, options.frameMS)
 	if !ok {
-		return worldFeatures{}, errors.New("WORLD analyze call failed")
-	}
-	if !result.Get("ok").Bool() {
-		return worldFeatures{}, errors.New(worldErrorMessage(result))
-	}
-	frames := result.Get("frames").Int()
-	fftSize := result.Get("fftSize").Int()
-	bins := fftSize/2 + 1
-	return worldFeatures{
-		Frames:        frames,
-		FFTSize:       fftSize,
-		FramePeriodMS: frameMS,
-		F0:            float64SliceFromJS(result.Get("f0"), frames),
-		Spectrum:      float64SliceFromJS(result.Get("spectrum"), frames*bins),
-		Aperiodicity:  float64SliceFromJS(result.Get("aperiodicity"), frames*bins),
-	}, nil
-}
-
-func analyzeDirect(api js.Value, samples []float64, sampleRate int, inputF0 []float64, frameMS, d4cThreshold float64) (worldFeatures, error) {
-	prep, ok := callWorld(api, "prepareAnalyze", len(samples), sampleRate, len(inputF0), frameMS)
-	if !ok {
-		return worldFeatures{}, errors.New("WORLD analyze prepare failed")
+		return nil, errors.New("WORLD analyze prepare failed")
 	}
 	if !prep.Get("ok").Bool() {
-		return worldFeatures{}, errors.New(worldErrorMessage(prep))
+		return nil, errors.New(worldErrorMessage(prep))
 	}
-	if len(samples) > 0 {
-		js.CopyBytesToJS(prep.Get("samplesBytes"), float64AsBytes(samples))
+	frames := make([]int32, len(units))
+	js.CopyBytesToGo(valueBytes(frames), prep.Get("framesBytes"))
+	samples, inputF0 := worldBuffer{bytes: prep.Get("samplesBytes")}, worldBuffer{bytes: prep.Get("inputF0Bytes")}
+	for i, unit := range units {
+		js.CopyBytesToJS(samples.next(len(unit.samples)), valueBytes(unit.samples))
+		if view := inputF0.next(int(frames[i])); len(unit.inputF0) >= 2 {
+			js.CopyBytesToJS(view, valueBytes(unit.inputF0))
+		}
 	}
-	if len(inputF0) >= 2 {
-		js.CopyBytesToJS(prep.Get("inputF0Bytes"), float64AsBytes(inputF0))
-	}
-	result, ok := callWorld(api, "execAnalyze", d4cThreshold)
+	result, ok := callWorld(api, "execAnalyze", options.d4cThreshold)
 	if !ok {
-		return worldFeatures{}, errors.New("WORLD analyze exec failed")
+		return nil, errors.New("WORLD analyze exec failed")
 	}
 	if !result.Get("ok").Bool() {
-		return worldFeatures{}, errors.New(worldErrorMessage(result))
+		return nil, errors.New(worldErrorMessage(result))
 	}
-	frames := result.Get("frames").Int()
-	fftSize := result.Get("fftSize").Int()
-	bins := fftSize/2 + 1
-	f0 := make([]float64, frames)
-	spectrum := make([]float64, frames*bins)
-	ap := make([]float64, frames*bins)
-	js.CopyBytesToGo(float64AsBytes(f0), result.Get("f0Bytes"))
-	js.CopyBytesToGo(float64AsBytes(spectrum), result.Get("spectrumBytes"))
-	js.CopyBytesToGo(float64AsBytes(ap), result.Get("apBytes"))
-	return worldFeatures{
-		Frames:        frames,
-		FFTSize:       fftSize,
-		FramePeriodMS: frameMS,
-		F0:            f0,
-		Spectrum:      spectrum,
-		Aperiodicity:  ap,
-	}, nil
+	f0, spectrum, aperiodicity := worldBuffer{bytes: result.Get("f0Bytes")}, worldBuffer{bytes: result.Get("spectrumBytes")}, worldBuffer{bytes: result.Get("apBytes")}
+	fftSize := prep.Get("fftSize").Int()
+	features := make([]worldFeatures, len(units))
+	for i, unit := range units {
+		features[i] = newWorldFeatures(unit, int(frames[i]), fftSize, options)
+		f0.read(features[i].F0)
+		spectrum.read(features[i].Spectrum)
+		aperiodicity.read(features[i].Aperiodicity)
+	}
+	return features, nil
+}
+
+type worldBuffer struct {
+	bytes js.Value
+	at    int
+}
+
+func (buffer *worldBuffer) next(count int) js.Value {
+	view := buffer.bytes.Call("subarray", buffer.at, buffer.at+count*8)
+	buffer.at += count * 8
+	return view
+}
+
+func (buffer *worldBuffer) read(values []float64) {
+	js.CopyBytesToGo(valueBytes(values), buffer.next(len(values)))
 }
 
 func (engine *wasmWorldEngine) Synthesize(features worldFeatures, sampleRate int) ([]float64, error) {
@@ -119,9 +108,9 @@ func synthesizeDirect(api js.Value, features worldFeatures, sampleRate int) ([]f
 	if !prep.Get("ok").Bool() {
 		return nil, errors.New(worldErrorMessage(prep))
 	}
-	js.CopyBytesToJS(prep.Get("f0Bytes"), float64AsBytes(features.F0))
-	js.CopyBytesToJS(prep.Get("spectrumBytes"), float64AsBytes(features.Spectrum))
-	js.CopyBytesToJS(prep.Get("apBytes"), float64AsBytes(features.Aperiodicity))
+	js.CopyBytesToJS(prep.Get("f0Bytes"), valueBytes(features.F0))
+	js.CopyBytesToJS(prep.Get("spectrumBytes"), valueBytes(features.Spectrum))
+	js.CopyBytesToJS(prep.Get("apBytes"), valueBytes(features.Aperiodicity))
 	result, ok := callWorld(api, "execSynthesize")
 	if !ok {
 		return nil, errors.New("WORLD synthesize exec failed")
@@ -132,16 +121,16 @@ func synthesizeDirect(api js.Value, features worldFeatures, sampleRate int) ([]f
 	length := result.Get("length").Int()
 	out := make([]float64, length)
 	if length > 0 {
-		js.CopyBytesToGo(float64AsBytes(out), result.Get("samplesBytes"))
+		js.CopyBytesToGo(valueBytes(out), result.Get("samplesBytes"))
 	}
 	return out, nil
 }
 
-func float64AsBytes(values []float64) []byte {
+func valueBytes[T float64 | int32](values []T) []byte {
 	if len(values) == 0 {
 		return nil
 	}
-	return unsafe.Slice((*byte)(unsafe.Pointer(&values[0])), len(values)*8)
+	return unsafe.Slice((*byte)(unsafe.Pointer(&values[0])), len(values)*int(unsafe.Sizeof(values[0])))
 }
 
 func callWorld(api js.Value, method string, args ...any) (result js.Value, ok bool) {
@@ -171,7 +160,7 @@ func float64SliceToJS(values []float64) js.Value {
 	}
 	array := js.Global().Get("Float64Array").New(len(values))
 	bytes := js.Global().Get("Uint8Array").New(array.Get("buffer"), array.Get("byteOffset").Int(), len(values)*8)
-	js.CopyBytesToJS(bytes, float64AsBytes(values))
+	js.CopyBytesToJS(bytes, valueBytes(values))
 	return array
 }
 
@@ -181,6 +170,6 @@ func float64SliceFromJS(value js.Value, length int) []float64 {
 		return result
 	}
 	bytes := js.Global().Get("Uint8Array").New(value.Get("buffer"), value.Get("byteOffset").Int(), length*8)
-	js.CopyBytesToGo(float64AsBytes(result), bytes)
+	js.CopyBytesToGo(valueBytes(result), bytes)
 	return result
 }

@@ -128,7 +128,7 @@ func cmdWebWorld(root string, args []string) error {
 		filepath.Join(worldSrc, "matlabfunctions.cpp"),
 		filepath.Join(worldSrc, "synthesis.cpp"),
 	}
-	exported := "_UtauTTSWorldF0,_UtauTTSWorldAnalysisShape,_UtauTTSWorldAnalyze,_UtauTTSWorldSynthesize,_UtauTTSWorldAnalyzeFlat,_UtauTTSWorldAnalyzeD4CFlat,_UtauTTSWorldSynthesizeFlat,_UtauTTSWorldSetThreads,_UtauTTSDspTCNCreate,_UtauTTSDspTCNRun,_UtauTTSDspResample,_UtauTTSDspFrameTCNCreate,_UtauTTSDspFrameTCNRun,_malloc,_free"
+	exported := "_UtauTTSWorldAnalysisShape,_UtauTTSWorldAnalyzeUnits,_UtauTTSWorldSynthesizeFlat,_UtauTTSWorldSetThreads,_UtauTTSDspTCNCreate,_UtauTTSDspTCNRun,_UtauTTSDspResample,_UtauTTSDspFrameTCNCreate,_UtauTTSDspFrameTCNRun,_malloc,_free"
 
 	commonFlags := []string{"-O3", "-flto", "-msimd128", "-std=c++17", "-I" + worldSrc}
 	commonFlags = append(commonFlags, sources...)
@@ -138,7 +138,7 @@ func cmdWebWorld(root string, args []string) error {
 		"-sENVIRONMENT=web,worker,node",
 		"-sALLOW_MEMORY_GROWTH=1",
 		"-sSTACK_SIZE=16MB",
-		"-sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,HEAPF64,HEAPF32,HEAP32,HEAPU8",
+		"-sEXPORTED_RUNTIME_METHODS=ccall,cwrap,UTF8ToString,HEAPU8,wasmMemory",
 		"-sEXPORTED_FUNCTIONS="+exported,
 	)
 
@@ -152,6 +152,7 @@ func cmdWebWorld(root string, args []string) error {
 
 	mtArgs := append(append([]string(nil), commonFlags...),
 		"-pthread",
+		"-sMALLOC=mimalloc",
 		"-sPTHREAD_POOL_SIZE=Math.min(8,Math.max(2,(typeof navigator!=='undefined'&&navigator.hardwareConcurrency)||4))",
 		"-sPTHREAD_POOL_SIZE_STRICT=2",
 		"-sINITIAL_MEMORY=134217728",

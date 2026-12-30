@@ -66,17 +66,21 @@ func prepareClassic(p *plan.Plan, cfg Config) *ClassicPhrase {
 	return phrase
 }
 
-func prepareWorld(p *plan.Plan, cfg Config) (*WorldPhrase, error) {
+type measurePitches func(*plan.Plan, *SourceCache) ([]float64, int, error)
+
+const fallbackPitchHz = 220.0
+
+func prepareWorld(p *plan.Plan, cfg Config, measure measurePitches) (*WorldPhrase, error) {
 	processing := make(worldTiming, len(p.Units))
 	common := preparePhrase(p, cfg, processing)
 	cache := NewSourceCache()
-	pitches, rate, err := MeasureWorldPitches(p, &cache)
+	pitches, rate, err := measure(p, &cache)
 	if err != nil {
 		return nil, err
 	}
 	reference := MedianFloat(NonzeroFloats(pitches))
 	if reference <= 0 {
-		reference = 220
+		reference = fallbackPitchHz
 	}
 	sourcePitches := pitches
 	if cfg.LevelSourcePitch {

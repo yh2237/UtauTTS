@@ -36,14 +36,11 @@ func (w *World) Analyze(samples []float64, sampleRate int, frameMS, d4cThreshold
 	if math.IsNaN(d4cThreshold) || math.IsInf(d4cThreshold, 0) {
 		return nil, nil, nil, 0, fmt.Errorf("WORLD D4C threshold must be finite: %v", d4cThreshold)
 	}
-	analyzer, ok := w.engine.(worldAnalyzerWith)
-	if !ok {
-		return nil, nil, nil, 0, fmt.Errorf("WORLD analysis options are unavailable on this platform")
-	}
-	features, err := analyzer.AnalyzeWith(samples, sampleRate, nil, frameMS, d4cThreshold)
+	results, err := w.engine.Analyze([]worldAnalysisUnit{{samples: samples}}, sampleRate, worldAnalysisOptions{frameMS: frameMS, d4cThreshold: d4cThreshold})
 	if err != nil {
 		return nil, nil, nil, 0, err
 	}
+	features := results[0]
 	return features.F0, features.Spectrum, features.Aperiodicity, features.FFTSize, nil
 }
 

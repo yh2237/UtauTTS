@@ -2,18 +2,27 @@ package worldrender
 
 import "math"
 
-const voicingCutoffHz = 1000.0
+const voicingCutoffHz, voicingMarginSeconds = 1000.0, 0.01
 
 func applyVoicingStrength(samples []float64, sampleRate int, features *worldFeatures) {
 	step := max(1, sampleRate/8000)
-	low := decimateLowPass(samples, sampleRate, voicingCutoffHz, step)
 	rate := float64(sampleRate) / float64(step)
 	bins := features.FFTSize/2 + 1
-	for frame, f0 := range features.F0 {
+	f0s := features.F0[features.First:][:len(features.Aperiodicity)/bins]
+	centerOf := func(frame int) float64 { return float64(features.First+frame) * features.periodMS() / 1000 * rate }
+	lowest := math.Inf(1)
+	for _, f0 := range f0s {
+		if f0 > 0 {
+			lowest = min(lowest, f0)
+		}
+	}
+	reach := 3*rate/lowest + voicingMarginSeconds*rate
+	low := decimateLowPass(samples, sampleRate, voicingCutoffHz, step, int(centerOf(0)-reach), int(centerOf(len(f0s))+reach))
+	for frame, f0 := range f0s {
 		if f0 <= 0 {
 			continue
 		}
-		center, period := float64(frame)*features.periodMS()/1000*rate, rate/f0
+		center, period := centerOf(frame), rate/f0
 		window := voicingWindow(period, rate)
 		periodic := smoothStep(voicingStrength(low, window, center, period, 1.03), 0.6, 0.85)
 		if periodic < 1 {
@@ -30,12 +39,18 @@ func voicingStrength(low, window []float64, center, period, spread float64) floa
 	best := 0.0
 	for lag := int(math.Floor(period / spread)); lag <= int(math.Ceil(period*spread)); lag++ {
 		start := int(math.Round(center-float64(lag)/2)) - len(window)/2
+		first, last := max(0, -start), min(len(window), len(low)-lag-start)
+		if first >= last {
+			continue
+		}
 		xy, xx, yy := 0.0, 1e-20, 1e-20
-		for i := max(0, -start); i < min(len(window), len(low)-lag-start); i++ {
-			x, y := low[start+i], low[start+i+lag]
-			xy += window[i] * x * y
-			xx += window[i] * x * x
-			yy += window[i] * y * y
+		weights := window[first:last]
+		left, right := low[start+first:][:len(weights)], low[start+first+lag:][:len(weights)]
+		for i, weight := range weights {
+			x, y := left[i], right[i]
+			xy += weight * x * y
+			xx += weight * x * x
+			yy += weight * y * y
 		}
 		best = max(best, xy/math.Sqrt(xx*yy))
 	}
@@ -56,7 +71,7 @@ func smoothStep(value, low, high float64) float64 {
 	return x * x * (3 - 2*x)
 }
 
-func decimateLowPass(samples []float64, sampleRate int, cutoffHz float64, step int) []float64 {
+func decimateLowPass(samples []float64, sampleRate int, cutoffHz float64, step, from, to int) []float64 {
 	half := int(2 * float64(sampleRate) / cutoffHz)
 	kernel := make([]float64, 2*half+1)
 	for i := range kernel {
@@ -67,11 +82,15 @@ func decimateLowPass(samples []float64, sampleRate int, cutoffHz float64, step i
 		kernel[i] *= 0.5 + 0.5*math.Cos(math.Pi*float64(i-half)/float64(half+1))
 	}
 	result := make([]float64, (len(samples)+step-1)/step)
-	for i := range result {
+	for i := max(0, from); i < min(len(result), to); i++ {
 		start := i*step - half
-		for k := max(0, -start); k < min(len(kernel), len(samples)-start); k++ {
-			result[i] += kernel[k] * samples[start+k]
+		first := max(0, -start)
+		taps := kernel[first:min(len(kernel), len(samples)-start)]
+		input, sum := samples[start+first:][:len(taps)], 0.0
+		for k, tap := range taps {
+			sum += tap * input[k]
 		}
+		result[i] = sum
 	}
 	return result
 }

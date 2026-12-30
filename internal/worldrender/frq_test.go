@@ -45,7 +45,7 @@ func TestReadAndSampleWorldFRQ(t *testing.T) {
 }
 
 func TestWorldAutoGainUsesWholeSourceForUnvoicedSegment(t *testing.T) {
-	gain := worldAutoGain([]float64{0.1, -0.1}, []float64{0.8, -0.8}, []float64{0, 0})
+	gain := worldAutoGain([]float64{0.1, -0.1}, 0.8, []float64{0, 0})
 	if gain >= 1 {
 		t.Fatalf("unvoiced auto gain = %f, want less than 1", gain)
 	}

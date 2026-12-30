@@ -5,10 +5,12 @@ import (
 	"errors"
 	"math"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
 type fakeWorldEngine struct {
+	mu           sync.Mutex
 	analyzeCalls int
 	synthCalls   int
 	inputF0Lens  []int
@@ -16,23 +18,27 @@ type fakeWorldEngine struct {
 
 func (e *fakeWorldEngine) Close() error { return nil }
 
-func (e *fakeWorldEngine) Analyze(samples []float64, rate int, f0 []float64) (worldFeatures, error) {
-	e.analyzeCalls++
-	e.inputF0Lens = append(e.inputF0Lens, len(f0))
-	hop := int(math.Round(worldFramePeriodMS * float64(rate) / 1000))
-	frames := len(samples)/hop + 1
-	const fftSize = 16
-	bins := fftSize/2 + 1
-	features := worldFeatures{Frames: frames, FFTSize: fftSize,
-		F0: make([]float64, frames), Spectrum: make([]float64, frames*bins), Aperiodicity: make([]float64, frames*bins)}
-	for frame := 0; frame < frames; frame++ {
-		features.F0[frame] = 200
-		for bin := 0; bin < bins; bin++ {
-			features.Spectrum[frame*bins+bin] = 1
-			features.Aperiodicity[frame*bins+bin] = .1
+func (e *fakeWorldEngine) Analyze(units []worldAnalysisUnit, rate int, options worldAnalysisOptions) ([]worldFeatures, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	results := make([]worldFeatures, len(units))
+	for i, unit := range units {
+		e.analyzeCalls++
+		e.inputF0Lens = append(e.inputF0Lens, len(unit.inputF0))
+		hop := int(math.Round(worldFramePeriodMS * float64(rate) / 1000))
+		features := newWorldFeatures(unit, len(unit.samples)/hop+1, 16, options)
+		for frame := range features.F0 {
+			features.F0[frame] = 200
 		}
+		for index := range features.Spectrum {
+			features.Spectrum[index] = 1
+		}
+		for index := range features.Aperiodicity {
+			features.Aperiodicity[index] = .1
+		}
+		results[i] = features
 	}
-	return features, nil
+	return results, nil
 }
 
 func (e *fakeWorldEngine) Synthesize(features worldFeatures, rate int) ([]float64, error) {

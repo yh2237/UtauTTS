@@ -4,9 +4,8 @@ function createWorldBridge(Module) {
   const FRAME_MS = 10.0;
   const ERROR_SIZE = 512;
   const shapeFn = Module.cwrap("UtauTTSWorldAnalysisShape", "number", ["number", "number", "number"]);
-  const analyzeFlat = Module.cwrap("UtauTTSWorldAnalyzeD4CFlat", "number", [
+  const analyzeUnits = Module.cwrap("UtauTTSWorldAnalyzeUnits", "number", [
     "number", "number", "number", "number", "number", "number", "number",
-    "number", "number", "number", "number", "number",
   ]);
   const synthesizeFlat = Module.cwrap("UtauTTSWorldSynthesizeFlat", "number", [
     "number", "number", "number", "number", "number", "number",
@@ -47,8 +46,27 @@ function createWorldBridge(Module) {
     return slot.ptr;
   }
 
+  function memory() {
+    return Module.wasmMemory ? Module.wasmMemory.buffer : Module.HEAPU8.buffer;
+  }
+
   function viewBytes(ptr, byteLen) {
-    return Module.HEAPU8.subarray(ptr, ptr + byteLen);
+    return new Uint8Array(memory(), ptr, byteLen);
+  }
+
+  function int32View(ptr, count) {
+    return new Int32Array(memory(), ptr, count);
+  }
+
+  function float64View(ptr, count) {
+    return new Float64Array(memory(), ptr, count);
+  }
+
+  function copyIn(array) {
+    if (!array || array.length === 0) return 0;
+    const ptr = Module._malloc(array.byteLength);
+    viewBytes(ptr, array.byteLength).set(new Uint8Array(array.buffer, array.byteOffset, array.byteLength));
+    return ptr;
   }
 
   function fail(errorPtr) {
@@ -71,32 +89,49 @@ function createWorldBridge(Module) {
       if (setThreadsFn) setThreadsFn(n | 0);
     },
 
-    prepareAnalyze(sampleCount, sampleRate, inputF0Count, frameMS = FRAME_MS) {
-      Module.HEAP32[shapePtr >> 2] = sampleCount;
-      Module.HEAP32[(shapePtr >> 2) + 1] = sampleRate;
-      Module.HEAPF64[(shapePtr >> 3) + 1] = frameMS;
-      if (!shapeFn(shapePtr, errorPtr, ERROR_SIZE)) return fail(errorPtr);
-      let frames = Module.HEAP32[(shapePtr >> 2) + 4];
-      const fftSize = Module.HEAP32[(shapePtr >> 2) + 5];
-      const bins = (fftSize >> 1) + 1;
-      const useInput = inputF0Count >= 2;
-      if (useInput) frames = inputF0Count;
-
-      const samplesPtr = ensureBuf("a_samples", sampleCount * 8);
-      const inputPtr = useInput ? ensureBuf("a_input", inputF0Count * 8) : 0;
+    prepareAnalyze(countsBytes, sampleRate, frameMS = FRAME_MS) {
+      const counts = new Int32Array(countsBytes.slice().buffer);
+      const units = [];
+      let samples = 0, frames = 0, spectra = 0, fftSize = 0;
+      for (let i = 0; i < counts.length; i += 4) {
+        const unit = { sampleCount: counts[i], inputCount: counts[i + 1] >= 2 ? counts[i + 1] : 0, first: counts[i + 2], count: counts[i + 3] };
+        int32View(shapePtr, 2).set([unit.sampleCount, sampleRate]);
+        float64View(shapePtr + 8, 1)[0] = frameMS;
+        if (!shapeFn(shapePtr, errorPtr, ERROR_SIZE)) return fail(errorPtr);
+        const [frameCount, unitFFTSize] = int32View(shapePtr + 16, 2);
+        unit.frames = unit.inputCount || frameCount;
+        unit.count = unit.count || unit.frames - unit.first;
+        fftSize = unitFFTSize;
+        Object.assign(unit, { sample: samples, frame: frames, spectrum: spectra });
+        samples += unit.sampleCount;
+        frames += unit.frames;
+        spectra += unit.count;
+        units.push(unit);
+      }
+      const rowBytes = ((fftSize >> 1) + 1) * 8;
+      const unitsPtr = ensureBuf("a_units", units.length * 36);
+      const framesPtr = ensureBuf("a_frames", units.length * 4);
+      const samplesPtr = ensureBuf("a_samples", samples * 8);
+      const inputPtr = ensureBuf("a_input", frames * 8);
       const f0Ptr = ensureBuf("a_f0", frames * 8);
-      const spectrumPtr = ensureBuf("a_spec", frames * bins * 8);
-      const apPtr = ensureBuf("a_ap", frames * bins * 8);
-      pendingAnalyze = {
-        sampleCount, sampleRate, inputF0Count: useInput ? inputF0Count : 0, frameMS,
-        frames, fftSize, bins, samplesPtr, inputPtr, f0Ptr, spectrumPtr, apPtr,
-      };
+      const spectrumPtr = ensureBuf("a_spec", spectra * rowBytes);
+      const apPtr = ensureBuf("a_ap", spectra * rowBytes);
+      const unitFrames = int32View(framesPtr, units.length), requests = int32View(unitsPtr, units.length * 9);
+      units.forEach((unit, i) => {
+        unitFrames[i] = unit.frames;
+        requests.set([
+          samplesPtr + unit.sample * 8, unit.inputCount ? inputPtr + unit.frame * 8 : 0, f0Ptr + unit.frame * 8,
+          spectrumPtr + unit.spectrum * rowBytes, apPtr + unit.spectrum * rowBytes,
+          unit.sampleCount, unit.inputCount, unit.first, unit.count,
+        ], i * 9);
+      });
+      pendingAnalyze = { count: units.length, unitsPtr, sampleRate, frameMS, frames, spectrumBytes: spectra * rowBytes, f0Ptr, spectrumPtr, apPtr };
       return {
         ok: true,
-        frames,
         fftSize,
-        samplesBytes: viewBytes(samplesPtr, sampleCount * 8),
-        inputF0Bytes: useInput ? viewBytes(inputPtr, inputF0Count * 8) : null,
+        framesBytes: viewBytes(framesPtr, units.length * 4),
+        samplesBytes: viewBytes(samplesPtr, samples * 8),
+        inputF0Bytes: viewBytes(inputPtr, frames * 8),
       };
     },
 
@@ -104,19 +139,12 @@ function createWorldBridge(Module) {
       const p = pendingAnalyze;
       pendingAnalyze = null;
       if (!p) return { ok: false, error: "WORLD analyze not prepared" };
-      const ok = analyzeFlat(
-        p.samplesPtr, p.sampleCount, p.sampleRate, p.frameMS,
-        p.inputPtr, p.inputF0Count, d4cThreshold,
-        p.f0Ptr, p.spectrumPtr, p.apPtr, errorPtr, ERROR_SIZE
-      );
-      if (!ok) return fail(errorPtr);
+      if (!analyzeUnits(p.unitsPtr, p.count, p.sampleRate, p.frameMS, d4cThreshold, errorPtr, ERROR_SIZE)) return fail(errorPtr);
       return {
         ok: true,
-        frames: p.frames,
-        fftSize: p.fftSize,
         f0Bytes: viewBytes(p.f0Ptr, p.frames * 8),
-        spectrumBytes: viewBytes(p.spectrumPtr, p.frames * p.bins * 8),
-        apBytes: viewBytes(p.apPtr, p.frames * p.bins * 8),
+        spectrumBytes: viewBytes(p.spectrumPtr, p.spectrumBytes),
+        apBytes: viewBytes(p.apPtr, p.spectrumBytes),
       };
     },
 
@@ -157,24 +185,17 @@ function createWorldBridge(Module) {
     tcnCreate(hidden, inputs, kernel, dilations, inW, inB, blockW, blockB, normG, normB, out1Dim, out1W, out1B, out2Dim, out2W, out2B) {
       if (!tcnCreateFn) return 0;
       const numBlocks = dilations.length;
-      const allocCopy = (arr, isInt) => {
-        if (!arr || arr.length === 0) return 0;
-        const ptr = Module._malloc(arr.byteLength);
-        if (isInt) Module.HEAP32.set(arr, ptr >> 2);
-        else Module.HEAPU8.set(new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength), ptr);
-        return ptr;
-      };
-      const dilPtr = allocCopy(Int32Array.from(dilations), true);
-      const inWPtr = allocCopy(inW, false);
-      const inBPtr = allocCopy(inB, false);
-      const blkWPtr = allocCopy(blockW, false);
-      const blkBPtr = allocCopy(blockB, false);
-      const ngPtr = allocCopy(normG, false);
-      const nbPtr = allocCopy(normB, false);
-      const o1WPtr = allocCopy(out1W, false);
-      const o1BPtr = allocCopy(out1B, false);
-      const o2WPtr = out2Dim > 0 ? allocCopy(out2W, false) : 0;
-      const o2BPtr = out2Dim > 0 ? allocCopy(out2B, false) : 0;
+      const dilPtr = copyIn(Int32Array.from(dilations));
+      const inWPtr = copyIn(inW);
+      const inBPtr = copyIn(inB);
+      const blkWPtr = copyIn(blockW);
+      const blkBPtr = copyIn(blockB);
+      const ngPtr = copyIn(normG);
+      const nbPtr = copyIn(normB);
+      const o1WPtr = copyIn(out1W);
+      const o1BPtr = copyIn(out1B);
+      const o2WPtr = out2Dim > 0 ? copyIn(out2W) : 0;
+      const o2BPtr = out2Dim > 0 ? copyIn(out2B) : 0;
       try {
         return tcnCreateFn(
           hidden, inputs, kernel, numBlocks, dilPtr,
@@ -242,17 +263,10 @@ function createWorldBridge(Module) {
 
     frameTCNCreate(hiddens, dilations, weights, biases) {
       if (!frameTCNCreateFn) return 0;
-      const allocCopy = (arr, isInt) => {
-        if (!arr || arr.length === 0) return 0;
-        const ptr = Module._malloc(arr.byteLength);
-        if (isInt) Module.HEAP32.set(arr, ptr >> 2);
-        else Module.HEAPU8.set(new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength), ptr);
-        return ptr;
-      };
-      const hPtr = allocCopy(hiddens, true);
-      const dPtr = allocCopy(dilations, true);
-      const wPtr = allocCopy(weights, false);
-      const bPtr = allocCopy(biases, false);
+      const hPtr = copyIn(hiddens);
+      const dPtr = copyIn(dilations);
+      const wPtr = copyIn(weights);
+      const bPtr = copyIn(biases);
       try {
         return frameTCNCreateFn(hiddens.length, hPtr, dPtr, wPtr, bPtr);
       } finally {
@@ -278,36 +292,17 @@ function createWorldBridge(Module) {
       return { ok: true, outBytes: viewBytes(p.outPtr, p.bytes) };
     },
 
-    analyze(samples, sampleRate, inputF0, frameMS = FRAME_MS, d4cThreshold = 0) {
-      const useInput = inputF0 && inputF0.length >= 2;
-      const prep = this.prepareAnalyze(samples.length, sampleRate, useInput ? inputF0.length : 0, frameMS);
-      if (!prep.ok) return prep;
-      Module.HEAPF64.set(samples, prep.samplesBytes.byteOffset >> 3);
-      if (useInput) Module.HEAPF64.set(inputF0, prep.inputF0Bytes.byteOffset >> 3);
-      const res = this.execAnalyze(d4cThreshold);
-      if (!res.ok) return res;
-      const bins = (res.fftSize >> 1) + 1;
-      return {
-        ok: true,
-        frames: res.frames,
-        fftSize: res.fftSize,
-        f0: Module.HEAPF64.slice(res.f0Bytes.byteOffset >> 3, (res.f0Bytes.byteOffset >> 3) + res.frames),
-        spectrum: Module.HEAPF64.slice(res.spectrumBytes.byteOffset >> 3, (res.spectrumBytes.byteOffset >> 3) + res.frames * bins),
-        aperiodicity: Module.HEAPF64.slice(res.apBytes.byteOffset >> 3, (res.apBytes.byteOffset >> 3) + res.frames * bins),
-      };
-    },
-
     synthesize(f0, spectrum, aperiodicity, frames, fftSize, sampleRate, frameMS = FRAME_MS) {
       const prep = this.prepareSynthesize(frames, fftSize, sampleRate, frameMS);
       if (!prep.ok) return prep;
-      Module.HEAPF64.set(f0, prep.f0Bytes.byteOffset >> 3);
-      Module.HEAPF64.set(spectrum, prep.spectrumBytes.byteOffset >> 3);
-      Module.HEAPF64.set(aperiodicity, prep.apBytes.byteOffset >> 3);
+      float64View(prep.f0Bytes.byteOffset, f0.length).set(f0);
+      float64View(prep.spectrumBytes.byteOffset, spectrum.length).set(spectrum);
+      float64View(prep.apBytes.byteOffset, aperiodicity.length).set(aperiodicity);
       const res = this.execSynthesize();
       if (!res.ok) return res;
       return {
         ok: true,
-        samples: Module.HEAPF64.slice(res.samplesBytes.byteOffset >> 3, (res.samplesBytes.byteOffset >> 3) + res.length),
+        samples: float64View(res.samplesBytes.byteOffset, res.length).slice(),
       };
     },
   };

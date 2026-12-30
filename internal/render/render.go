@@ -27,19 +27,19 @@ func Render(synthesisPlan *plan.Plan, cfg Config) (*Result, error) {
 	return base.RenderPlan(renderer, synthesisPlan, cfg)
 }
 
-func MeasureEnvelope(synthesisPlan *plan.Plan, cfg Config) (spectralenvelope.Track, error) {
+func MeasureEnvelopes(plans []*plan.Plan, cfg Config) ([]spectralenvelope.Track, error) {
 	cfg, err := normalizeConfig(cfg)
 	if err != nil {
-		return spectralenvelope.Track{}, err
+		return nil, err
 	}
 	if base.TestRenderer != nil {
-		return spectralenvelope.Track{}, errors.New("the test renderer has no spectral envelopes")
+		return nil, errors.New("the test renderer has no spectral envelopes")
 	}
 	renderer, err := registryOf(cfg).Lookup(cfg.Renderer)
 	if err != nil {
-		return spectralenvelope.Track{}, err
+		return nil, err
 	}
-	return base.MeasureEnvelope(renderer, synthesisPlan, cfg)
+	return base.MeasureEnvelopes(renderer, plans, cfg)
 }
 
 func normalizeConfig(cfg Config) (Config, error) {

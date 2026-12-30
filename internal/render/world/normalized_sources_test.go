@@ -15,17 +15,18 @@ func TestNormalizeWorldSourcesWritesOncePerSource(t *testing.T) {
 	if err := wavfile.Write(source, &wav.PCM{SampleRate: 16000, Channels: 1, Data: make([]int16, 1600)}); err != nil {
 		t.Fatal(err)
 	}
-	output := t.TempDir()
+	var sources resampledSources
+	defer sources.remove()
 	cache := base.NewSourceCache()
 	phrase := &base.WorldPhrase{RenderPhrase: &base.RenderPhrase{
 		Phones: []base.RenderPhone{{Path: source}, {Path: source}, {Path: "missing", Silent: true}}},
 		Cache: &cache, SampleRate: 44100,
 	}
-	normalized, err := normalizeWorldSources(phrase, output)
+	normalized, err := sources.normalize(phrase)
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := os.ReadDir(output)
+	files, err := os.ReadDir(sources.directory)
 	if err != nil || len(files) != 1 || len(normalized) != 1 {
 		t.Fatalf("files=%v, normalized=%v, err=%v", files, normalized, err)
 	}
@@ -34,7 +35,7 @@ func TestNormalizeWorldSourcesWritesOncePerSource(t *testing.T) {
 		t.Fatalf("pcm=%v, err=%v", pcm, err)
 	}
 	phrase.SampleRate = 16000
-	unchanged, err := normalizeWorldSources(phrase, t.TempDir())
+	unchanged, err := sources.normalize(phrase)
 	if err != nil || len(unchanged) != 0 {
 		t.Fatalf("same-rate sources=%v, err=%v", unchanged, err)
 	}

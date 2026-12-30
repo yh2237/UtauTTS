@@ -1,9 +1,17 @@
 #include "world_engine.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <exception>
+#include <numeric>
+#include <string>
 #include <vector>
+
+#ifdef __EMSCRIPTEN_PTHREADS__
+#include <system_error>
+#include <thread>
+#endif
 
 #include "world/cheaptrick.h"
 #include "world/common.h"
@@ -26,6 +34,75 @@ int synthesis_length(int frames, int sample_rate, double frame_period_ms) {
   if (frames < 2 || sample_rate <= 0 || frame_period_ms <= 0.0) return 0;
   return static_cast<int>((frames - 1) * frame_period_ms / 1000.0 *
                           sample_rate) + 1;
+}
+
+int unit_frames(const double* input_f0, int input_f0_count,
+                const UtauTTSWorldAnalysisShapeRequest& shape) {
+  return input_f0 != nullptr && input_f0_count >= 2 ? input_f0_count
+                                                    : shape.frame_count;
+}
+
+int analyze_unit(const UtauTTSWorldUnit& unit, int sample_rate,
+                 double frame_period_ms, double d4c_threshold, char* error,
+                 int error_capacity) {
+  UtauTTSWorldAnalysisShapeRequest shape{unit.sample_count, sample_rate,
+                                         frame_period_ms, 0, 0};
+  if (!UtauTTSWorldAnalysisShape(&shape, error, error_capacity)) return 0;
+  const int frame_count =
+      unit_frames(unit.input_f0, unit.input_f0_count, shape);
+  if (unit.samples == nullptr || unit.f0 == nullptr ||
+      unit.spectrum == nullptr || unit.aperiodicity == nullptr ||
+      unit.first_frame < 0 || unit.spectrum_frames < 0 ||
+      unit.spectrum_frames > frame_count - unit.first_frame) {
+    return fail("invalid WORLD analysis buffers", error, error_capacity);
+  }
+  try {
+    std::vector<double> time_axis(static_cast<size_t>(frame_count));
+    for (int frame = 0; frame < frame_count; ++frame) {
+      time_axis[frame] = frame * frame_period_ms / 1000.0;
+    }
+    if (unit.input_f0 != nullptr && unit.input_f0_count == frame_count) {
+      std::copy(unit.input_f0, unit.input_f0 + frame_count, unit.f0);
+    } else {
+      HarvestOption harvest{};
+      InitializeHarvestOption(&harvest);
+      harvest.frame_period = frame_period_ms;
+      harvest.f0_floor = kF0Floor;
+      harvest.f0_ceil = kF0Ceil;
+      Harvest(unit.samples, unit.sample_count, sample_rate, &harvest,
+              time_axis.data(), unit.f0);
+    }
+    const int frames = unit.spectrum_frames;
+    if (frames == 0) return 1;
+
+    const size_t bins = static_cast<size_t>(shape.fft_size / 2 + 1);
+    const double* times = time_axis.data() + unit.first_frame;
+    const double* f0 = unit.f0 + unit.first_frame;
+    std::vector<double*> rows(static_cast<size_t>(frames));
+    const auto rows_of = [&](double* values) {
+      for (size_t frame = 0; frame < rows.size(); ++frame)
+        rows[frame] = values + frame * bins;
+      return rows.data();
+    };
+
+    CheapTrickOption cheaptrick{};
+    InitializeCheapTrickOption(sample_rate, &cheaptrick);
+    cheaptrick.f0_floor = kF0Floor;
+    cheaptrick.fft_size = shape.fft_size;
+    CheapTrick(unit.samples, unit.sample_count, sample_rate, times, f0, frames,
+               &cheaptrick, rows_of(unit.spectrum));
+
+    D4COption d4c{};
+    InitializeD4COption(&d4c);
+    d4c.threshold = d4c_threshold;
+    D4C(unit.samples, unit.sample_count, sample_rate, times, f0, frames,
+        shape.fft_size, &d4c, rows_of(unit.aperiodicity));
+    return 1;
+  } catch (const std::exception& exception) {
+    return fail(exception.what(), error, error_capacity);
+  } catch (...) {
+    return fail("unknown WORLD analysis error", error, error_capacity);
+  }
 }
 }
 
@@ -76,73 +153,64 @@ int UtauTTSWorldF0(const double* samples, int count, int rate, double frame_ms,
 
 int UtauTTSWorldAnalyze(const UtauTTSWorldAnalysisRequest* request,
                         char* error, int error_capacity) {
-  return UtauTTSWorldAnalyzeD4C(request, 0, error, error_capacity);
-}
-
-int UtauTTSWorldAnalyzeD4C(const UtauTTSWorldAnalysisRequest* request,
-                           double d4c_threshold, char* error,
-                           int error_capacity) {
-  if (request == nullptr || request->samples == nullptr ||
-      request->f0 == nullptr || request->spectrum == nullptr ||
-      request->aperiodicity == nullptr) {
-    return fail("invalid WORLD analysis buffers", error, error_capacity);
+  if (request == nullptr) {
+    return fail("invalid WORLD analysis request", error, error_capacity);
   }
   UtauTTSWorldAnalysisShapeRequest shape{
       request->sample_count, request->sample_rate, request->frame_period_ms, 0,
       0};
   if (!UtauTTSWorldAnalysisShape(&shape, error, error_capacity)) return 0;
-  try {
-    HarvestOption harvest{};
-    InitializeHarvestOption(&harvest);
-    harvest.frame_period = request->frame_period_ms;
-    harvest.f0_floor = kF0Floor;
-    harvest.f0_ceil = kF0Ceil;
-    const int frame_count = request->input_f0 != nullptr &&
-                                    request->input_f0_count >= 2
-                                ? request->input_f0_count
-                                : shape.frame_count;
-    std::vector<double> time_axis(static_cast<size_t>(frame_count));
-    for (int frame = 0; frame < frame_count; ++frame) {
-      time_axis[frame] = frame * request->frame_period_ms / 1000.0;
-    }
-    if (request->input_f0 != nullptr && request->input_f0_count == frame_count) {
-      std::copy(request->input_f0, request->input_f0 + frame_count,
-                request->f0);
-    } else {
-      Harvest(request->samples, request->sample_count, request->sample_rate,
-              &harvest, time_axis.data(), request->f0);
-    }
+  const UtauTTSWorldUnit unit{
+      request->samples, request->input_f0, request->f0, request->spectrum,
+      request->aperiodicity, request->sample_count, request->input_f0_count, 0,
+      unit_frames(request->input_f0, request->input_f0_count, shape)};
+  return UtauTTSWorldAnalyzeUnits(&unit, 1, request->sample_rate,
+                                  request->frame_period_ms, 0, error,
+                                  error_capacity);
+}
 
-    const int bins = shape.fft_size / 2 + 1;
-    std::vector<double*> spectrum_rows(static_cast<size_t>(frame_count));
-    std::vector<double*> aperiodicity_rows(
-        static_cast<size_t>(frame_count));
-    for (int frame = 0; frame < frame_count; ++frame) {
-      spectrum_rows[frame] =
-          request->spectrum + static_cast<size_t>(frame) * bins;
-      aperiodicity_rows[frame] =
-          request->aperiodicity + static_cast<size_t>(frame) * bins;
-    }
-
-    CheapTrickOption cheaptrick{};
-    InitializeCheapTrickOption(request->sample_rate, &cheaptrick);
-    cheaptrick.f0_floor = kF0Floor;
-    cheaptrick.fft_size = shape.fft_size;
-    CheapTrick(request->samples, request->sample_count, request->sample_rate,
-               time_axis.data(), request->f0, frame_count, &cheaptrick,
-               spectrum_rows.data());
-    D4COption d4c{};
-    InitializeD4COption(&d4c);
-    d4c.threshold = d4c_threshold;
-    D4C(request->samples, request->sample_count, request->sample_rate,
-        time_axis.data(), request->f0, frame_count, shape.fft_size, &d4c,
-        aperiodicity_rows.data());
-    return 1;
-  } catch (const std::exception& exception) {
-    return fail(exception.what(), error, error_capacity);
-  } catch (...) {
-    return fail("unknown WORLD analysis error", error, error_capacity);
+int UtauTTSWorldAnalyzeUnits(const UtauTTSWorldUnit* units, int count,
+                             int sample_rate, double frame_period_ms,
+                             double d4c_threshold, char* error,
+                             int error_capacity) {
+  if (units == nullptr || count <= 0) {
+    return fail("invalid WORLD analysis units", error, error_capacity);
   }
+  std::vector<int> order(static_cast<size_t>(count));
+  std::iota(order.begin(), order.end(), 0);
+  const auto cost = [&](int i) {
+    return units[i].input_f0 == nullptr ? units[i].sample_count : 0;
+  };
+  std::stable_sort(order.begin(), order.end(),
+                   [&](int a, int b) { return cost(a) > cost(b); });
+  std::atomic<int> next(0);
+  std::vector<std::string> errors(static_cast<size_t>(count));
+  auto work = [&]() {
+    for (int i = next++; i < count; i = next++) {
+      const size_t index = static_cast<size_t>(order[i]);
+      char message[256] = {};
+      if (!analyze_unit(units[index], sample_rate, frame_period_ms,
+                        d4c_threshold, message, sizeof(message))) {
+        errors[index] = message;
+      }
+    }
+  };
+#ifdef __EMSCRIPTEN_PTHREADS__
+  std::vector<std::thread> helpers;
+  try {
+    for (int worker = 1; worker < std::min(WorldMaxThreads(), count); ++worker)
+      helpers.emplace_back(work);
+  } catch (const std::system_error&) {
+  }
+#endif
+  work();
+#ifdef __EMSCRIPTEN_PTHREADS__
+  for (std::thread& helper : helpers) helper.join();
+#endif
+  for (const std::string& message : errors) {
+    if (!message.empty()) return fail(message.c_str(), error, error_capacity);
+  }
+  return 1;
 }
 
 int UtauTTSWorldSynthesize(const UtauTTSWorldSynthesisRequest* request,
@@ -182,41 +250,6 @@ int UtauTTSWorldSynthesize(const UtauTTSWorldSynthesisRequest* request,
   } catch (...) {
     return fail("unknown WORLD synthesis error", error, error_capacity);
   }
-}
-
-int UtauTTSWorldAnalyzeFlat(const double* samples, int sample_count,
-                            int sample_rate, double frame_period_ms,
-                            const double* input_f0, int input_f0_count,
-                            double* f0, double* spectrum, double* aperiodicity,
-                            char* error, int error_capacity) {
-  UtauTTSWorldAnalysisRequest request{samples,
-                                      sample_count,
-                                      sample_rate,
-                                      frame_period_ms,
-                                      input_f0,
-                                      input_f0_count,
-                                      f0,
-                                      spectrum,
-                                      aperiodicity};
-  return UtauTTSWorldAnalyze(&request, error, error_capacity);
-}
-
-int UtauTTSWorldAnalyzeD4CFlat(const double* samples, int sample_count,
-                               int sample_rate, double frame_period_ms,
-                               const double* input_f0, int input_f0_count,
-                               double d4c_threshold, double* f0,
-                               double* spectrum, double* aperiodicity,
-                               char* error, int error_capacity) {
-  UtauTTSWorldAnalysisRequest request{samples,
-                                      sample_count,
-                                      sample_rate,
-                                      frame_period_ms,
-                                      input_f0,
-                                      input_f0_count,
-                                      f0,
-                                      spectrum,
-                                      aperiodicity};
-  return UtauTTSWorldAnalyzeD4C(&request, d4c_threshold, error, error_capacity);
 }
 
 int UtauTTSWorldSynthesizeFlat(const double* f0, int frame_count,

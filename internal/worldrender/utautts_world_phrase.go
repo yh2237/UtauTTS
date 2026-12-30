@@ -11,8 +11,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/yh2237/UtauTTS/internal/acoustic"
 	"github.com/yh2237/UtauTTS/internal/lifecycle"
 	"github.com/yh2237/UtauTTS/internal/pan"
+	"github.com/yh2237/UtauTTS/internal/sourceaudio"
 	"github.com/yh2237/UtauTTS/internal/spectralenvelope"
 )
 
@@ -34,15 +36,29 @@ type worldMixUnit struct {
 	right2  float64
 }
 
+type worldUnitRef struct{ phrase, unit int }
+
 type worldAnalysisJob struct {
-	key     string
-	item    Unit
-	indexes []int
+	key        string
+	item       Unit
+	sampleRate int
+	refs       []worldUnitRef
+	entry      cachedWorldUnit
+	err        error
 }
 
-type worldAnalysisResult struct {
-	entry cachedWorldUnit
-	err   error
+type worldAnalysis struct {
+	ctx          context.Context
+	engine       worldEngine
+	inputs       []phraseInput
+	envelopeOnly bool
+}
+
+type worldUnitCut struct {
+	unit         worldAnalysisUnit
+	sourcePeak   float64
+	left, length int
+	first, count int
 }
 
 // worldPhraseStageはbridge内の処理段。名前はプロファイルに使う。
@@ -67,8 +83,10 @@ type worldPhrasePipeline struct {
 }
 
 var (
-	worldFeatureStages = []worldPhraseStage{
+	worldAnalysisStages = []worldPhraseStage{
 		{"analysis", (*worldPhrasePipeline).analyze},
+	}
+	worldFeatureStages = []worldPhraseStage{
 		{"mix", (*worldPhrasePipeline).mix},
 		{"joins", (*worldPhrasePipeline).join},
 		{"warp", (*worldPhrasePipeline).warp},
@@ -81,28 +99,35 @@ var (
 	}
 )
 
-func runWorldPhrase(ctx context.Context, engine worldEngine, input phraseInput, cache *worldFeatureCache, stages ...[]worldPhraseStage) (*worldPhrasePipeline, error) {
+func newWorldPhrasePipeline(ctx context.Context, engine worldEngine, input phraseInput) (*worldPhrasePipeline, error) {
 	if len(input.F0Curve) < 2 {
 		return nil, fmt.Errorf("WORLD phrase has no frames")
 	}
-	pipeline := &worldPhrasePipeline{ctx: ctx, engine: engine, cache: cache, input: input, report: map[int]SpeechResult{}, timings: map[string]float64{}}
+	return &worldPhrasePipeline{ctx: ctx, engine: engine, input: input, report: map[int]SpeechResult{}, timings: map[string]float64{}}, nil
+}
+
+func (p *worldPhrasePipeline) run(stages ...[]worldPhraseStage) error {
 	for _, stage := range slices.Concat(stages...) {
-		if err := lifecycle.Err(ctx); err != nil {
-			return nil, err
+		if err := lifecycle.Err(p.ctx); err != nil {
+			return err
 		}
 		started := time.Now()
-		if err := stage.run(pipeline); err != nil {
-			return nil, fmt.Errorf("WORLD %s: %w", stage.name, err)
+		if err := stage.run(p); err != nil {
+			return fmt.Errorf("WORLD %s: %w", stage.name, err)
 		}
-		pipeline.timings[stage.name] = float64(time.Since(started).Microseconds()) / 1000
+		p.timings[stage.name] = float64(time.Since(started).Microseconds()) / 1000
 	}
-	return pipeline, nil
+	return nil
 }
 
 func renderUtauTTSWorldPhrase(ctx context.Context, engine worldEngine, input phraseInput, cache *worldFeatureCache) (worldAudio, []SpeechResult, error) {
 	started := time.Now()
-	pipeline, err := runWorldPhrase(ctx, engine, input, cache, worldFeatureStages, worldAudioStages)
+	pipeline, err := newWorldPhrasePipeline(ctx, engine, input)
 	if err != nil {
+		return worldAudio{}, nil, err
+	}
+	pipeline.cache = cache
+	if err := pipeline.run(worldAnalysisStages, worldFeatureStages, worldAudioStages); err != nil {
 		return worldAudio{}, nil, err
 	}
 	results := pipeline.publish()
@@ -112,19 +137,41 @@ func renderUtauTTSWorldPhrase(ctx context.Context, engine worldEngine, input phr
 	return pipeline.output(), results, nil
 }
 
-func measureWorldEnvelope(ctx context.Context, engine worldEngine, input phraseInput) (spectralenvelope.Track, error) {
-	pipeline, err := runWorldPhrase(ctx, engine, input, nil, worldFeatureStages)
-	if err != nil {
-		return spectralenvelope.Track{}, err
+func measureWorldEnvelopes(ctx context.Context, engine worldEngine, inputs []phraseInput) ([]spectralenvelope.Track, error) {
+	pipelines := make([]*worldPhrasePipeline, len(inputs))
+	for i, input := range inputs {
+		pipeline, err := newWorldPhrasePipeline(ctx, engine, input)
+		if err != nil {
+			return nil, err
+		}
+		pipelines[i] = pipeline
 	}
-	return envelopeTrack(input.levels, input.SampleRate, &pipeline.features), nil
+	prepared, err := worldAnalysis{ctx: ctx, engine: engine, inputs: inputs, envelopeOnly: true}.prepare(nil)
+	if err != nil {
+		return nil, fmt.Errorf("WORLD analysis: %w", err)
+	}
+	tracks := make([]spectralenvelope.Track, len(inputs))
+	for i, pipeline := range pipelines {
+		if err := pipeline.use(prepared[i]); err != nil {
+			return nil, fmt.Errorf("WORLD analysis: %w", err)
+		}
+		if err := pipeline.run(worldFeatureStages); err != nil {
+			return nil, err
+		}
+		tracks[i] = envelopeTrack(inputs[i].levels, inputs[i].SampleRate, &pipeline.features)
+	}
+	return tracks, nil
 }
 
 func (p *worldPhrasePipeline) analyze() error {
-	prepared, err := prepareWorldUnits(p.ctx, p.engine, p.input, p.cache, worldCPUWorkers(len(p.input.Units)))
+	prepared, err := worldAnalysis{ctx: p.ctx, engine: p.engine, inputs: []phraseInput{p.input}}.prepare(p.cache)
 	if err != nil {
 		return err
 	}
+	return p.use(prepared[0])
+}
+
+func (p *worldPhrasePipeline) use(prepared []preparedWorldUnit) error {
 	p.prepared = prepared
 	for _, item := range prepared {
 		if p.fftSize == 0 {
@@ -277,60 +324,98 @@ func writeWorldProfile(input phraseInput, timings map[string]float64, total time
 	return closeErr
 }
 
-func prepareWorldUnits(ctx context.Context, engine worldEngine, input phraseInput, cache *worldFeatureCache, workers int) ([]preparedWorldUnit, error) {
-	prepared := make([]preparedWorldUnit, len(input.Units))
-	jobs := make([]worldAnalysisJob, 0, len(input.Units))
-	jobByKey := make(map[string]int, len(input.Units))
-	for index, item := range input.Units {
-		key := item.CacheKey
-		if key == "" {
-			key = fmt.Sprintf("%s|%.4f|%.4f|%s", item.Source, item.OffsetMS, item.CutoffMS, item.FRQPath)
-		}
-		entry, found := cache.get(key)
-		if found {
-			prepared[index] = preparedWorldUnit{cached: entry}
-			continue
-		}
-		if jobIndex, exists := jobByKey[key]; exists {
-			jobs[jobIndex].indexes = append(jobs[jobIndex].indexes, index)
-			continue
-		}
-		jobByKey[key] = len(jobs)
-		jobs = append(jobs, worldAnalysisJob{key: key, item: item, indexes: []int{index}})
-	}
-	results := make([]worldAnalysisResult, len(jobs))
-	parallelWorldWork(len(jobs), workers, func(jobIndex int) {
-		job := jobs[jobIndex]
-		if err := lifecycle.Err(ctx); err != nil {
-			results[jobIndex] = worldAnalysisResult{err: err}
-			return
-		}
-		sampleRate, samples, err := readPCM16(job.item.Source)
-		if err != nil {
-			err = fmt.Errorf("read WORLD unit %q: %w", job.item.Source, err)
-		} else if sampleRate != input.SampleRate {
-			err = fmt.Errorf("WORLD unit sample rate is %d, expected %d", sampleRate, input.SampleRate)
-		}
-		var entry cachedWorldUnit
-		if err == nil {
-			entry, err = analyzeWorldUnit(engine, job.item, samples, sampleRate)
-			if err != nil {
-				err = fmt.Errorf("analyze WORLD unit %q: %w", job.item.Source, err)
+func (a worldAnalysis) prepare(cache *worldFeatureCache) ([][]preparedWorldUnit, error) {
+	prepared := make([][]preparedWorldUnit, len(a.inputs))
+	var jobs []worldAnalysisJob
+	jobByKey := make(map[string]int)
+	for phrase, input := range a.inputs {
+		prepared[phrase] = make([]preparedWorldUnit, len(input.Units))
+		for unit, item := range input.Units {
+			key := item.CacheKey
+			if key == "" {
+				key = fmt.Sprintf("%s|%.4f|%.4f|%s", item.Source, item.OffsetMS, item.CutoffMS, item.FRQPath)
 			}
+			if entry, found := cache.get(key); found {
+				prepared[phrase][unit] = preparedWorldUnit{cached: entry}
+				continue
+			}
+			ref := worldUnitRef{phrase, unit}
+			if job, exists := jobByKey[key]; exists {
+				jobs[job].refs = append(jobs[job].refs, ref)
+				continue
+			}
+			jobByKey[key] = len(jobs)
+			jobs = append(jobs, worldAnalysisJob{key: key, item: item, sampleRate: input.SampleRate, refs: []worldUnitRef{ref}})
 		}
-		results[jobIndex] = worldAnalysisResult{entry: entry, err: err}
-	})
-	for jobIndex, result := range results {
-		if result.err != nil {
-			return nil, result.err
+	}
+	if workers := worldCPUWorkers(len(jobs)); workers == 1 {
+		a.run(jobs)
+	} else {
+		parallelWorldWork(len(jobs), workers, func(index int) { a.run(jobs[index : index+1]) })
+	}
+	for _, job := range jobs {
+		if job.err != nil {
+			return nil, job.err
 		}
-		job := jobs[jobIndex]
-		cache.put(job.key, result.entry)
-		for _, index := range job.indexes {
-			prepared[index] = preparedWorldUnit{cached: result.entry}
+		cache.put(job.key, job.entry)
+		for _, ref := range job.refs {
+			prepared[ref.phrase][ref.unit] = preparedWorldUnit{cached: job.entry}
 		}
 	}
 	return prepared, nil
+}
+
+func (a worldAnalysis) run(jobs []worldAnalysisJob) {
+	options := worldAnalysisOptions{frameMS: worldFramePeriodMS, d4cThreshold: unitD4CThreshold}
+	for len(jobs) > 0 {
+		rate := jobs[0].sampleRate
+		var cuts []worldUnitCut
+		var units []worldAnalysisUnit
+		for samples := 0; len(cuts) < len(jobs) && jobs[len(cuts)].sampleRate == rate && samples < int(worldBatchSeconds*float64(rate)); {
+			job := &jobs[len(cuts)]
+			cut := a.cut(job)
+			if job.err != nil {
+				return
+			}
+			samples += len(cut.unit.samples)
+			cuts, units = append(cuts, cut), append(units, cut.unit)
+		}
+		features, err := a.engine.Analyze(units, rate, options)
+		for i, cut := range cuts {
+			if err == nil {
+				jobs[i].entry, err = cut.finish(features[i], rate)
+			}
+			if err != nil {
+				jobs[i].err = fmt.Errorf("analyze WORLD unit %q: %w", jobs[i].item.Source, err)
+				return
+			}
+		}
+		jobs = jobs[len(cuts):]
+	}
+}
+
+func (a worldAnalysis) cut(job *worldAnalysisJob) worldUnitCut {
+	if job.err = lifecycle.Err(a.ctx); job.err != nil {
+		return worldUnitCut{}
+	}
+	source, err := sourceaudio.Open(job.item.Source)
+	if err != nil {
+		job.err = fmt.Errorf("read WORLD unit %q: %w", job.item.Source, err)
+		return worldUnitCut{}
+	}
+	if rate := source.PCM.SampleRate; rate != job.sampleRate {
+		job.err = fmt.Errorf("WORLD unit sample rate is %d, expected %d", rate, job.sampleRate)
+		return worldUnitCut{}
+	}
+	cut, err := cutWorldUnit(job.item, source)
+	if err != nil {
+		job.err = fmt.Errorf("analyze WORLD unit %q: %w", job.item.Source, err)
+		return worldUnitCut{}
+	}
+	if a.envelopeOnly {
+		cut.keep(a.usedFrames(job.refs, cut.length))
+	}
+	return cut
 }
 
 func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, workers int) worldFeatures {
@@ -393,11 +478,7 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 			}
 			mix := mixUnits[unitIndex]
 			gain2 := mix.gain * mix.gain
-			sourceMS := mapWorldFeatureTimePrepared(item, entry, localMS, mix.speech, mix.retimed)
-			sourceFrame := sourceMS / worldFramePeriodMS
-			left := min(max(0, int(math.Floor(sourceFrame))), entry.features.Frames-1)
-			right := min(left+1, entry.features.Frames-1)
-			fraction := sourceFrame - float64(left)
+			left, right, fraction := worldSourceFrames(item, entry.duration, entry.features.Frames, localMS, mix.speech, mix.retimed)
 			oneMinusF := 1 - fraction
 			voicedFrame := entry.features.F0[left]*oneMinusF+entry.features.F0[right]*fraction > 71
 			effectiveWeight := weight * gain2
@@ -406,7 +487,7 @@ func mixWorldFeatures(input phraseInput, prepared []preparedWorldUnit, fftSize, 
 			if voicedFrame {
 				voicedWeight += effectiveWeight
 			}
-			leftOff, rightOff := left*bins, right*bins
+			leftOff, rightOff := (left-entry.features.First)*bins, (right-entry.features.First)*bins
 			leftSpec := entry.features.Spectrum[leftOff : leftOff+bins]
 			rightSpec := entry.features.Spectrum[rightOff : rightOff+bins]
 			if panned {
@@ -564,14 +645,20 @@ func (item Unit) AmplitudeGain() float64 {
 	return math.Min(1.5, math.Max(0, volume/100*energy))
 }
 
+func worldSourceFrames(item Unit, duration float64, frames int, localMS float64, mapping worldSpeechMap, retimed bool) (left, right int, fraction float64) {
+	sourceFrame := mapWorldFeatureTimePrepared(item, duration, localMS, mapping, retimed) / worldFramePeriodMS
+	left = min(max(0, int(math.Floor(sourceFrame))), frames-1)
+	return left, min(left+1, frames-1), sourceFrame - float64(left)
+}
+
 // 時間写像がある場合は、その中で補正済みのoffset端数を再加算しない。
 func mapWorldFeatureTime(item Unit, entry cachedWorldUnit, localMS float64) float64 {
 	mapping, ok := worldSpeechAnchors(item, entry.duration)
-	return mapWorldFeatureTimePrepared(item, entry, localMS, mapping, ok)
+	return mapWorldFeatureTimePrepared(item, entry.duration, localMS, mapping, ok)
 }
 
-func mapWorldFeatureTimePrepared(item Unit, entry cachedWorldUnit, localMS float64, mapping worldSpeechMap, retimed bool) float64 {
-	sourceMS := mapWorldSourceTimePrepared(item, entry.duration, localMS, mapping, retimed)
+func mapWorldFeatureTimePrepared(item Unit, duration, localMS float64, mapping worldSpeechMap, retimed bool) float64 {
+	sourceMS := mapWorldSourceTimePrepared(item, duration, localMS, mapping, retimed)
 	if item.LegacyMix {
 		return sourceMS
 	}
@@ -620,31 +707,29 @@ func medianWorldGain(prepared []preparedWorldUnit) float64 {
 	return gains[len(gains)/2]
 }
 
-func analyzeWorldUnit(engine worldEngine, item Unit, samples []float64, sampleRate int) (cachedWorldUnit, error) {
+func cutWorldUnit(item Unit, source *sourceaudio.Source) (worldUnitCut, error) {
+	samples, sampleRate := source.Frames(), source.PCM.SampleRate
 	if err := validateWorldSampleRate(sampleRate); err != nil {
-		return cachedWorldUnit{}, err
+		return worldUnitCut{}, err
 	}
 	hopSize := int(math.Round(worldFramePeriodMS * float64(sampleRate) / 1000))
 	if hopSize <= 0 {
-		return cachedWorldUnit{}, fmt.Errorf("WORLD unit sample rate %d is too low", sampleRate)
+		return worldUnitCut{}, fmt.Errorf("WORLD unit sample rate %d is too low", sampleRate)
 	}
-	if len(samples) > maxWorldInt32 {
-		return cachedWorldUnit{}, fmt.Errorf("WORLD unit sample count is out of range: %d", len(samples))
+	if samples > maxWorldInt32 {
+		return worldUnitCut{}, fmt.Errorf("WORLD unit sample count is out of range: %d", samples)
 	}
-	fullFrames := len(samples)/hopSize + 1
+	fullFrames := samples/hopSize + 1
 	startFrame := int(sourceFrameBaseMS(item.OffsetMS) / worldFramePeriodMS)
-	endMS := SourceEndMS(float64(len(samples))*1000/float64(sampleRate), item.OffsetMS, item.CutoffMS)
+	endMS := SourceEndMS(float64(samples)*1000/float64(sampleRate), item.OffsetMS, item.CutoffMS)
 	endFrame := min(fullFrames, int(math.Ceil(endMS/worldFramePeriodMS)))
 	if endFrame <= startFrame || endFrame-startFrame < 2 {
-		return cachedWorldUnit{}, fmt.Errorf("usable source region is too short")
+		return worldUnitCut{}, fmt.Errorf("usable source region is too short")
 	}
 	trimStart := max(0, startFrame-2)
 	trimEnd := min(fullFrames, endFrame+2)
 	trimmed := make([]float64, (trimEnd-trimStart)*hopSize)
-	sampleStart := trimStart * hopSize
-	if sampleStart < len(samples) {
-		copy(trimmed, samples[sampleStart:min(len(samples), trimEnd*hopSize)])
-	}
+	copy(trimmed, source.Mono(min(samples, trimStart*hopSize), min(samples, trimEnd*hopSize)))
 
 	var inputF0 []float64
 	if item.FRQPath != "" {
@@ -653,47 +738,66 @@ func analyzeWorldUnit(engine worldEngine, item Unit, samples []float64, sampleRa
 			inputF0 = append([]float64(nil), fullF0[trimStart:trimEnd]...)
 		}
 	}
-	features, err := engine.Analyze(trimmed, sampleRate, inputF0)
-	if err != nil {
-		return cachedWorldUnit{}, err
-	}
-
-	applyVoicingStrength(trimmed, sampleRate, &features)
-
-	left := startFrame - trimStart
 	length := endFrame - startFrame
-	features, err = sliceWorldFeatures(features, left, length)
+	return worldUnitCut{unit: worldAnalysisUnit{samples: trimmed, inputF0: inputF0}, sourcePeak: source.Peak(), left: startFrame - trimStart, length: length, count: length}, nil
+}
+
+func (cut *worldUnitCut) keep(first, last int) {
+	cut.first, cut.count = first, last-first
+	cut.unit.first, cut.unit.frames = cut.left+first, cut.count
+}
+
+func (cut worldUnitCut) finish(features worldFeatures, sampleRate int) (cachedWorldUnit, error) {
+	applyVoicingStrength(cut.unit.samples, sampleRate, &features)
+
+	features, err := sliceWorldFeatures(features, cut.left, cut.length, cut.first, cut.count)
 	if err != nil {
 		return cachedWorldUnit{}, err
 	}
-	gain := worldAutoGain(trimmed, samples, features.F0)
+	gain := worldAutoGain(cut.unit.samples, cut.sourcePeak, features.F0)
 	for index := range features.Spectrum {
 		features.Spectrum[index] *= gain * gain
 	}
-	return cachedWorldUnit{features: features, duration: float64(length) * worldFramePeriodMS, gain: gain}, nil
+	return cachedWorldUnit{features: features, duration: float64(cut.length) * worldFramePeriodMS, gain: gain}, nil
 }
 
-func sliceWorldFeatures(features worldFeatures, start, length int) (worldFeatures, error) {
-	if start < 0 || length < 2 || start+length > features.Frames {
+func sliceWorldFeatures(features worldFeatures, start, length, first, count int) (worldFeatures, error) {
+	from := start + first - features.First
+	if start < 0 || length < 2 || start+length > features.Frames || from < 0 || from+count > features.spectrumFrames() {
 		return worldFeatures{}, fmt.Errorf("WORLD feature slice is outside analysis: %d+%d > %d", start, length, features.Frames)
 	}
 	bins := features.FFTSize/2 + 1
 	return worldFeatures{
-		Frames: length, FFTSize: features.FFTSize,
+		Frames: length, FFTSize: features.FFTSize, First: first,
 		F0:           append([]float64(nil), features.F0[start:start+length]...),
-		Spectrum:     append([]float64(nil), features.Spectrum[start*bins:(start+length)*bins]...),
-		Aperiodicity: append([]float64(nil), features.Aperiodicity[start*bins:(start+length)*bins]...),
+		Spectrum:     slices.Clip(features.Spectrum[from*bins : (from+count)*bins]),
+		Aperiodicity: slices.Clip(features.Aperiodicity[from*bins : (from+count)*bins]),
 	}, nil
 }
 
-func worldAutoGain(segment, source, f0 []float64) float64 {
-	maxAbs := func(values []float64) float64 {
-		var result float64
-		for _, value := range values {
-			result = math.Max(result, math.Abs(value))
+func (a worldAnalysis) usedFrames(refs []worldUnitRef, length int) (first, last int) {
+	first = length
+	duration := float64(length) * worldFramePeriodMS
+	for _, ref := range refs {
+		input := a.inputs[ref.phrase]
+		item := input.Units[ref.unit]
+		mapping, retimed := worldSpeechAnchors(item, duration)
+		for frame := range len(input.F0Curve) {
+			localMS := float64(frame)*worldFramePeriodMS - item.PositionMS
+			if localMS < 0 || localMS > item.LengthMS || worldEnvelopeWeight(item, localMS) <= 1e-6 {
+				continue
+			}
+			left, right, _ := worldSourceFrames(item, duration, length, localMS, mapping, retimed)
+			first, last = min(first, left), max(last, right+1)
 		}
-		return result
 	}
+	if first >= last {
+		return 0, 1
+	}
+	return first, last
+}
+
+func worldAutoGain(segment []float64, sourcePeak float64, f0 []float64) float64 {
 	var voiced int
 	for _, value := range f0 {
 		if value > 71 {
@@ -702,7 +806,7 @@ func worldAutoGain(segment, source, f0 []float64) float64 {
 	}
 	voicedRatio := float64(voiced) / float64(max(1, len(f0)))
 	weight := 1 / (1 + math.Exp(5-10*voicedRatio))
-	peak := maxAbs(segment)*weight + maxAbs(source)*(1-weight)
+	peak := acoustic.Peak(segment)*weight + sourcePeak*(1-weight)
 	if peak < 1e-3 {
 		return 1
 	}

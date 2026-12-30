@@ -115,7 +115,7 @@ func TestShortLeadingPreutteranceKeepsWorldPlacement(t *testing.T) {
 			{Role: "mora", AliasKind: "VCV", Source: source, DurationMS: 140, PreutteranceMS: 120, OverlapMS: 40, ConsonantMS: 180},
 			{Role: "mora", AliasKind: "VCV", Source: source, Position: 1, NoteStartMS: 140, DurationMS: 140, PreutteranceMS: 120, OverlapMS: 40, ConsonantMS: 180},
 		}}
-		phrase, err := prepareWorld(p, Config{ReleaseMS: 20, LeadingPreutteranceMS: leadingMS})
+		phrase, err := prepareWorld(p, Config{ReleaseMS: 20, LeadingPreutteranceMS: leadingMS}, MeasureWorldPitches)
 		if err != nil {
 			t.Fatal(err)
 		}

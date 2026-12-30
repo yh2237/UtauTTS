@@ -30,6 +30,18 @@ struct UtauTTSWorldAnalysisRequest {
   double* aperiodicity;
 };
 
+struct UtauTTSWorldUnit {
+  const double* samples;
+  const double* input_f0;
+  double* f0;
+  double* spectrum;
+  double* aperiodicity;
+  int sample_count;
+  int input_f0_count;
+  int first_frame;
+  int spectrum_frames;
+};
+
 struct UtauTTSWorldSynthesisRequest {
   const double* f0;
   int frame_count;
@@ -49,23 +61,14 @@ UTAUTTS_WORLD_API int UtauTTSWorldAnalysisShape(
     UtauTTSWorldAnalysisShapeRequest* request, char* error, int error_capacity);
 UTAUTTS_WORLD_API int UtauTTSWorldAnalyze(
     const UtauTTSWorldAnalysisRequest* request, char* error, int error_capacity);
-UTAUTTS_WORLD_API int UtauTTSWorldAnalyzeD4C(
-    const UtauTTSWorldAnalysisRequest* request, double d4c_threshold,
-    char* error, int error_capacity);
+UTAUTTS_WORLD_API int UtauTTSWorldAnalyzeUnits(
+    const UtauTTSWorldUnit* units, int count, int sample_rate,
+    double frame_period_ms, double d4c_threshold, char* error,
+    int error_capacity);
 UTAUTTS_WORLD_API int UtauTTSWorldSynthesize(
     const UtauTTSWorldSynthesisRequest* request, char* error, int error_capacity);
 
 // WebAssemblyなど構造体の受け渡しが面倒な環境向けのフラットな入口。
-UTAUTTS_WORLD_API int UtauTTSWorldAnalyzeFlat(
-    const double* samples, int sample_count, int sample_rate,
-    double frame_period_ms, const double* input_f0, int input_f0_count,
-    double* f0, double* spectrum, double* aperiodicity, char* error,
-    int error_capacity);
-UTAUTTS_WORLD_API int UtauTTSWorldAnalyzeD4CFlat(
-    const double* samples, int sample_count, int sample_rate,
-    double frame_period_ms, const double* input_f0, int input_f0_count,
-    double d4c_threshold, double* f0, double* spectrum, double* aperiodicity,
-    char* error, int error_capacity);
 UTAUTTS_WORLD_API int UtauTTSWorldSynthesizeFlat(
     const double* f0, int frame_count, const double* spectrum,
     const double* aperiodicity, int fft_size, double frame_period_ms,

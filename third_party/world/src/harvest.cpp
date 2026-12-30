@@ -12,11 +12,6 @@
 #include <map>
 #include <memory>
 #include <vector>
-#ifdef __EMSCRIPTEN_PTHREADS__
-#include <atomic>
-#include <system_error>
-#include <thread>
-#endif
 
 #include "world/common.h"
 #include "world/constantnumbers.h"
@@ -318,7 +313,7 @@ static void DestroyZeroCrossings(ZeroCrossings *zero_crossings) {
 //-----------------------------------------------------------------------------
 // GetF0CandidateFromRawEvent() f0 candidate contour in 1-ch signal
 //-----------------------------------------------------------------------------
-static void GetF0CandidateFromRawEvent(double boundary_f0, double fs,
+[[gnu::noinline]] static void GetF0CandidateFromRawEvent(double boundary_f0, double fs,
     const fft_complex *y_spectrum, int y_length, int fft_size, double f0_floor,
     double f0_ceil, const double *temporal_positions, int f0_length,
     double *f0_candidate, FilterWorkspace *workspace) {
@@ -344,34 +339,6 @@ static void GetRawF0Candidates(const double *boundary_f0_list,
     const double *temporal_positions, int f0_length,
     const fft_complex *y_spectrum, int fft_size, double f0_floor,
     double f0_ceil, double **raw_f0_candidates) {
-#ifdef __EMSCRIPTEN_PTHREADS__
-  int threads = WorldMaxThreads();
-  if (threads <= 0) threads = 4;
-  threads = MyMinInt(threads, number_of_bands / 2);
-  if (threads > 1) {
-    std::vector<std::unique_ptr<FilterWorkspace>> workspaces(static_cast<size_t>(threads));
-    for (int t = 0; t < threads; ++t)
-      workspaces[t] = std::make_unique<FilterWorkspace>(fft_size);
-    std::atomic<int> next_band(0);
-    auto work = [&](int worker) {
-      FilterWorkspace *ws = workspaces[worker].get();
-      for (int i = next_band++; i < number_of_bands; i = next_band++)
-        GetF0CandidateFromRawEvent(boundary_f0_list[i], actual_fs, y_spectrum,
-            y_length, fft_size, f0_floor, f0_ceil, temporal_positions, f0_length,
-            raw_f0_candidates[i], ws);
-    };
-    std::vector<std::thread> helpers;
-    helpers.reserve(static_cast<size_t>(threads - 1));
-    try {
-      for (int worker = 1; worker < threads; ++worker)
-        helpers.emplace_back(work, worker);
-    } catch (const std::system_error &) {
-    }
-    work(0);
-    for (std::thread &helper : helpers) helper.join();
-    return;
-  }
-#endif
   FilterWorkspace workspace(fft_size);
   for (int i = 0; i < number_of_bands; ++i)
     GetF0CandidateFromRawEvent(boundary_f0_list[i], actual_fs, y_spectrum,
@@ -649,7 +616,7 @@ static void GetMeanF0Spectra(const double *x, int x_length, double fs,
 //-----------------------------------------------------------------------------
 // GetRefinedF0() calculates F0 and its score based on instantaneous frequency.
 //-----------------------------------------------------------------------------
-static void GetRefinedF0(const double *x, int x_length, double fs,
+[[gnu::noinline]] static void GetRefinedF0(const double *x, int x_length, double fs,
     double current_position, double current_f0, double f0_floor, double f0_ceil,
     std::map<int, MeanF0Spectra> *frame_spectra,
     std::map<int, std::unique_ptr<RefineWorkspace>> *workspaces,
@@ -691,36 +658,6 @@ static void RefineF0Candidates(const double *x, int x_length, double fs,
     const double *temporal_positions, int f0_length, int max_candidates,
     double f0_floor, double f0_ceil,
     double **refined_f0_candidates, double **f0_scores) {
-#ifdef __EMSCRIPTEN_PTHREADS__
-  int threads = WorldMaxThreads();
-  if (threads <= 0) threads = 4;
-  threads = MyMinInt(threads, f0_length / 16);
-  if (threads > 1) {
-    std::atomic<int> next_frame(0);
-    auto work = [&]() {
-      std::map<int, MeanF0Spectra> frame_spectra;
-      std::map<int, std::unique_ptr<RefineWorkspace>> workspaces;
-      for (int i = next_frame++; i < f0_length; i = next_frame++) {
-        frame_spectra.clear();
-        for (int j = 0; j < max_candidates; ++j)
-          GetRefinedF0(x, x_length, fs, temporal_positions[i],
-              refined_f0_candidates[i][j], f0_floor, f0_ceil, &frame_spectra,
-              &workspaces,
-              &refined_f0_candidates[i][j], &f0_scores[i][j]);
-      }
-    };
-    std::vector<std::thread> helpers;
-    helpers.reserve(static_cast<size_t>(threads - 1));
-    try {
-      for (int worker = 1; worker < threads; ++worker)
-        helpers.emplace_back(work);
-    } catch (const std::system_error &) {
-    }
-    work();
-    for (std::thread &helper : helpers) helper.join();
-    return;
-  }
-#endif
   std::map<int, MeanF0Spectra> frame_spectra;
   std::map<int, std::unique_ptr<RefineWorkspace>> workspaces;
   for (int i = 0; i < f0_length; i++) {

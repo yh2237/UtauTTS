@@ -12,14 +12,9 @@ type boundaryWorldEngine struct {
 
 func (e *boundaryWorldEngine) Close() error { return nil }
 
-func (e *boundaryWorldEngine) Analyze(samples []float64, sampleRate int, inputF0 []float64) (worldFeatures, error) {
+func (e *boundaryWorldEngine) Analyze(units []worldAnalysisUnit, sampleRate int, options worldAnalysisOptions) ([]worldFeatures, error) {
 	e.analyzeCalls++
-	return worldFeatures{}, nil
-}
-
-func (e *boundaryWorldEngine) AnalyzeWith(samples []float64, sampleRate int, inputF0 []float64, frameMS, d4cThreshold float64) (worldFeatures, error) {
-	e.analyzeCalls++
-	return worldFeatures{}, nil
+	return make([]worldFeatures, len(units)), nil
 }
 
 func (e *boundaryWorldEngine) Synthesize(features worldFeatures, sampleRate int) ([]float64, error) {

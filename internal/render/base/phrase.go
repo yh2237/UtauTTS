@@ -61,7 +61,7 @@ func RenderPlan(renderer Renderer, p *plan.Plan, cfg Config) (*Result, error) {
 		}
 		return &Result{Audio: audio, Report: phrase.report}, nil
 	case WorldRenderer:
-		phrase, err := prepareWorld(p, cfg)
+		phrase, err := prepareWorld(p, cfg, MeasureWorldPitches)
 		if err != nil {
 			return nil, err
 		}

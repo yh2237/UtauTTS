@@ -93,12 +93,16 @@ func (renderer *Renderer) Render(ctx context.Context, phrase Phrase, enginePath 
 	return &wav.PCM{SampleRate: input.SampleRate, Channels: audio.channels, Data: pcm16(audio.samples)}, results, nil
 }
 
-func (renderer *Renderer) Envelope(ctx context.Context, phrase Phrase, enginePath string) (spectralenvelope.Track, error) {
+func (renderer *Renderer) Envelopes(ctx context.Context, phrases []Phrase, enginePath string) ([]spectralenvelope.Track, error) {
 	engine, err := renderer.state.engine(enginePath)
 	if err != nil {
-		return spectralenvelope.Track{}, err
+		return nil, err
 	}
-	return measureWorldEnvelope(ctx, engine, newPhraseInput(enginePath, phrase))
+	inputs := make([]phraseInput, len(phrases))
+	for i, phrase := range phrases {
+		inputs[i] = newPhraseInput(enginePath, phrase)
+	}
+	return measureWorldEnvelopes(ctx, engine, inputs)
 }
 
 type rendererState struct {

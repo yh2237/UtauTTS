@@ -15,6 +15,8 @@ const maxWorldInt32 = math.MaxInt32
 // WORLDの既定の0.85では、足立レイの「い」のような定常の母音が無声と判定され、雑音になる。
 const unitD4CThreshold = 0.0
 
+const worldBatchSeconds = 20.0
+
 type worldFeatures struct {
 	Frames        int
 	FFTSize       int
@@ -22,6 +24,7 @@ type worldFeatures struct {
 	Spectrum      []float64
 	Aperiodicity  []float64
 	FramePeriodMS float64
+	First         int
 	// LeftGainとRightGainはフレームごとの左右の音量。パンのある原音がなければnil。
 	LeftGain  []float64
 	RightGain []float64
@@ -34,14 +37,23 @@ func (features worldFeatures) periodMS() float64 {
 	return worldFramePeriodMS
 }
 
+func (features worldFeatures) spectrumFrames() int {
+	return len(features.Spectrum) / (features.FFTSize/2 + 1)
+}
+
 type worldEngine interface {
 	Close() error
-	Analyze([]float64, int, []float64) (worldFeatures, error)
+	Analyze([]worldAnalysisUnit, int, worldAnalysisOptions) ([]worldFeatures, error)
 	Synthesize(worldFeatures, int) ([]float64, error)
 }
 
-type worldAnalyzerWith interface {
-	AnalyzeWith(samples []float64, sampleRate int, inputF0 []float64, frameMS, d4cThreshold float64) (worldFeatures, error)
+type worldAnalysisUnit struct {
+	samples, inputF0 []float64
+	first, frames    int
+}
+
+type worldAnalysisOptions struct {
+	frameMS, d4cThreshold float64
 }
 
 type worldFeatureCacheEntry struct {
@@ -148,6 +160,19 @@ func worldSynthesisLength(frames, sampleRate int, frameMS float64) (int, error) 
 		return 0, fmt.Errorf("WORLD synthesis length is out of range")
 	}
 	return int(length) + 1, nil
+}
+
+func newWorldFeatures(unit worldAnalysisUnit, frames, fftSize int, options worldAnalysisOptions) worldFeatures {
+	if len(unit.inputF0) >= 2 {
+		frames = len(unit.inputF0)
+	}
+	count := unit.frames
+	if count == 0 {
+		count = frames - unit.first
+	}
+	values := count * (fftSize/2 + 1)
+	return worldFeatures{Frames: frames, FFTSize: fftSize, FramePeriodMS: options.frameMS, First: unit.first,
+		F0: make([]float64, frames), Spectrum: make([]float64, values), Aperiodicity: make([]float64, values)}
 }
 
 func validateWorldFeatures(features worldFeatures) error {

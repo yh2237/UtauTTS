@@ -38,7 +38,7 @@ type WorldRenderer interface {
 	Renderer
 	FlagDescriptors() []flags.Descriptor
 	Render(*WorldPhrase, WorldConfig) (*WorldOutput, error)
-	Envelope(*WorldPhrase, WorldConfig) (spectralenvelope.Track, error)
+	Envelopes([]*WorldPhrase, WorldConfig) ([]spectralenvelope.Track, error)
 }
 
 func RendererFlags(renderer Renderer, cfg Config) []flags.Descriptor {
