@@ -644,6 +644,7 @@ test("shared controller rejects outdated prosody and resolves moved utterances b
   context.applyPronunciation = (index, reading) => { items[index].reading = reading; };
   context.applyAutomaticProsody = () => {};
   context.applyAutomaticFramePitch = () => {};
+  context.prepareVoice = () => {};
   context.scheduleExtendedEditorWaveform = () => {};
   UtteranceCore.handleProsodyChanged(context);
   assert.equal(items[0].reading, undefined);
@@ -769,7 +770,7 @@ test("Worker excludes the internal cache from mirroring and stores voice adaptat
   vfs.mountText("/cache/UtauTTS/voice-adaptation/stale.json", "{}");
   stored.set("https://utautts.invalid/voice-adaptation/stale.json", new Response("{}"));
   vm.runInContext("virtualFs = testFs; runtimePromise = Promise.resolve();", context);
-  await context.handleCall(1, "synthesize", "{}");
+  await context.handleCall(1, "prepareVoice", "{}");
   const result = messages.find(message => message.type === "callResult");
   assert.deepEqual(Array.from(result.files, file => file.path), ["/tmp/output.wav"]);
   assert.deepEqual(Array.from(stored.keys()), ["https://utautts.invalid/voice-adaptation/bank.json"]);

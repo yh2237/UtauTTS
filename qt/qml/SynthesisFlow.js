@@ -218,8 +218,10 @@ function flushProsodyPreviewRequest(ctx) {
     if (host.batchExportActive || index < 0 || index >= utterances.count)
         return;
     const item = utterances.get(index);
-    if (!item.content.trim() || (!host.pendingProsodyPreviewRefresh && host.automaticProsodyReady(item)))
+    if (!item.content.trim() || (!host.pendingProsodyPreviewRefresh && host.automaticProsodyReady(item))) {
+        host.prepareVoice(item);
         return;
+    }
     if (host.pendingProsodyInFlight && host.pendingProsodyUtteranceId === item.utteranceId
             && host.pendingProsodyRevision === item.revision)
         return;

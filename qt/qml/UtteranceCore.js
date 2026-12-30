@@ -111,6 +111,7 @@ function handleProsodyChanged(ctx) {
     host.applyAutomaticProsody(index, automaticPoints, automaticDurations, automaticPositions);
     host.applyAutomaticFramePitch(index, host.copySequence(result.frame_pitch_cents),
             Number(result.frame_ms) || 10);
+    host.prepareVoice(ctx.utterances.get(index));
     host.scheduleExtendedEditorWaveform();
 }
 

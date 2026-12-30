@@ -276,13 +276,17 @@ func prepareSynthesis(input Config) (Config, linguistics.Utterance, error) {
 	if err != nil {
 		return cfg, utterance, err
 	}
-	cfg.requestedAliasPolicy = cfg.AliasPolicy
-	if cfg.requestedAliasPolicy == "" {
-		cfg.requestedAliasPolicy = voicebank.AliasPolicyAuto
-	}
+	cfg.requestedAliasPolicy = requestedAliasPolicy(cfg)
 	cfg.Phonemizer = utterance.Phonemizer
 	err = applyAliasProfile(cfg.Voicebank, &cfg)
 	return cfg, utterance, err
+}
+
+func requestedAliasPolicy(cfg Config) voicebank.AliasPolicy {
+	if cfg.AliasPolicy == "" {
+		return voicebank.AliasPolicyAuto
+	}
+	return cfg.AliasPolicy
 }
 
 func ensureVoicebank(cfg *Config) (*voicebank.Bank, error) {

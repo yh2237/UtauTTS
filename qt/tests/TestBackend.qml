@@ -174,6 +174,7 @@ QtObject {
     property var analyzedIds: []
     function analyzeSpeech(text, requestId) { analyzedIds = analyzedIds.concat([requestId]); }
     function predictProsody() {}
+    function prepareVoice() {}
     property var synthesisRequests: []
     function synthesize(request) { synthesisRequests = synthesisRequests.concat([request]); }
 }

@@ -182,6 +182,7 @@ public:
                                    const QString &language, const QString &phonemizer,
                                    const QString &voicebankId);
     Q_INVOKABLE void predictProsody(const QVariantMap &request);
+    Q_INVOKABLE void prepareVoice(const QVariantMap &request);
     Q_INVOKABLE void synthesize(const QVariantMap &request);
     Q_INVOKABLE void cancelSynthesis();
     Q_INVOKABLE bool savePreview(const QUrl &destination, bool withSidecars = false);
@@ -432,6 +433,7 @@ private:
     QHash<QString, quint64> m_analysisGenerations;
     quint64 m_nextAnalysisGeneration = 0;
     quint64 m_nextProsodyGeneration = 0;
+    QVariantMap m_preparedVoice;
 
     void appendLog(const QString &message, const QString &reportMessage = {});
     bool startDeltaUpdate(const QString &downloadUrl, const QString &version);

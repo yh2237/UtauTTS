@@ -22,19 +22,35 @@ function commonRequest(item, ctx) {
     };
 }
 
+function voice(item, ctx) {
+    const host = ctx.host;
+    const request = voiceRequest(item, ctx);
+    host.addSynthesisSettings(request);
+    return request;
+}
+
+function voiceRequest(item, ctx) {
+    const host = ctx.host;
+    return {
+        language: item.language,
+        phonemizer: item.phonemizer,
+        voicebank_id: item.voicebankId || ctx.voicebankFallback,
+        renderer: host.effectiveRenderer(item.renderer),
+        alias_policy: host.normalizeAliasPolicy(item.aliasPolicy),
+        tone: item.tone,
+        color: item.color || ""
+    };
+}
+
 function synthesis(item, ctx) {
     const host = ctx.host;
     const points = host.decodeSequence(item.pointsJson);
     const morae = host.decodeSequence(item.moraeJson);
     const manualPitch = host.hasManualPitch(item);
-    const request = Object.assign(commonRequest(item, ctx), {
-        renderer: host.effectiveRenderer(item.renderer),
+    const request = Object.assign(commonRequest(item, ctx), voiceRequest(item, ctx), {
         resampler: String(item.resampler || ""),
         wavtool: String(item.wavtool || ""),
         flags: FlagUtils.formatEntries(FlagUtils.decodeEntries(item.flagEntriesJson)),
-        alias_policy: host.normalizeAliasPolicy(item.aliasPolicy),
-        tone: item.tone,
-        color: item.color || "",
         leading_preutterance_ms: item.leadingPreutterance,
         unit_overrides: UnitOverrides.forRequest(host.decodeSequence(item.phonemeOverridesJson), FlagUtils.formatEntries)
     });

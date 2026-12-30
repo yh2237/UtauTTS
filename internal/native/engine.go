@@ -172,6 +172,9 @@ func (e *Engine) Call(method string, requestJSON []byte) ([]byte, error) {
 		result, err = e.analyze(requestJSON)
 	case "predictProsody":
 		result, err = e.predictProsody(requestJSON)
+	case "prepareVoice":
+		err = e.prepareVoice(requestJSON)
+		result = map[string]bool{"ok": true}
 	case "synthesize":
 		result, err = e.synthesize(requestJSON)
 	case "cancelSynthesis":
@@ -324,6 +327,14 @@ func (e *Engine) analyze(data []byte) (any, error) {
 		return nil, err
 	}
 	return synth.AnalysisFromPreview(preview), nil
+}
+
+func (e *Engine) prepareVoice(data []byte) error {
+	request, err := decodeSynthesizeRequest(data)
+	if err != nil {
+		return err
+	}
+	return e.synth.PrepareVoiceContext(e.ctx, request.InternalRequest())
 }
 
 type prosodyPreviewRequest struct {

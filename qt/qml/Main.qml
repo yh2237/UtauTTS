@@ -1727,6 +1727,13 @@ ApplicationWindow {
         });
     }
 
+    function prepareVoice(item) {
+        window.appBackend.prepareVoice(SynthesisRequest.voice(item, {
+            host: window,
+            voicebankFallback: editorContent.voiceCombo.currentValue
+        }));
+    }
+
     function requestProsodyPreview(index) {
         UtteranceCore.requestProsodyPreview(window.utteranceCoreContext, index);
     }

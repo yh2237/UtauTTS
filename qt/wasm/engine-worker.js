@@ -14,6 +14,7 @@ const VOICE_ADAPTATIONS = {
 };
 const RETIRED_CACHES = ["utautts-reference-index-v1", "utautts-reference-v1"];
 const DICT_PATH = "/dict";
+const RUNTIME_METHODS = new Set(["analyze", "predictProsody", "prepareVoice", "synthesize"]);
 const MIRROR_EXTENSIONS = new Set([
   "wav", "txt", "lab", "ustx", "exo", "png", "jpg", "jpeg", "bmp", "gif",
 ]);
@@ -237,7 +238,7 @@ function cancelSynthesis(id) {
 }
 
 async function handleCall(id, method, requestJSON, synthesis) {
-  if (method === "synthesize" || method === "analyze" || method === "predictProsody") {
+  if (RUNTIME_METHODS.has(method)) {
     try {
       await ensureRuntime();
     } catch (error) {
@@ -274,7 +275,7 @@ async function handleCall(id, method, requestJSON, synthesis) {
       }
     }
   }
-  if (method === "synthesize") await storeFiles(VOICE_ADAPTATIONS, before);
+  if (method === "synthesize" || method === "prepareVoice") await storeFiles(VOICE_ADAPTATIONS, before);
   const files = changedFiles(before);
   const after = virtualFs.fileVersions();
   const removed = Array.from(before.keys()).filter(path => !after.has(path));

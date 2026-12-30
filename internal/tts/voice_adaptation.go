@@ -37,6 +37,23 @@ type voiceAdaptation struct {
 	err   error
 }
 
+func PrepareVoice(cfg Config) error {
+	cfg, err := ResolveConfig(cfg)
+	if err != nil {
+		return err
+	}
+	if _, err := ensureVoicebank(&cfg); err != nil {
+		return fmt.Errorf("%w: load voicebank: %w", ErrUnavailable, err)
+	}
+	language, phonemizer, err := resolveLanguagePhonemizer(cfg)
+	if err != nil {
+		return err
+	}
+	cfg.Phonemizer, cfg.requestedAliasPolicy = phonemizer, requestedAliasPolicy(cfg)
+	_, err = envelopeTarget(cfg, languageProfileFor(language))
+	return err
+}
+
 func resolveVoiceAdaptation(cfg Config, model *acousticmodel.Model, texts []string) (*acousticmodel.Adaptation, error) {
 	ctx := cfg.Context
 	if ctx == nil {

@@ -380,6 +380,16 @@ void Backend::predictProsody(const QVariantMap &request) {
             });
 }
 
+void Backend::prepareVoice(const QVariantMap &request) {
+    if (m_busy || request == m_preparedVoice)
+        return;
+    m_preparedVoice = request;
+    callAsync("prepareVoice", request, [this, request](const QVariantMap &result) {
+        if (result.contains("_error") && m_preparedVoice == request)
+            m_preparedVoice.clear();
+    });
+}
+
 void Backend::synthesize(const QVariantMap &input) {
     if (m_busy)
         return;

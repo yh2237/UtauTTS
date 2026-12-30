@@ -312,6 +312,20 @@ func SynthesizeConfig(cfg tts.Config) (*Result, error) {
 	return output, nil
 }
 
+func (s *Service) PrepareVoiceContext(ctx context.Context, request Request) error {
+	ctx, release, err := s.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+	cfg, _, err := s.config(request, true)
+	if err != nil {
+		return err
+	}
+	cfg.Context = ctx
+	return tts.PrepareVoice(cfg)
+}
+
 // 音声・音源を読み込まずに予測する。
 func (s *Service) PredictProsodyContext(ctx context.Context, request Request) (*tts.ProsodyPreview, error) {
 	ctx, release, err := s.begin(ctx)
