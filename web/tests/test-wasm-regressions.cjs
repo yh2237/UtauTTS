@@ -776,6 +776,24 @@ test("Worker excludes the internal cache from mirroring and stores voice adaptat
   assert.deepEqual(Array.from(stored.keys()), ["https://utautts.invalid/voice-adaptation/bank.json"]);
 });
 
+test("Worker prefers the bundled voice adaptations and starts without them", async () => {
+  for (const bundled of [true, false]) {
+    const vfs = createVirtualFs();
+    const cached = ["bank.json", "added.json"].map(name => ({ url: "https://utautts.invalid/voice-adaptation/" + name }));
+    const context = vm.createContext({
+      importScripts() {}, console: { warn() {} }, Uint8Array, URL, testFs: vfs,
+      location: { href: "https://example.test/app/engine-worker.js" }, createUtauTTSAssetPaths, self: {},
+      async fetch() { return bundled ? new Response('{"bank.json":"bundled"}') : new Response("", { status: 404 }); },
+      caches: { async open() { return { async keys() { return cached; }, async match() { return new Response("cached"); } }; } },
+    });
+    const worker = source("qt/wasm/engine-worker.js");
+    vm.runInContext(worker.slice(0, worker.indexOf("\ninit().catch(")) + "\nvirtualFs = testFs;", context);
+    await context.loadVoiceAdaptations();
+    const read = name => Buffer.from(vfs.readFile("/cache/UtauTTS/voice-adaptation/" + name)).toString();
+    assert.deepEqual([read("bank.json"), read("added.json")], [bundled ? "bundled" : "cached", "cached"]);
+  }
+});
+
 test("Worker loads MT WORLD with and without legacy .worker.js", async () => {
   for (const hasLegacyWorker of [false, true]) {
     const fetched = [];

@@ -150,6 +150,15 @@ async function restoreFiles(store) {
   }
 }
 
+async function loadVoiceAdaptations() {
+  const bundled = fetchAsset(ENGINE_BASE + "voice-adaptation.json").then(response => response.json()).catch(error => {
+    console.warn("bundled voice adaptations unavailable", error);
+    return {};
+  });
+  await restoreFiles(VOICE_ADAPTATIONS);
+  for (const [name, text] of Object.entries(await bundled)) virtualFs.mountText(VOICE_ADAPTATIONS.dir + name, text);
+}
+
 async function storeFiles(store, before) {
   const after = virtualFs.fileVersions();
   const changed = [], removed = [];
@@ -194,7 +203,7 @@ async function init() {
         files: voiceManifest.files,
       } : null,
     });
-    await Promise.all([loadModels(), restoreFiles(VOICE_ADAPTATIONS)]);
+    await Promise.all([loadModels(), loadVoiceAdaptations()]);
   })();
   const [{ instance }] = await Promise.all([wasm, assets]);
   go.run(instance);

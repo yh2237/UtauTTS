@@ -47,6 +47,7 @@ func cmdWebGo(root string, args []string) error {
 		}
 	}
 
+	_ = os.Remove(filepath.Join(distDir, "voice-adaptation.json"))
 	if err := stageWebModels(filepath.Join(root, "models"), filepath.Join(distDir, "models")); err != nil {
 		return err
 	}
@@ -78,6 +79,20 @@ func cmdWebGo(root string, args []string) error {
 
 	fmt.Printf("Built %s\n", distDir)
 	return nil
+}
+
+func cmdWebVoice(root string, args []string) error {
+	fs := flag.NewFlagSet("web-voice", flag.ContinueOnError)
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		if node = os.Getenv("EMSDK_NODE"); node == "" {
+			return fmt.Errorf("node was not found in PATH")
+		}
+	}
+	return runCmd(root, nil, node, filepath.Join(root, "web", "prepare-voice.cjs"))
 }
 
 func stageWebModels(modelsDir, distDir string) error {
@@ -452,6 +467,11 @@ func cmdWeb(root string, args []string) error {
 		if err := cmdWebOpenJTalk(root, nil); err != nil {
 			return err
 		}
+	}
+
+	timer.step("Prepare bundled voicebank")
+	if err := cmdWebVoice(root, nil); err != nil {
+		return err
 	}
 
 	if !skipQt {

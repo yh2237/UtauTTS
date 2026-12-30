@@ -126,6 +126,7 @@ jobs:
           source "$EMSDK_DIR/emsdk_env.sh"
           go run ./cmd/tools/build web-world
           go run ./cmd/tools/build web-openjtalk
+          go run ./cmd/tools/build web-voice
       - name: Cache Qt (desktop host and wasm kit)
         id: qt-wasm-cache
         uses: actions/cache@v4

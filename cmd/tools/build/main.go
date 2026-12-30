@@ -64,6 +64,7 @@ Web (WebAssembly):
   web-go         Build Go WASM, JS shims, models, and voicebank
   web-world      Build WORLD WASM bridge (requires emsdk)
   web-openjtalk  Build Open JTalk WASM bridge and stage dictionary (requires emsdk)
+  web-voice      Measure the bundled voicebank for pronunciation correction (requires Node.js)
   web-qt         Build Qt WebAssembly UI and assemble build/web-release (requires emsdk)
   web-serve      Serve build/web-release locally with COOP/COEP headers for testing
 
@@ -173,6 +174,8 @@ func main() {
 		err = cmdWebWorld(root, args)
 	case "web-openjtalk":
 		err = cmdWebOpenJTalk(root, args)
+	case "web-voice":
+		err = cmdWebVoice(root, args)
 	case "web-qt":
 		err = cmdWebQt(root, args)
 	case "web-serve":

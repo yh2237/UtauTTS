@@ -148,7 +148,7 @@ func checkedFile(root, relative string) (string, error) {
 }
 func assetFiles(source string) ([]string, error) {
 	files := []string{"utautts.wasm"}
-	for _, name := range []string{"utautts.wasm", "wasm_exec.js", "fs-shim.js", "openjtalk-bridge.js", "world-bridge.js", "openjtalk/utautts-openjtalk.js", "openjtalk/utautts-openjtalk.wasm", "world/utautts-world.js", "world/utautts-world.wasm", "world/utautts-world-mt.js", "world/utautts-world-mt.wasm", "openjtalk/dict-manifest.json", "models/manifest.json", "voice/manifest.json"} {
+	for _, name := range []string{"utautts.wasm", "wasm_exec.js", "fs-shim.js", "openjtalk-bridge.js", "world-bridge.js", "openjtalk/utautts-openjtalk.js", "openjtalk/utautts-openjtalk.wasm", "world/utautts-world.js", "world/utautts-world.wasm", "world/utautts-world-mt.js", "world/utautts-world-mt.wasm", "openjtalk/dict-manifest.json", "models/manifest.json", "voice/manifest.json", "voice-adaptation.json"} {
 		files = append(files, "web/dist/"+name)
 	}
 	// Emscripten 3.1.56は .worker.js を出力するが、Emscripten 6系は出力しないため存在時のみ含める。

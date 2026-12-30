@@ -258,6 +258,10 @@ async function checkResponsiveState(page) {
   await installTestCalls(page);
   const voices = await page.evaluate(() => window.utauttsTestCall("voicebanks"));
   assert.ok(voices.ok && voices.result.voicebanks.length);
+  const english = await page.evaluate(voicebank_id => window.utauttsTestCall("synthesize",
+    { text: "Hello, how are you today?", language: "en", voicebank_id, output_path: "/tmp/english.wav" }), voices.result.voicebanks[0].id);
+  assert.ok(english.ok, english.error);
+  assert.ok(!(english.result.logs || []).some(line => line.includes("音源の声に合わせました")), "the bundled voice adaptation must be used");
   const utterance = {
     text: "こんにちは。", language: "ja", phonemizer: "ja-kana",
     voicebank_id: voices.result.voicebanks[0].id, model_id: "none",
