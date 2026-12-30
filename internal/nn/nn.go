@@ -37,14 +37,17 @@ func (w *Weights) Values(name string, shape ...int) []float32 {
 
 type Linear struct {
 	inputs int
-	weight *tensor.PackedB
+	weight []float32
+	packed func() *tensor.PackedB
 	bias   []float32
 }
 
 func (w *Weights) Linear(name string, outputs, inputs int) Linear {
+	weight := w.Values(name+".weight", outputs, inputs)
 	return Linear{
 		inputs: inputs,
-		weight: tensor.PackB(w.Values(name+".weight", outputs, inputs), outputs, inputs, true),
+		weight: weight,
+		packed: sync.OnceValue(func() *tensor.PackedB { return tensor.PackB(weight, outputs, inputs, true) }),
 		bias:   w.Values(name+".bias", outputs),
 	}
 }
@@ -52,7 +55,7 @@ func (w *Weights) Linear(name string, outputs, inputs int) Linear {
 func (l Linear) Apply(x []float32) []float32 {
 	rows, width := len(x)/l.inputs, len(l.bias)
 	y := make([]float32, rows*width)
-	tensor.SGEMMPacked(y, x, l.weight, rows, runtime.GOMAXPROCS(0))
+	tensor.SGEMMPacked(y, x, l.packed(), rows, runtime.GOMAXPROCS(0))
 	parallelRows(y, width, func(_ int, row []float32) {
 		for i, v := range l.bias {
 			row[i] += v
@@ -84,18 +87,23 @@ func (n LayerNorm) Apply(x []float32) {
 	})
 }
 
-type Block struct {
+type Blocks struct {
+	layers []block
+	accelerator
+}
+
+type block struct {
 	dilation        int
 	kernel, bias    []float32
 	norm            LayerNorm
 	expand, project Linear
 }
 
-func (w *Weights) Blocks(name string, width, taps int, dilations ...int) []Block {
-	result := make([]Block, len(dilations))
+func (w *Weights) Blocks(name string, width, taps int, dilations ...int) *Blocks {
+	result := &Blocks{layers: make([]block, len(dilations))}
 	for i, dilation := range dilations {
 		prefix := fmt.Sprintf("%s.%d.", name, i)
-		result[i] = Block{
+		result.layers[i] = block{
 			dilation: dilation,
 			kernel:   w.Values(prefix+"conv.weight", taps, width),
 			bias:     w.Values(prefix+"conv.bias", width),
@@ -107,7 +115,16 @@ func (w *Weights) Blocks(name string, width, taps int, dilations ...int) []Block
 	return result
 }
 
-func (b Block) Apply(x []float32) {
+func (b *Blocks) Apply(x []float32) {
+	if b.accelerate(b.layers, x) {
+		return
+	}
+	for _, layer := range b.layers {
+		layer.apply(x)
+	}
+}
+
+func (b block) apply(x []float32) {
 	width := len(b.bias)
 	frames, taps := len(x)/width, len(b.kernel)/width
 	y := make([]float32, len(x))

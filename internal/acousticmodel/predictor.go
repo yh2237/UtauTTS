@@ -32,7 +32,7 @@ type predictor struct {
 	phones                   map[string]int
 	phone, role, stress      []float32
 	phoneInput, frameInput   nn.Linear
-	phoneBlocks, frameBlocks []nn.Block
+	phoneBlocks, frameBlocks *nn.Blocks
 	norm                     nn.LayerNorm
 	output                   nn.Linear
 }
@@ -116,9 +116,7 @@ func (p predictor) predict(phones []Phone) (coefficients, levelsDB []float64) {
 	for frame, i := range at {
 		nn.Add(state[frame*predictorWidth:], context[i*predictorWidth:(i+1)*predictorWidth])
 	}
-	for _, block := range p.frameBlocks {
-		block.Apply(state)
-	}
+	p.frameBlocks.Apply(state)
 	p.norm.Apply(state)
 	output := p.output.Apply(state)
 	for row := range slices.Chunk(output[int(-start/frameMS)*predictorOutputs:], predictorOutputs) {
@@ -154,8 +152,6 @@ func (p predictor) phoneContext(segments []segment) []float32 {
 		nn.Add(row, p.role[s.role*predictorWidth:(s.role+1)*predictorWidth])
 		nn.Add(row, p.stress[s.stress*predictorWidth:(s.stress+1)*predictorWidth])
 	}
-	for _, block := range p.phoneBlocks {
-		block.Apply(state)
-	}
+	p.phoneBlocks.Apply(state)
 	return state
 }

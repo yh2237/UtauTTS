@@ -128,7 +128,7 @@ func cmdWebWorld(root string, args []string) error {
 		filepath.Join(worldSrc, "matlabfunctions.cpp"),
 		filepath.Join(worldSrc, "synthesis.cpp"),
 	}
-	exported := "_UtauTTSWorldAnalysisShape,_UtauTTSWorldAnalyzeUnits,_UtauTTSWorldSynthesizeFlat,_UtauTTSWorldSetThreads,_UtauTTSDspTCNCreate,_UtauTTSDspTCNRun,_UtauTTSDspResample,_UtauTTSDspFrameTCNCreate,_UtauTTSDspFrameTCNRun,_malloc,_free"
+	exported := "_UtauTTSWorldAnalysisShape,_UtauTTSWorldAnalyzeUnits,_UtauTTSWorldSynthesizeFlat,_UtauTTSWorldSetThreads,_UtauTTSDspTCNCreate,_UtauTTSDspTCNRun,_UtauTTSDspResample,_UtauTTSDspFrameTCNCreate,_UtauTTSDspFrameTCNRun,_UtauTTSDspBlocksCreate,_UtauTTSDspBlocksRun,_malloc,_free"
 
 	commonFlags := []string{"-O3", "-flto", "-msimd128", "-std=c++17", "-I" + worldSrc}
 	commonFlags = append(commonFlags, sources...)

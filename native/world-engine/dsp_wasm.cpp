@@ -6,6 +6,8 @@
 #include <vector>
 
 #ifdef __EMSCRIPTEN_PTHREADS__
+#include <condition_variable>
+#include <mutex>
 #include <system_error>
 #include <thread>
 #include "world/common.h"
@@ -273,9 +275,74 @@ struct FrameTCNModel {
 
 std::vector<std::unique_ptr<FrameTCNModel>> g_frame_tcn_models;
 
+struct ConvBlock {
+  int dilation;
+  const float* kernel;
+  const float* bias;
+  const float* norm_g;
+  const float* norm_b;
+  std::vector<float> expand;
+  const float* expand_bias;
+  std::vector<float> project;
+  const float* project_bias;
+};
+
+struct ConvBlocks {
+  int width;
+  int taps;
+  std::vector<float> weights;
+  std::vector<ConvBlock> blocks;
+  std::vector<float> y_buf;
+};
+
+std::vector<std::unique_ptr<ConvBlocks>> g_conv_blocks;
+
+#ifdef __EMSCRIPTEN_PTHREADS__
+class Barrier {
+ public:
+  void reset(int count) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    count_ = count;
+  }
+  void wait() {
+    std::unique_lock<std::mutex> lock(mutex_);
+    const unsigned generation = generation_;
+    if (++waiting_ >= count_) {
+      waiting_ = 0;
+      ++generation_;
+      changed_.notify_all();
+      return;
+    }
+    changed_.wait(lock, [&] { return generation != generation_; });
+  }
+
+ private:
+  std::mutex mutex_;
+  std::condition_variable changed_;
+  int count_ = 1;
+  int waiting_ = 0;
+  unsigned generation_ = 0;
+};
+#endif
+
 inline float gelu_f32(float v) {
   const double x = static_cast<double>(v);
   return static_cast<float>(0.5 * x * (1.0 + std::erf(x * kInvSqrt2)));
+}
+
+void normalizeRow(float* row, int width, const float* gamma, const float* beta) {
+  double mean = 0.0;
+  for (int c = 0; c < width; ++c) mean += static_cast<double>(row[c]);
+  mean /= static_cast<double>(width);
+  double var = 0.0;
+  for (int c = 0; c < width; ++c) {
+    const double d = static_cast<double>(row[c]) - mean;
+    var += d * d;
+  }
+  const double scale = 1.0 / std::sqrt(var / static_cast<double>(width) + 1e-5);
+  for (int c = 0; c < width; ++c) {
+    row[c] = static_cast<float>((static_cast<double>(row[c]) - mean) * scale) * gamma[c] + beta[c];
+  }
 }
 
 void layerNormGeluResidual(float* h, float* y, int frames, int hidden,
@@ -300,9 +367,141 @@ void layerNormGeluResidual(float* h, float* y, int frames, int hidden,
   }
 }
 
+void convolveRows(const ConvBlocks& m, const ConvBlock& block, const float* x,
+                  float* y, int frames, int start, int end) {
+  const int width = m.width;
+  for (int t = start; t < end; ++t) {
+    float* row = y + static_cast<size_t>(t) * width;
+    std::memcpy(row, block.bias, static_cast<size_t>(width) * sizeof(float));
+    for (int k = 0; k < m.taps; ++k) {
+      const int source = t + (k - m.taps / 2) * block.dilation;
+      if (source < 0 || source >= frames) continue;
+      const float* input = x + static_cast<size_t>(source) * width;
+      const float* kernel = block.kernel + static_cast<size_t>(k) * width;
+      for (int c = 0; c < width; ++c) row[c] += input[c] * kernel[c];
+    }
+  }
+}
+
+void projectRows(const ConvBlocks& m, const ConvBlock& block, float* y,
+                 float* x, int start, int end) {
+  constexpr int kRows = 16;
+  const int width = m.width;
+  const std::vector<float> zeros(static_cast<size_t>(2 * width), 0.0f);
+  std::vector<float> wide(static_cast<size_t>(kRows) * 2 * width);
+  std::vector<float> narrow(static_cast<size_t>(kRows) * width);
+  for (int t = start; t < end; t += kRows) {
+    const int rows = std::min(kRows, end - t);
+    float* input = y + static_cast<size_t>(t) * width;
+    float* output = x + static_cast<size_t>(t) * width;
+    for (int r = 0; r < rows; ++r) {
+      normalizeRow(input + static_cast<size_t>(r) * width, width, block.norm_g,
+                   block.norm_b);
+    }
+    matmulAccumPackedSlice(input, width, block.expand.data(), zeros.data(),
+                           wide.data(), 2 * width, rows);
+    for (int r = 0; r < rows; ++r) {
+      float* row = wide.data() + static_cast<size_t>(r) * 2 * width;
+      for (int c = 0; c < 2 * width; ++c)
+        row[c] = gelu_f32(row[c] + block.expand_bias[c]);
+    }
+    matmulAccumPackedSlice(wide.data(), 2 * width, block.project.data(),
+                           zeros.data(), narrow.data(), width, rows);
+    for (int r = 0; r < rows; ++r) {
+      const float* row = narrow.data() + static_cast<size_t>(r) * width;
+      float* dst = output + static_cast<size_t>(r) * width;
+      for (int c = 0; c < width; ++c) dst[c] += row[c] + block.project_bias[c];
+    }
+  }
+}
+
 }  // namespace
 
 extern "C" {
+
+int UtauTTSDspBlocksCreate(int width, int taps, int count, const int* dilations,
+                           const float* weights) {
+  if (width <= 0 || taps <= 0 || count <= 0 || !dilations || !weights) return 0;
+  const size_t w = static_cast<size_t>(width);
+  const size_t stride = (static_cast<size_t>(taps) + 4 * w + 6) * w;
+  auto model = std::make_unique<ConvBlocks>();
+  model->width = width;
+  model->taps = taps;
+  model->weights.assign(weights, weights + stride * static_cast<size_t>(count));
+  for (int i = 0; i < count; ++i) {
+    const float* at = model->weights.data() + stride * static_cast<size_t>(i);
+    const auto take = [&](size_t size) {
+      const float* values = at;
+      at += size;
+      return values;
+    };
+    ConvBlock block;
+    block.dilation = dilations[i];
+    block.kernel = take(static_cast<size_t>(taps) * w);
+    block.bias = take(w);
+    block.norm_g = take(w);
+    block.norm_b = take(w);
+    block.expand = packWeights4(take(2 * w * w), 2 * width, width);
+    block.expand_bias = take(2 * w);
+    block.project = packWeights4(take(2 * w * w), width, 2 * width);
+    block.project_bias = take(w);
+    model->blocks.push_back(std::move(block));
+  }
+  g_conv_blocks.push_back(std::move(model));
+  return static_cast<int>(g_conv_blocks.size());
+}
+
+int UtauTTSDspBlocksRun(int handle, int frames, float* x) {
+  if (handle <= 0 || static_cast<size_t>(handle) > g_conv_blocks.size() ||
+      frames <= 0 || !x) {
+    return 0;
+  }
+  ConvBlocks& m = *g_conv_blocks[static_cast<size_t>(handle - 1)];
+  const size_t total = static_cast<size_t>(frames) * m.width;
+  if (m.y_buf.size() < total) m.y_buf.resize(total);
+  float* y = m.y_buf.data();
+#ifdef __EMSCRIPTEN_PTHREADS__
+  constexpr int64_t kThreadWork = 4000000;
+  const int64_t cost = static_cast<int64_t>(total) * m.width * 4 *
+                       static_cast<int64_t>(m.blocks.size());
+  const int threads = static_cast<int>(
+      std::max<int64_t>(1, std::min<int64_t>(WorldMaxThreads(), cost / kThreadWork)));
+  if (threads > 1) {
+    Barrier ready, barrier;
+    int workers = 1;
+    const auto work = [&](int worker) {
+      ready.wait();
+      const int start = static_cast<int>(static_cast<int64_t>(frames) * worker / workers);
+      const int end = static_cast<int>(static_cast<int64_t>(frames) * (worker + 1) / workers);
+      for (const ConvBlock& block : m.blocks) {
+        convolveRows(m, block, x, y, frames, start, end);
+        barrier.wait();
+        projectRows(m, block, y, x, start, end);
+        barrier.wait();
+      }
+    };
+    ready.reset(threads + 1);
+    std::vector<std::thread> helpers;
+    helpers.reserve(static_cast<size_t>(threads - 1));
+    try {
+      for (int worker = 1; worker < threads; ++worker)
+        helpers.emplace_back(work, worker);
+    } catch (const std::system_error&) {
+    }
+    workers = static_cast<int>(helpers.size()) + 1;
+    barrier.reset(workers);
+    ready.reset(workers);
+    work(0);
+    for (std::thread& helper : helpers) helper.join();
+    return 1;
+  }
+#endif
+  for (const ConvBlock& block : m.blocks) {
+    convolveRows(m, block, x, y, frames, 0, frames);
+    projectRows(m, block, y, x, 0, frames);
+  }
+  return 1;
+}
 
 int UtauTTSDspTCNCreate(int hidden, int inputs, int kernel, int num_blocks,
                         const int* dilations,

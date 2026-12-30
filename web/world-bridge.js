@@ -29,6 +29,8 @@ function createWorldBridge(Module) {
   const frameTCNRunFn = typeof Module._UtauTTSDspFrameTCNRun === "function" ? Module.cwrap("UtauTTSDspFrameTCNRun", "number", [
     "number", "number", "number", "number", "number",
   ]) : null;
+  const blocksCreateFn = hasDsp ? Module.cwrap("UtauTTSDspBlocksCreate", "number", ["number", "number", "number", "number", "number"]) : null;
+  const blocksRunFn = hasDsp ? Module.cwrap("UtauTTSDspBlocksRun", "number", ["number", "number", "number"]) : null;
   const setThreadsFn = typeof Module._UtauTTSWorldSetThreads === "function" ? Module.cwrap("UtauTTSWorldSetThreads", null, ["number"]) : null;
 
   const scratch = new Map();
@@ -290,6 +292,26 @@ function createWorldBridge(Module) {
       const ok = frameTCNRunFn(p.handle, p.frames, p.hidden, p.inPtr, p.outPtr);
       if (!ok) return { ok: false };
       return { ok: true, outBytes: viewBytes(p.outPtr, p.bytes) };
+    },
+
+    blocksCreate(width, taps, dilations, weights) {
+      if (!blocksCreateFn) return 0;
+      const dilationsPtr = copyIn(Int32Array.from(dilations)), weightsPtr = copyIn(weights);
+      try {
+        return blocksCreateFn(width, taps, dilations.length, dilationsPtr, weightsPtr);
+      } finally {
+        Module._free(dilationsPtr);
+        Module._free(weightsPtr);
+      }
+    },
+
+    prepareBlocksRun(values) {
+      return viewBytes(ensureBuf("blocks", values * 4), values * 4);
+    },
+
+    execBlocksRun(handle, frames, values) {
+      const ptr = ensureBuf("blocks", values * 4);
+      return blocksRunFn(handle, frames, ptr) ? viewBytes(ptr, values * 4) : null;
     },
 
     synthesize(f0, spectrum, aperiodicity, frames, fftSize, sampleRate, frameMS = FRAME_MS) {

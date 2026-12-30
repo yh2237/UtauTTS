@@ -14,7 +14,7 @@ const (
 type normalizer struct {
 	cepstrum []float32
 	input    nn.Linear
-	blocks   []nn.Block
+	blocks   *nn.Blocks
 	norm     nn.LayerNorm
 	output   nn.Linear
 }
@@ -56,9 +56,7 @@ func (n normalizer) normalize(track spectralenvelope.Track, levelsDB []float64) 
 		inputs = append(inputs, float32(clamp(level, -60, 5)/15), voiced, 1)
 	}
 	state := n.input.Apply(inputs)
-	for _, block := range n.blocks {
-		block.Apply(state)
-	}
+	n.blocks.Apply(state)
 	n.norm.Apply(state)
 	output := n.output.Apply(state)
 	result := make([]float64, len(output))

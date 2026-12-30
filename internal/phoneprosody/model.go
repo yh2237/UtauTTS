@@ -61,7 +61,7 @@ type Model struct {
 	pauseOutput            head
 	durationOutput         head
 	frameInput             nn.Linear
-	frameBlocks            []nn.Block
+	frameBlocks            *nn.Blocks
 	pitchOutput            head
 
 	predictsPauses             bool
@@ -72,7 +72,7 @@ type encoder struct {
 	symbols   map[string]int
 	embedding []float32
 	input     nn.Linear
-	blocks    []nn.Block
+	blocks    *nn.Blocks
 }
 
 type head struct {
@@ -144,9 +144,7 @@ func (e encoder) apply(phones []Phone, features []float32) []float32 {
 		}
 		nn.Add(state[i*width:(i+1)*width], e.embedding[id*width:(id+1)*width])
 	}
-	for _, block := range e.blocks {
-		block.Apply(state)
-	}
+	e.blocks.Apply(state)
 	return state
 }
 
@@ -248,9 +246,7 @@ func (m *Model) contour(sentence Sentence) []float64 {
 	for frame, i := range at {
 		nn.Add(state[frame*width:(frame+1)*width], context[i*width:(i+1)*width])
 	}
-	for _, block := range m.frameBlocks {
-		block.Apply(state)
-	}
+	m.frameBlocks.Apply(state)
 	output := m.pitchOutput.apply(state)
 	cents := make([]float64, frames)
 	for frame, value := range output {
