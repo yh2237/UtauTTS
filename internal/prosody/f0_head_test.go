@@ -4,7 +4,10 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/yh2237/UtauTTS/internal/safetensors"
 )
 
 func TestBundledV12LoadsBaseAndUsesHeadOnly(t *testing.T) {
@@ -20,11 +23,33 @@ func TestBundledV12LoadsBaseAndUsesHeadOnly(t *testing.T) {
 		t.Fatal("base model features were not inherited")
 	}
 	head := model.F0Head
-	if head == nil || !head.HasF0Head() || !head.HasEnergyHead() {
+	if head == nil || !head.HasEnergyHead() {
 		t.Fatal("F0 head is missing")
 	}
 	if head.F0Scale() != 0 || model.F0HeadBaseBlend != 0 || model.F0HeadPitchOffsetCents != -50 || !model.F0HeadEnergy || model.DefaultPriority <= 0 {
 		t.Fatalf("v12: scale %v blend %v offset %v energy %v priority %d", head.F0Scale(), model.F0HeadBaseBlend, model.F0HeadPitchOffsetCents, model.F0HeadEnergy, model.DefaultPriority)
+	}
+}
+
+func TestBundledV12HasNoSpectralWeights(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "models", "frame-intonation-tcn-v12.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var bundled struct {
+		F0Head []byte `json:"f0_head"`
+	}
+	if err := json.Unmarshal(data, &bundled); err != nil {
+		t.Fatal(err)
+	}
+	tensors, _, err := safetensors.Read(bundled.F0Head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name := range tensors {
+		if name != "phone.weight" && !strings.HasPrefix(name, "f0_") && !strings.HasPrefix(name, "energy_") {
+			t.Errorf("unexpected weights %s", name)
+		}
 	}
 }
 

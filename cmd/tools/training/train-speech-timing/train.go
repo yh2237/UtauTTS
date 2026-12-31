@@ -37,57 +37,9 @@ type trainingState struct {
 	BestStep                               int
 }
 
-// trainerModelは単一ヘッドとマルチヘッドを同じ学習ループで扱う。
-type trainerModel struct {
-	single *SpeechTiming
-	multi  *SpeechTimingMultiHead
+func newModel(c trainingConfig, phones int, device tensor.Device) (*SpeechTimingMultiHead, error) {
+	return NewSpeechTimingMultiHeadWithF0Dilations(phones, continuousFeatures, f0ContextWidth(), f0DilationsOrDefault(c.F0Dilations), device, c.Seed)
 }
-
-func newTrainerModel(c trainingConfig, phones int, device tensor.Device) (trainerModel, error) {
-	if c.F0Head {
-		m, err := NewSpeechTimingMultiHeadWithF0Dilations(phones, continuousFeatures, f0ContextWidth(), f0DilationsOrDefault(c.F0Dilations), device, c.Seed)
-		if err != nil {
-			return trainerModel{}, err
-		}
-		return trainerModel{multi: m}, nil
-	}
-	m, err := NewSpeechTimingWithPhones(phones, continuousFeatures, device, c.Seed)
-	if err != nil {
-		return trainerModel{}, err
-	}
-	return trainerModel{single: m}, nil
-}
-
-func (m trainerModel) parameters() []autograd.Parameter {
-	if m.multi != nil {
-		return m.multi.Parameters()
-	}
-	return m.single.Parameters()
-}
-
-func (m trainerModel) train(training bool) {
-	if m.multi != nil {
-		m.multi.Train(training)
-		return
-	}
-	m.single.Train(training)
-}
-
-func (m trainerModel) module() *autograd.Module {
-	if m.multi != nil {
-		return &m.multi.Module
-	}
-	return &m.single.Module
-}
-
-func (m trainerModel) forward(ids []int, cont, f0Cont *autograd.Tensor, seed uint32) (*autograd.Tensor, *autograd.Tensor, *autograd.Tensor) {
-	if m.multi != nil {
-		return m.multi.Forward(ids, cont, f0Cont, seed)
-	}
-	return m.single.Forward(ids, cont, seed), nil, nil
-}
-
-func (m trainerModel) close() { closeModule(m.module()) }
 
 func train(ctx context.Context, c trainingConfig) error {
 	if c.Checkpoint == "" {
@@ -211,7 +163,7 @@ func train(ctx context.Context, c trainingConfig) error {
 	}
 	// planValidationは検証発話のプラン時間版。合成時と同じ一定のモーラ長でのF0の相関（f0r_plan）を測る。
 	var planValidation []utterance
-	if c.F0Head && c.Dataset != "" {
+	if c.Dataset != "" {
 		if planValidation, err = planAugment(validation, c.Dataset, vocab, c.Seed+1); err != nil {
 			return fmt.Errorf("plan validation: %w", err)
 		}
@@ -248,18 +200,18 @@ func train(ctx context.Context, c trainingConfig) error {
 		}
 		defer cudaContext.Close()
 	}
-	model, err := newTrainerModel(c, len(vocab.names), device)
+	model, err := newModel(c, len(vocab.names), device)
 	if err != nil {
 		return err
 	}
-	defer model.close()
-	bestModel, err := newTrainerModel(c, len(vocab.names), tensor.CPU)
+	defer closeModule(&model.Module)
+	bestModel, err := newModel(c, len(vocab.names), tensor.CPU)
 	if err != nil {
 		return err
 	}
-	defer bestModel.close()
-	combined := &autograd.Module{Children: []autograd.NamedModule{{Name: "current", Module: model.module()}, {Name: "best", Module: bestModel.module()}}}
-	opt := autograd.NewAdamW(model.parameters(), float32(c.LR), .0001)
+	defer closeModule(&bestModel.Module)
+	combined := &autograd.Module{Children: []autograd.NamedModule{{Name: "current", Module: &model.Module}, {Name: "best", Module: &bestModel.Module}}}
+	opt := autograd.NewAdamW(model.Parameters(), float32(c.LR), .0001)
 	defer opt.Close()
 	schedule := autograd.NewOneCycle(c.LR, c.Steps, .1)
 	opt.LR = float32(schedule.LR())
@@ -277,12 +229,12 @@ func train(ctx context.Context, c trainingConfig) error {
 		if err := os.MkdirAll(filepath.Dir(c.Out), 0700); err != nil {
 			return err
 		}
-		if err := bestModel.module().SaveSafeTensorsMetadata(c.Out, checkpointMetadata(c, state.Best, state.BestStep, phones)); err != nil {
+		if err := bestModel.Module.SaveSafeTensorsMetadata(c.Out, checkpointMetadata(c, state.Best, state.BestStep, phones)); err != nil {
 			return err
 		}
 		fmt.Printf("resumed step=%d best=%.6f@%d\n", opt.StepCount, state.Best, state.BestStep)
 	}
-	model.train(true)
+	model.Train(true)
 	started := time.Now()
 	save := func() error {
 		state.Sampler = sampler.State()
@@ -323,13 +275,13 @@ func train(ctx context.Context, c trainingConfig) error {
 			}
 			if score < state.Best {
 				state.Best, state.BestStep = score, step
-				if err := bestModel.module().LoadStateDict(model.module().StateDict()); err != nil {
+				if err := bestModel.Module.LoadStateDict(model.Module.StateDict()); err != nil {
 					return err
 				}
 				if err := os.MkdirAll(filepath.Dir(c.Out), 0700); err != nil {
 					return err
 				}
-				if err := bestModel.module().SaveSafeTensorsMetadata(c.Out, checkpointMetadata(c, score, step, phones)); err != nil {
+				if err := bestModel.Module.SaveSafeTensorsMetadata(c.Out, checkpointMetadata(c, score, step, phones)); err != nil {
 					return err
 				}
 			}
@@ -345,7 +297,7 @@ func train(ctx context.Context, c trainingConfig) error {
 	if err := save(); err != nil {
 		return err
 	}
-	if err := model.module().LoadStateDict(bestModel.module().StateDict()); err != nil {
+	if err := model.Module.LoadStateDict(bestModel.Module.StateDict()); err != nil {
 		return err
 	}
 	if err := writeFixture(c.Fixture, model, device, len(vocab.names)); err != nil {
@@ -355,7 +307,7 @@ func train(ctx context.Context, c trainingConfig) error {
 	return nil
 }
 
-func update(model trainerModel, opt *autograd.AdamW, schedule *autograd.OneCycle, ids []int, cv, tv, f0cv, f0tv, energyv []float32, batch, window int, device tensor.Device, dropoutSeed uint32, f0Weight, f0DeltaWeight, energyWeight float64) (float32, error) {
+func update(model *SpeechTimingMultiHead, opt *autograd.AdamW, schedule *autograd.OneCycle, ids []int, cv, tv, f0cv, f0tv, energyv []float32, batch, window int, device tensor.Device, dropoutSeed uint32, f0Weight, f0DeltaWeight, energyWeight float64) (float32, error) {
 	cont, err := autograd.New(cv, []int{batch, window, continuousFeatures}, device, false)
 	if err != nil {
 		return 0, err
@@ -372,9 +324,9 @@ func update(model trainerModel, opt *autograd.AdamW, schedule *autograd.OneCycle
 	}
 	defer f0Cont.Close()
 	opt.ZeroGrad()
-	mel, f0, energy := model.forward(ids, cont, f0Cont, dropoutSeed)
+	mel, f0, energy := model.Forward(ids, cont, f0Cont, dropoutSeed)
 	loss := autograd.MaskedLoss(mel, target, false)
-	if f0 != nil && f0Weight > 0 {
+	if f0Weight > 0 {
 		f0Target, err := autograd.New(f0tv, []int{batch, window, 1}, device, false)
 		if err != nil {
 			return 0, err
@@ -389,7 +341,7 @@ func update(model trainerModel, opt *autograd.AdamW, schedule *autograd.OneCycle
 			loss = autograd.Add(loss, autograd.MulScalar(delta, float32(f0Weight*f0DeltaWeight)))
 		}
 	}
-	if energy != nil && energyWeight > 0 {
+	if energyWeight > 0 {
 		energyTarget, err := autograd.New(energyv, []int{batch, window, 1}, device, false)
 		if err != nil {
 			return 0, err
@@ -445,12 +397,11 @@ func sampleBatch(items []utterance, sampler *autograd.WindowSampler, batch, wind
 	return ids, cont, target, f0Cont, f0Target, energyTarget
 }
 
-// evaluateは検証のL1スコアと、F0の発話ごとの相関（発声フレーム、F0ヘッドがある場合）の平均を返す。
 // 相関は抑揚の形がどれだけ教師に近いかの指標で、試聴前の比較に使う。
-func evaluate(model trainerModel, items []utterance, device tensor.Device, silence int, f0Weight, energyWeight float64) (float64, float64, error) {
-	wasTraining := model.module().Training
-	model.train(false)
-	defer model.train(wasTraining)
+func evaluate(model *SpeechTimingMultiHead, items []utterance, device tensor.Device, silence int, f0Weight, energyWeight float64) (float64, float64, error) {
+	wasTraining := model.Module.Training
+	model.Train(false)
+	defer model.Train(wasTraining)
 	var scores, correlations float64
 	correlationCount := 0
 	for _, item := range items {
@@ -471,15 +422,15 @@ func evaluate(model trainerModel, items []utterance, device tensor.Device, silen
 			return 0, 0, err
 		}
 		var mel, f0, energy *autograd.Tensor
-		autograd.NoGrad(func() { mel, f0, energy = model.forward(item.IDs, cont, f0Cont, 0) })
+		autograd.NoGrad(func() { mel, f0, energy = model.Forward(item.IDs, cont, f0Cont, 0) })
 		values, err := mel.ToHost()
 		mel.ReleaseGraph()
 		var f0Values, energyValues []float32
-		if err == nil && f0 != nil {
+		if err == nil {
 			f0Values, err = f0.ToHost()
 			f0.ReleaseGraph()
 		}
-		if err == nil && energy != nil {
+		if err == nil {
 			energyValues, err = energy.ToHost()
 			energy.ReleaseGraph()
 		}
@@ -499,7 +450,7 @@ func evaluate(model trainerModel, items []utterance, device tensor.Device, silen
 			if item.IDs[t*3] == silence {
 				continue
 			}
-			if f0Values != nil && !math.IsNaN(float64(item.F0Target[t])) {
+			if !math.IsNaN(float64(item.F0Target[t])) {
 				predicted = append(predicted, float64(f0Values[t]))
 				target = append(target, float64(item.F0Target[t]))
 			}
@@ -510,11 +461,11 @@ func evaluate(model trainerModel, items []utterance, device tensor.Device, silen
 				melTotal += math.Abs(float64(values[t*80+j] - item.Target[t*80+j]))
 				melCount++
 			}
-			if f0Values != nil && !math.IsNaN(float64(item.F0Target[t])) {
+			if !math.IsNaN(float64(item.F0Target[t])) {
 				f0Total += math.Abs(float64(f0Values[t] - item.F0Target[t]))
 				f0Count++
 			}
-			if energyValues != nil && !math.IsNaN(float64(item.EnergyTarget[t])) {
+			if !math.IsNaN(float64(item.EnergyTarget[t])) {
 				energyTotal += math.Abs(float64(energyValues[t] - item.EnergyTarget[t]))
 				energyCount++
 			}

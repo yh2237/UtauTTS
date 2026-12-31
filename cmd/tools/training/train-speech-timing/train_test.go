@@ -62,7 +62,7 @@ func TestTrainerResumeAndRuntimeCompatibility(t *testing.T) {
 				t.Skip("CUDA unavailable")
 			}
 			cache := featureFixture(t)
-			c := trainingConfig{Cache: cache, Steps: 6, Valid: 1, Batch: 1, Window: 5, EvalEvery: 2, CheckpointEvery: 99, LR: 0.002,
+			c := trainingConfig{Cache: cache, F0Weight: 1, EnergyWeight: 1, Steps: 6, Valid: 1, Batch: 1, Window: 5, EvalEvery: 2, CheckpointEvery: 99, LR: 0.002,
 				Seed: 17, Device: device, TrainingCorpus: "test corpus", Notices: noticeFlags{"test-notice.txt"}}
 			c.Out = filepath.Join(t.TempDir(), "full.safetensors")
 			c.Fixture = c.Out + ".fixture.json"
@@ -165,7 +165,7 @@ func verifyRuntime(t *testing.T, modelPath, fixturePath string) {
 	if err != nil {
 		t.Fatalf("new checkpoint is incompatible with runtime: %v", err)
 	}
-	if model.Mels() != 80 || len(model.Phones()) != 40 {
+	if len(model.Phones()) != 40 {
 		t.Fatal("model metadata changed")
 	}
 	data, err = os.ReadFile(fixturePath)
@@ -176,89 +176,32 @@ func verifyRuntime(t *testing.T, modelPath, fixturePath string) {
 	if err := json.Unmarshal(data, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	values, err := model.Predict(fixture.IDs, fixture.Cont)
+	if model.F0Context() != len(fixture.F0Cont[0]) || !model.HasEnergyHead() {
+		t.Fatal("runtime model is missing the F0 or energy head")
+	}
+	f0, energy, err := model.PredictProsody(fixture.IDs, fixture.F0Cont)
 	if err != nil {
 		t.Fatal(err)
 	}
-	maximum := 0.0
-	for i := range values {
-		for j := range values[i] {
-			if math.IsNaN(float64(values[i][j])) || math.IsInf(float64(values[i][j]), 0) {
-				t.Fatal("non-finite runtime prediction")
+	for _, check := range []struct {
+		name      string
+		got, want []float32
+	}{{"f0", f0, fixture.F0Output}, {"energy", energy, fixture.EnergyOutput}} {
+		if len(check.got) != len(check.want) {
+			t.Fatalf("runtime %s frames %d != %d", check.name, len(check.got), len(check.want))
+		}
+		maximum := 0.0
+		for i := range check.got {
+			if math.IsNaN(float64(check.got[i])) || math.IsInf(float64(check.got[i]), 0) {
+				t.Fatalf("non-finite runtime %s prediction", check.name)
 			}
-			maximum = math.Max(maximum, math.Abs(float64(values[i][j]-fixture.Output[i][j])))
+			maximum = math.Max(maximum, math.Abs(float64(check.got[i]-check.want[i])))
+		}
+		t.Logf("runtime/parity %s max absolute error = %g", check.name, maximum)
+		if maximum > 2e-5 {
+			t.Fatalf("runtime %s predictions differ from best model: %g", check.name, maximum)
 		}
 	}
-	t.Logf("runtime/parity max absolute error = %g", maximum)
-	if maximum > 2e-5 {
-		t.Fatalf("runtime predictions differ from best model: %g", maximum)
-	}
-	if len(fixture.F0Output) > 0 {
-		if !model.HasF0Head() || model.F0Context() != len(fixture.F0Cont[0]) {
-			t.Fatal("runtime model is missing the F0 head")
-		}
-		cont := make([][]float32, len(fixture.F0Cont))
-		for i, row := range fixture.F0Cont {
-			cont[i] = row[:]
-		}
-		f0Values, energyValues, err := model.PredictProsody(fixture.IDs, cont)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(f0Values) != len(fixture.F0Output) {
-			t.Fatalf("runtime f0 frames %d != %d", len(f0Values), len(fixture.F0Output))
-		}
-		f0Maximum := 0.0
-		for i := range f0Values {
-			if math.IsNaN(float64(f0Values[i])) || math.IsInf(float64(f0Values[i]), 0) {
-				t.Fatal("non-finite runtime f0 prediction")
-			}
-			f0Maximum = math.Max(f0Maximum, math.Abs(float64(f0Values[i]-fixture.F0Output[i])))
-		}
-		t.Logf("runtime/parity f0 max absolute error = %g", f0Maximum)
-		if f0Maximum > 2e-5 {
-			t.Fatalf("runtime f0 predictions differ from best model: %g", f0Maximum)
-		}
-		if len(fixture.EnergyOutput) > 0 {
-			if len(energyValues) != len(fixture.EnergyOutput) {
-				t.Fatalf("runtime energy frames %d != %d", len(energyValues), len(fixture.EnergyOutput))
-			}
-			energyMaximum := 0.0
-			for i := range energyValues {
-				if math.IsNaN(float64(energyValues[i])) || math.IsInf(float64(energyValues[i]), 0) {
-					t.Fatal("non-finite runtime energy prediction")
-				}
-				energyMaximum = math.Max(energyMaximum, math.Abs(float64(energyValues[i]-fixture.EnergyOutput[i])))
-			}
-			t.Logf("runtime/parity energy max absolute error = %g", energyMaximum)
-			if energyMaximum > 2e-5 {
-				t.Fatalf("runtime energy predictions differ from best model: %g", energyMaximum)
-			}
-		}
-	}
-}
-
-func TestMultiHeadTrainingWritesF0Model(t *testing.T) {
-	cache := featureFixture(t)
-	c := trainingConfig{Cache: cache, F0Head: true, F0Weight: 1, EnergyWeight: 1, LR: 0.002, Steps: 6, Valid: 1, Batch: 1, Window: 5, EvalEvery: 2, CheckpointEvery: 99,
-		Seed: 17, Device: "cpu", TrainingCorpus: "test corpus", Notices: noticeFlags{"test-notice.txt"}}
-	c.Out = filepath.Join(t.TempDir(), "multi.safetensors")
-	c.Fixture = c.Out + ".fixture.json"
-	if err := train(context.Background(), c); err != nil {
-		t.Fatal(err)
-	}
-	fixtureData, err := os.ReadFile(c.Fixture)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var fixture parityFixture
-	if err := json.Unmarshal(fixtureData, &fixture); err != nil {
-		t.Fatal(err)
-	}
-	if len(fixture.F0Cont) == 0 || len(fixture.F0Output) != len(fixture.F0Cont) || len(fixture.EnergyOutput) != len(fixture.F0Cont) {
-		t.Fatalf("fixture f0 output %d f0 cont %d energy %d", len(fixture.F0Output), len(fixture.F0Cont), len(fixture.EnergyOutput))
-	}
-	verifyRuntime(t, c.Out, c.Fixture)
 }
 
 func TestTrainingProtectsExistingPaths(t *testing.T) {

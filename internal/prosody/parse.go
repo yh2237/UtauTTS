@@ -80,8 +80,7 @@ type f0HeadManifest struct {
 	BaseModel string `json:"base_model"`
 	// BaseModelDataは埋め込んだ基準モデルのJSON（基準モデルを別に配布しない場合）。
 	BaseModelData json.RawMessage `json:"base_model_data"`
-	// F0HeadはF0（とエネルギー）ヘッドを持つ時間伸縮系モデルのsafetensors（JSONではbase64）。
-	F0Head []byte `json:"f0_head"`
+	F0Head        []byte          `json:"f0_head"`
 	// MoraDurationは任意の学習済みモーラ長ヘッド。
 	MoraDuration *MoraDurationModel `json:"mora_duration,omitempty"`
 	// UseEnergyはエネルギーヘッドでモーラの音量を変えるか。未指定は使う。
@@ -112,9 +111,6 @@ func loadF0HeadModel(path string, head f0HeadManifest) (*Model, error) {
 	tcn, err := speechtiming.LoadTCN(head.F0Head)
 	if err != nil {
 		return nil, fmt.Errorf("load F0 head: %w", err)
-	}
-	if !tcn.HasF0Head() {
-		return nil, fmt.Errorf("F0 head model has no F0 head")
 	}
 	model := *base
 	model.ID, model.DisplayName, model.Description = head.ID, head.DisplayName, head.Description

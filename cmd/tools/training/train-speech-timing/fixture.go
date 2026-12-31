@@ -14,13 +14,13 @@ import (
 type parityFixture struct {
 	IDs          [][3]int     `json:"ids"`
 	Cont         [][4]float32 `json:"cont"`
-	F0Cont       [][]float32  `json:"f0_cont,omitempty"`
+	F0Cont       [][]float32  `json:"f0_cont"`
 	Output       [][]float32  `json:"output"`
-	F0Output     []float32    `json:"f0_output,omitempty"`
-	EnergyOutput []float32    `json:"energy_output,omitempty"`
+	F0Output     []float32    `json:"f0_output"`
+	EnergyOutput []float32    `json:"energy_output"`
 }
 
-func writeFixture(path string, model trainerModel, device tensor.Device, phones int) error {
+func writeFixture(path string, model *SpeechTimingMultiHead, device tensor.Device, phones int) error {
 	rng := rand.New(rand.NewSource(3))
 	f := parityFixture{IDs: make([][3]int, 37), Cont: make([][4]float32, 37), Output: make([][]float32, 37)}
 	ids := make([]int, 37*3)
@@ -53,11 +53,11 @@ func writeFixture(path string, model trainerModel, device tensor.Device, phones 
 		return e
 	}
 	defer f0Input.Close()
-	wasTraining := model.module().Training
-	model.train(false)
-	defer model.train(wasTraining)
+	wasTraining := model.Module.Training
+	model.Train(false)
+	defer model.Train(wasTraining)
 	var pred, f0Pred, energyPred *autograd.Tensor
-	autograd.NoGrad(func() { pred, f0Pred, energyPred = model.forward(ids, input, f0Input, 0) })
+	autograd.NoGrad(func() { pred, f0Pred, energyPred = model.Forward(ids, input, f0Input, 0) })
 	values, e := pred.ToHost()
 	pred.ReleaseGraph()
 	if e != nil {
@@ -66,22 +66,14 @@ func writeFixture(path string, model trainerModel, device tensor.Device, phones 
 	for i := range f.Output {
 		f.Output[i] = append([]float32(nil), values[i*80:(i+1)*80]...)
 	}
-	if f0Pred != nil {
-		f0Values, e := f0Pred.ToHost()
-		f0Pred.ReleaseGraph()
-		if e != nil {
-			return e
-		}
-		f.F0Output = f0Values
+	if f.F0Output, e = f0Pred.ToHost(); e != nil {
+		return e
 	}
-	if energyPred != nil {
-		energyValues, e := energyPred.ToHost()
-		energyPred.ReleaseGraph()
-		if e != nil {
-			return e
-		}
-		f.EnergyOutput = energyValues
+	f0Pred.ReleaseGraph()
+	if f.EnergyOutput, e = energyPred.ToHost(); e != nil {
+		return e
 	}
+	energyPred.ReleaseGraph()
 	b, e := json.Marshal(f)
 	if e != nil {
 		return e

@@ -10,9 +10,12 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/yh2237/UtauTTS/cmd/tools/internal/toolutil"
 	"github.com/yh2237/UtauTTS/internal/prosody"
@@ -66,17 +69,11 @@ func run(o options) error {
 	if err != nil {
 		return err
 	}
-	if o.NaturalScale {
-		if weights, err = withoutF0Scale(weights); err != nil {
-			return err
-		}
+	if weights, err = headWeights(weights, o.NaturalScale); err != nil {
+		return err
 	}
-	head, err := speechtiming.LoadTCN(weights)
-	if err != nil {
+	if _, err := speechtiming.LoadTCN(weights); err != nil {
 		return fmt.Errorf("load weights: %w", err)
-	}
-	if !head.HasF0Head() {
-		return fmt.Errorf("%s has no F0 head", o.Weights)
 	}
 	baseData, embedded, err := readBaseModel(o.Base)
 	if err != nil {
@@ -130,8 +127,7 @@ func run(o options) error {
 	return nil
 }
 
-// withoutF0Scaleはsafetensorsのメタデータからf0_scaleを外す（推論は自然スケールの経路になる）。
-func withoutF0Scale(weights []byte) ([]byte, error) {
+func headWeights(weights []byte, naturalScale bool) ([]byte, error) {
 	if len(weights) < 8 {
 		return nil, fmt.Errorf("weights too short")
 	}
@@ -149,13 +145,36 @@ func withoutF0Scale(weights []byte) ([]byte, error) {
 			return nil, fmt.Errorf("read safetensors metadata: %w", err)
 		}
 	}
-	delete(metadata, "f0_scale")
-	raw, err := json.Marshal(metadata)
-	if err != nil {
-		return nil, err
+	for _, key := range []string{"kernel", "dilations", "mels"} {
+		delete(metadata, key)
 	}
-	header["__metadata__"] = raw
-	encoded, err := json.Marshal(header)
+	if naturalScale {
+		delete(metadata, "f0_scale")
+	}
+	kept := map[string]any{"__metadata__": metadata}
+	var body []byte
+	for _, name := range slices.Sorted(maps.Keys(header)) {
+		if name != "phone.weight" && !strings.HasPrefix(name, "f0_") && !strings.HasPrefix(name, "energy_") {
+			continue
+		}
+		var entry struct {
+			DType   string `json:"dtype"`
+			Shape   []int  `json:"shape"`
+			Offsets [2]int `json:"data_offsets"`
+		}
+		if err := json.Unmarshal(header[name], &entry); err != nil {
+			return nil, fmt.Errorf("read safetensors entry %s: %w", name, err)
+		}
+		data := weights[8+size:]
+		if entry.Offsets[0] < 0 || entry.Offsets[1] < entry.Offsets[0] || entry.Offsets[1] > len(data) {
+			return nil, fmt.Errorf("invalid safetensors offsets for %s", name)
+		}
+		start := len(body)
+		body = append(body, data[entry.Offsets[0]:entry.Offsets[1]]...)
+		entry.Offsets = [2]int{start, len(body)}
+		kept[name] = entry
+	}
+	encoded, err := json.Marshal(kept)
 	if err != nil {
 		return nil, err
 	}
@@ -163,8 +182,7 @@ func withoutF0Scale(weights []byte) ([]byte, error) {
 		encoded = append(encoded, bytes.Repeat([]byte(" "), pad)...)
 	}
 	result := binary.LittleEndian.AppendUint64(nil, uint64(len(encoded)))
-	result = append(result, encoded...)
-	return append(result, weights[8+size:]...), nil
+	return append(append(result, encoded...), body...), nil
 }
 
 // readBaseModelは基準モデルのJSONを返す。基準モデルを埋め込んだモデルJSONなら、埋め込んだ基準モデルを返す。

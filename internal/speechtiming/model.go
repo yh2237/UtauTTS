@@ -1,6 +1,7 @@
 package speechtiming
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"runtime"
@@ -29,22 +30,11 @@ func readSafeTensors(data []byte) (map[string]tensor, map[string]string, error) 
 }
 
 type TCN struct {
-	phones    []string
-	embedDim  int
-	hidden    int
-	mels      int
-	kernel    int
-	dilations []int
-	embed     tensor
-	inW, inB  tensor
-	blockW    []tensor
-	blockB    []tensor
-	normG     []tensor
-	normB     []tensor
-	outW      tensor
-	outB      tensor
+	phones   []string
+	embedDim int
+	hidden   int
+	embed    tensor
 
-	hasF0     bool
 	f0Context int
 	// f0Positionは文内の位置の特徴（5次元）をF0入力の末尾に持つ。
 	f0Position     bool
@@ -79,19 +69,10 @@ func LoadTCN(data []byte) (*TCN, error) {
 		}
 		return value, nil
 	}
+	if metadata["f0"] != "1" {
+		return nil, fmt.Errorf("speech timing model: no F0 head")
+	}
 	model := &TCN{phones: strings.Split(metadata["phones"], " ")}
-	kernel, err := strconv.Atoi(metadata["kernel"])
-	if err != nil || kernel <= 0 || kernel%2 == 0 {
-		return nil, fmt.Errorf("speech timing model: kernel %q", metadata["kernel"])
-	}
-	model.kernel = kernel
-	for field := range strings.FieldsSeq(metadata["dilations"]) {
-		value, err := strconv.Atoi(field)
-		if err != nil || value <= 0 {
-			return nil, fmt.Errorf("speech timing model: dilation %q", field)
-		}
-		model.dilations = append(model.dilations, value)
-	}
 	if model.embed, err = get("phone.weight", 2); err != nil {
 		return nil, err
 	}
@@ -99,73 +80,10 @@ func LoadTCN(data []byte) (*TCN, error) {
 	if model.embed.shape[0] != len(model.phones) {
 		return nil, fmt.Errorf("speech timing model: %d phones for %d embeddings", len(model.phones), model.embed.shape[0])
 	}
-	if model.inW, err = get("inp.weight", 3); err != nil {
+	if err := model.loadF0Head(metadata, get); err != nil {
 		return nil, err
-	}
-	if model.inB, err = get("inp.bias", 1); err != nil {
-		return nil, err
-	}
-	model.hidden = model.inW.shape[0]
-	if model.inW.shape[1] != 3*model.embedDim+4 || model.inW.shape[2] != 1 {
-		return nil, fmt.Errorf("speech timing model: input shape %v", model.inW.shape)
-	}
-	if model.inB.shape[0] != model.hidden {
-		return nil, fmt.Errorf("speech timing model: input bias shape %v", model.inB.shape)
-	}
-	for index := range model.dilations {
-		w, err := get(fmt.Sprintf("blocks.%d.weight", index), 3)
-		if err != nil {
-			return nil, err
-		}
-		if w.shape[0] != model.hidden || w.shape[1] != model.hidden || w.shape[2] != kernel {
-			return nil, fmt.Errorf("speech timing model: block %d shape %v", index, w.shape)
-		}
-		b, err := get(fmt.Sprintf("blocks.%d.bias", index), 1)
-		if err != nil {
-			return nil, err
-		}
-		if b.shape[0] != model.hidden {
-			return nil, fmt.Errorf("speech timing model: block %d bias shape %v", index, b.shape)
-		}
-		g, err := get(fmt.Sprintf("norms.%d.weight", index), 1)
-		if err != nil {
-			return nil, err
-		}
-		if g.shape[0] != model.hidden {
-			return nil, fmt.Errorf("speech timing model: norm %d weight shape %v", index, g.shape)
-		}
-		nb, err := get(fmt.Sprintf("norms.%d.bias", index), 1)
-		if err != nil {
-			return nil, err
-		}
-		if nb.shape[0] != model.hidden {
-			return nil, fmt.Errorf("speech timing model: norm %d bias shape %v", index, nb.shape)
-		}
-		model.blockW, model.blockB = append(model.blockW, kernelMajor(w)), append(model.blockB, b)
-		model.normG, model.normB = append(model.normG, g), append(model.normB, nb)
-	}
-	if model.outW, err = get("out.weight", 3); err != nil {
-		return nil, err
-	}
-	if model.outB, err = get("out.bias", 1); err != nil {
-		return nil, err
-	}
-	if model.outW.shape[1] != model.hidden || model.outW.shape[2] != 1 {
-		return nil, fmt.Errorf("speech timing model: output shape %v", model.outW.shape)
-	}
-	model.mels = model.outW.shape[0]
-	if model.outB.shape[0] != model.mels {
-		return nil, fmt.Errorf("speech timing model: output bias shape %v", model.outB.shape)
-	}
-	if metadata["f0"] == "1" {
-		if err := model.loadF0Head(metadata, get, kernel); err != nil {
-			return nil, err
-		}
 	}
 	if metadata["energy"] == "1" {
-		if !model.hasF0 {
-			return nil, fmt.Errorf("speech timing model: energy head without f0 head")
-		}
 		model.hasEnergy = true
 		if model.energyW, err = get("energy_out.weight", 3); err != nil {
 			return nil, err
@@ -184,8 +102,7 @@ func LoadTCN(data []byte) (*TCN, error) {
 }
 
 // loadF0HeadはF0入力を持たないF0ブランチを読む。
-func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tensor, error), kernel int) error {
-	m.hasF0 = true
+func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tensor, error)) error {
 	context, err := strconv.Atoi(metadata["f0_context"])
 	if err != nil || context < 1 {
 		return fmt.Errorf("speech timing model: f0 context %q", metadata["f0_context"])
@@ -212,13 +129,11 @@ func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tens
 	if context != expected {
 		return fmt.Errorf("speech timing model: f0 context %d for %d pos and %d pos_group1", context, len(m.posVocab), len(m.posGroup1Vocab))
 	}
-	m.f0Kernel = kernel
-	if value := metadata["f0_kernel"]; value != "" {
-		if m.f0Kernel, err = strconv.Atoi(value); err != nil || m.f0Kernel <= 0 || m.f0Kernel%2 == 0 {
-			return fmt.Errorf("speech timing model: f0 kernel %q", value)
-		}
+	kernel := cmp.Or(metadata["f0_kernel"], metadata["kernel"])
+	if m.f0Kernel, err = strconv.Atoi(kernel); err != nil || m.f0Kernel <= 0 || m.f0Kernel%2 == 0 {
+		return fmt.Errorf("speech timing model: f0 kernel %q", kernel)
 	}
-	for field := range strings.FieldsSeq(metadata["f0_dilations"]) {
+	for field := range strings.FieldsSeq(cmp.Or(metadata["f0_dilations"], metadata["dilations"])) {
 		value, err := strconv.Atoi(field)
 		if err != nil || value <= 0 {
 			return fmt.Errorf("speech timing model: f0 dilation %q", field)
@@ -226,7 +141,7 @@ func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tens
 		m.f0Dilations = append(m.f0Dilations, value)
 	}
 	if len(m.f0Dilations) == 0 {
-		m.f0Dilations = append([]int(nil), m.dilations...)
+		return fmt.Errorf("speech timing model: missing f0 dilations")
 	}
 	if m.f0InW, err = get("f0_inp.weight", 3); err != nil {
 		return err
@@ -234,7 +149,8 @@ func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tens
 	if m.f0InB, err = get("f0_inp.bias", 1); err != nil {
 		return err
 	}
-	if m.f0InW.shape[0] != m.hidden || m.f0InW.shape[1] != 3*m.embedDim+context || m.f0InW.shape[2] != 1 {
+	m.hidden = m.f0InW.shape[0]
+	if m.f0InW.shape[1] != 3*m.embedDim+context || m.f0InW.shape[2] != 1 {
 		return fmt.Errorf("speech timing model: f0 input shape %v", m.f0InW.shape)
 	}
 	if m.f0InB.shape[0] != m.hidden {
@@ -288,9 +204,6 @@ func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tens
 }
 
 func (m *TCN) Phones() []string { return append([]string(nil), m.phones...) }
-func (m *TCN) Mels() int        { return m.mels }
-
-func (m *TCN) HasF0Head() bool { return m.hasF0 }
 
 func (m *TCN) HasEnergyHead() bool { return m.hasEnergy }
 
@@ -311,44 +224,9 @@ func (m *TCN) PosVocab() []string { return append([]string(nil), m.posVocab...) 
 // PosGroup1VocabはF0ブランチのpos_group1語彙（末尾のotherは含まない）。
 func (m *TCN) PosGroup1Vocab() []string { return append([]string(nil), m.posGroup1Vocab...) }
 
-func (m *TCN) Predict(ids [][3]int, cont [][4]float32) ([][]float32, error) {
-	frames := len(ids)
-	if len(cont) != frames {
-		return nil, fmt.Errorf("speech timing model: %d ids for %d inputs", frames, len(cont))
-	}
-	if frames == 0 {
-		return nil, nil
-	}
-	inputs := 3*m.embedDim + 4
-	x := make([]float32, frames*inputs)
-	for t := range frames {
-		row := x[t*inputs : (t+1)*inputs]
-		for slot, id := range ids[t] {
-			if id < 0 || id >= len(m.phones) {
-				return nil, fmt.Errorf("speech timing model: phone id %d", id)
-			}
-			copy(row[slot*m.embedDim:(slot+1)*m.embedDim], m.embed.data[id*m.embedDim:(id+1)*m.embedDim])
-		}
-		copy(row[3*m.embedDim:], cont[t][:])
-	}
-	out, ok := m.accelPredictMel(x, frames, inputs)
-	if !ok {
-		h := m.runTrunk(x, frames, inputs, m.inW, m.inB, m.blockW, m.blockB, m.normG, m.normB, m.dilations, m.kernel)
-		out = pointwise(h, frames, m.hidden, m.outW.data, m.outB.data, m.mels)
-	}
-	result := make([][]float32, frames)
-	for t := range result {
-		result[t] = out[t*m.mels : (t+1)*m.mels]
-	}
-	return result, nil
-}
-
 // PredictF0はF0ブランチでフレームごとの相対log F0（/0.3）を予測する。
 // contは音素内位置・対数長・アクセント特徴（幅はF0Context）。
 func (m *TCN) PredictF0(ids [][3]int, cont [][]float32) ([]float32, error) {
-	if !m.hasF0 {
-		return nil, fmt.Errorf("speech timing model: no F0 head")
-	}
 	x, frames, inputs, err := m.buildContextInput(ids, cont)
 	if err != nil || frames == 0 {
 		return nil, err
@@ -363,9 +241,6 @@ func (m *TCN) PredictF0(ids [][3]int, cont [][]float32) ([]float32, error) {
 // PredictProsodyは共通トランクを一度だけ実行し、相対log F0（/0.3）と中心化dB/10を返す。
 // エネルギーヘッドがないモデルではenergyはnil。
 func (m *TCN) PredictProsody(ids [][3]int, cont [][]float32) (f0, energy []float32, err error) {
-	if !m.hasF0 {
-		return nil, nil, fmt.Errorf("speech timing model: no F0 head")
-	}
 	x, frames, inputs, err := m.buildContextInput(ids, cont)
 	if err != nil || frames == 0 {
 		return nil, nil, err

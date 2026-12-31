@@ -39,24 +39,26 @@ func TestLoadTCNRejectsInvalidTensorShapes(t *testing.T) {
 func buildTestTCNSafetensors(t *testing.T, override map[string][]int) []byte {
 	t.Helper()
 	shapes := map[string][]int{
-		"phone.weight":    {2, 2},
-		"inp.weight":      {4, 10, 1},
-		"inp.bias":        {4},
-		"blocks.0.weight": {4, 4, 3},
-		"blocks.0.bias":   {4},
-		"norms.0.weight":  {4},
-		"norms.0.bias":    {4},
-		"out.weight":      {2, 4, 1},
-		"out.bias":        {2},
+		"phone.weight":       {2, 2},
+		"f0_inp.weight":      {4, 22, 1},
+		"f0_inp.bias":        {4},
+		"f0_blocks.0.weight": {4, 4, 3},
+		"f0_blocks.0.bias":   {4},
+		"f0_norms.0.weight":  {4},
+		"f0_norms.0.bias":    {4},
+		"f0_out.weight":      {1, 4, 1},
+		"f0_out.bias":        {1},
 	}
 	for k, v := range override {
 		shapes[k] = v
 	}
 	headerMap := map[string]any{
 		"__metadata__": map[string]string{
-			"phones":    "sil a",
-			"kernel":    "3",
-			"dilations": "1",
+			"phones":       "sil a",
+			"f0":           "1",
+			"f0_context":   "16",
+			"f0_kernel":    "3",
+			"f0_dilations": "1",
 		},
 	}
 	offset := 0
@@ -86,9 +88,12 @@ func TestLoadTCNRejectsMismatchedBiasAndNormLengths(t *testing.T) {
 	if _, err := LoadTCN(buildTestTCNSafetensors(t, nil)); err != nil {
 		t.Fatalf("valid test TCN failed: %v", err)
 	}
-	for _, name := range []string{"inp.bias", "blocks.0.bias", "norms.0.weight", "norms.0.bias", "out.bias"} {
+	if _, err := LoadTCN(buildTestTCNSafetensors(t, map[string][]int{"inp.weight": {4, 10, 1}, "out.weight": {2, 4, 1}})); err != nil {
+		t.Fatalf("model with unused mel weights failed: %v", err)
+	}
+	for _, name := range []string{"f0_inp.bias", "f0_blocks.0.bias", "f0_norms.0.weight", "f0_norms.0.bias", "f0_out.bias"} {
 		t.Run(name, func(t *testing.T) {
-			if _, err := LoadTCN(buildTestTCNSafetensors(t, map[string][]int{name: {1}})); err == nil {
+			if _, err := LoadTCN(buildTestTCNSafetensors(t, map[string][]int{name: {2}})); err == nil {
 				t.Fatalf("short %s was accepted", name)
 			}
 		})
@@ -99,7 +104,7 @@ func TestLoadF0HeadRejectsInvalidScale(t *testing.T) {
 	get := func(string, int) (tensor, error) { return tensor{}, nil }
 	for _, scale := range []string{"NaN", "Inf", "0", "-1"} {
 		var model TCN
-		err := model.loadF0Head(map[string]string{"f0_context": "16", "f0_scale": scale}, get, 3)
+		err := model.loadF0Head(map[string]string{"f0_context": "16", "f0_scale": scale}, get)
 		if err == nil || !strings.Contains(err.Error(), "f0 scale") {
 			t.Fatalf("f0_scale=%q: %v", scale, err)
 		}

@@ -9,11 +9,9 @@ import (
 )
 
 type tcnHandles struct {
-	mu      sync.Mutex
-	mel     int
-	melDone bool
-	f0      int
-	f0Done  bool
+	mu     sync.Mutex
+	f0     int
+	f0Done bool
 }
 
 var modelHandles sync.Map // map[*TCN]*tcnHandles
@@ -83,26 +81,6 @@ func intsToJS(values []int) js.Value {
 	return arr
 }
 
-func (m *TCN) ensureMelHandle(api js.Value, inputs int) int {
-	h := handlesFor(m)
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.melDone {
-		return h.mel
-	}
-	h.melDone = true
-	handle := api.Call("tcnCreate",
-		m.hidden, inputs, m.kernel, intsToJS(m.dilations),
-		float32ToJS(m.inW.data), float32ToJS(m.inB.data),
-		float32ToJS(concatTensors(m.blockW)), float32ToJS(concatTensors(m.blockB)),
-		float32ToJS(concatTensors(m.normG)), float32ToJS(concatTensors(m.normB)),
-		m.mels, float32ToJS(m.outW.data), float32ToJS(m.outB.data),
-		0, js.Null(), js.Null(),
-	).Int()
-	h.mel = handle
-	return handle
-}
-
 func (m *TCN) ensureF0Handle(api js.Value, inputs int) int {
 	h := handlesFor(m)
 	h.mu.Lock()
@@ -148,19 +126,6 @@ func runTCNDirect(api js.Value, handle, frames, inputs, out1Dim, out2Dim int, x 
 		js.CopyBytesToGo(float32AsBytes(out2), res.Get("out2Bytes"))
 	}
 	return out1, out2, true
-}
-
-func (m *TCN) accelPredictMel(x []float32, frames, inputs int) ([]float32, bool) {
-	api, ok := worldDspAPI()
-	if !ok {
-		return nil, false
-	}
-	handle := m.ensureMelHandle(api, inputs)
-	if handle <= 0 {
-		return nil, false
-	}
-	out, _, ok := runTCNDirect(api, handle, frames, inputs, m.mels, 0, x)
-	return out, ok
 }
 
 func (m *TCN) accelPredictProsody(x []float32, frames, inputs int, wantEnergy bool) ([]float32, []float32, bool) {

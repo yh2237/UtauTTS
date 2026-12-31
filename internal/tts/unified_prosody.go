@@ -200,7 +200,7 @@ type unifiedProsodyPrediction struct {
 }
 
 func predictUnifiedProsody(ctx context.Context, model *speechtiming.TCN, features []prosody.FeatureFrame, timings []prosody.MoraTiming, durationMS float64, synthesisPlan *plan.Plan, question, includeEnergy bool) unifiedProsodyPrediction {
-	if model == nil || !model.HasF0Head() {
+	if model == nil {
 		return unifiedProsodyPrediction{}
 	}
 	ids, cont, speech, err := unifiedProsodyContext(model, features, timings, durationMS, synthesisPlan, question)

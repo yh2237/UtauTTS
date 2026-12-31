@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"math"
+	"math/rand"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,7 +61,7 @@ func TestSpeechTimingPyTorchParity(t *testing.T) {
 				}
 				defer ctx.Close()
 			}
-			m, e := NewSpeechTiming(4, device, 0)
+			m, e := newSpeechTiming(40, 4, device, rand.New(rand.NewSource(0)))
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -75,7 +76,7 @@ func TestSpeechTimingPyTorchParity(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			pred := m.Forward(f.IDs, cont, 99)
+			pred, _ := m.Forward(f.IDs, cont, 99)
 			if device == tensor.CUDA && (pred.Buffer() == nil || pred.Data != nil) {
 				t.Fatal("speech timing forward left CUDA device")
 			}

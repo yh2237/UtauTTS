@@ -8,9 +8,6 @@ import (
 // F0InputsはF0ブランチの入力をタイムラインの音素区間とフレームごとの追加特徴から組む。
 // extras[t]の幅はF0Context()-2（アクセント・POS等）。無いフレームはゼロ。
 func (m *TCN) F0Inputs(spans []Span, extras [][]float32, frames int) ([][3]int, [][]float32, error) {
-	if !m.hasF0 {
-		return nil, nil, fmt.Errorf("speech timing model: no F0 head")
-	}
 	extra := m.f0Context - 2
 	if extra < 1 {
 		return nil, nil, fmt.Errorf("speech timing model: unsupported f0 context %d", m.f0Context)

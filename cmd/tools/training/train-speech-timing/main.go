@@ -22,7 +22,6 @@ type trainingConfig struct {
 	Seed                                                                        int64
 	F0Weight, F0DeltaWeight, EnergyWeight, LR                                   float64
 	FeaturesOnly                                                                bool
-	F0Head                                                                      bool
 	F0Dilations                                                                 []int
 	PlanAugment                                                                 bool
 	Notices                                                                     noticeFlags
@@ -40,10 +39,9 @@ func main() {
 	flag.StringVar(&c.Out, "out", filepath.Join("out", "speech-timing-target", fmt.Sprintf("go-model-%d.safetensors", stamp)), "new best inference weights path")
 	flag.StringVar(&c.Fixture, "fixture", filepath.Join("out", "speech-timing-target", fmt.Sprintf("go-parity-%d.json", stamp)), "new parity fixture path for best weights")
 	flag.BoolVar(&c.FeaturesOnly, "features-only", false, "build feature cache and exit")
-	flag.BoolVar(&c.F0Head, "f0", false, "add the context-only F0 head (multi-head model)")
-	flag.Float64Var(&c.F0Weight, "f0-weight", 1.0, "F0 loss weight for the F0 head")
+	flag.Float64Var(&c.F0Weight, "f0-weight", 1.0, "F0 loss weight")
 	flag.Float64Var(&c.F0DeltaWeight, "f0-delta-weight", 0.35, "adjacent frame F0 loss weight")
-	flag.Float64Var(&c.EnergyWeight, "energy-weight", 1.0, "energy loss weight for the multi-head model")
+	flag.Float64Var(&c.EnergyWeight, "energy-weight", 1.0, "energy loss weight")
 	flag.Float64Var(&c.LR, "lr", 0.002, "maximum learning rate for OneCycle")
 	flag.StringVar(&c.F0Teacher, "f0-teacher", "", "distillation teacher JSONL (rendered v10 contours in cents)")
 	flag.StringVar(&c.FeaturesJSON, "features-json", "", "write first three utterances as JSON for parity inspection")
@@ -115,32 +113,15 @@ func checkpointMetadata(c trainingConfig, score float64, step int, phones string
 	if language == "" || language == "ja-jp" {
 		language = "ja"
 	}
-	modelID, displayName := "speech-timing-target-v1", "Speech Timing Target v1"
-	if language != "ja" {
-		modelID, displayName = "speech-timing-target-"+language+"-v1", "Speech Timing Target "+language+" v1"
-	}
-	if c.F0Head {
-		modelID, displayName = modelID+"-f0", displayName+" F0"
-	}
-	if c.F0Teacher != "" {
-		modelID, displayName = modelID+"-distill", displayName+" distill"
-	}
-	meta := map[string]string{"id": modelID, "display_name": displayName, "kind": "timing", "language": language,
-		"version": "1", "default_priority": "100", "format": "utautts-speech-timing-tcn-1", "phones": phones,
+	meta := map[string]string{"id": "intonation-f0-" + language, "language": language,
+		"format": "utautts-speech-timing-tcn-1", "phones": phones,
 		"kernel": "5", "dilations": "1 2 4 8 1 2 4 8", "frame_ms": "10.0", "mels": "80",
 		"license": c.License, "training_corpus": c.TrainingCorpus, "license_notices": strings.Join(notices, " "),
-		"valid_l1": fmt.Sprintf("%.4f", score), "steps": fmt.Sprint(step)}
-	if c.F0Head {
-		meta["f0"] = "1"
-		meta["f0_context"] = fmt.Sprint(f0ContextWidth())
-		if f0PositionInput {
-			meta["f0_position"] = "1"
-		}
-		meta["f0_kernel"] = "5"
-		meta["f0_dilations"] = dilationText(c.F0Dilations)
-		meta["f0_pos"] = strings.Join(posVocab, " ")
-		meta["f0_pos_group1"] = strings.Join(posGroup1Vocab, " ")
-		meta["energy"] = "1"
+		"valid_l1": fmt.Sprintf("%.4f", score), "steps": fmt.Sprint(step),
+		"f0": "1", "f0_context": fmt.Sprint(f0ContextWidth()), "f0_kernel": "5", "f0_dilations": dilationText(c.F0Dilations),
+		"f0_pos": strings.Join(posVocab, " "), "f0_pos_group1": strings.Join(posGroup1Vocab, " "), "energy": "1"}
+	if f0PositionInput {
+		meta["f0_position"] = "1"
 	}
 	if c.F0Teacher != "" {
 		meta["f0_scale"] = "100"
