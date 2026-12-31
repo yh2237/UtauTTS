@@ -25,7 +25,6 @@ ColumnLayout {
         Layout.bottomMargin: Theme.spacingXLarge
         text: content.translator.tr("onboarding.title")
         font.pixelSize: Theme.fontTitle
-        font.bold: true
         horizontalAlignment: Text.AlignHCenter
     }
 

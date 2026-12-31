@@ -263,8 +263,6 @@ ColumnLayout {
                 text: editor.translator.tr("main.param.flags")
                       + ((editor.selectedUnitIndices || []).length > 1
                          ? (" (" + editor.selectedUnitIndices.length + ")") : "")
-                font.pixelSize: Theme.fontSmall
-                font.bold: true
                 Layout.fillWidth: true
             }
         }

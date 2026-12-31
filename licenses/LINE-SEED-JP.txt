@@ -1,8 +1,8 @@
 LINE Seed JP (UI font)
 ======================
 
-The GUI bundles the LINE Seed JP font (Regular and Bold weights) and uses it
-for the application text. LINE Seed JP is copyright (c) LY Corporation, designed
+The GUI bundles the Regular weight of the LINE Seed JP font and uses it for the
+application text. LINE Seed JP is copyright (c) LY Corporation, designed
 by LY Corporation, RixFont, and Fontworks. Upstream: https://github.com/line/seed
 (Google Fonts source: https://github.com/google/fonts/tree/main/ofl/lineseedjp).
 Licensed under the SIL Open Font License, Version 1.1. The license text is

@@ -214,7 +214,6 @@ int main(int argc, char *argv[]) {
     const QFont systemFont = app.font();
     const QStringList jaFontFamilies = QFontDatabase::applicationFontFamilies(
             QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/LINESeedJP-Regular.ttf")));
-    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/LINESeedJP-Bold.ttf"));
     const QString jaFontFamily = jaFontFamilies.isEmpty() ? QString() : jaFontFamilies.first();
 
 #ifdef UTAUTTS_WASM

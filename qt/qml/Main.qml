@@ -822,7 +822,6 @@ ApplicationWindow {
 
             Label {
                 text: "イントネーション調整"
-                font.bold: true
             }
             Label {
                 text: {

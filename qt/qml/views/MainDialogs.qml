@@ -154,6 +154,10 @@ Item {
         contentItem: ColumnLayout {
             spacing: Theme.spacing
 
+            Label {
+                text: projectNameDialog.title
+            }
+
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.spacingMedium
@@ -441,6 +445,12 @@ Item {
         contentItem: ColumnLayout {
             spacing: Theme.spacingLarge
 
+            Label {
+                Layout.fillWidth: true
+                text: metadataReloadDialog.title
+                wrapMode: Text.WordWrap
+            }
+
             LabeledProgressBar {
                 Layout.fillWidth: true
                 indeterminate: true
@@ -459,6 +469,12 @@ Item {
 
         contentItem: ColumnLayout {
             spacing: Theme.spacingLarge
+
+            Label {
+                Layout.fillWidth: true
+                text: batchExportProgressDialog.title
+                wrapMode: Text.WordWrap
+            }
 
             LabeledProgressBar {
                 Layout.fillWidth: true

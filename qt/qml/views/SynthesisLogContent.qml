@@ -28,7 +28,6 @@ ColumnLayout {
         text: content.headerKey.length ? content.translator.tr(content.headerKey) : ""
         color: content.failed ? Theme.negative : content.palette.text
         font.pixelSize: content.compact ? Theme.fontMobileBody : Qt.application.font.pixelSize
-        font.bold: true
         wrapMode: Text.Wrap
     }
 

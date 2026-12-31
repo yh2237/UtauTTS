@@ -34,17 +34,6 @@ T.Dialog {
         }
     }
 
-    header: T.Label {
-        text: control.title
-        visible: control.title.length > 0 && parent?.parent === T.Overlay.overlay
-        elide: Text.ElideRight
-        font.bold: true
-        color: control.palette.windowText
-        leftPadding: control.windowMargin
-        rightPadding: control.windowMargin
-        topPadding: control.windowMargin
-    }
-
     footer: DialogButtonBox {
         visible: count > 0
         leftPadding: control.windowMargin
