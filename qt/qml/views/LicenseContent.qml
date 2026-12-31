@@ -69,4 +69,11 @@ GridLayout {
             }
         }
     }
+    Button {
+        Layout.columnSpan: content.columns
+        Layout.alignment: Qt.AlignRight
+        visible: !!content.currentDocument?.sourceUrl
+        text: "GitHub ↗"
+        onClicked: Qt.openUrlExternally(content.currentDocument.sourceUrl)
+    }
 }

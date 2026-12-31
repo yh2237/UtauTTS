@@ -202,6 +202,15 @@ async function checkMobilePagesAndDrag(page) {
   await page.mouse.click(140, 718);
   await page.waitForTimeout(250);
   await page.screenshot({ path: path.join(output, "mobile-license.png") });
+  const sourceURL = await page.locator("#source").getAttribute("href");
+  await page.context().route("https://github.com/**", route => route.fulfill({ body: "source" }));
+  const [sourcePage] = await Promise.all([
+    page.context().waitForEvent("page", { timeout: 5000 }),
+    page.mouse.click(335, 819),
+  ]);
+  await sourcePage.waitForURL(sourceURL, { timeout: 5000 });
+  await sourcePage.close();
+  await page.context().unroute("https://github.com/**");
   await page.mouse.click(364, 24);
   const before = await projectSnapshot(page);
   const session = await page.context().newCDPSession(page);
@@ -412,6 +421,8 @@ async function checkResponsiveState(page) {
         };
       });
       await page.goto(editorURL + (mode === "responsive" || mode === "automatic-mobile" ? "" : mobile ? "?mobile=1" : "?mobile=0"));
+      assert.equal(await page.locator("#source").getAttribute("href"),
+        "https://github.com/yh2237/UtauTTS/tree/" + revision);
       try {
         await page.waitForSelector("#loading.hidden", { state: "attached", timeout: 180000 });
       } catch (error) {

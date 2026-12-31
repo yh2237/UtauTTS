@@ -6,6 +6,11 @@ on:
     tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+']
     paths:
       - 'web/**'
+      - 'licenses/**'
+      - 'LICENSE*'
+      - 'THIRD_PARTY_NOTICES*.txt'
+      - 'go.mod'
+      - 'go.sum'
       - 'qt/**'
       - 'cmd/utautts-wasm/**'
       - 'cmd/tools/build/**'
@@ -18,7 +23,7 @@ on:
       - 'third_party/world/**'
       - '.github/workflows/wasm.yml'
   pull_request:
-    paths: ['web/**', 'qt/**', 'cmd/tools/build/**', 'cmd/tools/build-voice/**', 'cmd/tools/cloudflare/**', 'third_party/world/**', '.github/workflows/wasm.yml']
+    paths: ['web/**', 'licenses/**', 'LICENSE*', 'THIRD_PARTY_NOTICES*.txt', 'go.mod', 'go.sum', 'qt/**', 'cmd/tools/build/**', 'cmd/tools/build-voice/**', 'cmd/tools/cloudflare/**', 'third_party/world/**', '.github/workflows/wasm.yml']
   workflow_dispatch:
     inputs:
       preview_name:
@@ -58,7 +63,7 @@ jobs:
       - name: Check wasm regressions and deployment packaging
         run: |
           node --test web/tests/test-wasm-regressions.cjs web/tests/test-asset-paths.cjs
-          go test ./cmd/tools/build-voice ./cmd/tools/cloudflare
+          go test ./cmd/tools/build ./cmd/tools/build-voice ./cmd/tools/cloudflare
 
   build:
     needs: check

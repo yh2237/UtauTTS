@@ -116,6 +116,14 @@ func planGoLicenses(root, goCmd string, env []string, modulesPath string) ([]pla
 	if modulesPath == "" {
 		modulesPath = filepath.Join(root, "tools", "go-license-modules.txt")
 	}
+	modules, err := readNonEmptyLines(modulesPath)
+	if err != nil {
+		return nil, err
+	}
+	return goLicensesForModules(root, goCmd, env, modules, true)
+}
+
+func goLicensesForModules(root, goCmd string, env, modules []string, deduplicate bool) ([]plannedGoLicense, error) {
 	goRoot, err := goCmdOutput(goCmd, root, env, "env", "GOROOT")
 	if err != nil {
 		return nil, fmt.Errorf("go env GOROOT: %w", err)
@@ -155,10 +163,6 @@ func planGoLicenses(root, goCmd string, env []string, modulesPath string) ([]pla
 		primaryHashes[normalizedContentHash(worldData)] = true
 	}
 
-	modules, err := readNonEmptyLines(modulesPath)
-	if err != nil {
-		return nil, err
-	}
 	moduleNameReplacer := strings.NewReplacer("/", "_", ".", "_")
 	pathReplacer := strings.NewReplacer("/", "__", "\\", "__")
 
@@ -223,7 +227,7 @@ func planGoLicenses(root, goCmd string, env []string, modulesPath string) ([]pla
 			if primary {
 				licenseCount++
 				sum := normalizedContentHash(data)
-				if primaryHashes[sum] {
+				if deduplicate && primaryHashes[sum] {
 					continue
 				}
 				primaryHashes[sum] = true

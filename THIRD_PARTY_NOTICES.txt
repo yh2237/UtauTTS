@@ -4,8 +4,10 @@ utauio
 UtauTTS uses github.com/yh2237/utauio v0.4.1 for oto.ini, presamp.ini, prefix.map,
 and character metadata parsing and Japanese text decoding. The library was extracted from UtauTTS and is
 distributed under the MIT License, Copyright (c) 2026 yh.
-Its license is included as
+Desktop and server packages include its license in
 licenses/Go/github_com_yh2237_utauio-v0.4.1-LICENSE.txt.
+In the Web license viewer, licenses/Go/Web.txt lists the modules linked
+into the Web engine and reproduces their license texts.
 
 Source: https://github.com/yh2237/utauio
 
@@ -19,10 +21,10 @@ correlation, PCM/IEEE float WAV reading, and 16-bit PCM WAV writing, and its
 github.com/yh2237/audiodsp/audio v0.6.1 module to decode source audio that
 is not WAV. The library was extracted from UtauTTS and is distributed under
 the MIT License, Copyright (c) 2026 yh. Its license text is identical to
-utauio's and is included once as
+utauio's and is included in desktop and server packages as
 licenses/Go/github_com_yh2237_utauio-v0.4.1-LICENSE.txt. The audio module
 depends on go-audio, go-mp3, oggvorbis, vorbis, flac and gopus; their
-licenses are included under licenses/Go in every release package.
+licenses are included under licenses/Go in desktop and server packages.
 
 Source: https://github.com/yh2237/audiodsp
 
@@ -83,9 +85,8 @@ POSSIBILITY OF SUCH DAMAGE.
 
 The runtime library utautts-openjtalk-engine is built from Open JTalk 1.11
 (r9y9/open_jtalk) and uses only its text-processing frontend. The bundled
-dictionary retains its own COPYING file at
-runtime/open_jtalk_dic_utf_8-1.11/COPYING. This is the only copy of the
-dictionary notice in the package.
+dictionary retains its own COPYING file under runtime/open_jtalk_dic_utf_8-1.11
+or, on the web, web/dist/openjtalk/dict.
 
 Open JTalk incorporates MeCab and the NAIST Japanese Dictionary terms. Their
 original COPYING files are included under licenses/OpenJTalk.
@@ -202,6 +203,14 @@ https://mechanicalgirl.jp/guidelines/
 Bundled archive SHA-256:
 B96D1B21145F22E573AFD9EC8AEAAD0EC9CBAEE581C2623C64ADDEB31DE46B3D
 
+
+Web edition
+===========
+
+UtauTTS Web is distributed as a combined application under GNU GPL version 3
+only. See THIRD_PARTY_NOTICES-WEB.txt in the source tree or UtauTTS Web
+(GPLv3) in the license window for component notices and source locations.
+In that window, licenses/Go/Web.txt collects the Go notices for the web build.
 
 Windows GUI addendum
 ====================

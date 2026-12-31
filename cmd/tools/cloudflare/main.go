@@ -279,7 +279,14 @@ func assemble(source, output, publicURL, id, alias, version, revision, channel s
 	if err != nil {
 		return result, err
 	}
-	page := string(html)
+	if !revisionPattern.MatchString(revision) {
+		return result, errors.New("revision must be a full git SHA")
+	}
+	const sourceLink = `href="https://github.com/yh2237/UtauTTS"`
+	if !strings.Contains(string(html), sourceLink) {
+		return result, errors.New("index.html is missing the source link")
+	}
+	page := strings.Replace(string(html), sourceLink, `href="https://github.com/yh2237/UtauTTS/tree/`+revision+`"`, 1)
 	for _, name := range []string{"config.js", "asset-paths.js", "bootstrap.js"} {
 		old := `src="./` + name + `"`
 		if !strings.Contains(page, old) {

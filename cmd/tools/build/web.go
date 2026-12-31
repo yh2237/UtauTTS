@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -360,6 +361,33 @@ func resolveQtHostPath(root, configured string) (string, error) {
 	return "", fmt.Errorf("desktop Qt host kit was not found; set QT_HOST_PATH")
 }
 
+func writeWebGoLicenses(root, buildDir string) error {
+	env := withEnv(map[string]string{"GOOS": "js", "GOARCH": "wasm", "CGO_ENABLED": "0"})
+	deps, err := goCmdOutput("go", root, env, "list", "-deps", "-f", "{{if .Module}}{{if not .Module.Main}}{{.Module.Path}}{{end}}{{end}}", "./cmd/utautts-wasm")
+	if err != nil {
+		return err
+	}
+	modules := strings.Fields(deps)
+	sort.Strings(modules)
+	modules = slices.Compact(modules)
+	planned, err := goLicensesForModules(root, "go", env, modules, false)
+	if err != nil {
+		return err
+	}
+	var notices strings.Builder
+	fmt.Fprintf(&notices, "Go modules linked into the Web engine\n%s\n\n", strings.Join(modules, "\n"))
+	for _, entry := range planned {
+		if entry.name == "CMUDICT-LICENSE.txt" || entry.name == "PINYIN-DATA-NOTICE.txt" {
+			continue
+		}
+		fmt.Fprintf(&notices, "%s\n\n%s\n\n", entry.name, entry.data)
+	}
+	if err := os.MkdirAll(buildDir, 0755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(buildDir, "Go-Web.txt"), []byte(notices.String()), 0644)
+}
+
 func cmdWebQt(root string, args []string) error {
 	fs := flag.NewFlagSet("web-qt", flag.ContinueOnError)
 	qtWasmArg := ""
@@ -393,6 +421,9 @@ func cmdWebQt(root string, args []string) error {
 
 	buildDir := filepath.Join(root, "build", "qt-wasm")
 	releaseDir := filepath.Join(root, "build", "web-release")
+	if err := writeWebGoLicenses(root, buildDir); err != nil {
+		return fmt.Errorf("web Go licenses: %w", err)
+	}
 
 	cmakeArgs := []string{
 		"-G", "Ninja",

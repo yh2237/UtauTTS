@@ -34,6 +34,9 @@
 #include <QTemporaryDir>
 #include <memory>
 #include <utility>
+#ifdef UTAUTTS_WASM
+#include <emscripten/val.h>
+#endif
 
 Q_IMPORT_QML_PLUGIN(UtauTTSStylePlugin)
 
@@ -48,7 +51,17 @@ QString readTextResource(const QString &path) {
 
 QVariantList legalDocuments() {
     QVariantList documents;
-    documents.append(QVariantMap{{"name", "UtauTTS"},
+#ifdef UTAUTTS_WASM
+    const auto source = emscripten::val::global("document").call<emscripten::val>(
+        "getElementById", std::string("source"));
+    const auto url = source.isNull() ? QStringLiteral("https://github.com/yh2237/UtauTTS")
+                                     : QString::fromStdString(source["href"].as<std::string>());
+    documents.append(QVariantMap{{"name", "UtauTTS Web (GPLv3)"},
+                                 {"sourceUrl", url},
+                                 {"text", readTextResource(":/legal/THIRD_PARTY_NOTICES-WEB.txt")
+                                              + QStringLiteral("\n\nUtauTTS source code\n") + url}});
+#endif
+    documents.append(QVariantMap{{"name", "UtauTTS (MIT)"},
                                  {"text", readTextResource(":/legal/LICENSE")}});
     const QString licenseScope = readTextResource(":/legal/LICENSE-SCOPE.md");
     if (!licenseScope.isEmpty()) {
@@ -115,6 +128,8 @@ QVariantList legalDocuments() {
         documents.append(QVariantMap{{"name", "Android addendum"},
                                      {"text", androidAddendum}});
     }
+#endif
+#if defined(Q_OS_ANDROID) || defined(UTAUTTS_WASM)
     const QString modelReadme = readTextResource(":/legal/models/README.md");
     if (!modelReadme.isEmpty()) {
         documents.append(QVariantMap{{"name", "Models"}, {"text", modelReadme}});

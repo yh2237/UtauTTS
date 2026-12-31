@@ -31,7 +31,7 @@ func fixture(t *testing.T) (string, string) {
 	for _, name := range hostFiles {
 		write(name, "// host")
 	}
-	write("index.html", `<script src="./config.js"></script><script src="./asset-paths.js"></script><script src="./bootstrap.js"></script>`)
+	write("index.html", `<a href="https://github.com/yh2237/UtauTTS">Source</a><script src="./config.js"></script><script src="./asset-paths.js"></script><script src="./bootstrap.js"></script>`)
 	write("web/dist/models/manifest.json", `{"models":["model.json","model.safetensors"]}`)
 	write("web/dist/openjtalk/dict-manifest.json", `{"files":["sys.dic"]}`)
 	write("web/dist/voice/manifest.json", `{"files":{"音声/a.wav":4}}`)
@@ -77,6 +77,9 @@ func TestPackage(t *testing.T) {
 			t.Fatal(err)
 		}
 		return string(data)
+	}
+	if !strings.Contains(read("r2/editor.html"), "https://github.com/yh2237/UtauTTS/tree/"+m.Revision) {
+		t.Fatal("editor page does not link to this build's source")
 	}
 	if !strings.Contains(read("r2/editor.html"), `src="/app/releases/v1.2.3-abc-123-1/bootstrap.js"`) {
 		t.Fatal("editor page does not load the packaged runtime")

@@ -11,6 +11,29 @@ import (
 	"golang.org/x/text/transform"
 )
 
+func TestWebGoLicenses(t *testing.T) {
+	root, err := filepath.Abs("../../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := writeWebGoLicenses(root, dir); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "Go-Web.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, required := range []string{"GO-LICENSE.txt", "github_com_yh2237_utauio-", "golang_org_x_text-", "gopkg_in_yaml_v3-", "Copyright 2009 The Go Authors"} {
+		if !strings.Contains(string(data), required) {
+			t.Errorf("missing %s", required)
+		}
+	}
+	if strings.Contains(string(data), "github.com/hajimehoshi/go-mp3") {
+		t.Error("desktop decoder included in Web notices")
+	}
+}
+
 func TestCompareReleaseVersions(t *testing.T) {
 	cases := []struct {
 		left, right string

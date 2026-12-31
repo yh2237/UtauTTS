@@ -1,0 +1,33 @@
+UtauTTS Web · GPL-3.0-only
+
+UtauTTS Web は GPLv3 の下で使用、改変、再配布できます。
+無保証です。ライセンスの全文は licenses/Qt/GPL-3.0.txt にあります。
+この版のソースコードは下の GitHub リンクから入手できます。
+
+Copyright (c) 2026 yh
+Copyright (C) The Qt Company Ltd. and other contributors.
+
+The combined web application is distributed under GNU GPL version 3 only
+(GPL-3.0-only). You may use, modify and redistribute it under that license.
+It comes without warranty, to the extent permitted by law.
+See licenses/Qt/GPL-3.0.txt for the full terms.
+
+Qt for WebAssembly 6.8.3 includes QWasmIntegrationPlugin and qtloader.js,
+which are used under GPLv3. See licenses/Qt/THIRD-PARTY.txt for the
+notices of components included in Qt.
+
+Corresponding source is available without charge. The GitHub link below
+opens the UtauTTS sources for the deployed revision, including C++ and QML,
+JavaScript, Go, WORLD, Open JTalk, build scripts and dependency versions.
+Download the ZIP from Code or clone the repository at that revision.
+Build instructions: docs/building.md and .github/workflows/wasm.yml.
+Qt source: qtbase, qtdeclarative and qtsvg, version 6.8.3, at
+https://download.qt.io/archive/qt/6.8/6.8.3/submodules/
+
+The MIT grant for the original UtauTTS code remains available separately.
+Third-party code retains its notices. See licenses/Go/Web.txt for Go
+and its dependencies and licenses/EMSCRIPTEN.txt for the runtime.
+The Open JTalk dictionary notice accompanies the dictionary in
+web/dist/openjtalk/dict/COPYING and appears in the license viewer as
+licenses/openjtalk/DICTIONARY_COPYING.txt. Voicebanks, model files and other
+independent data retain their own terms. See License scope summary.
