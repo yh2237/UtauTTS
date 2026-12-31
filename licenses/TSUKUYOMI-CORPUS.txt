@@ -6,25 +6,22 @@ Corpus: つくよみちゃんコーパス Vol.1 声優統計コーパス（JVS�
         JVS compatible), spoken by 夢前黎 / Rei Yumesaki.
 Source: https://tyc.rei-yumesaki.net/material/corpus/
 
-UtauTTS uses this corpus to train frame-intonation models. Those models learn
-relative pitch (intonation) and energy and do not intentionally model the speaker's
-voice quality. UtauTTS redistributes only the trained weights, not the corpus
-audio or scripts. The model weights are distributed under the MIT License
-(see LICENSE).
+UtauTTS used this corpus to train the Japanese intonation model
+(frame-intonation-tcn-v12 and the v10 base model it includes). The model
+predicts relative pitch and loudness. UtauTTS distributes the trained
+weights under the MIT License (see LICENSE). The corpus audio and scripts
+are not included.
 
 The publisher publishes the terms of use at the source URL above. Those terms
 and the publisher's source records govern use of the corpus and remain the
 authority. This notice is informational; it does not restate, interpret, or
 represent the rights holder.
 
-Voluntary credit
-----------------
+Credit
+------
 
-Provided by UtauTTS on its own initiative, using the publisher's credit format.
-It is not a condition of use.
-
-    本ソフトウェアの抑揚（フレーム相対ピッチ）モデルの学習には、フリー素材
-    キャラクター「つくよみちゃん」（© Rei Yumesaki）が無料公開している音声
-    データを使用しています。音声そのものは出力に使用していません。
+    本ソフトウェアの日本語の抑揚モデルの学習には、フリー素材キャラクター
+    「つくよみちゃん」（© Rei Yumesaki）が無料公開している音声データを
+    使用しています。音声そのものは出力に使用していません。
     ■つくよみちゃんコーパス（CV.夢前黎）
     https://tyc.rei-yumesaki.net/material/corpus/

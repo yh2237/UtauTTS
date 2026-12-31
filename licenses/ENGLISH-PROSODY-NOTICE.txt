@@ -1,15 +1,14 @@
-English prosody v5, English phone durations and levels
-======================================================
+English prosody v6 and English phone levels
+===========================================
 
-UtauTTS embeds english-prosody-v5 (internal/speechtiming/english-prosody-v5.safetensors)
-and tables of English phone durations (internal/tts/english_duration.go) and
-English phone levels (internal/tts/english_level.go).
-The model was trained on relative pitch, and the tables were fitted to phone
-durations and levels, measured from the corpora below. UtauTTS redistributes only
-the trained weights and the fitted values, not the audio, the texts, or the
-alignments.
+UtauTTS distributes english-prosody-v6 as models/english-prosody-v6.safetensors
+and embeds a table of English phone levels (internal/tts/english_level.go).
+The model was trained on relative pitch, phone durations and pauses, and the
+table was fitted to phone levels, measured from the corpora below. UtauTTS
+redistributes only the trained weights and the fitted values, not the audio, the
+texts, or the alignments.
 
-LibriTTS-R (prosody model, duration table and level table)
+LibriTTS-R (prosody model and level table)
     Yuma Koizumi, Heiga Zen, Shigeki Karita, Yifan Ding, Kohei Yatabe,
     Nobuyuki Morioka, Michiel Bacchiani, Yu Zhang, Wei Han, and Ankur Bapna,
     "LibriTTS-R: A Restored Multi-Speaker Text-to-Speech Corpus," 2023.
@@ -17,8 +16,8 @@ LibriTTS-R (prosody model, duration table and level table)
     License: Creative Commons Attribution 4.0 International
     https://creativecommons.org/licenses/by/4.0/
     Subset: 9,233 utterances selected from train-clean-100
-    Changes: relative pitch, phone durations and phone levels were extracted and
-    used for training.
+    Changes: relative pitch, phone and pause durations and phone levels were
+    extracted and used for training.
 The LJ Speech Dataset 1.1 (prosody model)
     Keith Ito and Linda Johnson, 2017.
     https://keithito.com/LJ-Speech-Dataset/
@@ -30,5 +29,5 @@ Alignment
     License: Creative Commons Attribution 4.0 International
     Used locally to estimate phone boundaries. The aligner models are not bundled.
 
-The model learns relative pitch (intonation) and does not intentionally reproduce
-any speaker's voice.
+The model learns relative pitch (intonation) and durations and does not
+intentionally reproduce any speaker's voice.

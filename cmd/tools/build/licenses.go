@@ -152,6 +152,7 @@ func stageCommonLicenses(root, goCmd string, env []string, packageDir string) er
 
 	worldDst := filepath.Join(licenseRoot, "WORLD")
 	copies := [][2]string{
+		{filepath.Join(root, "licenses", "UNICODE.txt"), filepath.Join(licenseRoot, "UNICODE.txt")},
 		{filepath.Join(root, "third_party", "world", "LICENSE.txt"), filepath.Join(worldDst, "WORLD-LICENSE.txt")},
 		{filepath.Join(root, "third_party", "world", "OOURA-NOTICE.txt"), filepath.Join(worldDst, "OOURA-NOTICE.txt")},
 		{filepath.Join(root, "third_party", "world", "MACRODEFINITIONS-LICENSE.txt"), filepath.Join(worldDst, "MACRODEFINITIONS-LICENSE.txt")},

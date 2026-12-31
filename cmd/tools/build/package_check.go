@@ -246,6 +246,8 @@ func (t *packageCheck) checkPackage(pkg string, gui bool) error {
 		"LICENSE", "LICENSE-SCOPE.md", "THIRD_PARTY_NOTICES.txt",
 		"licenses/APACHE-2.0.txt",
 		"licenses/MISAKI-LEXICON-NOTICE.txt",
+		"licenses/UNICODE.txt",
+		"licenses/CHINESE-LEXICON-NOTICE.txt",
 		"licenses/OpenJTalk/MECAB_COPYING.txt",
 		"licenses/OpenJTalk/MECAB_NAIST_JDIC_COPYING.txt",
 		"licenses/OpenJTalk/OPENJTALK_COPYING.txt",

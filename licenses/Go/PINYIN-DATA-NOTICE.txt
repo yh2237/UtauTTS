@@ -9,15 +9,14 @@ go-pinyin source license is distributed separately as
 github_com_mozillazg_go-pinyin-*-LICENSE.txt.
 
 Upstream data project:
-https://github.com/mozillazg/pinyin-data
+https://github.com/mozillazg/pinyin-data/tree/v0.15.0
 
 Upstream license:
-https://raw.githubusercontent.com/mozillazg/pinyin-data/master/LICENSE
+https://raw.githubusercontent.com/mozillazg/pinyin-data/v0.15.0/LICENSE
 
-The upstream data project incorporates information from external linguistic
-datasets. The corresponding data keeps the notices and terms of those
-datasets. UtauTTS distributes the generated tables through the go-pinyin
-package.
+The readings include data from the Unicode 16.0.0 Unihan database.
+https://www.unicode.org/Public/16.0.0/ucd/
+The Unicode copyright and permission notice is in licenses/UNICODE.txt.
 
 MIT License for pinyin-data
 ===========================

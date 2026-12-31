@@ -1,8 +1,8 @@
 English acoustic model v1
 =========================
 
-UtauTTS embeds english-acoustic-v1
-(internal/acousticmodel/english-acoustic-v1.safetensors).
+UtauTTS distributes english-acoustic-v1 as
+models/english-acoustic-v1.safetensors.
 The model consists of two networks. The predictor was trained on spectral
 envelopes measured from speech that UtauTTS generated locally with Kokoro-82M.
 The normalizer was trained to convert the spectral envelopes of LibriTTS-R
@@ -31,8 +31,13 @@ The LJ Speech Dataset 1.1 (texts of the generated speech)
 WavLM base+ (matching of LibriTTS-R audio and generated speech)
     https://huggingface.co/microsoft/wavlm-base-plus
     Revision: 4c66d4806a428f2e922ccfa1a962776e232d487b
-    License: MIT License, Copyright (c) Microsoft Corporation
-    Used locally for training.
+    Used locally to match frames during training. No WavLM weights or
+    features are distributed with these models. The model card for this
+    revision points to the UniSpeech license (CC BY-SA 3.0), while the
+    upstream WavLM project and torchaudio identify MIT terms.
+    https://github.com/microsoft/UniSpeech/blob/main/LICENSE
+    https://github.com/microsoft/unilm/tree/master/wavlm
+    https://docs.pytorch.org/audio/stable/generated/torchaudio.pipelines.WAVLM_BASE_PLUS.html
 
 UtauTTS converts the predicted envelope to the voice of each voicebank and uses
 it to correct the envelope of the voicebank recordings. No generated speech or

@@ -27,75 +27,16 @@ licenses are included under licenses/Go in every release package.
 Source: https://github.com/yh2237/audiodsp
 
 
-UtauIDX
-=======
-
-UtauTTS uses github.com/yh2237/UtauIDX v0.3.4 for reference speech index
-construction, feature encoding, frame selection, and speech pool policies.
-The library was extracted from UtauTTS and is distributed under the MIT
-License, Copyright (c) 2026 yh. Its license text is identical to utauio's and
-is included once as licenses/Go/github_com_yh2237_utauio-v0.4.1-LICENSE.txt.
-
-Source: https://github.com/yh2237/UtauIDX
-
-
 gograd
 ======
 
-UtauTTS uses github.com/yh2237/gograd v1.9.0 for matrix multiplication,
-CPU, CUDA, DirectML and Vulkan inference, PyTorch checkpoint reading,
-PyTorch-compatible random numbers and resampling, and in its training tools
-for automatic differentiation and CUDA training. The library is distributed
-under the MIT License, Copyright (c) 2026 yh. Its license text is identical to
-utauio's and is included once as
-licenses/Go/github_com_yh2237_utauio-v0.4.1-LICENSE.txt. On Linux, its Vulkan
-calls use github.com/ebitengine/purego (see below).
-
-gograd/torchrng ports the float32 approximations of log, sin and cos that
-PyTorch uses for torch.randn (aten/src/ATen/native/cpu/avx_mathfun.h,
-https://github.com/pytorch/pytorch). That file carries the following notice:
-
-  AVX implementation of sin, cos, sincos, exp and log
-
-  Based on "sse_mathfun.h", by Julien Pommier
-  http://gruntthepeon.free.fr/ssemath/
-
-  Copyright (C) 2012 Giovanni Garberoglio
-  Interdisciplinary Laboratory for Computational Science (LISC)
-  Fondazione Bruno Kessler and University of Trento
-
-  This software is provided 'as-is', without any express or implied
-  warranty.  In no event will the authors be held liable for any damages
-  arising from the use of this software.
-
-  Permission is granted to anyone to use this software for any purpose,
-  including commercial applications, and to alter it and redistribute it
-  freely, subject to the following restrictions:
-
-  1. The origin of this software must not be misrepresented; you must not
-     claim that you wrote the original software. If you use this software
-     in a product, an acknowledgment in the product documentation would be
-     appreciated but is not required.
-  2. Altered source versions must be plainly marked as such, and must not be
-     misrepresented as being the original software.
-  3. This notice may not be removed or altered from any source distribution.
-
-  (this is the zlib license)
+UtauTTS uses github.com/yh2237/gograd v1.9.0 for matrix multiplication, and in
+its training tools for automatic differentiation and CUDA training. The library
+is distributed under the MIT License, Copyright (c) 2026 yh. Its license text is
+identical to utauio's and is included in desktop and server packages as
+licenses/Go/github_com_yh2237_utauio-v0.4.1-LICENSE.txt.
 
 Source: https://github.com/yh2237/gograd
-
-
-purego
-======
-
-The Linux release binaries use github.com/ebitengine/purego v0.11.2, through
-gograd, to call the Vulkan loader without cgo. It is distributed under the
-Apache License 2.0; its license is included as
-licenses/Go/github_com_ebitengine_purego-v0.11.2-LICENSE.txt. Its
-internal/fakecgo package contains code from the Go runtime, covered by
-licenses/Go/GO-LICENSE.txt.
-
-Source: https://github.com/ebitengine/purego
 
 
 go-pinyin
@@ -336,6 +277,17 @@ Upstream source:
 https://github.com/cmusphinx/cmudict
 
 
+misaki English lexicon
+======================
+
+UtauTTS embeds the US English gold lexicon of misaki for English pronunciation.
+The bundled file uses revision fba1236595f2d2bf21d414ba6e57d25256afada3 and is
+licensed under the Apache License 2.0. See licenses/MISAKI-LEXICON-NOTICE.txt.
+
+Upstream source:
+https://github.com/hexgrad/misaki
+
+
 English OOV pronunciation model (g2p-en)
 =========================================
 
@@ -359,118 +311,59 @@ bundle or redistribute the corpus audio or scripts. The applicable notices are
 included in the package under licenses/ (model-to-notice mapping:
 models/README.md): licenses/TSUKUYOMI-CORPUS.txt and
 licenses/MINNADE-JSUT-CORPUS.txt. The training data of the base model
-(frame-intonation-tcn-v10, embedded in frame-intonation-tcn-v12) was aligned locally with the Montreal Forced Aligner Japanese MFA acoustic
-model (CC BY 4.0), which is not bundled; see licenses/MFA-Japanese-NOTICE.txt.
+(frame-intonation-tcn-v10, embedded in frame-intonation-tcn-v12) was aligned
+locally with the Montreal Forced Aligner Japanese MFA acoustic model
+(CC BY 4.0), which is not bundled; see licenses/MFA-Japanese-NOTICE.txt.
 
-The F0 head of frame-intonation-tcn-v12 (the default Japanese model) was also
-trained on relative pitch measured from speech that UtauTTS generated locally
+The F0 and energy heads of frame-intonation-tcn-v12 were also
+trained on relative pitch and energy measured from speech that UtauTTS generated locally
 with Irodori-TTS v4.1-Small (MIT License); the generated audio, scripts and
 the text-to-speech model are not bundled. See
 licenses/IRODORI-TEACHER-NOTICE.txt.
 
-The speech-timing-target-v1 weights (internal/speechtiming, embedded in the
-UtauTTS binaries) are UtauTTS weights distributed under the MIT License. They were
-trained on the same Tsukuyomi-chan Corpus Vol.1 and Minnade JSUT basic5000
-BASIC5000_0001-0600 data as the base model of frame-intonation-tcn-v12 with the same notices
-(licenses/TSUKUYOMI-CORPUS.txt, licenses/MINNADE-JSUT-CORPUS.txt and
-licenses/MFA-Japanese-NOTICE.txt). Only normalized envelope movement is used to
-retime the voicebank output; no corpus audio or predicted envelope is rendered.
+The english-prosody-v6 weights (models/english-prosody-v6.safetensors) and the
+English phone levels (embedded in the UtauTTS binaries) were trained on and
+fitted to relative pitch, phone and pause durations and phone levels measured
+from LibriTTS-R (CC BY 4.0) and The LJ Speech Dataset 1.1 (public domain); the
+audio, texts and alignments are not bundled. See
+licenses/ENGLISH-PROSODY-NOTICE.txt.
 
-The english-prosody-v5 weights and the English phone durations and levels
-(embedded in the UtauTTS binaries) were trained on and fitted to relative pitch,
-phone durations and phone levels measured from LibriTTS-R (CC BY 4.0) and The LJ
-Speech Dataset 1.1 (public domain); the audio, texts and alignments are not
-bundled. See licenses/ENGLISH-PROSODY-NOTICE.txt.
-
-The english-acoustic-v1 weights (embedded in the UtauTTS binaries) were trained
-on spectral envelopes measured from LibriTTS-R audio (CC BY 4.0) and from speech
-that UtauTTS generated locally with Kokoro-82M (Apache License 2.0), reading
-texts of LibriTTS-R and The LJ Speech Dataset 1.1; the audio, the generated
-speech and the texts are not bundled. See
+The english-acoustic-v1 weights (models/english-acoustic-v1.safetensors) were
+trained on spectral envelopes measured from LibriTTS-R audio (CC BY 4.0) and
+from speech that UtauTTS generated locally with Kokoro-82M (Apache License 2.0),
+reading texts of LibriTTS-R and The LJ Speech Dataset 1.1; the audio, the
+generated speech and the texts are not bundled. See
 licenses/ENGLISH-ACOUSTIC-MODEL-NOTICE.txt.
 
-Reference matching uses Kokoro-82M and Kokoro-82M-v1.1-zh from models/reference,
-redistributed unmodified under the Apache License 2.0, the misaki English
-lexicon, embedded in the binaries with gzip under the Apache License 2.0, and
-WavLM base+ (microsoft/wavlm-base-plus) without the layers after the sixth,
-redistributed under the MIT License;
-see licenses/REFERENCE-MODELS.txt, licenses/CHINESE-REFERENCE-MODEL.txt and
-licenses/WAVLM-MIT.txt. The web version serves these models converted to ONNX
-by tools/web-reference/export.py (Kokoro split into duration, prosody and
-synthesis graphs; WavLM cut after its sixth layer; weights stored as float16)
-under the same licenses.
+The chinese-prosody-v1 and chinese-acoustic-v1 weights
+(models/chinese-prosody-v1.safetensors, models/chinese-acoustic-v1.safetensors)
+and the Chinese phone levels (embedded in the UtauTTS binaries) were trained on
+and fitted to values measured from AISHELL-3 (Apache License 2.0); the acoustic
+model started from the weights of english-acoustic-v1. The audio, texts and
+alignments are not bundled. See licenses/CHINESE-PROSODY-NOTICE.txt. The Chinese
+word list embedded in the binaries is described in
+licenses/CHINESE-LEXICON-NOTICE.txt.
+
+The spanish-prosody-v1 and spanish-acoustic-v1 weights
+(models/spanish-prosody-v1.safetensors, models/spanish-acoustic-v1.safetensors)
+and the Spanish phone levels (embedded in the UtauTTS binaries) were trained on
+and fitted to values measured from CML-TTS (CC BY 4.0); the acoustic model
+started from the weights of english-acoustic-v1. The audio, texts and alignments
+are not bundled. See licenses/SPANISH-PROSODY-NOTICE.txt.
+
+The portuguese-prosody-v1 and portuguese-acoustic-v1 weights
+(models/portuguese-prosody-v1.safetensors,
+models/portuguese-acoustic-v1.safetensors) and the Portuguese phone levels
+(embedded in the UtauTTS binaries) use CML-TTS and the TTS-Portuguese Corpus.
+The prosody model also uses FLEURS (all three datasets are CC BY 4.0).
+The acoustic model started from the weights of english-acoustic-v1. The table of open and
+closed stressed vowels embedded in the binaries was derived from the Portuguese
+(Brazil) MFA dictionary v2.0.0a (CC BY 4.0) and from the same recordings. The
+audio, texts, alignments and the dictionary are not bundled. See
+licenses/PORTUGUESE-PROSODY-NOTICE.txt.
 
 UtauTTS source code uses the repository MIT License; models, prompts,
 voicebanks, and other third-party assets use their respective notices.
-
-
-Kokoro, StyleTTS 2, WavLM and misaki code
-==========================================
-
-internal/kokoro reimplements in Go the Kokoro-82M inference of the kokoro
-Python package (https://github.com/hexgrad/kokoro), which is licensed under
-the Apache License 2.0. Parts of that package are adapted from StyleTTS 2
-(https://github.com/yl4579/StyleTTS2), which is licensed under the MIT
-License:
-
-Copyright (c) 2023 Aaron (Yinghao) Li
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-UtauIDX/encoder reimplements in Go the WavLM base+ feature extractor and is
-checked against the Hugging Face Transformers implementation
-(https://github.com/huggingface/transformers), which is licensed under the
-Apache License 2.0.
-
-internal/refspeech/lexicon.go ports the English lexicon lookup and the
-context-dependent word readings of misaki (https://github.com/hexgrad/misaki),
-which is licensed under the Apache License 2.0.
-
-The Apache License 2.0 text is in licenses/APACHE-2.0.txt.
-
-
-ONNX Runtime Web
-================
-
-The web version runs the reference matching models with ONNX Runtime Web
-(https://github.com/microsoft/onnxruntime), which is licensed under the MIT
-License:
-
-Copyright (c) Microsoft Corporation
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
 
 Material Symbols (icon font subset)
