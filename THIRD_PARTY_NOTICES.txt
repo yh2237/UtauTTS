@@ -17,14 +17,16 @@ audiodsp
 
 UtauTTS uses github.com/yh2237/audiodsp v0.6.1 for pitch estimation,
 WSOLA time stretching, linear interpolation, log-frequency amplitudes,
-correlation, PCM/IEEE float WAV reading, and 16-bit PCM WAV writing, and its
-github.com/yh2237/audiodsp/audio v0.6.1 module to decode source audio that
-is not WAV. The library was extracted from UtauTTS and is distributed under
-the MIT License, Copyright (c) 2026 yh. Its license text is identical to
-utauio's and is included in desktop and server packages as
+correlation, PCM/IEEE float WAV reading, and 16-bit PCM WAV writing. The
+desktop and server versions also use its github.com/yh2237/audiodsp/audio
+v0.6.1 module to decode source audio that is not WAV. The library was
+extracted from UtauTTS and is distributed under the MIT License, Copyright (c)
+2026 yh. Its license text is identical to utauio's and is included in desktop
+and server packages as
 licenses/Go/github_com_yh2237_utauio-v0.4.1-LICENSE.txt. The audio module
-depends on go-audio, go-mp3, oggvorbis, vorbis, flac and gopus; their
-licenses are included under licenses/Go in desktop and server packages.
+depends on go-audio, go-mp3, oggvorbis, vorbis, flac, bitio, mewkiz/pkg and
+gopus; their licenses are included under licenses/Go in desktop and server
+packages.
 
 Source: https://github.com/yh2237/audiodsp
 
@@ -89,7 +91,8 @@ dictionary retains its own COPYING file under runtime/open_jtalk_dic_utf_8-1.11
 or, on the web, web/dist/openjtalk/dict.
 
 Open JTalk incorporates MeCab and the NAIST Japanese Dictionary terms. Their
-original COPYING files are included under licenses/OpenJTalk.
+original COPYING files are included under licenses/OpenJTalk
+(licenses/openjtalk in the Web license viewer).
 
 Upstream source:
 https://github.com/r9y9/open_jtalk
@@ -98,10 +101,10 @@ https://github.com/r9y9/open_jtalk
 OpenUtau-derived code
 =====================
 
-UtauTTS includes timing, renderer, and phonemizer compatibility code informed
-by OpenUtau. This notice covers the compatibility code and its MIT license. The
-upstream source is the OpenUtau repository listed below. The English C+V alias
-ordering follows the OpenUtau English C+V phonemizer (author: Cadlaxa).
+UtauTTS includes timing, renderer, resampler manifest, phonemizer, USTX export,
+and Bake Pitch compatibility code informed by OpenUtau. The English C+V alias
+ordering follows the OpenUtau English C+V phonemizer (author: Cadlaxa), and the
+ARPAsing vowel fallbacks follow the OpenUtau English Arpasing phonemizer.
 
 The MIT License (MIT)
 
@@ -126,8 +129,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 Upstream sources:
+https://github.com/openutau/OpenUtau
 https://github.com/openutau/OpenUtau/tree/0.1.565/cpp/worldline
-https://github.com/stakira/OpenUtau/blob/master/OpenUtau.Plugin.Builtin/EnglishVCCVPhonemizer.cs
+https://github.com/openutau/OpenUtau/blob/master/OpenUtau.Plugin.Builtin/EnglishCpVPhonemizer.cs
+https://github.com/openutau/OpenUtau/blob/master/OpenUtau.Plugin.Builtin/ArpasingPhonemizer.cs
+https://github.com/openutau/OpenUtau/blob/master/OpenUtau.Core/Editing/NoteBatchEdits.cs
 
 WORLD
 =====
@@ -136,9 +142,9 @@ The UtauTTS WORLD phrase renderer builds the official WORLD
 sources at commit d625e7608ca23a870018f01e7c562ac683d9847f into an UtauTTS-owned
 analysis and synthesis library. The WORLD license and bundled component
 notices are included under licenses/WORLD in each release package.
-UtauTTS modifies fft.cpp, harvest.cpp, cheaptrick.cpp, d4c.cpp, and
-synthesis.cpp to speed up analysis and synthesis; third_party/world/README.md
-lists the changes.
+UtauTTS modifies fft.cpp, harvest.cpp, cheaptrick.cpp, d4c.cpp, common.cpp,
+synthesis.cpp, common.h, and synthesis.h to speed up analysis and synthesis;
+third_party/world/README.md in the source tree lists the changes.
 
 Copyright (c) 2010 M. Morise
 All rights reserved.
@@ -185,14 +191,12 @@ licenses/WORLD/MACRODEFINITIONS-LICENSE.txt.
 足立レイ ver3.5.0
 ==========================
 
-The UtauTTS GUI distribution bundles the official 足立レイ UTAU voicebank
-version 3.5.0. The voicebank was designed and created by みさいる / Mechanical
-Girl. Voicebank terms: the Mechanical Girl guidelines linked below.
+The UtauTTS GUI packages and UtauTTS Web bundle the official 足立レイ UTAU
+voicebank version 3.5.0, created by みさいる / Mechanical Girl.
 
-Bundled documents: the original readme, usage guidelines, history, and related
-documents in the voicebank directory. The Mechanical Girl guidelines govern the
-voicebank; see the official pages below for the current terms. UtauTTS bundles
-the documents unchanged.
+The original readme, usage guidelines, history, and related documents are
+bundled unchanged in the voicebank directory. Use of the voicebank is governed
+by the current Mechanical Girl guidelines linked below.
 
 Official distribution:
 https://mechanicalgirl.jp/adachi-rei/
@@ -226,8 +230,7 @@ macOS GUI addendum
 The macOS GUI package additionally bundles dynamically linked Qt 6 frameworks.
 Package-specific license, source-offer, relinking, and attribution notices:
 licenses/Qt and THIRD_PARTY_NOTICES-MACOS-GUI.txt. FFmpeg integration: an
-external Qt Multimedia backend configured by the user. The macOS GUI addendum
-applies to the macOS GUI package.
+external Qt Multimedia backend configured by the user.
 
 
 Linux GUI addendum
@@ -237,7 +240,7 @@ The Linux GUI package additionally bundles dynamically linked Qt 6 libraries,
 plugins, and QML modules, and the ICU libraries distributed with Qt.
 Package-specific license, source-offer, relinking, and attribution notices:
 licenses/Qt, licenses/ICU, and THIRD_PARTY_NOTICES-LINUX-GUI.txt. FFmpeg is not
-bundled or used. The Linux GUI addendum applies to the Linux GUI package.
+bundled or used.
 
 
 Go runtime and standard library
@@ -323,6 +326,8 @@ licenses/MINNADE-JSUT-CORPUS.txt. The training data of the base model
 (frame-intonation-tcn-v10, embedded in frame-intonation-tcn-v12) was aligned
 locally with the Montreal Forced Aligner Japanese MFA acoustic model
 (CC BY 4.0), which is not bundled; see licenses/MFA-Japanese-NOTICE.txt.
+The Japanese consonant lengths, phone levels and pitch movements around
+consonants embedded in the UtauTTS binaries were measured from the same corpora.
 
 The F0 head of frame-intonation-tcn-v12 was also
 trained on relative pitch measured from speech that UtauTTS generated locally
@@ -330,11 +335,11 @@ with Irodori-TTS v4.1-Small (MIT License); the generated audio, scripts and
 the text-to-speech model are not bundled. See
 licenses/IRODORI-TEACHER-NOTICE.txt.
 
-The english-prosody-v6 weights (models/english-prosody-v6.safetensors) and the
-English phone levels (embedded in the UtauTTS binaries) were trained on and
-fitted to relative pitch, phone and pause durations and phone levels measured
-from LibriTTS-R (CC BY 4.0) and The LJ Speech Dataset 1.1 (public domain); the
-audio, texts and alignments are not bundled. See
+The english-prosody-v6 weights (models/english-prosody-v6.safetensors) were
+trained on relative pitch and phone and pause durations measured from LibriTTS-R
+(CC BY 4.0) and The LJ Speech Dataset 1.1 (public domain). The English phone
+levels (embedded in the UtauTTS binaries) were fitted to phone levels measured
+from LibriTTS-R. The audio, texts and alignments are not bundled. See
 licenses/ENGLISH-PROSODY-NOTICE.txt.
 
 The english-acoustic-v1 weights (models/english-acoustic-v1.safetensors) were
@@ -370,9 +375,6 @@ closed stressed vowels embedded in the binaries was derived from the Portuguese
 (Brazil) MFA dictionary v2.0.0a (CC BY 4.0) and from the same recordings. The
 audio, texts, alignments and the dictionary are not bundled. See
 licenses/PORTUGUESE-PROSODY-NOTICE.txt.
-
-UtauTTS source code uses the repository MIT License; models, prompts,
-voicebanks, and other third-party assets use their respective notices.
 
 
 Material Symbols (icon font subset)

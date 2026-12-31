@@ -10,7 +10,8 @@ Qt 6
 ====
 
 The desktop GUI uses dynamically linked Qt 6 modules, including Qt Core,
-Qt GUI, Qt QML, Qt Quick, Qt Quick Controls, Qt Multimedia, and Qt Concurrent.
+Qt GUI, Qt Widgets, Qt Network, Qt QML, Qt Quick, Qt Quick Controls, and
+Qt Multimedia.
 The open-source Qt modules used by this application are distributed under the
 GNU Lesser General Public License version 3. Users may replace the dynamically
 linked Qt frameworks with compatible modified versions, subject to the
@@ -24,8 +25,7 @@ https://code.qt.io/cgit/qt/
 
 The LGPLv3 text, the GNU GPLv3 text it incorporates, written source offer,
 replacement/relinking instructions, and Qt SBOM manifest are included under
-licenses/Qt. Raw SBOM JSON location: build
-audit output.
+licenses/Qt.
 
 
 FFmpeg runtime
@@ -38,8 +38,7 @@ FFMPEG_ROOT before the first launch.
 
 Backend path contents: the Qt Multimedia FFmpeg plugin and its codec libraries.
 The command-line ffmpeg executable and the Qt Multimedia plugin are separate
-interfaces. Qt SBOM JSON location: build audit output. Package notice:
-licenses/Qt/FFmpeg-OPTIONAL.txt.
+interfaces. Package notice: licenses/Qt/FFmpeg-OPTIONAL.txt.
 
 Qt and FFmpeg references:
 https://doc.qt.io/qt-6.8/qtmultimedia-index.html

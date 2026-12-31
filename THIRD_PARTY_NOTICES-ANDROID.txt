@@ -1,12 +1,10 @@
 UtauTTS Android addendum
 ========================
 
-The Android package is a native Qt Quick application. It runs the same Go
-engine, WORLD and Open JTalk native libraries as the desktop version on the
-device. It does not use Android WebView, WebAssembly, or a remote service.
-The notices in THIRD_PARTY_NOTICES.txt, LICENSE-SCOPE.md, and licenses/
-apply to those components. This addendum lists the Android-specific
-components.
+The Android package is a native Qt Quick application running the same Go
+engine, WORLD, and Open JTalk native libraries as the desktop version. The
+notices in THIRD_PARTY_NOTICES.txt, LICENSE-SCOPE.md, and licenses/ apply to
+those components. This addendum lists the Android-specific components.
 
 Qt 6.8.3 for Android (arm64-v8a)
 --------------------------------

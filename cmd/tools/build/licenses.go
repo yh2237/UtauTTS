@@ -406,9 +406,14 @@ func collectQtLicenses(opts qtLicenseOptions) error {
 		return err
 	}
 
-	deployedModules := "The deployed modules include Qt Core, Qt GUI, Qt QML, Qt Quick, Qt Quick\nControls, Qt Multimedia, and Qt Concurrent."
-	if opts.Platform == "linux" {
+	var deployedModules string
+	switch opts.Platform {
+	case "linux":
 		deployedModules = "The deployed modules are the libQt6 libraries in lib/ and the plugins and QML\nmodules in plugins/ and qml/."
+	case "windows":
+		deployedModules = "The deployed modules are the Qt6 DLLs, plugins, and QML modules in app/."
+	default:
+		deployedModules = "The deployed modules are the Qt frameworks, plugins, and QML modules in\nUtauTTS.app/Contents."
 	}
 	sourceOffer := fmt.Sprintf(`Qt source offer
 ===============
@@ -475,8 +480,7 @@ To rebuild the application against a modified Qt build:
 
 1. Obtain the UtauTTS source for the same release.
 2. Set QT_ROOT to the Qt compiler kit directory containing lib/cmake/Qt6.
-3. Build the native application with ` + "`go run ./cmd/tools/build qt`" + ` and package it with
-   ` + "`go run ./cmd/tools/build win`" + ` as described in docs/building.md.
+3. Run ` + "`go run ./cmd/tools/build win`" + ` as described in docs/building.md.
 4. Deploy the resulting application with the compatible modified Qt DLLs.
 
 The corresponding Qt source offer, LGPLv3 and GPLv3 texts, and third-party attribution

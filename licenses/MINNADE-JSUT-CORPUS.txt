@@ -12,8 +12,11 @@ https://tyc.rei-yumesaki.net/material/corpus/
 UtauTTS used this corpus to train the Japanese intonation model
 (frame-intonation-tcn-v12 and the v10 base model it includes). The model
 predicts relative pitch. UtauTTS distributes the trained
-weights under the MIT License (see LICENSE). The corpus audio and scripts
-are not included.
+weights under the MIT License (see LICENSE). UtauTTS also embeds tables of
+consonant lengths and phone levels (internal/tts/japanese_phones.go) measured
+from this corpus, and a table of pitch movements around consonants
+(internal/tts/japanese_microprosody.go) measured from this corpus and the
+Tsukuyomi-chan Corpus Vol.1. The corpus audio and scripts are not included.
 
 The publisher publishes the terms of use at the source URL above. Those terms
 and the publisher's source records govern use of the corpus and remain the

@@ -6,6 +6,7 @@ https://mfa-models.readthedocs.io/en/latest/acoustic/Japanese/Japanese%20MFA%20a
 https://github.com/MontrealCorpusTools/mfa-models
 
 Used locally to estimate phoneme boundaries for the training corpora of
-frame-intonation-tcn-v12 and the v10 base model it includes. UtauTTS
-converts the alignments into mora intervals. The MFA acoustic model
-weights are not bundled.
+frame-intonation-tcn-v12 and the v10 base model it includes, and for the
+Japanese phone tables embedded in the UtauTTS binaries. UtauTTS converts the
+alignments into mora intervals for training. The MFA acoustic model weights
+are not bundled.

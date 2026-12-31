@@ -2,7 +2,7 @@ UtauTTS Web · GPL-3.0-only
 
 UtauTTS Web は GPLv3 の下で使用、改変、再配布できます。
 無保証です。ライセンスの全文は licenses/Qt/GPL-3.0.txt にあります。
-この版のソースコードは下の GitHub リンクから入手できます。
+このバージョンのソースコードは下の GitHub リンクから入手できます。
 
 Copyright (c) 2026 yh
 Copyright (C) The Qt Company Ltd. and other contributors.
