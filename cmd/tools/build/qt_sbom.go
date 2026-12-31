@@ -35,40 +35,45 @@ type qtModuleMarker struct {
 }
 
 var qtDLLModules = map[string]string{
-	"qtcore":             "qtbase",
-	"qtgui":              "qtbase",
-	"qtnetwork":          "qtbase",
-	"qtopengl":           "qtbase",
-	"qtconcurrent":       "qtbase",
-	"qtwidgets":          "qtbase",
-	"qtprintsupport":     "qtbase",
-	"qtqml":              "qtdeclarative",
-	"qtqmlmeta":          "qtdeclarative",
-	"qtqmlmodels":        "qtdeclarative",
-	"qtqmlworkerscript":  "qtdeclarative",
-	"qtquick":            "qtdeclarative",
-	"qtquickcontrols2":   "qtdeclarative",
-	"qtquicktemplates2":  "qtdeclarative",
-	"qtmultimedia":       "qtmultimedia",
-	"qtmultimediaquick":  "qtmultimedia",
-	"qtsvg":              "qtsvg",
-	"qt6core":            "qtbase",
-	"qt6gui":             "qtbase",
-	"qt6network":         "qtbase",
-	"qt6opengl":          "qtbase",
-	"qt6concurrent":      "qtbase",
-	"qt6widgets":         "qtbase",
-	"qt6printsupport":    "qtbase",
-	"qt6qml":             "qtdeclarative",
-	"qt6qmlmeta":         "qtdeclarative",
-	"qt6qmlmodels":       "qtdeclarative",
-	"qt6qmlworkerscript": "qtdeclarative",
-	"qt6quick":           "qtdeclarative",
-	"qt6quickcontrols2":  "qtdeclarative",
-	"qt6quicktemplates2": "qtdeclarative",
-	"qt6multimedia":      "qtmultimedia",
-	"qt6multimediaquick": "qtmultimedia",
-	"qt6svg":             "qtsvg",
+	"qtcore":                           "qtbase",
+	"qtgui":                            "qtbase",
+	"qtnetwork":                        "qtbase",
+	"qtopengl":                         "qtbase",
+	"qtconcurrent":                     "qtbase",
+	"qtwidgets":                        "qtbase",
+	"qtprintsupport":                   "qtbase",
+	"qtqml":                            "qtdeclarative",
+	"qtqmlmeta":                        "qtdeclarative",
+	"qtqmlmodels":                      "qtdeclarative",
+	"qtqmlworkerscript":                "qtdeclarative",
+	"qtquick":                          "qtdeclarative",
+	"qtquickcontrols2":                 "qtdeclarative",
+	"qtquicktemplates2":                "qtdeclarative",
+	"qtmultimedia":                     "qtmultimedia",
+	"qtmultimediaquick":                "qtmultimedia",
+	"qtsvg":                            "qtsvg",
+	"qtdbus":                           "qtbase",
+	"qt6dbus":                          "qtbase",
+	"qt6xcbqpa":                        "qtbase",
+	"qt6waylandclient":                 "qtwayland",
+	"qt6waylandeglclienthwintegration": "qtwayland",
+	"qt6core":                          "qtbase",
+	"qt6gui":                           "qtbase",
+	"qt6network":                       "qtbase",
+	"qt6opengl":                        "qtbase",
+	"qt6concurrent":                    "qtbase",
+	"qt6widgets":                       "qtbase",
+	"qt6printsupport":                  "qtbase",
+	"qt6qml":                           "qtdeclarative",
+	"qt6qmlmeta":                       "qtdeclarative",
+	"qt6qmlmodels":                     "qtdeclarative",
+	"qt6qmlworkerscript":               "qtdeclarative",
+	"qt6quick":                         "qtdeclarative",
+	"qt6quickcontrols2":                "qtdeclarative",
+	"qt6quicktemplates2":               "qtdeclarative",
+	"qt6multimedia":                    "qtmultimedia",
+	"qt6multimediaquick":               "qtmultimedia",
+	"qt6svg":                           "qtsvg",
 }
 
 var qtPrefixModules = []qtModulePrefix{
@@ -94,6 +99,9 @@ var qtPrefixModules = []qtModulePrefix{
 }
 
 var qtPathModules = []qtModuleMarker{
+	{"/wayland-graphics-integration-client/", "qtwayland"},
+	{"/wayland-decoration-client/", "qtwayland"},
+	{"/wayland-shell-integration/", "qtwayland"},
 	{"/qml/qtmultimedia/", "qtmultimedia"},
 	{"/qml/qtqml/", "qtdeclarative"},
 	{"/qml/qtquick/", "qtdeclarative"},
@@ -186,6 +194,7 @@ func verifyQtSBOM(root, sbomDir string, explicitSBOMRoot bool) error {
 		return fmt.Errorf("Qt SBOM manifest is missing: %s", manifestPath)
 	}
 	manifest := string(manifestBytes)
+	gplOnly := map[string]string{}
 	for _, sbom := range byModule {
 		expected, err := fileSHA256(sbom.path)
 		if err != nil {
@@ -209,6 +218,7 @@ func verifyQtSBOM(root, sbomDir string, explicitSBOMRoot bool) error {
 		if !ok || len(packages) == 0 {
 			return fmt.Errorf("Qt SBOM has no package list: %s", name)
 		}
+		collectQtGPLOnlyBinaries(data, gplOnly)
 		if !strings.HasPrefix(sbomString(data["name"]), sbom.module+"-") {
 			return fmt.Errorf("Qt SBOM document name does not match %s: %s", sbom.module, name)
 		}
@@ -239,7 +249,8 @@ func verifyQtSBOM(root, sbomDir string, explicitSBOMRoot bool) error {
 	if len(bundled) > 0 {
 		return fmt.Errorf("FFmpeg files must not be bundled: %s", strings.Join(bundled, ", "))
 	}
-	if !fileExists(filepath.Join(qtRoot, "FFmpeg-OPTIONAL.txt")) {
+	linux := fileExists(filepath.Join(root, "lib", "libQt6Core.so.6"))
+	if !linux && !fileExists(filepath.Join(qtRoot, "FFmpeg-OPTIONAL.txt")) {
 		return errors.New("FFmpeg-OPTIONAL.txt is missing")
 	}
 	for _, stale := range []string{"FFmpeg-SOURCE-AND-LICENSE.txt", "FFmpeg-SOURCE-OFFER.txt", "LGPL-2.1.txt"} {
@@ -247,7 +258,7 @@ func verifyQtSBOM(root, sbomDir string, explicitSBOMRoot bool) error {
 			return fmt.Errorf("obsolete bundled-FFmpeg license file is present: %s", stale)
 		}
 	}
-	detected, err := detectQtModules(root)
+	detected, err := detectQtModules(root, gplOnly)
 	if err != nil {
 		return err
 	}
@@ -269,7 +280,11 @@ func verifyQtSBOM(root, sbomDir string, explicitSBOMRoot bool) error {
 		return fmt.Errorf("Qt libraries have no matching SBOM: %s", strings.Join(missing, ", "))
 	}
 	fmt.Printf("verified Qt SBOM: %s\n", sbomDir)
-	fmt.Printf("modules: %s; FFmpeg bundled: no\n", strings.Join(sbomModules, ", "))
+	var names []string
+	for _, sbom := range byModule {
+		names = append(names, sbom.module)
+	}
+	fmt.Printf("modules: %s; FFmpeg bundled: no\n", strings.Join(names, ", "))
 	return nil
 }
 
@@ -365,7 +380,44 @@ func findSBOMBundledFFmpeg(root string) ([]string, error) {
 	return bundled, nil
 }
 
-func detectQtModules(root string) (map[string]bool, error) {
+var qtGPLOnly = regexp.MustCompile(`^(?:LicenseRef-Qt-Commercial OR )?GPL-[23]\.0-(?:only|or-later)(?: OR GPL-[23]\.0-(?:only|or-later))*$`)
+
+func collectQtGPLOnlyBinaries(doc map[string]any, byStem map[string]string) {
+	restricted := map[string]string{}
+	packages, _ := doc["packages"].([]any)
+	for _, raw := range packages {
+		pkg, _ := raw.(map[string]any)
+		id := sbomString(pkg["SPDXID"])
+		terms := sbomString(pkg["licenseConcluded"])
+		if id != "" && qtGPLOnly.MatchString(terms) {
+			restricted[id] = terms
+		}
+	}
+	if len(restricted) == 0 {
+		return
+	}
+	files := map[string]string{}
+	relations, _ := doc["relationships"].([]any)
+	for _, raw := range relations {
+		rel, _ := raw.(map[string]any)
+		terms := restricted[sbomString(rel["spdxElementId"])]
+		if terms != "" && sbomString(rel["relationshipType"]) == "CONTAINS" {
+			files[sbomString(rel["relatedSpdxElement"])] = terms
+		}
+	}
+	entries, _ := doc["files"].([]any)
+	for _, raw := range entries {
+		file, _ := raw.(map[string]any)
+		terms := files[sbomString(file["SPDXID"])]
+		name := sbomString(file["fileName"])
+		base := filepath.Base(name)
+		if terms != "" && (isQtBinaryFile(base) || isQtFrameworkBinary(".", name)) {
+			byStem[normalizedBinaryStem(base)] = terms
+		}
+	}
+}
+
+func detectQtModules(root string, gplOnly map[string]string) (map[string]bool, error) {
 	detected := map[string]bool{}
 	err := filepath.WalkDir(root, func(p string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -378,6 +430,9 @@ func detectQtModules(root string) (map[string]bool, error) {
 			return nil
 		}
 		stem := normalizedBinaryStem(entry.Name())
+		if terms, found := gplOnly[stem]; found {
+			return fmt.Errorf("Qt binary has only GPL open-source options: %s (%s)", p, terms)
+		}
 		module := qtModuleForPath(root, p, stem)
 		if module == "" {
 			if strings.HasPrefix(stem, "qt") {
@@ -405,7 +460,7 @@ func isQtFrameworkBinary(root, p string) bool {
 		return false
 	}
 	for _, part := range strings.Split(rel, string(filepath.Separator)) {
-		if part == ".framework" {
+		if strings.EqualFold(part, filepath.Base(p)+".framework") {
 			return true
 		}
 	}

@@ -690,6 +690,9 @@ func cmdLinux(root string, args []string) error {
 	}); err != nil {
 		return err
 	}
+	if err := verifyQtSBOM(guiDir, filepath.Join(root, "build", "license-audit", "Qt", "linux"), true); err != nil {
+		return err
+	}
 
 	for _, p := range []string{
 		filepath.Join(guiDir, "utautts"),
