@@ -435,7 +435,8 @@ Item {
     }
 
     function editUnitFlags(unitIndex, after) {
-        root.unitFlagsEdited(root.targetUnitIndicesForFlagEdit(unitIndex),
+        const selected = root.selectedUnitIndices || [];
+        root.unitFlagsEdited(selected.indexOf(unitIndex) >= 0 ? selected : [unitIndex],
                              root.unitFlagEntries(unitIndex), after);
     }
 
@@ -449,43 +450,6 @@ Item {
         if (!descriptor)
             return false;
         return FlagUtils.isModified(root.unitFlagEntries(unitIndex), descriptor, root.baseFlagEntries);
-    }
-
-    // CVVCの遷移ユニット（role==="transition"）は対応するモーラとセットでフラグを適用する。
-    function targetUnitIndicesForFlagEdit(primaryIndex) {
-        const base = [];
-        const sel = root.selectedUnitIndices || [];
-        if (sel.length > 0 && sel.indexOf(primaryIndex) >= 0) {
-            for (let i = 0; i < sel.length; ++i)
-                base.push(sel[i]);
-        } else if (primaryIndex >= 0) {
-            base.push(primaryIndex);
-        }
-        const selectedPositions = {};
-        const seen = {};
-        const result = [];
-        for (let i = 0; i < base.length; ++i) {
-            const idx = Number(base[i]);
-            if (!Number.isInteger(idx) || idx < 0 || idx >= root.units.length || seen[idx])
-                continue;
-            seen[idx] = true;
-            result.push(idx);
-            const u = root.units[idx];
-            if (u && String(u.role || "") === "mora")
-                selectedPositions[Number(u.position)] = true;
-        }
-        for (let i = 0; i < root.units.length; ++i) {
-            if (seen[i])
-                continue;
-            const u = root.units[i];
-            if (!u || u.silent || String(u.role || "") !== "transition")
-                continue;
-            if (selectedPositions[Number(u.position)] || selectedPositions[Number(u.parent_position)]) {
-                seen[i] = true;
-                result.push(i);
-            }
-        }
-        return result;
     }
 
     function selectUnitWithModifiers(unitIndex, modifiers) {

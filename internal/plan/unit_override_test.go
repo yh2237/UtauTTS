@@ -87,8 +87,38 @@ func TestApplyUnitOverridesByPositionAndRole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if units[2].Flags != "g-5" || units[1].Flags != "B60" || units[4].Flags != "H10" || units[3].Flags != "" || units[0].Flags != "" {
+	if units[2].Flags != "g-5" || units[1].Flags != "B60" || units[4].Flags != "H10" || units[3].Flags != "g-5" || units[0].Flags != "" {
 		t.Fatalf("flags = %q %q %q %q %q", units[0].Flags, units[1].Flags, units[2].Flags, units[3].Flags, units[4].Flags)
+	}
+}
+
+func TestApplyUnitOverridesSharesMoraExpression(t *testing.T) {
+	units := []Unit{
+		{Position: 0, Role: "mora", EnergyFactor: 1, PitchFactor: 1},
+		{Position: 1, Role: "transition", EnergyFactor: 1, PitchFactor: 1, OffsetMS: 10},
+		{Position: 1, Role: "mora", EnergyFactor: 1, PitchFactor: 1, OffsetMS: 20},
+		{Position: 1, Role: "ending", EnergyFactor: 1, PitchFactor: 1, OffsetMS: 30},
+	}
+	position := 1
+	if err := ApplyUnitOverrides(units, []UnitOverride{
+		{Position: &position, Role: "ending", ResamplerVolume: intPointer(80)},
+		{Position: &position, OffsetMS: float64Pointer(25), PitchFactor: float64Pointer(2), EnergyFactor: float64Pointer(.5),
+			ResamplerVolume: intPointer(40), Pan: intPointer(-30), Flags: stringPointer("g5")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for index, want := range []Unit{
+		{Position: 0, Role: "mora", EnergyFactor: 1, PitchFactor: 1},
+		{Position: 1, Role: "transition", EnergyFactor: .5, PitchFactor: 1, OffsetMS: 10, ResamplerVolume: 40, ResamplerVolumeOverride: true, Pan: -30, Flags: "g5"},
+		{Position: 1, Role: "mora", EnergyFactor: .5, PitchFactor: 2, OffsetMS: 25, ResamplerVolume: 40, ResamplerVolumeOverride: true, Pan: -30, Flags: "g5"},
+		{Position: 1, Role: "ending", EnergyFactor: .5, PitchFactor: 1, OffsetMS: 30, ResamplerVolume: 80, ResamplerVolumeOverride: true, Pan: -30, Flags: "g5"},
+	} {
+		got := units[index]
+		if got.EnergyFactor != want.EnergyFactor || got.PitchFactor != want.PitchFactor || got.OffsetMS != want.OffsetMS ||
+			got.ResamplerVolume != want.ResamplerVolume || got.ResamplerVolumeOverride != want.ResamplerVolumeOverride ||
+			got.Pan != want.Pan || got.Flags != want.Flags {
+			t.Errorf("unit %d = %+v", index, got)
+		}
 	}
 }
 

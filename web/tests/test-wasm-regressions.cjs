@@ -291,6 +291,27 @@ test("unit overrides follow the mora and role across provisional and planned uni
   assert.equal(UnitOverrides.update(values, provisional, 2, "pitch_factor", 2).length, 2);
 });
 
+test("editing a mora clears values left on its transition and endings", () => {
+  const units = [{ position: 0, role: "mora" }, { position: 0, role: "ending" },
+                 { position: 1, role: "transition" }, { position: 1, role: "mora" }];
+  const left = [
+    { position: 0, role: "ending", resampler_volume: 60, pan: 10 },
+    { position: 1, role: "transition", resampler_volume: 60, offset_ms: 5 },
+  ];
+  assert.deepEqual(EditorValues.moraUnitIndices(units), [0, 3]);
+  assert.deepEqual(UnitOverrides.update(left, units, 0, "resampler_volume", 40), [
+    { position: 0, role: "ending", pan: 10 }, left[1], { position: 0, role: "mora", resampler_volume: 40 },
+  ]);
+  assert.deepEqual(UnitOverrides.update(left, [units[0], units[3]], 1, "resampler_volume", 40), [
+    left[0], { position: 1, role: "transition", offset_ms: 5 }, { position: 1, role: "mora", resampler_volume: 40 },
+  ]);
+  assert.deepEqual(UnitOverrides.update(left, units, 3, "offset_ms", 9).slice(0, 2), left);
+  assert.deepEqual(UnitOverrides.removeField(left, units, 0, "pan"), [
+    { position: 0, role: "ending", resampler_volume: 60 }, left[1],
+  ]);
+  assert.deepEqual(UnitOverrides.remove(left, units, 0), [left[1]]);
+});
+
 test("unit flags change only the edited keys and travel as a flags string", () => {
   const g = value => ({ key: "g", value, raw_value: String(value), has_value: true });
   const B = value => ({ key: "B", value, raw_value: String(value), has_value: true });
@@ -316,7 +337,7 @@ test("volume edits every voiced unit and resets only VOL", () => {
   const units = [{ position: 0, role: "mora" }, { position: 1, role: "pause", silent: true },
                  { position: 2, role: "mora" }, { position: 3, role: "mora" }];
   context.editorUnits = () => units;
-  const indices = EditorValues.voicedUnitIndices(units);
+  const indices = EditorValues.moraUnitIndices(units);
   assert.deepEqual(indices, [0, 2, 3]);
   UtteranceCore.updateAllUnitOverrides(context, units, indices, "resampler_volume", 70);
   UtteranceCore.updateUnitOverride(context, 3, "resampler_volume", 120);

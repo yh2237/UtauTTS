@@ -19,21 +19,20 @@ function unitValue(units, override, previewUnit, index, key) {
     return unit && unit[key] !== undefined ? unit[key] : paramRange(key).def;
 }
 
-function voicedUnitIndices(units) {
+function moraUnitIndices(units) {
     const result = [];
     for (let index = 0; index < units.length; ++index) {
-        if (units[index] && !units[index].silent)
+        if (units[index] && !units[index].silent && String(units[index].role || "mora") === "mora")
             result.push(index);
     }
     return result;
 }
 
-// commonUnitValueは、無音以外の原音で最も多い値。
 function commonUnitValue(units, overrides, key, findByUnit) {
     const counts = new Map();
     const matched = findByUnit(overrides, units);
     let best = paramRange(key).def, bestCount = 0;
-    for (const index of voicedUnitIndices(units)) {
+    for (const index of moraUnitIndices(units)) {
         const value = Number(unitValue(units, matched[index], null, index, key));
         const count = (counts.get(value) || 0) + 1;
         counts.set(value, count);
@@ -85,4 +84,4 @@ function parsePan(text, fallback) {
 }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = {unitAt, unitValue, voicedUnitIndices, commonUnitValue, paramRange, formatPan, parsePan};
+    module.exports = {unitAt, unitValue, moraUnitIndices, commonUnitValue, paramRange, formatPan, parsePan};

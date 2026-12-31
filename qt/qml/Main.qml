@@ -1448,7 +1448,7 @@ ApplicationWindow {
     }
 
     function updateAllUnitVolume(units, value) {
-        UtteranceCore.updateAllUnitOverrides(window.utteranceCoreContext, units, EditorValues.voicedUnitIndices(units),
+        UtteranceCore.updateAllUnitOverrides(window.utteranceCoreContext, units, EditorValues.moraUnitIndices(units),
                                              "resampler_volume", Math.round(value));
     }
 
@@ -1461,7 +1461,7 @@ ApplicationWindow {
     }
 
     function updateAllUnitPan(units, value) {
-        UtteranceCore.updateAllUnitOverrides(window.utteranceCoreContext, units, EditorValues.voicedUnitIndices(units),
+        UtteranceCore.updateAllUnitOverrides(window.utteranceCoreContext, units, EditorValues.moraUnitIndices(units),
                                              "pan", Math.round(value));
     }
 

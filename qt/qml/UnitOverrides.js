@@ -2,6 +2,7 @@
 // 原音はモーラの番号と役割（mora・transition・ending）で指す。表示中の原音の並びが仮のモーラだけでも、合成後の並びでも同じ原音を指す。
 // unit_indexだけの項目は旧形式で、合成計画の原音の番号。
 const KEY_FIELDS = ["unit_index", "position", "role", "ordinal"];
+const MORA_FIELDS = ["energy_factor", "resampler_volume", "pan", "flag_entries"];
 
 function isKeyField(key) {
     return KEY_FIELDS.indexOf(String(key)) >= 0;
@@ -186,6 +187,15 @@ function entryFor(result, units, index, keys) {
     return entry;
 }
 
+function clearMoraField(items, moraKey, field) {
+    if (!moraKey || moraKey.role !== "mora" || MORA_FIELDS.indexOf(String(field)) < 0)
+        return;
+    for (const item of items) {
+        if (item.position === moraKey.position && item.role !== "mora")
+            delete item[String(field)];
+    }
+}
+
 function update(values, units, index, key, value) {
     return updateMany(values, units, [index], key, value);
 }
@@ -197,20 +207,22 @@ function updateMany(values, units, indices, key, value) {
     const keys = keysOf(units);
     for (const index of indices || []) {
         const entry = entryFor(result, units, Number(index), keys);
-        if (entry)
-            entry[String(key)] = value;
+        if (!entry)
+            continue;
+        entry[String(key)] = value;
+        clearMoraField(result, keys[Number(index)], key);
     }
     return normalize(result);
 }
 
 function removeField(values, units, index, key) {
-    return normalize(normalize(values).map(item => {
-        if (!matches(item, units, index))
-            return item;
-        const copy = Object.assign({}, item);
-        delete copy[String(key)];
-        return copy;
-    }));
+    const result = normalize(values);
+    for (const item of result) {
+        if (matches(item, units, index))
+            delete item[String(key)];
+    }
+    clearMoraField(result, keyOf(units, index), key);
+    return normalize(result);
 }
 
 function removeKey(values, key) {
@@ -222,7 +234,9 @@ function removeKey(values, key) {
 }
 
 function remove(values, units, index) {
-    return normalize(values).filter(item => !matches(item, units, index));
+    const key = keyOf(units, index);
+    return normalize(values).filter(item => !matches(item, units, index)
+                                    && !(key && key.role === "mora" && item.position === key.position));
 }
 
 // forRequestは、保存用のflag_entriesを合成要求のflags文字列にする。

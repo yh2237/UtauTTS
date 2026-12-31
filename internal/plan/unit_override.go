@@ -81,6 +81,17 @@ func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
 	}
 
 	for i, override := range overrides {
+		if targets[i] < 0 || units[targets[i]].Role != "mora" {
+			continue
+		}
+		for j := range units {
+			if units[j].Position == units[targets[i]].Position {
+				override.applyExpression(&units[j])
+			}
+		}
+	}
+
+	for i, override := range overrides {
 		if targets[i] < 0 {
 			continue
 		}
@@ -110,21 +121,25 @@ func ApplyUnitOverrides(units []Unit, overrides []UnitOverride) error {
 		if override.PitchFactor != nil {
 			unit.PitchFactor = *override.PitchFactor
 		}
-		if override.EnergyFactor != nil {
-			unit.EnergyFactor = *override.EnergyFactor
-		}
-		if override.ResamplerVolume != nil {
-			unit.ResamplerVolume = *override.ResamplerVolume
-			unit.ResamplerVolumeOverride = true
-		}
-		if override.Pan != nil {
-			unit.Pan = *override.Pan
-		}
-		if override.Flags != nil {
-			unit.Flags, _ = flags.Normalize(*override.Flags)
-		}
+		override.applyExpression(unit)
 	}
 	return nil
+}
+
+func (o UnitOverride) applyExpression(unit *Unit) {
+	if o.EnergyFactor != nil {
+		unit.EnergyFactor = *o.EnergyFactor
+	}
+	if o.ResamplerVolume != nil {
+		unit.ResamplerVolume = *o.ResamplerVolume
+		unit.ResamplerVolumeOverride = true
+	}
+	if o.Pan != nil {
+		unit.Pan = *o.Pan
+	}
+	if o.Flags != nil {
+		unit.Flags, _ = flags.Normalize(*o.Flags)
+	}
 }
 
 const (
