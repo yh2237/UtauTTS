@@ -563,18 +563,39 @@ TestCase {
         editor.overrides = [];
     }
 
-    function test_pitchLaneSkipsTransitions() {
-        editor.units = [
-            {position: 0, role: "mora", note_start_ms: 0, duration_ms: 100, pitch_factor: 1},
-            {position: 1, role: "transition", note_start_ms: 100, duration_ms: 40, pitch_factor: 1},
-            {position: 1, role: "mora", note_start_ms: 100, duration_ms: 100, pitch_factor: 1},
-            {position: 2, role: "mora", note_start_ms: 200, duration_ms: 100, pitch_factor: 1}
-        ];
-        const x = editor.timeToX(120);
-        compare(editor.exprHit(x, editor.exprLaneY(0) + editor.exprLaneH / 2).u, 2);
-        compare(editor.exprHit(x, editor.exprLaneY(1) + editor.exprLaneH / 2).u, 1);
-        editor.selectedUnitIndex = 1;
-        compare(findChild(editor, "pitchSemitonesField").enabled, false);
+    readonly property var unitsWithTransitionAndEnding: [
+        {position: 0, role: "mora", note_start_ms: 0, duration_ms: 100, pitch_factor: 1},
+        {position: 1, role: "transition", note_start_ms: 100, duration_ms: 40, pitch_factor: 1},
+        {position: 1, role: "mora", note_start_ms: 100, duration_ms: 60, pitch_factor: 1},
+        {position: 1, role: "ending", note_start_ms: 160, duration_ms: 40, pitch_factor: 1},
+        {position: 2, role: "mora", note_start_ms: 200, duration_ms: 100, pitch_factor: 1}
+    ]
+
+    function test_lanesShowAndSelectTheMoraUnit() {
+        editor.units = unitsWithTransitionAndEnding;
+        const x = viewXAt(150);
+        for (let lane = 0; lane < 2; ++lane) {
+            const y = rollYAt(editor.exprLaneY(lane) + editor.exprLaneH / 2);
+            editor.selectedUnitIndex = 0;
+            mouseClick(editor, x, y);
+            compare(editor.selectedUnitIndex, 2);
+            tryVerify(() => Qt.colorEqual(grabImage(editor).pixel(x, y), editor.accentColor));
+        }
+    }
+
+    function test_selectionStaysOnTheMoraWhenUnitsChange() {
+        const beforeSynthesis = editor.units;
+        editor.selectUnitWithModifiers(1, 0);
+        editor.selectUnitWithModifiers(2, Qt.ShiftModifier);
+        editor.units = unitsWithTransitionAndEnding;
+        compare(editor.selectedUnitIndices, [2, 4]);
+        compare(editor.selectedUnitIndex, 4);
+        editor.units = beforeSynthesis;
+        compare(editor.selectedUnitIndices, [1, 2]);
+        compare(editor.selectedUnitIndex, 2);
+        editor.units = beforeSynthesis.slice(0, 1);
+        compare(editor.selectedUnitIndices, [0]);
+        compare(editor.selectedUnitIndex, 0);
     }
 
     function test_horizontalScrollBarMetricsSyncWithZoomAndOffset() {

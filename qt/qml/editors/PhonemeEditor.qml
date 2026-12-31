@@ -207,7 +207,7 @@ Item {
     function centerRollOnNotes(force) {
         const values = [];
         for (const unit of root.units || []) {
-            if (unit && !unit.silent && String(unit.role || "") === "mora")
+            if (root.isMoraUnit(unit))
                 values.push(root.noteMidi(Number(unit.position)));
         }
         const center = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length
@@ -461,7 +461,7 @@ Item {
             const hi = Math.max(root.selectedUnitIndex, unitIndex);
             const range = [];
             for (let i = lo; i <= hi; ++i) {
-                if (root.units[i] && !root.units[i].silent)
+                if (root.isMoraUnit(root.units[i]))
                     range.push(i);
             }
             root.selectedUnitIndices = range;
@@ -525,9 +525,8 @@ Item {
         return root.translator.tr("main.pitch." + suffix);
     }
 
-    // PIT は合成ではモーラの原音にだけかかるので、レーンにもモーラの原音だけを出す。
-    function exprLaneShowsUnit(key, unit) {
-        return !!unit && !unit.silent && (String(key) !== "pitch_factor" || String(unit.role) === "mora");
+    function isMoraUnit(unit) {
+        return !!unit && !unit.silent && String(unit.role) === "mora";
     }
 
     function pitchSemitones(factor) {
@@ -639,7 +638,7 @@ Item {
         let outside = null;
         for (let i = 0; i < units.length; ++i) {
             const unit = units[i];
-            if (!unit || unit.silent || String(unit.role || "") !== "mora")
+            if (!root.isMoraUnit(unit))
                 continue;
             const pos = Number(unit.position);
             const noteStart = PhonemeData.noteStartAt(positions, pos, unit.note_start_ms);
@@ -714,7 +713,7 @@ Item {
         const units = root.units || [];
         for (let u = 0; u < units.length; ++u) {
             const unit = units[u];
-            if (!root.exprLaneShowsUnit(key, unit))
+            if (!root.isMoraUnit(unit))
                 continue;
             const pos = Number(unit.position);
             const noteStart = PhonemeData.noteStartAt(positions, pos, unit.note_start_ms);
@@ -772,9 +771,7 @@ Item {
     function unitIndexForPosition(position) {
         for (let i = 0; i < root.units.length; ++i) {
             const unit = root.units[i];
-            if (!unit || unit.silent)
-                continue;
-            if (Number(unit.position) === Number(position))
+            if (root.isMoraUnit(unit) && Number(unit.position) === Number(position))
                 return i;
         }
         return -1;
@@ -898,7 +895,7 @@ Item {
         const positions = [];
         for (const index of root.selectedUnitIndices || []) {
             const unit = root.unitAt(index);
-            if (unit && !unit.silent && String(unit.role || "") === "mora")
+            if (root.isMoraUnit(unit))
                 positions.push(Number(unit.position));
         }
         const editable = positions.filter((value, index) => positions.indexOf(value) === index
@@ -956,29 +953,29 @@ Item {
         Qt.callLater(function() { root.refreshSelectedFields(); });
     }
 
-    function ensureUnitSelection() {
-        if (!root.units.length) {
-            root.selectedUnitIndex = -1;
-            return;
-        }
-        if (root.selectedUnitIndex >= 0 && root.selectedUnitIndex < root.units.length)
-            return;
-        root.selectedUnitIndex = 0;
-        for (let index = 0; index < root.units.length; ++index) {
-            if (!root.units[index].silent) {
-                root.selectedUnitIndex = index;
-                break;
-            }
-        }
+    property var selectionUnits: []
+
+    function restoreUnitSelection() {
+        const previous = root.selectionUnits;
+        root.selectionUnits = root.units;
+        const moved = index => {
+            const unit = EditorValues.unitAt(previous, index);
+            return unit ? root.unitIndexForPosition(unit.position) : -1;
+        };
+        let selected = moved(root.selectedUnitIndex);
+        if (selected < 0)
+            selected = root.editableUnitIndices()[0] ?? -1;
+        const indices = (root.selectedUnitIndices || []).map(moved)
+                .filter((index, order, all) => index >= 0 && all.indexOf(index) === order);
+        root.selectedUnitIndices = indices.indexOf(selected) >= 0 ? indices : selected >= 0 ? [selected] : [];
+        root.selectedUnitIndex = selected;
     }
 
     function editableUnitIndices() {
         const values = [];
         for (let index = 0; index < root.units.length; ++index) {
-            const unit = root.units[index];
-            if (!unit || unit.silent || String(unit.role || "") !== "mora")
-                continue;
-            values.push(index);
+            if (root.isMoraUnit(root.units[index]))
+                values.push(index);
         }
         return values;
     }
@@ -2221,7 +2218,7 @@ Item {
             root.previewUnit = null;
             root.hudText = "";
         }
-        ensureUnitSelection();
+        restoreUnitSelection();
         root.repaintTimeline();
         scheduleSelectedFieldRefresh();
         if (!root.gesture)

@@ -177,7 +177,6 @@ ColumnLayout {
             Layout.preferredHeight: editor.compact ? Theme.largeButton : implicitHeight
             font.pixelSize: editor.compact ? Theme.fontMedium : Qt.application.font.pixelSize
             enabled: editor.selectedUnitIndex >= 0 && !!editor.selectedUnit
-                     && String(editor.selectedUnit.role) === "mora"
             text: editor.selectedPitchText()
             validator: DoubleValidator {
                 bottom: -editor.pitchLimitSemitones
@@ -281,7 +280,7 @@ ColumnLayout {
             rendererId: editor.rendererId
             resamplerId: editor.resamplerId
             descriptors: editor.flagDescriptors
-            target: editor.targetKey + "#" + editor.selectedUnitIndex
+            target: editor.targetKey + "#" + (editor.selectedUnit ? editor.selectedUnit.position : "")
             entries: editor.selectedUnitIndex >= 0 ? editor.unitFlagEntries(editor.selectedUnitIndex) : []
             fallbackEntries: editor.baseFlagEntries
             // 選ぶユニットが変わった後に届いた確定は捨てる。ユニットの並びが変わっている場合があるため。

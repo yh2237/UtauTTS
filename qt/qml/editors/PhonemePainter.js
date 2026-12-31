@@ -179,7 +179,7 @@ function paintCurve(ctx, root, viewport, canvasX, theme, width, height) {
 
     for (let i = 0; i < unitCount; ++i) {
         const u = units[i];
-        if (!u)
+        if (!u || String(u.role) !== "mora")
             continue;
         const pos = Number(u.position);
         const noteStart = PhonemeData.noteStartAt(positions, pos, u.note_start_ms);
@@ -189,8 +189,7 @@ function paintCurve(ctx, root, viewport, canvasX, theme, width, height) {
         if (endX < viewLeft || startX > viewRight)
             continue;
         const w = Math.max(2, endX - startX - 1);
-        const editable = String(u.role) === "mora";
-        const h = editable ? rowHeight - 2 : rowHeight / 2;
+        const h = rowHeight - 2;
         const centerTime = noteStart + noteDur / 2;
         const baseMidi = PhonemeData.baseMidiFromCache(baseMidiCache, fallbackMidi, centerTime);
         const unitCents = PhonemeData.unitPitchCentsAtTime(root, centerTime);
@@ -201,7 +200,7 @@ function paintCurve(ctx, root, viewport, canvasX, theme, width, height) {
         const selected = i === selectedUnitIndex || selectedSet[i] === true;
         ctx.fillStyle = selected ? accentSelected : accentNormal;
         fillRoundedRect(ctx, startX, ny, w, h, radius);
-        if (editable && w >= 28) {
+        if (w >= 28) {
             const alias = String(u.alias || "");
             const text = alias.length ? alias : String(u.mora || "");
             if (text.length)
@@ -391,7 +390,7 @@ function paintLanes(ctx, root, viewport, canvasX, theme, width, height) {
     const visibleUnits = [];
     for (let ei = 0; ei < unitCount; ++ei) {
         const eunit = units[ei];
-        if (!eunit || eunit.silent)
+        if (!root.isMoraUnit(eunit))
             continue;
         const pos = Number(eunit.position);
         const noteStart = PhonemeData.noteStartAt(positions, pos, eunit.note_start_ms);
@@ -401,7 +400,7 @@ function paintLanes(ctx, root, viewport, canvasX, theme, width, height) {
         const span = Math.max(4, endX - cx - 2);
         if (cx + span < viewLeft || cx > viewRight)
             continue;
-        visibleUnits.push({index: ei, unit: eunit, cx: cx, span: span});
+        visibleUnits.push({index: ei, cx: cx, span: span});
     }
 
     for (let li = 0; li < root.exprLanes.length; ++li) {
@@ -422,9 +421,6 @@ function paintLanes(ctx, root, viewport, canvasX, theme, width, height) {
         for (let vi = 0; vi < visibleUnits.length; ++vi) {
             const vu = visibleUnits[vi];
             const ei = vu.index;
-            const eunit = vu.unit;
-            if (!root.exprLaneShowsUnit(laneKey, eunit))
-                continue;
             const cx = vu.cx;
             const span = vu.span;
             const raw = root.unitNumber(ei, laneKey, range.def);
