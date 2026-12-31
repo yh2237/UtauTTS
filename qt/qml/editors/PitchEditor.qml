@@ -693,7 +693,6 @@ Item {
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
                             color: root.labelColor
-                            opacity: 0.75
                             font.pixelSize: Theme.fontXSmall
 
                             MouseArea {

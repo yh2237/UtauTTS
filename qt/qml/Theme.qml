@@ -22,7 +22,6 @@ QtObject {
     readonly property color focusOutline: "#d36d85"
     readonly property color selectionDisabled: dark ? "#434343" : "#bfbfbf"
     readonly property color placeholderText: dark ? "#cfcfcf" : "#5f5f5f"
-    readonly property color inactiveText: dark ? "#cccccc" : "#5c5c5c"
     readonly property color disabledText: dark ? "#717171" : "#9b9b9b"
     readonly property color disabledButton: dark ? "#2a2a2a" : "#f5f5f5"
     readonly property color subtleHover: dark ? "#2d2d2d" : "#eaeaea"

@@ -24,7 +24,7 @@ T.TabButton {
         text: control.glyph || control.text
         font.family: control.glyph ? Theme.iconFont : control.font.family
         font.pixelSize: control.glyph ? (control.compact ? Theme.icon : Theme.iconSmall) : control.font.pixelSize
-        color: control.checked ? Theme.viewText : Theme.inactiveText
+        color: Theme.viewText
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }

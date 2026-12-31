@@ -53,7 +53,6 @@ ScrollView {
             text: modelData.display_name
             font: control.font
             enabled: modelData.available
-            opacity: enabled ? 1 : 0.45
             highlighted: enabled && control.highlightedIndex === index
         }
         Keys.onPressed: event => {

@@ -46,7 +46,6 @@ Item {
     property color accentColor: Theme.accent
     property color accentLineColor: Theme.accentForeground
     property color labelColor: Theme.viewText
-    property color mutedText: Theme.inactiveText
     property color dividerColor: Theme.border
     property bool showTimelineFrame: true
     property bool compact: false

@@ -79,7 +79,6 @@ Window {
             Layout.fillWidth: true
             text: root.translator.tr("drag.saveDestination", root.exportDirectory.toString())
             elide: Text.ElideMiddle
-            color: Theme.inactiveText
         }
 
         RowLayout {

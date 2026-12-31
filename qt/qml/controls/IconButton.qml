@@ -11,7 +11,6 @@ ToolButton {
     contentItem: Text {
         text: root.glyph
         color: root.palette.buttonText
-        opacity: root.enabled ? 1 : 0.35
         font.family: Theme.iconFont
         font.pixelSize: root.glyphSize
         horizontalAlignment: Text.AlignHCenter

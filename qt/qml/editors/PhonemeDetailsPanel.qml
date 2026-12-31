@@ -244,7 +244,6 @@ ColumnLayout {
             text: editor.selectedUnit
                   ? String(editor.selectedUnit.source_name || editor.selectedUnit.source || "")
                   : ""
-            color: editor.mutedText
             elide: Text.ElideMiddle
             font.pixelSize: Theme.fontXSmall
         }

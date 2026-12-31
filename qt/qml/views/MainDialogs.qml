@@ -116,7 +116,6 @@ Item {
                 }
                 Label {
                     text: host.translator.tr("main.fps")
-                    color: Theme.inactiveText
                 }
                 Item {
                     Layout.fillWidth: true
@@ -174,7 +173,6 @@ Item {
 
                 Label {
                     text: ".utautts"
-                    color: Theme.inactiveText
                 }
             }
         }
@@ -297,7 +295,6 @@ Item {
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                color: Theme.inactiveText
                 text: host.translator.tr("main.aboutInformative")
             }
         }
@@ -326,7 +323,6 @@ Item {
                 visible: host.updateAvailablePreRelease
                 text: host.translator.tr("update.preReleaseNotice")
                 wrapMode: Text.WordWrap
-                color: Theme.inactiveText
                 font.pixelSize: Theme.fontSmall
             }
 
@@ -351,7 +347,6 @@ Item {
                 Layout.fillWidth: true
                 text: host.translator.tr("update.preserveNote")
                 wrapMode: Text.WordWrap
-                color: Theme.inactiveText
                 font.pixelSize: Theme.fontSmall
             }
 

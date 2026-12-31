@@ -832,14 +832,13 @@ ApplicationWindow {
                     }
                     return completed + " / " + window.utterancesModel.count;
                 }
-                color: Theme.inactiveText
             }
             Item { Layout.fillWidth: true }
             Label {
                 Layout.maximumWidth: 360
                 visible: text.length > 0
                 text: window.intonationLabStatus
-                color: window.appBackend.error.length ? Theme.negative : Theme.inactiveText
+                color: window.appBackend.error.length ? Theme.negative : Theme.windowText
                 elide: Text.ElideRight
             }
             Button {
