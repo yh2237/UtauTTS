@@ -17,10 +17,6 @@ func TestResampleTracksFollowPositions(t *testing.T) {
 }
 
 func BenchmarkWarp(b *testing.B) {
-	model, err := DefaultTarget()
-	if err != nil {
-		b.Fatal(err)
-	}
 	input := resampleFixture()
 	labels := []string{"k", "a", "s", "i", "t", "o", "n", "e"}
 	var timeline Timeline
@@ -34,7 +30,7 @@ func BenchmarkWarp(b *testing.B) {
 	timeline.Ends = []float64{timeline.Spans[len(timeline.Spans)-1].End}
 	b.ReportAllocs()
 	for b.Loop() {
-		if _, err := Warp(model, timeline, input); err != nil {
+		if _, err := Warp(timeline, input); err != nil {
 			b.Fatal(err)
 		}
 	}

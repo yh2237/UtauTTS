@@ -124,10 +124,6 @@ func synthesizeUtterance(cfg Config, utterance linguistics.Utterance) (*Result, 
 		return nil, err
 	}
 	traceMark(&start, "envelopeTarget")
-	timing, err := profile.TimingTarget(cfg)
-	if err != nil {
-		return nil, err
-	}
 	rendered, err := render.Render(synthesisPlan, render.Config{
 		RenderSettings:        cfg.RenderSettings,
 		Renderers:             cfg.Renderers,
@@ -145,7 +141,7 @@ func synthesizeUtterance(cfg Config, utterance linguistics.Utterance) (*Result, 
 		StretchAdapt:          planned.stretchAdapt,
 		StretchAdaptStrength:  cfg.StretchAdaptStrength,
 		EnvelopeTarget:        target,
-		TimingTarget:          timing,
+		TimingTarget:          profile.TimingTarget(cfg),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("render: %w", err)

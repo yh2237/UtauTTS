@@ -25,7 +25,7 @@ type languageProfile interface {
 	DefaultPitchCurve(cfg Config, p *plan.Plan, durationMS float64) (*render.PitchCurve, error)
 	ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, durationMS float64, question bool) *render.PitchCurve
 	EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error)
-	TimingTarget(cfg Config) (render.TimingTarget, error)
+	TimingTarget(cfg Config) render.TimingTarget
 	PitchDetails(cfg Config, synthesisPlan *plan.Plan) []render.PitchDetail
 }
 
@@ -88,7 +88,7 @@ func (defaultWaveformProfile) ApplyBoundaryTone(_ Config, curve *render.PitchCur
 
 func (defaultWaveformProfile) EnvelopeTarget(Config) (render.EnvelopeTarget, error) { return nil, nil }
 
-func (defaultWaveformProfile) TimingTarget(Config) (render.TimingTarget, error) { return nil, nil }
+func (defaultWaveformProfile) TimingTarget(Config) render.TimingTarget { return nil }
 
 func (defaultWaveformProfile) PitchDetails(Config, *plan.Plan) []render.PitchDetail { return nil }
 

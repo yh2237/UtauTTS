@@ -49,8 +49,7 @@ type Config struct {
 	PauseContext            bool
 	PauseContextStrength    float64
 	PronunciationCorrection bool
-	// TimingWarpはモーラ内を学習した時間配分に合わせる。
-	TimingWarp bool
+	TimingWarp              bool
 	// Microprosodyは子音前後に微細な音高変化を足す。
 	Microprosody bool
 	// nilは既定で有効。
@@ -73,7 +72,6 @@ type Config struct {
 	LeadingPreutteranceMS   float64
 	ProsodyModelPath        string
 	AcousticModelPath       string
-	TimingModelPath         string
 	ProsodyModel            *prosody.Model
 	NoDefaultPitch          bool
 	ManualPitchPath         string

@@ -4,7 +4,6 @@ import "github.com/yh2237/UtauTTS/internal/linguistics"
 
 const (
 	KindProsody  = "prosody"
-	KindTiming   = "timing"
 	KindAcoustic = "acoustic"
 )
 
@@ -21,7 +20,6 @@ var Roles = []Role{
 	{Kind: KindProsody, Language: linguistics.LanguageChinese, PhoneProsody: true, DefaultID: "chinese-prosody-v1"},
 	{Kind: KindProsody, Language: linguistics.LanguageSpanish, PhoneProsody: true, DefaultID: "spanish-prosody-v1"},
 	{Kind: KindProsody, Language: linguistics.LanguagePortuguese, PhoneProsody: true, DefaultID: "portuguese-prosody-v1"},
-	{Kind: KindTiming, Language: linguistics.LanguageJapanese, DefaultID: "speech-timing-target-v1"},
 	{Kind: KindAcoustic, Language: linguistics.LanguageEnglish, DefaultID: "english-acoustic-v1"},
 	{Kind: KindAcoustic, Language: linguistics.LanguageChinese, DefaultID: "chinese-acoustic-v1"},
 	{Kind: KindAcoustic, Language: linguistics.LanguageSpanish, DefaultID: "spanish-acoustic-v1"},
@@ -29,7 +27,7 @@ var Roles = []Role{
 }
 
 func ValidKind(kind string) bool {
-	return kind == KindProsody || kind == KindTiming || kind == KindAcoustic
+	return kind == KindProsody || kind == KindAcoustic
 }
 
 func FindRole(kind, language string) Role {

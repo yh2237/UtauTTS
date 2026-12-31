@@ -453,7 +453,6 @@ func (s *Service) config(request Request, requireVoicebank bool) (tts.Config, []
 		ReleaseSet:              request.ReleaseSet,
 		ProsodyModelPath:        modelPath,
 		AcousticModelPath:       s.catalog.DefaultTensorPath(modelstore.KindAcoustic, language),
-		TimingModelPath:         s.catalog.DefaultTensorPath(modelstore.KindTiming, language),
 		NoDefaultPitch:          strings.TrimSpace(request.ModelID) == "none",
 		ManualPitchPath:         request.ManualPitchPath,
 		ManualPitch:             request.ManualPitch,

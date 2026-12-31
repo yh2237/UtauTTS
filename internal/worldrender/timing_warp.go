@@ -17,7 +17,7 @@ func applyTimingWarp(warp *TimingWarp, sampleRate int, features *worldFeatures) 
 	if features.LeftGain != nil {
 		input.Tracks = [][]float64{features.LeftGain, features.RightGain}
 	}
-	warped, err := speechtiming.Warp(warp.Model, warp.Timeline, input)
+	warped, err := speechtiming.Warp(warp.Timeline, input)
 	if err != nil {
 		return fmt.Errorf("timing warp: %w", err)
 	}

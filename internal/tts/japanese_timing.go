@@ -1,7 +1,6 @@
 package tts
 
 import (
-	"fmt"
 	"math"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -11,21 +10,17 @@ import (
 	"github.com/yh2237/UtauTTS/internal/speechtiming"
 )
 
-func (japaneseProfile) TimingTarget(cfg Config) (render.TimingTarget, error) {
+func (japaneseProfile) TimingTarget(cfg Config) render.TimingTarget {
 	if !cfg.TimingWarp || linguistics.Approximate(cfg.Phonemizer) {
-		return nil, nil
-	}
-	model, err := speechtiming.FromFile(linguistics.LanguageJapanese, cfg.TimingModelPath)
-	if err != nil {
-		return nil, fmt.Errorf("load timing warp model: %w", err)
+		return nil
 	}
 	return func(p *plan.Plan, phrase *render.RenderPhrase, frames int) *render.TimingWarp {
 		preutterancesMS := make([]float64, len(phrase.Phones))
 		for i, phone := range phrase.Phones {
 			preutterancesMS[i] = phone.Timing.PreutteranceMS
 		}
-		return &render.TimingWarp{Model: model, Timeline: speechtimeline.PhoneTimeline(japaneseMorae(p, preutterancesMS), phrase.LeadingMS, frames)}
-	}, nil
+		return &render.TimingWarp{Timeline: speechtimeline.PhoneTimeline(japaneseMorae(p, preutterancesMS), phrase.LeadingMS, frames)}
+	}
 }
 
 func japaneseMorae(p *plan.Plan, preutterancesMS []float64) []speechtiming.Mora {

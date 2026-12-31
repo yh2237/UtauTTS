@@ -126,6 +126,8 @@ func TestSafetensorsMetadataIsValidatedAndNormalized(t *testing.T) {
 	directory := t.TempDir()
 	writeSafetensorsModel(t, filepath.Join(directory, "acoustic.safetensors"),
 		`{"id":"acoustic","display_name":"Acoustic","kind":"acoustic","language":"EN-us"}`)
+	writeSafetensorsModel(t, filepath.Join(directory, "speech-timing-target-v1.safetensors"),
+		`{"id":"speech-timing-target-v1","display_name":"Old","kind":"timing","language":"ja"}`)
 	writeSafetensorsModel(t, filepath.Join(directory, "bad-language.safetensors"),
 		`{"id":"bad-language","display_name":"Bad","kind":"acoustic","language":"fr"}`)
 	writeSafetensorsModel(t, filepath.Join(directory, "bad-kind.safetensors"),
@@ -141,6 +143,9 @@ func TestSafetensorsMetadataIsValidatedAndNormalized(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error = %v, want mention of %s", err, want)
 		}
+	}
+	if strings.Contains(err.Error(), "speech-timing-target-v1") {
+		t.Errorf("retired timing model was reported: %v", err)
 	}
 	if len(models) != 1 || models[0].Language != "en" {
 		t.Fatalf("models = %#v", models)

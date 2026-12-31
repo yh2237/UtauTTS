@@ -113,8 +113,6 @@ type SpeechResult struct {
 	StopBurstGain    float64 `json:"stop_burst_gain,omitempty"`
 }
 
-// TimingWarpは時間伸縮の目標を求めるモデルと、句の音素区間。
 type TimingWarp struct {
-	Model    speechtiming.Predictor
 	Timeline speechtiming.Timeline
 }

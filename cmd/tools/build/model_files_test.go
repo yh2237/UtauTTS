@@ -99,7 +99,7 @@ func TestDefaultModel(t *testing.T) {
 		{ID: "old", Kind: modelstore.KindProsody, Language: "ja", DefaultPriority: 10},
 		{ID: "new", Kind: modelstore.KindProsody, Language: "ja", DefaultPriority: 140},
 		{ID: "english", Kind: modelstore.KindProsody, Language: "en", DefaultPriority: 200},
-		{ID: "timing", Kind: modelstore.KindTiming, Language: "ja", DefaultPriority: 200},
+		{ID: "acoustic", Kind: modelstore.KindAcoustic, Language: "en", DefaultPriority: 200},
 	}
 	if model, err := defaultModel(models, modelstore.KindProsody, "ja"); err != nil || model.ID != "new" {
 		t.Errorf("default = %q, %v", model.ID, err)
@@ -136,7 +136,7 @@ func TestInstallModelChecksFields(t *testing.T) {
 		_, _, err := installModel(opts)
 		return err
 	}
-	fields := map[string]string{"id": "demo-v1", "display_name": "Demo", "kind": "timing", "language": "ja", "license": "MIT", "license_notices": "licenses/A.txt"}
+	fields := map[string]string{"id": "demo-v1", "display_name": "Demo", "kind": "acoustic", "language": "en", "license": "MIT", "license_notices": "licenses/A.txt"}
 	for key := range fields {
 		partial := maps.Clone(fields)
 		delete(partial, key)

@@ -104,6 +104,9 @@ func DiscoverModels(directories []string) ([]Model, error) {
 				rawKind := strings.TrimSpace(fields["kind"])
 				kind := strings.ToLower(rawKind)
 				rawLanguage := strings.TrimSpace(fields["language"])
+				if kind == "timing" {
+					continue
+				}
 				if !modelstore.ValidKind(kind) {
 					problems = append(problems, fmt.Errorf("load model %q: invalid kind %q", path, rawKind))
 					continue

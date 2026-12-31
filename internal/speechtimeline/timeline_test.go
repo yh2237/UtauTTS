@@ -22,21 +22,6 @@ func TestMoraPhones(t *testing.T) {
 	if got := moraPhones("ー", "o"); !reflect.DeepEqual(got, []string{"o"}) {
 		t.Errorf("long vowel = %v", got)
 	}
-	model, err := speechtiming.DefaultTarget()
-	if err != nil {
-		t.Fatal(err)
-	}
-	known := map[string]bool{}
-	for _, phone := range model.Phones() {
-		known[phone] = true
-	}
-	for text := range cases {
-		for _, phone := range moraPhones(text, "") {
-			if !known[phone] {
-				t.Errorf("phone %q of %q is not in the model", phone, text)
-			}
-		}
-	}
 }
 
 func TestProsodyPhonesPlacesConsonantsInsideMorae(t *testing.T) {

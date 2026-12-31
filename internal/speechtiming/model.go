@@ -1,5 +1,3 @@
-// speechtimingは学習した読み上げに合わせて時間配分を調整する。
-// 予測した包絡は出力せず、原音の包絡を時間方向だけ伸縮する。
 package speechtiming
 
 import (
@@ -10,22 +8,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/yh2237/UtauTTS/internal/linguistics"
-	"github.com/yh2237/UtauTTS/internal/modelstore"
 	"github.com/yh2237/UtauTTS/internal/safetensors"
 )
-
-type Predictor interface {
-	// 音素IDはこの配列の添字。
-	Phones() []string
-	// idsは現在・前・次の音素。contは音素内位置・対数長・相対対数F0・有声フラグ。
-	Predict(ids [][3]int, cont [][4]float32) ([][]float32, error)
-	Mels() int
-}
-
-var FromFile = modelstore.Loader(modelstore.KindTiming, LoadTCN)
-
-func DefaultTarget() (*TCN, error) { return FromFile(linguistics.LanguageJapanese, "") }
 
 type tensor struct {
 	shape []int

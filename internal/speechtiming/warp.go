@@ -40,7 +40,7 @@ type Features struct {
 }
 
 // Warpはタイムラインの固定点に沿ってWORLD特徴量を時間伸縮する。
-func Warp(model Predictor, timeline Timeline, input Features) (Features, error) {
+func Warp(timeline Timeline, input Features) (Features, error) {
 	frames := input.Frames
 	bins := input.FFTSize/2 + 1
 	if frames < 2 || len(input.F0) != frames || len(input.Spectrum) != frames*bins || len(input.Aperiodicity) != frames*bins {
@@ -49,43 +49,7 @@ func Warp(model Predictor, timeline Timeline, input Features) (Features, error) 
 	if len(timeline.Spans) == 0 {
 		return input, nil
 	}
-	ids, cont, speech := frameInputs(model.Phones(), timeline.Spans, input.F0)
-	target, err := model.Predict(ids, cont)
-	if err != nil {
-		return Features{}, err
-	}
-	if len(target) != frames {
-		return Features{}, fmt.Errorf("speech timing: %d target frames for %d", len(target), frames)
-	}
-	source := logMel(input.Spectrum, frames, input.FFTSize, input.SampleRate, model.Mels())
-	targetRows := make([][]float64, frames)
-	targetValues := make([]float64, frames*model.Mels())
-	for t, row := range target {
-		if len(row) != model.Mels() {
-			return Features{}, fmt.Errorf("speech timing: inconsistent target width")
-		}
-		targetRows[t] = targetValues[t*model.Mels() : (t+1)*model.Mels()]
-		for c, value := range row {
-			targetRows[t][c] = float64(value)
-		}
-	}
-	normalize(source, speech)
-	normalize(targetRows, speech)
-	anchors := make([]float64, 0, len(timeline.Starts)+len(timeline.Ends))
-	for _, value := range append(append([]float64(nil), timeline.Starts...), timeline.Ends...) {
-		anchors = append(anchors, value*1000/FrameMS)
-	}
-	raw := warpMap(source, targetRows, anchors, frames)
-	weight := protectPhraseEnds(frames, timeline.Starts, timeline.Ends)
-	positions := make([]float64, frames)
-	for t := range positions {
-		value := float64(t) + weight[t]*(raw[t]-float64(t))
-		value = math.Min(math.Max(value, 0), float64(frames-1))
-		if t > 0 {
-			value = math.Max(value, positions[t-1])
-		}
-		positions[t] = value
-	}
+	positions := bandMap(timeline, input)
 	output := resample(input, positions)
 	output.Tracks = resampleTracks(input.Tracks, positions)
 	return output, nil
@@ -109,74 +73,6 @@ func resampleTracks(tracks [][]float64, positions []float64) [][]float64 {
 		}
 	}
 	return output
-}
-
-func frameInputs(phoneNames []string, phones []Span, f0 []float64) ([][3]int, [][4]float32, []bool) {
-	index := make(map[string]int, len(phoneNames))
-	for i, name := range phoneNames {
-		index[name] = i
-	}
-	id := func(label string) int {
-		if value, ok := index[label]; ok {
-			return value
-		}
-		return index["<unk>"]
-	}
-	frames := len(f0)
-	ids := make([][3]int, frames)
-	cont := make([][4]float32, frames)
-	speech := make([]bool, frames)
-	silence := id("sil")
-	for t := range ids {
-		ids[t] = [3]int{silence, silence, silence}
-	}
-	for i, phone := range phones {
-		a := int(math.Round(phone.Start * 1000 / FrameMS))
-		b := int(math.Round(phone.End * 1000 / FrameMS))
-		a = max(0, a)
-		b = min(frames, max(b, a+1))
-		if a >= frames {
-			break
-		}
-		previous, next := "sil", "sil"
-		if i > 0 {
-			previous = phones[i-1].Label
-		}
-		if i+1 < len(phones) {
-			next = phones[i+1].Label
-		}
-		duration := float32(math.Log((phone.End-phone.Start)*1000+1) / 6)
-		for t := a; t < b; t++ {
-			ids[t] = [3]int{id(phone.Label), id(previous), id(next)}
-			cont[t][0] = (float32(t-a) + 0.5) / float32(max(1, b-a))
-			cont[t][1] = duration
-		}
-		if phone.Label != "sil" {
-			from := int(phone.Start * 1000 / FrameMS)
-			to := int(phone.End*1000/FrameMS) + 1
-			for t := max(0, from); t < min(frames, to); t++ {
-				speech[t] = true
-			}
-		}
-	}
-	var sum float64
-	var voiced []int
-	for t, value := range f0 {
-		if value > 0 {
-			voiced = append(voiced, t)
-			sum += math.Log(value)
-		}
-	}
-	if len(voiced) > 0 {
-		mean := sum / float64(len(voiced))
-		for t := range frames {
-			cont[t][2] = float32(interpLogF0(f0, voiced, t, mean) / 0.3)
-			if f0[t] > 0 {
-				cont[t][3] = 1
-			}
-		}
-	}
-	return ids, cont, speech
 }
 
 func interpLogF0(f0 []float64, voiced []int, t int, mean float64) float64 {
@@ -239,7 +135,6 @@ func getMelFilters(fftSize, sampleRate, mels int) [][]melWeight {
 	return actual.([][]melWeight)
 }
 
-// 学習と同じ40Hz〜12kHzの三角フィルタで対数メル(dB)へ変換する。
 func logMel(spectrum []float64, frames, fftSize, sampleRate, mels int) [][]float64 {
 	bins := fftSize/2 + 1
 	filters := getMelFilters(fftSize, sampleRate, mels)

@@ -33,15 +33,15 @@ func TestLoaderNormalizesMetadataLanguage(t *testing.T) {
 
 func TestLoaderReportsMissingDefaultModel(t *testing.T) {
 	t.Chdir(t.TempDir())
-	loader := Loader(KindTiming, func(data []byte) (*testModel, error) {
+	loader := Loader(KindAcoustic, func(data []byte) (*testModel, error) {
 		return &testModel{}, nil
 	})
-	_, err := loader("ja", "")
-	if err == nil || !strings.Contains(err.Error(), `timing model "speech-timing-target-v1" for ja not found`) {
+	_, err := loader("en", "")
+	if err == nil || !strings.Contains(err.Error(), `acoustic model "english-acoustic-v1" for en not found`) {
 		t.Fatalf("missing default model error = %v", err)
 	}
 	path := filepath.Join(t.TempDir(), "missing.safetensors")
-	_, err = loader("ja", path)
+	_, err = loader("en", path)
 	if err == nil || !strings.Contains(err.Error(), path) {
 		t.Fatalf("explicit missing model error = %v", err)
 	}

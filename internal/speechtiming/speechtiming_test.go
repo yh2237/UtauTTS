@@ -1,44 +1,10 @@
 package speechtiming
 
 import (
-	"encoding/json"
 	"math"
-	"os"
 	"reflect"
 	"testing"
 )
-
-func TestDefaultTargetMatchesPyTorch(t *testing.T) {
-	data, err := os.ReadFile("testdata/target-v1-parity.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var fixture struct {
-		IDs    [][3]int     `json:"ids"`
-		Cont   [][4]float32 `json:"cont"`
-		Output [][]float32  `json:"output"`
-	}
-	if err := json.Unmarshal(data, &fixture); err != nil {
-		t.Fatal(err)
-	}
-	model, err := DefaultTarget()
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := model.Predict(fixture.IDs, fixture.Cont)
-	if err != nil {
-		t.Fatal(err)
-	}
-	worst := 0.0
-	for frame := range fixture.Output {
-		for channel, want := range fixture.Output[frame] {
-			worst = math.Max(worst, math.Abs(float64(got[frame][channel]-want)))
-		}
-	}
-	if worst > 1e-3 {
-		t.Fatalf("max abs difference from PyTorch = %g", worst)
-	}
-}
 
 func TestPointwiseKeepsBiasOrderAndRemainingOutput(t *testing.T) {
 	got := pointwise([]float32{-1e8, 1e8, 1}, 1, 3,
