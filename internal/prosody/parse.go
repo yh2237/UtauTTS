@@ -66,7 +66,6 @@ func LoadModelBytes(path string, data []byte) (*Model, error) {
 }
 
 // f0HeadManifestは、基準の抑揚モデルにF0ヘッド（統合韻律モデル）を重ねるモデルJSON。
-// 基準モデルがアクセント特徴とモーラの予測を、F0ヘッドが自動ピッチ曲線とモーラの音量を担う。
 type f0HeadManifest struct {
 	ID              string           `json:"id"`
 	DisplayName     string           `json:"display_name"`
@@ -83,8 +82,6 @@ type f0HeadManifest struct {
 	F0Head        []byte          `json:"f0_head"`
 	// MoraDurationは任意の学習済みモーラ長ヘッド。
 	MoraDuration *MoraDurationModel `json:"mora_duration,omitempty"`
-	// UseEnergyはエネルギーヘッドでモーラの音量を変えるか。未指定は使う。
-	UseEnergy *bool `json:"use_energy"`
 	// BaseBlendは基準モデルの抑揚曲線を混ぜる重み（0〜1）。0はF0ヘッドだけを使う。
 	BaseBlend float64 `json:"base_blend"`
 	// PitchOffsetCentsはF0ヘッドの自動ピッチ曲線全体へ足す高さ（セント）。
@@ -127,7 +124,6 @@ func loadF0HeadModel(path string, head f0HeadManifest) (*Model, error) {
 		}
 		model.MoraDuration = head.MoraDuration
 	}
-	model.F0HeadEnergy = head.UseEnergy == nil || *head.UseEnergy
 	if head.BaseBlend < 0 || head.BaseBlend > 1 {
 		return nil, fmt.Errorf("base_blend must be between 0 and 1, got %v", head.BaseBlend)
 	}

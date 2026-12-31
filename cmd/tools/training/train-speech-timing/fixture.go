@@ -12,12 +12,11 @@ import (
 )
 
 type parityFixture struct {
-	IDs          [][3]int     `json:"ids"`
-	Cont         [][4]float32 `json:"cont"`
-	F0Cont       [][]float32  `json:"f0_cont"`
-	Output       [][]float32  `json:"output"`
-	F0Output     []float32    `json:"f0_output"`
-	EnergyOutput []float32    `json:"energy_output"`
+	IDs      [][3]int     `json:"ids"`
+	Cont     [][4]float32 `json:"cont"`
+	F0Cont   [][]float32  `json:"f0_cont"`
+	Output   [][]float32  `json:"output"`
+	F0Output []float32    `json:"f0_output"`
 }
 
 func writeFixture(path string, model *SpeechTimingMultiHead, device tensor.Device, phones int) error {
@@ -70,9 +69,6 @@ func writeFixture(path string, model *SpeechTimingMultiHead, device tensor.Devic
 		return e
 	}
 	f0Pred.ReleaseGraph()
-	if f.EnergyOutput, e = energyPred.ToHost(); e != nil {
-		return e
-	}
 	energyPred.ReleaseGraph()
 	b, e := json.Marshal(f)
 	if e != nil {

@@ -245,15 +245,12 @@ struct TCNModel {
   int hidden;
   int inputs;
   int kernel;
-  int out1_dim;
-  int out2_dim;
+  int out_dim;
   std::vector<float> in_w;
   std::vector<float> in_b;
   std::vector<TCNBlock> blocks;
-  std::vector<float> out1_w;
-  std::vector<float> out1_b;
-  std::vector<float> out2_w;
-  std::vector<float> out2_b;
+  std::vector<float> out_w;
+  std::vector<float> out_b;
   std::vector<float> h_buf;
   std::vector<float> y_buf;
 };
@@ -508,18 +505,16 @@ int UtauTTSDspTCNCreate(int hidden, int inputs, int kernel, int num_blocks,
                         const float* in_w, const float* in_b,
                         const float* block_w, const float* block_b,
                         const float* norm_g, const float* norm_b,
-                        int out1_dim, const float* out1_w, const float* out1_b,
-                        int out2_dim, const float* out2_w, const float* out2_b) {
+                        int out_dim, const float* out_w, const float* out_b) {
   if (hidden <= 0 || inputs <= 0 || kernel <= 0 || num_blocks < 0 ||
-      !in_w || !in_b || out1_dim <= 0 || !out1_w || !out1_b) {
+      !in_w || !in_b || out_dim <= 0 || !out_w || !out_b) {
     return 0;
   }
   auto model = std::make_unique<TCNModel>();
   model->hidden = hidden;
   model->inputs = inputs;
   model->kernel = kernel;
-  model->out1_dim = out1_dim;
-  model->out2_dim = out2_dim;
+  model->out_dim = out_dim;
   model->in_w = packWeights4(in_w, hidden, inputs);
   model->in_b.assign(in_b, in_b + hidden);
 
@@ -542,19 +537,15 @@ int UtauTTSDspTCNCreate(int hidden, int inputs, int kernel, int num_blocks,
                       norm_b + static_cast<size_t>(b + 1) * hidden);
   }
 
-  model->out1_w = packWeights4(out1_w, out1_dim, hidden);
-  model->out1_b.assign(out1_b, out1_b + out1_dim);
-  if (out2_dim > 0 && out2_w && out2_b) {
-    model->out2_w = packWeights4(out2_w, out2_dim, hidden);
-    model->out2_b.assign(out2_b, out2_b + out2_dim);
-  }
+  model->out_w = packWeights4(out_w, out_dim, hidden);
+  model->out_b.assign(out_b, out_b + out_dim);
 
   g_tcn_models.push_back(std::move(model));
   return static_cast<int>(g_tcn_models.size());
 }
 
-int UtauTTSDspTCNRun(int handle, int frames, const float* x, float* out1, float* out2) {
-  if (handle <= 0 || static_cast<size_t>(handle) > g_tcn_models.size() || frames <= 0 || !x || !out1) {
+int UtauTTSDspTCNRun(int handle, int frames, const float* x, float* out) {
+  if (handle <= 0 || static_cast<size_t>(handle) > g_tcn_models.size() || frames <= 0 || !x || !out) {
     return 0;
   }
   TCNModel& m = *g_tcn_models[static_cast<size_t>(handle - 1)];
@@ -588,10 +579,7 @@ int UtauTTSDspTCNRun(int handle, int frames, const float* x, float* out1, float*
     layerNormGeluResidual(h, y, frames, m.hidden, blk.norm_g.data(), blk.norm_b.data());
   }
 
-  matmulAccumPacked(h, m.hidden, m.out1_w.data(), m.out1_b.data(), out1, m.out1_dim, frames);
-  if (m.out2_dim > 0 && out2) {
-    matmulAccumPacked(h, m.hidden, m.out2_w.data(), m.out2_b.data(), out2, m.out2_dim, frames);
-  }
+  matmulAccumPacked(h, m.hidden, m.out_w.data(), m.out_b.data(), out, m.out_dim, frames);
   return 1;
 }
 

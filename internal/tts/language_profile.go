@@ -103,7 +103,6 @@ func predictMorae(cfg Config, profile languageProfile, model *prosody.Model, mor
 			for i := range predictions {
 				predictions[i].DurationMS = 0
 				predictions[i].DurationFactor = 1
-				predictions[i].EnergyFactor = 1
 			}
 		}
 	}

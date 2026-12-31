@@ -76,7 +76,7 @@ func applyJapaneseContextDuration(cfg Config, morae []linguistics.Mora, features
 	if len(predictions) == 0 {
 		predictions = make([]prosody.Prediction, len(morae))
 		for i := range predictions {
-			predictions[i] = prosody.Prediction{DurationFactor: 1, PitchFactor: 1, EnergyFactor: 1}
+			predictions[i] = prosody.Prediction{DurationFactor: 1, PitchFactor: 1}
 		}
 	}
 	factors := japaneseContextDurationFactors(morae, features, question)

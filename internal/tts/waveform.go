@@ -117,7 +117,6 @@ func synthesizeUtterance(cfg Config, utterance linguistics.Utterance) (*Result, 
 	if err != nil {
 		return nil, err
 	}
-	applyPredictedEnergy(cfg, planned)
 	traceMark(&start, "pitch")
 	target, err := envelopeTarget(cfg, profile)
 	if err != nil {

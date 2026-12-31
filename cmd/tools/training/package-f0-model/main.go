@@ -1,5 +1,4 @@
 // 学習済みF0ヘッド（safetensors）を基準モデルと合わせ、配布用JSONを作る。
-// 基準モデルがアクセント特徴とモーラ予測を、F0ヘッドが自動ピッチ曲線とモーラ音量を担う。
 // ライセンス・通知・出典は基準モデルから引き継ぐ（--licenseなどで上書きできる）。
 // --baseは基準モデルJSONか、それを埋め込んだモデルJSON。後者は埋込みの基準モデルを使う。
 package main
@@ -26,7 +25,7 @@ type options struct {
 	Weights, Base, ID, DisplayName, Description, License, Language, Out string
 	Priority                                                            int
 	BaseBlend, PitchOffsetCents                                         float64
-	UseEnergy, NaturalScale, EmbedBase                                  bool
+	NaturalScale, EmbedBase                                             bool
 }
 
 func main() {
@@ -40,7 +39,6 @@ func main() {
 	flag.StringVar(&o.Language, "language", "ja", "対象言語")
 	flag.IntVar(&o.Priority, "priority", 0, "default_priority（基準より小さくすると既定にならない）")
 	flag.Float64Var(&o.BaseBlend, "base-blend", 0, "基準モデルの抑揚曲線を混ぜる重み（0〜1）")
-	flag.BoolVar(&o.UseEnergy, "use-energy", true, "エネルギーヘッドでモーラの音量を変える")
 	flag.Float64Var(&o.PitchOffsetCents, "pitch-offset-cents", 0, "自動ピッチ曲線全体へ足す高さ（セント）")
 	flag.BoolVar(&o.NaturalScale, "natural-scale", false, "メタデータのf0_scaleを外す（--f0-teacherに自然スケールの単位で渡した場合）")
 	flag.BoolVar(&o.EmbedBase, "embed-base", false, "基準モデルを出力JSONへ埋め込む（基準モデルを別に配布しない場合）。--baseが埋め込みのモデルなら常に埋め込む")
@@ -91,7 +89,7 @@ func run(o options) error {
 		"id": o.ID, "display_name": o.DisplayName, "description": o.Description,
 		"license": license, "license_notices": base.LicenseNotices, "provenance": base.Provenance,
 		"language": o.Language, "default_priority": o.Priority,
-		"f0_head": weights, "base_blend": o.BaseBlend, "use_energy": o.UseEnergy,
+		"f0_head": weights, "base_blend": o.BaseBlend,
 	}
 	if o.EmbedBase || embedded {
 		manifest["base_model_data"] = json.RawMessage(baseData)
@@ -145,7 +143,7 @@ func headWeights(weights []byte, naturalScale bool) ([]byte, error) {
 			return nil, fmt.Errorf("read safetensors metadata: %w", err)
 		}
 	}
-	for _, key := range []string{"kernel", "dilations", "mels"} {
+	for _, key := range []string{"kernel", "dilations", "mels", "energy"} {
 		delete(metadata, key)
 	}
 	if naturalScale {
@@ -154,7 +152,7 @@ func headWeights(weights []byte, naturalScale bool) ([]byte, error) {
 	kept := map[string]any{"__metadata__": metadata}
 	var body []byte
 	for _, name := range slices.Sorted(maps.Keys(header)) {
-		if name != "phone.weight" && !strings.HasPrefix(name, "f0_") && !strings.HasPrefix(name, "energy_") {
+		if name != "phone.weight" && !strings.HasPrefix(name, "f0_") {
 			continue
 		}
 		var entry struct {

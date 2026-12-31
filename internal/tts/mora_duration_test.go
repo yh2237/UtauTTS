@@ -13,8 +13,8 @@ func TestJapaneseProfileSkipsContextDurationHeuristicWithLearnedDuration(t *test
 	features := []prosody.FeatureFrame{{"word_start": 1}, {"accent_phrase_end": 1}}
 	input := func() []prosody.Prediction {
 		return []prosody.Prediction{
-			{DurationFactor: 1.4, PitchFactor: 1, EnergyFactor: 1},
-			{DurationFactor: 0.7, PitchFactor: 1, EnergyFactor: 1},
+			{DurationFactor: 1.4, PitchFactor: 1},
+			{DurationFactor: 0.7, PitchFactor: 1},
 		}
 	}
 	cfg := Config{ContextDuration: true, ContextDurationStrength: 1}

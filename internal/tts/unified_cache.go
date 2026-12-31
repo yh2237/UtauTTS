@@ -36,22 +36,16 @@ func unifiedProsodyKey(model *speechtiming.TCN, ids [][3]int, cont [][]float32, 
 	return unifiedProsodyCacheKey{model: model, inputs: [32]byte(h.Sum(nil))}
 }
 
-func (p unifiedProsodyPrediction) bytes() int {
-	return len(p.contour.Cents)*8 + len(p.energy)*4 + len(p.ids)*3*8
+func pitchCurveBytes(curve *render.PitchCurve) int {
+	return len(curve.Cents) * 8
 }
 
-func (p unifiedProsodyPrediction) copy(includeEnergy bool) unifiedProsodyPrediction {
-	p.contour = &render.PitchCurve{FrameMS: p.contour.FrameMS, Cents: append([]float64(nil), p.contour.Cents...)}
-	if includeEnergy {
-		p.energy = append([]float32(nil), p.energy...)
-	} else {
-		p.energy = nil
-	}
-	return p
+func copyPitchCurve(curve *render.PitchCurve) *render.PitchCurve {
+	return &render.PitchCurve{FrameMS: curve.FrameMS, Cents: append([]float64(nil), curve.Cents...)}
 }
 
-func (cache *synthesisCacheState) storeUnified(key unifiedProsodyCacheKey, value unifiedProsodyPrediction) {
-	size := value.bytes()
+func (cache *synthesisCacheState) storeUnified(key unifiedProsodyCacheKey, value *render.PitchCurve) {
+	size := pitchCurveBytes(value)
 	if size > maxUnifiedProsodyCacheBytes {
 		return
 	}
@@ -68,7 +62,7 @@ func (cache *synthesisCacheState) storeUnified(key unifiedProsodyCacheKey, value
 		copy(cache.unifiedOrder, cache.unifiedOrder[1:])
 		cache.unifiedOrder[len(cache.unifiedOrder)-1] = unifiedProsodyCacheKey{}
 		cache.unifiedOrder = cache.unifiedOrder[:len(cache.unifiedOrder)-1]
-		cache.unifiedBytes -= cache.unified[oldest].bytes()
+		cache.unifiedBytes -= pitchCurveBytes(cache.unified[oldest])
 		delete(cache.unified, oldest)
 	}
 }
@@ -77,7 +71,7 @@ func (cache *synthesisCacheState) forgetUnifiedModelLocked(model *speechtiming.T
 	order := cache.unifiedOrder[:0]
 	for _, key := range cache.unifiedOrder {
 		if key.model == model {
-			cache.unifiedBytes -= cache.unified[key].bytes()
+			cache.unifiedBytes -= pitchCurveBytes(cache.unified[key])
 			delete(cache.unified, key)
 		} else {
 			order = append(order, key)

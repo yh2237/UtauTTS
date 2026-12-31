@@ -176,31 +176,26 @@ func verifyRuntime(t *testing.T, modelPath, fixturePath string) {
 	if err := json.Unmarshal(data, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	if model.F0Context() != len(fixture.F0Cont[0]) || !model.HasEnergyHead() {
-		t.Fatal("runtime model is missing the F0 or energy head")
+	if model.F0Context() != len(fixture.F0Cont[0]) {
+		t.Fatal("runtime model is missing the F0 head")
 	}
-	f0, energy, err := model.PredictProsody(fixture.IDs, fixture.F0Cont)
+	f0, err := model.PredictF0(fixture.IDs, fixture.F0Cont)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, check := range []struct {
-		name      string
-		got, want []float32
-	}{{"f0", f0, fixture.F0Output}, {"energy", energy, fixture.EnergyOutput}} {
-		if len(check.got) != len(check.want) {
-			t.Fatalf("runtime %s frames %d != %d", check.name, len(check.got), len(check.want))
+	if len(f0) != len(fixture.F0Output) {
+		t.Fatalf("runtime f0 frames %d != %d", len(f0), len(fixture.F0Output))
+	}
+	maximum := 0.0
+	for i := range f0 {
+		if math.IsNaN(float64(f0[i])) || math.IsInf(float64(f0[i]), 0) {
+			t.Fatal("non-finite runtime f0 prediction")
 		}
-		maximum := 0.0
-		for i := range check.got {
-			if math.IsNaN(float64(check.got[i])) || math.IsInf(float64(check.got[i]), 0) {
-				t.Fatalf("non-finite runtime %s prediction", check.name)
-			}
-			maximum = math.Max(maximum, math.Abs(float64(check.got[i]-check.want[i])))
-		}
-		t.Logf("runtime/parity %s max absolute error = %g", check.name, maximum)
-		if maximum > 2e-5 {
-			t.Fatalf("runtime %s predictions differ from best model: %g", check.name, maximum)
-		}
+		maximum = math.Max(maximum, math.Abs(float64(f0[i]-fixture.F0Output[i])))
+	}
+	t.Logf("runtime/parity f0 max absolute error = %g", maximum)
+	if maximum > 2e-5 {
+		t.Fatalf("runtime f0 predictions differ from best model: %g", maximum)
 	}
 }
 

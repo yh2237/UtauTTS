@@ -32,7 +32,7 @@ type synthesisCacheState struct {
 	analysisOrder    []analysisCacheKey
 	computations     map[prosodyComputationKey]prosodyComputation
 	computationOrder []prosodyComputationKey
-	unified          map[unifiedProsodyCacheKey]unifiedProsodyPrediction
+	unified          map[unifiedProsodyCacheKey]*render.PitchCurve
 	unifiedOrder     []unifiedProsodyCacheKey
 	unifiedBytes     int
 	adaptations      map[voiceAdaptationKey]*voiceAdaptation
@@ -43,7 +43,7 @@ func newSynthesisCache() *synthesisCacheState {
 		banks: make(map[string]*voicebank.Bank), models: make(map[string]modelCacheEntry),
 		analyses:     make(map[analysisCacheKey]*openjtalk.Analysis),
 		computations: make(map[prosodyComputationKey]prosodyComputation),
-		unified:      make(map[unifiedProsodyCacheKey]unifiedProsodyPrediction),
+		unified:      make(map[unifiedProsodyCacheKey]*render.PitchCurve),
 		adaptations:  make(map[voiceAdaptationKey]*voiceAdaptation),
 	}
 }
@@ -299,7 +299,7 @@ func (cache *synthesisCacheState) clear() {
 	cache.analysisOrder = nil
 	cache.computations = make(map[prosodyComputationKey]prosodyComputation)
 	cache.computationOrder = nil
-	cache.unified = make(map[unifiedProsodyCacheKey]unifiedProsodyPrediction)
+	cache.unified = make(map[unifiedProsodyCacheKey]*render.PitchCurve)
 	cache.unifiedOrder = nil
 	cache.unifiedBytes = 0
 	cache.adaptations = make(map[voiceAdaptationKey]*voiceAdaptation)

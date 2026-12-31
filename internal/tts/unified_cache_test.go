@@ -10,7 +10,7 @@ import (
 	"github.com/yh2237/UtauTTS/internal/render"
 )
 
-func TestUnifiedProsodyCacheSharesPreviewAndEnergyWithoutMutation(t *testing.T) {
+func TestUnifiedProsodyCacheSharesPreviewWithoutMutation(t *testing.T) {
 	planned, _ := unifiedProsodyFixture(t)
 	head, features, synthesisPlan := planned.prosody.F0Head, planned.features, planned.plan
 	scope := lifecycle.New()
@@ -18,39 +18,27 @@ func TestUnifiedProsodyCacheSharesPreviewAndEnergyWithoutMutation(t *testing.T) 
 	ctx := scope.Bind(context.Background())
 	timings := synthesisPlan.MoraTimings
 	duration := synthesisPlan.DurationMS + 20
-	preview := predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false, false)
-	full := predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false, true)
-	if preview.contour == nil || !reflect.DeepEqual(preview.contour, full.contour) || len(full.energy) == 0 {
+	preview := predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false)
+	full := predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false)
+	if preview == nil || !reflect.DeepEqual(preview, full) {
 		t.Fatal("preview and synthesis predictions differ")
 	}
 	cache, err := cacheFor(ctx)
 	if err != nil || len(cache.unified) != 1 {
 		t.Fatalf("cache entries=%d, err=%v", len(cache.unified), err)
 	}
-	ids, cont, _, err := unifiedProsodyContext(head, features, timings, duration, synthesisPlan, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, energy, err := head.PredictProsody(ids, cont)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(full.energy, energy) {
-		t.Fatal("energy differs")
-	}
-	full.applyEnergy(head, synthesisPlan)
-	full.contour.Cents[0] = 999
-	again := predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false, true)
-	if !reflect.DeepEqual(again.energy, energy) || !reflect.DeepEqual(again.contour, preview.contour) {
+	full.Cents[0] = 999
+	again := predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false)
+	if !reflect.DeepEqual(again, preview) {
 		t.Fatal("caller mutated cached prediction")
 	}
 	features[0]["accent_high"] = 1
-	predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false, true)
+	predictUnifiedProsody(ctx, head, features, timings, duration, synthesisPlan, false)
 	if len(cache.unified) != 2 {
 		t.Fatal("changed accent reused prediction")
 	}
 	copyOfHead := *head
-	predictUnifiedProsody(ctx, &copyOfHead, features, timings, duration, synthesisPlan, false, true)
+	predictUnifiedProsody(ctx, &copyOfHead, features, timings, duration, synthesisPlan, false)
 	if len(cache.unified) != 3 {
 		t.Fatal("changed model reused prediction")
 	}
@@ -95,7 +83,7 @@ func TestUnifiedProsodyCacheKeyTracksTimingAndMask(t *testing.T) {
 func TestUnifiedProsodyCacheLimits(t *testing.T) {
 	for _, frames := range []int{1, 200000} {
 		cache := newSynthesisCache()
-		prediction := unifiedProsodyPrediction{contour: &render.PitchCurve{Cents: make([]float64, frames)}}
+		prediction := &render.PitchCurve{Cents: make([]float64, frames)}
 		for i := 0; i <= maxProsodyCacheEntries; i++ {
 			key := unifiedProsodyCacheKey{inputs: [32]byte{byte(i)}}
 			cache.storeUnified(key, prediction)
@@ -121,13 +109,12 @@ func TestUnifiedProsodyCacheConcurrentPredictions(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			prediction := predictUnifiedProsody(ctx, head, features, timings, 680, synthesisPlan, false, true)
-			if prediction.contour == nil {
+			prediction := predictUnifiedProsody(ctx, head, features, timings, 680, synthesisPlan, false)
+			if prediction == nil {
 				t.Error("prediction failed")
 				return
 			}
-			prediction.contour.Cents[0]++
-			prediction.energy[0]++
+			prediction.Cents[0]++
 		}()
 	}
 	wg.Wait()

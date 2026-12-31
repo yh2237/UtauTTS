@@ -51,10 +51,6 @@ type TCN struct {
 	f0OutB         tensor
 	posVocab       []string
 	posGroup1Vocab []string
-
-	hasEnergy bool
-	energyW   tensor
-	energyB   tensor
 }
 
 func LoadTCN(data []byte) (*TCN, error) {
@@ -82,21 +78,6 @@ func LoadTCN(data []byte) (*TCN, error) {
 	}
 	if err := model.loadF0Head(metadata, get); err != nil {
 		return nil, err
-	}
-	if metadata["energy"] == "1" {
-		model.hasEnergy = true
-		if model.energyW, err = get("energy_out.weight", 3); err != nil {
-			return nil, err
-		}
-		if model.energyB, err = get("energy_out.bias", 1); err != nil {
-			return nil, err
-		}
-		if model.energyW.shape[0] != 1 || model.energyW.shape[1] != model.hidden || model.energyW.shape[2] != 1 {
-			return nil, fmt.Errorf("speech timing model: energy output shape %v", model.energyW.shape)
-		}
-		if model.energyB.shape[0] != 1 {
-			return nil, fmt.Errorf("speech timing model: energy output bias shape %v", model.energyB.shape)
-		}
 	}
 	return model, nil
 }
@@ -205,8 +186,6 @@ func (m *TCN) loadF0Head(metadata map[string]string, get func(string, int) (tens
 
 func (m *TCN) Phones() []string { return append([]string(nil), m.phones...) }
 
-func (m *TCN) HasEnergyHead() bool { return m.hasEnergy }
-
 // F0ContextはF0ブランチの連続入力幅。
 func (m *TCN) F0Context() int { return m.f0Context }
 
@@ -231,29 +210,11 @@ func (m *TCN) PredictF0(ids [][3]int, cont [][]float32) ([]float32, error) {
 	if err != nil || frames == 0 {
 		return nil, err
 	}
-	if f0, _, ok := m.accelPredictProsody(x, frames, inputs, false); ok {
+	if f0, ok := m.accelPredictF0(x, frames, inputs); ok {
 		return f0, nil
 	}
 	h := m.runTrunk(x, frames, inputs, m.f0InW, m.f0InB, m.f0BlockW, m.f0BlockB, m.f0NormG, m.f0NormB, m.f0Dilations, m.f0Kernel)
 	return pointwise(h, frames, m.hidden, m.f0OutW.data, m.f0OutB.data, 1), nil
-}
-
-// PredictProsodyは共通トランクを一度だけ実行し、相対log F0（/0.3）と中心化dB/10を返す。
-// エネルギーヘッドがないモデルではenergyはnil。
-func (m *TCN) PredictProsody(ids [][3]int, cont [][]float32) (f0, energy []float32, err error) {
-	x, frames, inputs, err := m.buildContextInput(ids, cont)
-	if err != nil || frames == 0 {
-		return nil, nil, err
-	}
-	if f0, energy, ok := m.accelPredictProsody(x, frames, inputs, m.hasEnergy); ok {
-		return f0, energy, nil
-	}
-	h := m.runTrunk(x, frames, inputs, m.f0InW, m.f0InB, m.f0BlockW, m.f0BlockB, m.f0NormG, m.f0NormB, m.f0Dilations, m.f0Kernel)
-	f0 = pointwise(h, frames, m.hidden, m.f0OutW.data, m.f0OutB.data, 1)
-	if m.hasEnergy {
-		energy = pointwise(h, frames, m.hidden, m.energyW.data, m.energyB.data, 1)
-	}
-	return f0, energy, nil
 }
 
 func (m *TCN) buildContextInput(ids [][3]int, cont [][]float32) ([]float32, int, int, error) {

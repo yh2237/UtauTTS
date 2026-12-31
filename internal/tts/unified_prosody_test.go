@@ -44,7 +44,6 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	applyPredictedEnergy(cfg, planned)
 	if pitch.Curve == nil || len(pitch.Curve.Cents) != 66 {
 		t.Fatalf("curve = %+v", pitch.Curve)
 	}
@@ -55,11 +54,6 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 	} {
 		if got := pitch.Curve.Cents[index]; !(math.Abs(got-want) <= pitchToleranceCents) {
 			t.Fatalf("cents[%d] = %g, want %g (tolerance %g cents)", index, got, want, pitchToleranceCents)
-		}
-	}
-	for index, want := range []float64{0.753019183, 0.75, 1.3, 1.3} {
-		if got := planned.plan.Units[index].EnergyFactor; math.Abs(got-want) > 1e-6 {
-			t.Fatalf("energy[%d] = %g, want %g", index, got, want)
 		}
 	}
 	preview, err := PredictProsody(Config{Reading: "あか、さな", ProsodyModel: planned.prosody, ProsodyFeatures: planned.features,
@@ -76,31 +70,30 @@ func TestUnifiedProsodyReleaseBaseline(t *testing.T) {
 			t.Fatalf("preview cents[%d] = %g, synthesis = %g", index, got, want)
 		}
 	}
-	cfg.ProsodyPitchOnly = true
-	for index := range planned.plan.Units {
-		planned.plan.Units[index].EnergyFactor = 1
-	}
-	applyPredictedEnergy(cfg, planned)
-	for _, unit := range planned.plan.Units {
-		if unit.EnergyFactor != 1 {
-			t.Fatalf("pitch-only mode changed energy: %g", unit.EnergyFactor)
-		}
-	}
 }
 
-func TestUnifiedProsodyEnergyPreservesExistingEnergyFactor(t *testing.T) {
-	planned, _ := unifiedProsodyFixture(t)
-	cfg := Config{ApplyPitch: true, IntonationStrength: 4}
-	planned.plan.Units[2].EnergyFactor = 0.5
-	applyPredictedEnergy(cfg, planned)
-	if got := planned.plan.Units[2].EnergyFactor; math.Abs(got-0.65) > 1e-9 {
-		t.Fatalf("energy with model = %g, want 0.5 * 1.3", got)
+func TestJapaneseSynthesisUsesUnitVolumeAsGiven(t *testing.T) {
+	model, err := prosody.LoadModel(filepath.Join("..", "..", "models", "frame-intonation-tcn-v12.json"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	planned.plan.Units[2].EnergyFactor = 0.5
-	planned.prosody = nil
-	applyPredictedEnergy(cfg, planned)
-	if got := planned.plan.Units[2].EnergyFactor; got != 0.5 {
-		t.Fatalf("energy without model = %g, want override preserved", got)
+	position, energy := 1, .5
+	result, err := Synthesize(Config{
+		VoicebankPath: testSynthesisBank(t, "あ", "か", "さ"), Reading: "あかさ", Language: "ja",
+		ApplyPitch: true, IntonationStrength: 4, ProsodyModel: model,
+		ProsodyFeatures: []prosody.FeatureFrame{{"accent_phrase_start": 1, "word_start": 1}, {"accent_high": 1}, {"accent_phrase_end": 1, "word_end": 1}},
+		UnitOverrides:   []plan.UnitOverride{{Position: &position, EnergyFactor: &energy}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.ProsodyModelApplied || len(result.Plan.Units) != 3 {
+		t.Fatalf("applied = %v, units = %d", result.ProsodyModelApplied, len(result.Plan.Units))
+	}
+	for index, want := range []float64{1, .5, 1} {
+		if got := result.Plan.Units[index].EnergyFactor; got != want {
+			t.Fatalf("energy[%d] = %g, want %g", index, got, want)
+		}
 	}
 }
 

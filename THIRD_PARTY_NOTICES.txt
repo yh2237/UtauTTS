@@ -324,8 +324,8 @@ licenses/MINNADE-JSUT-CORPUS.txt. The training data of the base model
 locally with the Montreal Forced Aligner Japanese MFA acoustic model
 (CC BY 4.0), which is not bundled; see licenses/MFA-Japanese-NOTICE.txt.
 
-The F0 and energy heads of frame-intonation-tcn-v12 were also
-trained on relative pitch and energy measured from speech that UtauTTS generated locally
+The F0 head of frame-intonation-tcn-v12 was also
+trained on relative pitch measured from speech that UtauTTS generated locally
 with Irodori-TTS v4.1-Small (MIT License); the generated audio, scripts and
 the text-to-speech model are not bundled. See
 licenses/IRODORI-TEACHER-NOTICE.txt.

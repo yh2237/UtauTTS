@@ -193,34 +193,28 @@ func unifiedProsodyContext(model *speechtiming.TCN, features []prosody.FeatureFr
 	return ids, cont, speech, nil
 }
 
-type unifiedProsodyPrediction struct {
-	contour *render.PitchCurve
-	energy  []float32
-	ids     [][3]int
-}
-
-func predictUnifiedProsody(ctx context.Context, model *speechtiming.TCN, features []prosody.FeatureFrame, timings []prosody.MoraTiming, durationMS float64, synthesisPlan *plan.Plan, question, includeEnergy bool) unifiedProsodyPrediction {
+func predictUnifiedProsody(ctx context.Context, model *speechtiming.TCN, features []prosody.FeatureFrame, timings []prosody.MoraTiming, durationMS float64, synthesisPlan *plan.Plan, question bool) *render.PitchCurve {
 	if model == nil {
-		return unifiedProsodyPrediction{}
+		return nil
 	}
 	ids, cont, speech, err := unifiedProsodyContext(model, features, timings, durationMS, synthesisPlan, question)
 	if err != nil {
-		return unifiedProsodyPrediction{}
+		return nil
 	}
 	cache, err := cacheFor(ctx)
 	if err != nil {
-		return unifiedProsodyPrediction{}
+		return nil
 	}
 	key := unifiedProsodyKey(model, ids, cont, speech)
 	cache.RLock()
 	cached, ok := cache.unified[key]
 	cache.RUnlock()
 	if ok {
-		return cached.copy(includeEnergy)
+		return copyPitchCurve(cached)
 	}
-	values, energy, err := model.PredictProsody(ids, cont)
+	values, err := model.PredictF0(ids, cont)
 	if err != nil || len(values) == 0 {
-		return unifiedProsodyPrediction{}
+		return nil
 	}
 	scale := model.F0Scale()
 	if scale <= 0 {
@@ -235,78 +229,7 @@ func predictUnifiedProsody(ctx context.Context, model *speechtiming.TCN, feature
 		cents = prosody.SmoothPitchPhrases(cents, speech, 10, 20)
 		prosody.ClipPitchContour(cents, speech, 75, 90)
 	}
-	prediction := unifiedProsodyPrediction{contour: &render.PitchCurve{FrameMS: 10, Cents: cents}, energy: energy, ids: ids}
-	cache.storeUnified(key, prediction)
-	return prediction.copy(includeEnergy)
-}
-
-func (prediction unifiedProsodyPrediction) applyEnergy(model *speechtiming.TCN, synthesisPlan *plan.Plan) {
-	values, ids := prediction.energy, prediction.ids
-	if len(values) == 0 {
-		return
-	}
-	// 学習目標に合わせ、休止を除いた平均で中心化する。
-	silence := -1
-	for index, name := range model.Phones() {
-		if name == "sil" {
-			silence = index
-			break
-		}
-	}
-	sum, count := 0.0, 0
-	for t, value := range values {
-		if silence >= 0 && t < len(ids) && ids[t][0] == silence {
-			continue
-		}
-		sum += float64(value)
-		count++
-	}
-	if count > 0 {
-		center := float32(sum / float64(count))
-		for t := range values {
-			values[t] -= center
-		}
-	}
-	smoothed := movingAverage(values, 5)
-	for index := range synthesisPlan.Units {
-		unit := &synthesisPlan.Units[index]
-		if unit.Role != "mora" && !synthesisPlan.PhoneAligned() || unit.Silent || unit.Mora == "" {
-			continue
-		}
-		a := int(math.Round(unit.NoteStartMS / 10))
-		b := int(math.Round((unit.NoteStartMS + unit.DurationMS) / 10))
-		a, b = max(0, a), min(len(smoothed), max(b, a+1))
-		if a >= b {
-			continue
-		}
-		mean := 0.0
-		for _, value := range smoothed[a:b] {
-			mean += float64(value)
-		}
-		mean /= float64(b - a)
-		gain := math.Pow(10, mean/2)
-		gain = math.Min(1.3, math.Max(0.75, gain))
-		base := unit.EnergyFactor
-		if base <= 0 || math.IsNaN(base) || math.IsInf(base, 0) {
-			base = 1
-		}
-		unit.EnergyFactor = base * gain
-	}
-}
-
-func movingAverage(values []float32, window int) []float32 {
-	if window <= 1 || len(values) == 0 {
-		return values
-	}
-	out := make([]float32, len(values))
-	half := window / 2
-	for i := range values {
-		sum, count := 0.0, 0
-		for j := max(0, i-half); j <= min(len(values)-1, i+half); j++ {
-			sum += float64(values[j])
-			count++
-		}
-		out[i] = float32(sum / float64(count))
-	}
-	return out
+	curve := &render.PitchCurve{FrameMS: 10, Cents: cents}
+	cache.storeUnified(key, curve)
+	return copyPitchCurve(curve)
 }

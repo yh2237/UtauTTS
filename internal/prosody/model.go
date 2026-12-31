@@ -14,18 +14,15 @@ const (
 )
 
 type Model struct {
-	ID              string           `json:"id,omitempty"`
-	DisplayName     string           `json:"display_name,omitempty"`
-	Description     string           `json:"description,omitempty"`
-	License         string           `json:"license,omitempty"`
-	LicenseNotices  []string         `json:"license_notices,omitempty"`
-	Language        string           `json:"language,omitempty"`
-	Provenance      *ModelProvenance `json:"provenance,omitempty"`
-	DefaultPriority int              `json:"default_priority,omitempty"`
-	// F0Headは統合韻律モデル（F0・エネルギーヘッド）。base_modelを持つモデルJSONだけが設定する。
-	F0Head *speechtiming.TCN `json:"-"`
-	// F0HeadEnergyはF0ヘッドのエネルギーでモーラの音量を変えるか。
-	F0HeadEnergy bool `json:"-"`
+	ID              string            `json:"id,omitempty"`
+	DisplayName     string            `json:"display_name,omitempty"`
+	Description     string            `json:"description,omitempty"`
+	License         string            `json:"license,omitempty"`
+	LicenseNotices  []string          `json:"license_notices,omitempty"`
+	Language        string            `json:"language,omitempty"`
+	Provenance      *ModelProvenance  `json:"provenance,omitempty"`
+	DefaultPriority int               `json:"default_priority,omitempty"`
+	F0Head          *speechtiming.TCN `json:"-"`
 	// F0HeadPitchOffsetCentsはF0ヘッドの自動ピッチ曲線へ足す高さ（セント）。
 	F0HeadPitchOffsetCents float64 `json:"-"`
 	// F0HeadBaseBlendは基準モデルの抑揚曲線を混ぜる重み。
@@ -158,7 +155,7 @@ func (m *Model) HasMoraDuration() bool {
 func (m *Model) PredictMorae(morae []linguistics.Mora, features []FeatureFrame, question bool) []Prediction {
 	result := make([]Prediction, len(morae))
 	for i := range result {
-		result[i] = Prediction{DurationFactor: 1, PitchFactor: 1, EnergyFactor: 1}
+		result[i] = Prediction{DurationFactor: 1, PitchFactor: 1}
 	}
 	if m == nil || m.MoraDuration == nil {
 		return result

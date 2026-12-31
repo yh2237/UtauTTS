@@ -209,13 +209,13 @@ func TestBuildSanitizesNonFinitePredictionFactors(t *testing.T) {
 	}
 	selection := voicebank.Selection{Position: 0, Mora: morae[0], Alias: "あ", Entry: oto.Entry{Filename: "a.wav"}}
 	got, err := Build(&voicebank.Bank{Root: "bank"}, "あ", morae, []voicebank.Selection{selection}, Config{
-		Predictions: []prosody.Prediction{{PitchFactor: math.NaN(), EnergyFactor: math.Inf(1)}},
+		Predictions: []prosody.Prediction{{PitchFactor: math.NaN()}},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Units[0].PitchFactor != 1 || got.Units[0].EnergyFactor != 1 {
-		t.Fatalf("non-finite prediction factors = %v/%v", got.Units[0].PitchFactor, got.Units[0].EnergyFactor)
+	if got.Units[0].PitchFactor != 1 {
+		t.Fatalf("non-finite prediction factor = %v", got.Units[0].PitchFactor)
 	}
 }
 

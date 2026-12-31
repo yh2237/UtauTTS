@@ -75,7 +75,7 @@ func TestApplyJapaneseContextDuration(t *testing.T) {
 	morae := testMorae("き", "は", "な")
 	features := []prosody.FeatureFrame{{}, {"pos=助詞": 1}, {}}
 	doubled := func() []prosody.Prediction {
-		prediction := prosody.Prediction{DurationFactor: 2, PitchFactor: 1, EnergyFactor: 1}
+		prediction := prosody.Prediction{DurationFactor: 2, PitchFactor: 1}
 		return []prosody.Prediction{prediction, prediction, prediction}
 	}
 	tests := []struct {
@@ -99,7 +99,7 @@ func TestApplyJapaneseContextDuration(t *testing.T) {
 			if math.Abs(result[1].DurationFactor-test.want) > 1e-9 {
 				t.Fatalf("particle factor = %.4f, want %.4f", result[1].DurationFactor, test.want)
 			}
-			if test.in == nil && (result[0].PitchFactor != 1 || result[0].EnergyFactor != 1) {
+			if test.in == nil && result[0].PitchFactor != 1 {
 				t.Fatalf("defaults not filled: %+v", result[0])
 			}
 		})

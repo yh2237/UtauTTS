@@ -23,15 +23,15 @@ func TestBundledV12LoadsBaseAndUsesHeadOnly(t *testing.T) {
 		t.Fatal("base model features were not inherited")
 	}
 	head := model.F0Head
-	if head == nil || !head.HasEnergyHead() {
+	if head == nil {
 		t.Fatal("F0 head is missing")
 	}
-	if head.F0Scale() != 0 || model.F0HeadBaseBlend != 0 || model.F0HeadPitchOffsetCents != -50 || !model.F0HeadEnergy || model.DefaultPriority <= 0 {
-		t.Fatalf("v12: scale %v blend %v offset %v energy %v priority %d", head.F0Scale(), model.F0HeadBaseBlend, model.F0HeadPitchOffsetCents, model.F0HeadEnergy, model.DefaultPriority)
+	if head.F0Scale() != 0 || model.F0HeadBaseBlend != 0 || model.F0HeadPitchOffsetCents != -50 || model.DefaultPriority <= 0 {
+		t.Fatalf("v12: scale %v blend %v offset %v priority %d", head.F0Scale(), model.F0HeadBaseBlend, model.F0HeadPitchOffsetCents, model.DefaultPriority)
 	}
 }
 
-func TestBundledV12HasNoSpectralWeights(t *testing.T) {
+func TestBundledV12HasOnlyPitchWeights(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "models", "frame-intonation-tcn-v12.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func TestBundledV12HasNoSpectralWeights(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name := range tensors {
-		if name != "phone.weight" && !strings.HasPrefix(name, "f0_") && !strings.HasPrefix(name, "energy_") {
+		if name != "phone.weight" && !strings.HasPrefix(name, "f0_") {
 			t.Errorf("unexpected weights %s", name)
 		}
 	}

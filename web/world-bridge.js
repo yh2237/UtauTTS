@@ -15,10 +15,10 @@ function createWorldBridge(Module) {
   const tcnCreateFn = hasDsp ? Module.cwrap("UtauTTSDspTCNCreate", "number", [
     "number", "number", "number", "number", "number",
     "number", "number", "number", "number", "number", "number",
-    "number", "number", "number", "number", "number", "number",
+    "number", "number", "number",
   ]) : null;
   const tcnRunFn = hasDsp ? Module.cwrap("UtauTTSDspTCNRun", "number", [
-    "number", "number", "number", "number", "number",
+    "number", "number", "number", "number",
   ]) : null;
   const resampleFn = hasDsp ? Module.cwrap("UtauTTSDspResample", "number", [
     "number", "number", "number", "number", "number", "number", "number",
@@ -184,7 +184,7 @@ function createWorldBridge(Module) {
       };
     },
 
-    tcnCreate(hidden, inputs, kernel, dilations, inW, inB, blockW, blockB, normG, normB, out1Dim, out1W, out1B, out2Dim, out2W, out2B) {
+    tcnCreate(hidden, inputs, kernel, dilations, inW, inB, blockW, blockB, normG, normB, outDim, outW, outB) {
       if (!tcnCreateFn) return 0;
       const numBlocks = dilations.length;
       const dilPtr = copyIn(Int32Array.from(dilations));
@@ -194,29 +194,26 @@ function createWorldBridge(Module) {
       const blkBPtr = copyIn(blockB);
       const ngPtr = copyIn(normG);
       const nbPtr = copyIn(normB);
-      const o1WPtr = copyIn(out1W);
-      const o1BPtr = copyIn(out1B);
-      const o2WPtr = out2Dim > 0 ? copyIn(out2W) : 0;
-      const o2BPtr = out2Dim > 0 ? copyIn(out2B) : 0;
+      const oWPtr = copyIn(outW);
+      const oBPtr = copyIn(outB);
       try {
         return tcnCreateFn(
           hidden, inputs, kernel, numBlocks, dilPtr,
           inWPtr, inBPtr, blkWPtr, blkBPtr, ngPtr, nbPtr,
-          out1Dim, o1WPtr, o1BPtr, out2Dim, o2WPtr, o2BPtr
+          outDim, oWPtr, oBPtr
         );
       } finally {
-        for (const ptr of [dilPtr, inWPtr, inBPtr, blkWPtr, blkBPtr, ngPtr, nbPtr, o1WPtr, o1BPtr, o2WPtr, o2BPtr]) {
+        for (const ptr of [dilPtr, inWPtr, inBPtr, blkWPtr, blkBPtr, ngPtr, nbPtr, oWPtr, oBPtr]) {
           if (ptr) Module._free(ptr);
         }
       }
     },
 
-    prepareTCNRun(handle, frames, inputs, out1Dim, out2Dim) {
+    prepareTCNRun(handle, frames, inputs, outDim) {
       if (!tcnRunFn) return { ok: false };
       const xPtr = ensureBuf("tcn_x", frames * inputs * 4);
-      const o1Ptr = ensureBuf("tcn_o1", frames * out1Dim * 4);
-      const o2Ptr = out2Dim > 0 ? ensureBuf("tcn_o2", frames * out2Dim * 4) : 0;
-      pendingTCN = { handle, frames, out1Dim, out2Dim, xPtr, o1Ptr, o2Ptr };
+      const oPtr = ensureBuf("tcn_o", frames * outDim * 4);
+      pendingTCN = { handle, frames, outDim, xPtr, oPtr };
       return { ok: true, xBytes: viewBytes(xPtr, frames * inputs * 4) };
     },
 
@@ -224,12 +221,11 @@ function createWorldBridge(Module) {
       const p = pendingTCN;
       pendingTCN = null;
       if (!p || !tcnRunFn) return { ok: false };
-      const ok = tcnRunFn(p.handle, p.frames, p.xPtr, p.o1Ptr, p.o2Ptr);
+      const ok = tcnRunFn(p.handle, p.frames, p.xPtr, p.oPtr);
       if (!ok) return { ok: false };
       return {
         ok: true,
-        out1Bytes: viewBytes(p.o1Ptr, p.frames * p.out1Dim * 4),
-        out2Bytes: p.out2Dim > 0 ? viewBytes(p.o2Ptr, p.frames * p.out2Dim * 4) : null,
+        outBytes: viewBytes(p.oPtr, p.frames * p.outDim * 4),
       };
     },
 

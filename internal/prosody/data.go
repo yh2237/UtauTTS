@@ -6,7 +6,6 @@ type Prediction struct {
 	DurationMS     float64
 	DurationFactor float64
 	PitchFactor    float64
-	EnergyFactor   float64
 }
 
 func median(values []float64) float64 {

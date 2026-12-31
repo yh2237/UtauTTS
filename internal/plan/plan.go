@@ -251,14 +251,11 @@ func Build(bank *voicebank.Bank, reading string, morae []linguistics.Mora, selec
 }
 
 func (cfg Config) predictionAt(position int) prosody.Prediction {
-	prediction := prosody.Prediction{PitchFactor: 1, EnergyFactor: 1}
+	prediction := prosody.Prediction{PitchFactor: 1}
 	if position < len(cfg.Predictions) {
 		prediction = cfg.Predictions[position]
 		if !finite(prediction.PitchFactor) || prediction.PitchFactor <= 0 {
 			prediction.PitchFactor = 1
-		}
-		if !finite(prediction.EnergyFactor) || prediction.EnergyFactor <= 0 {
-			prediction.EnergyFactor = 1
 		}
 	}
 	return prediction
@@ -382,7 +379,7 @@ func (cfg Config) unitFromSelection(selection *voicebank.Selection, position int
 		PreutteranceMS:      entry.Preutterance,
 		OverlapMS:           entry.Overlap,
 		PitchFactor:         prediction.PitchFactor,
-		EnergyFactor:        prediction.EnergyFactor,
+		EnergyFactor:        1,
 		CandidateCount:      selection.CandidateCount,
 		TargetScore:         selection.TargetScore,
 		JoinScore:           selection.JoinScore,
@@ -397,7 +394,6 @@ func (cfg Config) unitFromSelection(selection *voicebank.Selection, position int
 		unit.TransitionFrom = transitionContext(selection.Alias)
 		unit.TransitionTo = transitionTarget(selection.Alias)
 		unit.PitchFactor = 1
-		unit.EnergyFactor = 1
 		unit.preserveTiming()
 		unit.PreutteranceMS, unit.OverlapMS = transitionTiming(entry, duration)
 		if unit.SourceFixedMS == nil {

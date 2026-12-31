@@ -89,59 +89,38 @@ func (m *TCN) ensureF0Handle(api js.Value, inputs int) int {
 		return h.f0
 	}
 	h.f0Done = true
-	out2Dim := 0
-	var out2W, out2B js.Value = js.Null(), js.Null()
-	if m.hasEnergy {
-		out2Dim = 1
-		out2W = float32ToJS(m.energyW.data)
-		out2B = float32ToJS(m.energyB.data)
-	}
 	handle := api.Call("tcnCreate",
 		m.hidden, inputs, m.f0Kernel, intsToJS(m.f0Dilations),
 		float32ToJS(m.f0InW.data), float32ToJS(m.f0InB.data),
 		float32ToJS(concatTensors(m.f0BlockW)), float32ToJS(concatTensors(m.f0BlockB)),
 		float32ToJS(concatTensors(m.f0NormG)), float32ToJS(concatTensors(m.f0NormB)),
 		1, float32ToJS(m.f0OutW.data), float32ToJS(m.f0OutB.data),
-		out2Dim, out2W, out2B,
 	).Int()
 	h.f0 = handle
 	return handle
 }
 
-func runTCNDirect(api js.Value, handle, frames, inputs, out1Dim, out2Dim int, x []float32) ([]float32, []float32, bool) {
-	prep := api.Call("prepareTCNRun", handle, frames, inputs, out1Dim, out2Dim)
+func (m *TCN) accelPredictF0(x []float32, frames, inputs int) ([]float32, bool) {
+	api, ok := worldDspAPI()
+	if !ok {
+		return nil, false
+	}
+	handle := m.ensureF0Handle(api, inputs)
+	if handle <= 0 {
+		return nil, false
+	}
+	prep := api.Call("prepareTCNRun", handle, frames, inputs, 1)
 	if !prep.Get("ok").Bool() {
-		return nil, nil, false
+		return nil, false
 	}
 	js.CopyBytesToJS(prep.Get("xBytes"), float32AsBytes(x))
 	res := api.Call("execTCNRun")
 	if !res.Get("ok").Bool() {
-		return nil, nil, false
+		return nil, false
 	}
-	out1 := make([]float32, frames*out1Dim)
-	js.CopyBytesToGo(float32AsBytes(out1), res.Get("out1Bytes"))
-	var out2 []float32
-	if out2Dim > 0 {
-		out2 = make([]float32, frames*out2Dim)
-		js.CopyBytesToGo(float32AsBytes(out2), res.Get("out2Bytes"))
-	}
-	return out1, out2, true
-}
-
-func (m *TCN) accelPredictProsody(x []float32, frames, inputs int, wantEnergy bool) ([]float32, []float32, bool) {
-	api, ok := worldDspAPI()
-	if !ok {
-		return nil, nil, false
-	}
-	handle := m.ensureF0Handle(api, inputs)
-	if handle <= 0 {
-		return nil, nil, false
-	}
-	out2Dim := 0
-	if wantEnergy && m.hasEnergy {
-		out2Dim = 1
-	}
-	return runTCNDirect(api, handle, frames, inputs, 1, out2Dim, x)
+	out := make([]float32, frames)
+	js.CopyBytesToGo(float32AsBytes(out), res.Get("outBytes"))
+	return out, true
 }
 
 func accelResample(inSpec, inAp, positions []float64, frames, bins int) ([]float64, []float64, bool) {

@@ -40,7 +40,7 @@ func resolveSynthesisPitch(cfg Config, planned waveformPlan, utterance linguisti
 func automaticPitchCurve(cfg Config, planned waveformPlan, utterance linguistics.Utterance) (*render.PitchCurve, error) {
 	timings, durationMS := planned.timings(cfg)
 	question := finalPhraseIsQuestion(cfg.Text)
-	if curve := f0HeadPitchCurve(cfg, planned.prosody, utterance.Morae, planned.features, timings, durationMS, planned.unifiedProsody(cfg, false).contour); curve != nil {
+	if curve := f0HeadPitchCurve(cfg, planned.prosody, utterance.Morae, planned.features, timings, durationMS, planned.unifiedProsody(cfg)); curve != nil {
 		return curve, nil
 	}
 	if shouldPredictFrameContour(cfg, planned.prosody) {
@@ -53,19 +53,13 @@ func automaticPitchCurve(cfg Config, planned waveformPlan, utterance linguistics
 	return planned.profile.DefaultPitchCurve(cfg, planned.plan, durationMS)
 }
 
-func applyPredictedEnergy(cfg Config, planned waveformPlan) {
-	if head := unifiedF0Head(planned.prosody); head != nil && planned.prosody.F0HeadEnergy && !cfg.ProsodyPitchOnly {
-		planned.unifiedProsody(cfg, true).applyEnergy(head, planned.plan)
-	}
-}
-
 func (p waveformPlan) timings(cfg Config) ([]prosody.MoraTiming, float64) {
 	return p.plan.MoraTimings, p.plan.DurationMS + cfg.ReleaseMS
 }
 
-func (p waveformPlan) unifiedProsody(cfg Config, includeEnergy bool) unifiedProsodyPrediction {
+func (p waveformPlan) unifiedProsody(cfg Config) *render.PitchCurve {
 	timings, durationMS := p.timings(cfg)
-	return predictUnifiedProsody(cfg.Context, unifiedF0Head(p.prosody), p.features, timings, durationMS, p.plan, finalPhraseIsQuestion(cfg.Text), includeEnergy)
+	return predictUnifiedProsody(cfg.Context, unifiedF0Head(p.prosody), p.features, timings, durationMS, p.plan, finalPhraseIsQuestion(cfg.Text))
 }
 
 // F0ヘッドの曲線へ強さ、基準モデルとの混合、高さの補正を適用する。

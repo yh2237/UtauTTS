@@ -42,7 +42,6 @@ func buildSynthesisPlan(cfg Config, profile languageProfile, utterance linguisti
 			predictions = make([]prosody.Prediction, len(morae))
 			for i := range predictions {
 				predictions[i].DurationFactor = 1
-				predictions[i].EnergyFactor = 1
 			}
 		} else {
 			// キャッシュ内の自動予測へ手動値を残さない。
