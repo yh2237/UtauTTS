@@ -19,15 +19,6 @@ ColumnLayout {
     anchors.margins: content.compact ? 0 : Theme.spacingXLarge
     spacing: content.compact ? Theme.spacingLarge : Theme.spacingXLarge
 
-    Label {
-        visible: !content.compact
-        Layout.fillWidth: true
-        Layout.bottomMargin: Theme.spacingXLarge
-        text: content.translator.tr("onboarding.title")
-        font.pixelSize: Theme.fontTitle
-        horizontalAlignment: Text.AlignHCenter
-    }
-
     Rectangle {
         Layout.fillWidth: true
         implicitHeight: onboardingGrid.implicitHeight + (content.compact ? Theme.spacingLarge * 2 : 0)

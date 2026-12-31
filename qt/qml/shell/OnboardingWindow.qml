@@ -13,7 +13,7 @@ AdaptiveDialogWindow {
     title: root.translator.tr("onboarding.title")
     visible: false
     dialogWidth: 460
-    dialogHeight: 350
+    dialogHeight: 230
     centerInHost: true
     palette: hostPalette
     color: palette.window

@@ -52,7 +52,6 @@ QtObject {
     readonly property int fontMedium: 13
     readonly property int fontMobileBody: 14
     readonly property int fontLarge: 16
-    readonly property int fontTitle: 20
 
     readonly property FontLoader iconFontLoader: FontLoader {
         source: "qrc:/fonts/MaterialSymbolsOutlined-subset.ttf"
