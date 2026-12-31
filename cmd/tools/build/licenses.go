@@ -427,7 +427,9 @@ Identify the Qt modules concerned. The repository and its build scripts provide
 the corresponding application source and relinking information.
 
 Qt source locations:
-https://download.qt.io/official_releases/qt/%s/%s/submodules/
+Download the source archives for qtbase, qtdeclarative and qtmultimedia
+(and qtwayland on Linux) free of charge from:
+https://download.qt.io/archive/qt/%s/%s/submodules/
 https://code.qt.io/cgit/qt/qt5.git/tag/?h=v%s
 
 %s This offer covers the exact Qt
@@ -513,7 +515,7 @@ Qt-SOURCE-OFFER.txt.
 Qt modules contain third-party components with their own copyright and
 license terms. Raw SPDX SBOM files used for this package are kept in the build
 audit directory, with SHA-256 values recorded in Qt-SBOM-MANIFEST.txt. The
-authoritative attribution list for this Qt version is:
+version-specific reference list for this Qt version is:
 https://doc.qt.io/qt-%s/licenses-used-in-qt.html
 
 Qt Multimedia attribution and optional FFmpeg guidance:
@@ -522,7 +524,11 @@ https://ffmpeg.org/legal.html
 
 The LGPLv3 and GPLv3 texts are included beside this file.
 `, qtVersion, qtDocSeries, qtDocSeries)
-	if err := os.WriteFile(filepath.Join(qtLicenseRoot, "Qt-THIRD-PARTY-ATTRIBUTIONS.txt"), []byte(attributions), 0o644); err != nil {
+	terms, err := os.ReadFile(filepath.Join(opts.Root, "licenses", "Qt", "THIRD-PARTY.txt"))
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(qtLicenseRoot, "Qt-THIRD-PARTY-ATTRIBUTIONS.txt"), append([]byte(attributions+"\n"), terms...), 0o644); err != nil {
 		return err
 	}
 

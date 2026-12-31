@@ -16,6 +16,8 @@ GNU Lesser General Public License version 3. Users may replace the dynamically
 linked Qt frameworks with compatible modified versions, subject to the
 applicable license terms and ABI compatibility.
 
+Copyright (C) The Qt Company Ltd. and other contributors.
+
 License and source information:
 https://www.qt.io/licensing/
 https://code.qt.io/cgit/qt/

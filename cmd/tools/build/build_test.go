@@ -136,6 +136,7 @@ func TestCollectQtLicenses(t *testing.T) {
 	root := t.TempDir()
 	writeTestFile(t, filepath.Join(root, "licenses", "Qt", "LGPL-3.0.txt"), "LGPL3")
 	writeTestFile(t, filepath.Join(root, "licenses", "Qt", "GPL-3.0.txt"), "GPL3")
+	writeTestFile(t, filepath.Join(root, "licenses", "Qt", "THIRD-PARTY.txt"), "Qt component terms")
 	writeTestFile(t, filepath.Join(root, "licenses", "ICU", "LICENSE.txt"), "ICU")
 
 	qtBase := filepath.Join(root, "sdk")
@@ -185,6 +186,15 @@ func TestCollectQtLicenses(t *testing.T) {
 			t.Fatalf("collectQtLicenses(%s) failed: %v", platform, err)
 		}
 
+		for file, snippet := range map[string]string{
+			"Qt-THIRD-PARTY-ATTRIBUTIONS.txt": "Qt component terms",
+			"Qt-SOURCE-OFFER.txt":             "https://download.qt.io/archive/qt/6.8/6.8.3/submodules/",
+		} {
+			data, err := os.ReadFile(filepath.Join(pkgDir, "licenses", "Qt", file))
+			if err != nil || !strings.Contains(string(data), snippet) {
+				t.Errorf("%s: %s missing %q: %v", platform, file, snippet, err)
+			}
+		}
 		required := []string{
 			"licenses/Qt/LGPL-3.0.txt",
 			"licenses/Qt/GPL-3.0.txt",

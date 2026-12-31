@@ -80,5 +80,6 @@ jobs:
           gh release create "$tag" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --title "$tag" \
+            --notes "GUI版はQt 6.8.3をLGPLv3で使用しています。[Qtの対応ソース](https://download.qt.io/archive/qt/6.8/6.8.3/submodules/)（qtbase、qtdeclarative、qtmultimedia、Linux版はqtwaylandも含む）と[UtauTTSのソース](https://github.com/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA})を無償で入手できます。" \
             --generate-notes \
             --draft "${prerelease[@]}"
