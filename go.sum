@@ -1,6 +1,4 @@
 github.com/d4l3k/messagediff v1.2.2-0.20190829033028-7e0a312ae40b/go.mod h1:Oozbb1TVXFac9FtSIxHBMnBCq2qeH/2KkEQxENCrlLo=
-github.com/ebitengine/purego v0.11.2 h1:WWiTx8rD8zYdOwSj8O/NiNbsOvSAgJMTlyV1XlbUSeU=
-github.com/ebitengine/purego v0.11.2/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
 github.com/go-audio/aiff v1.1.0 h1:m2LYgu/2BarpF2yZnFPWtY3Tp41k0A4y51gDRZZsEuU=
 github.com/go-audio/aiff v1.1.0/go.mod h1:sDik1muYvhPiccClfri0fv6U2fyH/dy4VRWmUz0cz9Q=
 github.com/go-audio/audio v1.0.0 h1:zS9vebldgbQqktK4H0lUqWrG8P0NxCJVqcj7ZpNnwd4=
@@ -33,8 +31,8 @@ github.com/yh2237/audiodsp v0.6.1 h1:O03r6zbqjBZV6Xnm4C7LDL4BA6VTU8p5V1eVjYl7hsU
 github.com/yh2237/audiodsp v0.6.1/go.mod h1:Cv0D5PXZpjZW/Ty+326DBv2JmdZfu4d6zMhlNOfpWF8=
 github.com/yh2237/audiodsp/audio v0.6.1 h1:OTTmOM+1t3A/NccfZxBeEhHoO++TtaCBkYFpQHd8Ycc=
 github.com/yh2237/audiodsp/audio v0.6.1/go.mod h1:CasKyeJP8vEqXk4ZjNt5s7juRPbSwFh8qwRdwIedz5Y=
-github.com/yh2237/gograd v1.9.0 h1:JCsdkrQDw9Gfdb3qOFZgQeQsr+eprKFnamufDNIwjdQ=
-github.com/yh2237/gograd v1.9.0/go.mod h1:ACNZET0YGHhzQfw+ixcf5h2bd72MS6P+dl27MSlO61c=
+github.com/yh2237/gograd v1.10.0 h1:ihNGoSMqTVYUn7+NYGVZLzdpxlpIlNZE9p3b6S+WmNg=
+github.com/yh2237/gograd v1.10.0/go.mod h1:A1pI4+4getS6AUxp8CGs8R/KiylolTBoMKfmcCir/uo=
 github.com/yh2237/utauio v0.4.1 h1:OtN5MWoHVpXOcvM/Ww9raaoEJYjZWuHkjyTSdEq39+Q=
 github.com/yh2237/utauio v0.4.1/go.mod h1:I+illiKoP6S8iUC4iF15Y6ynXUbBTquYEPW3S8jDpZY=
 github.com/yuin/goldmark v1.4.13/go.mod h1:6yULJ656Px+3vBD8DxQVa3kxgyrAnzto9xy5taEt/CY=

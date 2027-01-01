@@ -34,7 +34,7 @@ Source: https://github.com/yh2237/audiodsp
 gograd
 ======
 
-UtauTTS uses github.com/yh2237/gograd v1.9.0 for matrix multiplication, and in
+UtauTTS uses github.com/yh2237/gograd v1.10.0 for matrix multiplication, and in
 its training tools for automatic differentiation and CUDA training. The library
 is distributed under the MIT License, Copyright (c) 2026 yh. Its license text is
 identical to utauio's and is included in desktop and server packages as
