@@ -375,6 +375,7 @@ func (a worldAnalysis) run(jobs []worldAnalysisJob) {
 			job := &jobs[len(cuts)]
 			cut := a.cut(job)
 			if job.err != nil {
+				jobs[0].err = job.err
 				return
 			}
 			samples += len(cut.unit.samples)

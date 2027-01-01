@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -21,6 +22,27 @@ func writeTestFRQ(t *testing.T, path string, hopSize, length int, f0 float64) {
 	}
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFailedWorldAnalysisLeavesNoEmptyCacheEntry(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
+	const sampleRate = 16000
+	source := filepath.Join(t.TempDir(), "unit.wav")
+	if err := writePCM16(source, sampleRate, make([]float32, sampleRate/5)); err != nil {
+		t.Fatal(err)
+	}
+	units := []Unit{
+		{Source: source, LengthMS: 200, RequiredLengthMS: 200, CacheKey: "first"},
+		{Source: source + ".missing", LengthMS: 200, RequiredLengthMS: 200},
+	}
+	cache := newWorldFeatureCache(4)
+	analysis := worldAnalysis{ctx: context.Background(), engine: &fakeWorldEngine{}, inputs: []phraseInput{{SampleRate: sampleRate, Units: units}}}
+	if _, err := analysis.prepare(cache); err == nil {
+		t.Fatal("missing source was accepted")
+	}
+	if entry, found := cache.get("first"); found && entry.features.Frames == 0 {
+		t.Fatal("unanalyzed unit was cached")
 	}
 }
 
