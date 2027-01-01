@@ -310,6 +310,13 @@ test("editing a mora clears values left on its transition and endings", () => {
     { position: 0, role: "ending", resampler_volume: 60 }, left[1],
   ]);
   assert.deepEqual(UnitOverrides.remove(left, units, 0), [left[1]]);
+
+  const legacy = [{ unit_index: 1, resampler_volume: 60, pan: 10 }, { unit_index: 2, resampler_volume: 60 }];
+  assert.deepEqual(UnitOverrides.update(legacy, units, 0, "resampler_volume", 40), [
+    { unit_index: 1, pan: 10 }, legacy[1], { position: 0, role: "mora", resampler_volume: 40 },
+  ]);
+  assert.deepEqual(UnitOverrides.remove(legacy, units, 0), [legacy[1]]);
+  assert.deepEqual(UnitOverrides.withoutLegacy([legacy[0], left[1]]), [left[1]]);
 });
 
 test("unit flags change only the edited keys and travel as a flags string", () => {

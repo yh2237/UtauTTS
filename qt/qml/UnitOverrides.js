@@ -187,11 +187,18 @@ function entryFor(result, units, index, keys) {
     return entry;
 }
 
-function clearMoraField(items, moraKey, field) {
+function targetOf(item, units) {
+    if (item.position !== undefined)
+        return item;
+    return keyOf(units, (units || []).findIndex((unit, index) => legacyIndexOf(units, index) === item.unit_index));
+}
+
+function clearMoraField(items, units, moraKey, field) {
     if (!moraKey || moraKey.role !== "mora" || MORA_FIELDS.indexOf(String(field)) < 0)
         return;
     for (const item of items) {
-        if (item.position === moraKey.position && item.role !== "mora")
+        const target = targetOf(item, units);
+        if (target && target.position === moraKey.position && target.role !== "mora")
             delete item[String(field)];
     }
 }
@@ -210,7 +217,7 @@ function updateMany(values, units, indices, key, value) {
         if (!entry)
             continue;
         entry[String(key)] = value;
-        clearMoraField(result, keys[Number(index)], key);
+        clearMoraField(result, units, keys[Number(index)], key);
     }
     return normalize(result);
 }
@@ -221,7 +228,7 @@ function removeField(values, units, index, key) {
         if (matches(item, units, index))
             delete item[String(key)];
     }
-    clearMoraField(result, keyOf(units, index), key);
+    clearMoraField(result, units, keyOf(units, index), key);
     return normalize(result);
 }
 
@@ -235,8 +242,15 @@ function removeKey(values, key) {
 
 function remove(values, units, index) {
     const key = keyOf(units, index);
-    return normalize(values).filter(item => !matches(item, units, index)
-                                    && !(key && key.role === "mora" && item.position === key.position));
+    return normalize(values).filter(item => {
+        const target = targetOf(item, units);
+        return !matches(item, units, index)
+                && !(key && key.role === "mora" && target && target.position === key.position);
+    });
+}
+
+function withoutLegacy(values) {
+    return normalize(values).filter(item => item.position !== undefined);
 }
 
 // forRequestは、保存用のflag_entriesを合成要求のflags文字列にする。
@@ -254,4 +268,4 @@ function forRequest(values, formatEntries) {
 }
 
 if (typeof module !== "undefined" && module.exports)
-    module.exports = {keyOf, matches, normalize, find, findByUnit, update, updateMany, removeField, removeKey, remove, forRequest};
+    module.exports = {keyOf, matches, normalize, find, findByUnit, update, updateMany, removeField, removeKey, remove, withoutLegacy, forRequest};

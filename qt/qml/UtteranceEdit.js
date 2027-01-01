@@ -174,6 +174,9 @@ function updateUtteranceField(ctx, name, value) {
     markUtteranceDirty(ctx, host.selectedIndex);
     if (["aliasPolicy", "phonemizer"].indexOf(name) >= 0)
         utterances.setProperty(host.selectedIndex, "phonemeOverridesJson", "[]");
+    else if (name === "voicebankId")
+        utterances.setProperty(host.selectedIndex, "phonemeOverridesJson", JSON.stringify(
+                UnitOverrides.withoutLegacy(host.decodeSequence(item.phonemeOverridesJson))));
     if (name === "phonemizer" || name === "voicebankId") {
         utterances.setProperty(host.selectedIndex, "reading", "");
         utterances.setProperty(host.selectedIndex, "moraeJson", "[]");
