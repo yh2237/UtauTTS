@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/yh2237/UtauTTS/internal/atomicfile"
 	"github.com/yh2237/UtauTTS/internal/aviutl"
 	"github.com/yh2237/UtauTTS/internal/entryinput"
 	"github.com/yh2237/UtauTTS/internal/openutau"
@@ -113,7 +114,7 @@ func (e *Engine) exportUstx(data []byte) (any, error) {
 	if err := os.MkdirAll(filepath.Dir(outputPath), 0o755); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(outputPath, output, 0o644); err != nil {
+	if err := atomicfile.WriteFile(outputPath, output); err != nil {
 		return nil, err
 	}
 	return map[string]any{"ustx_path": outputPath}, nil
