@@ -445,7 +445,16 @@ test("utauttsMediaEnded waits for the ended event before reporting playback comp
   vm.runInContext(source("qt/wasm/engine-loader.js"), context);
   context.utauttsFs.mountFile("/tmp/out.wav", new Uint8Array([82, 73, 70, 70]));
 
-  context.utauttsMediaPlay("file:///tmp/out.wav", 1, false);
+  context.utauttsMediaPlay("file:///tmp/out.wav", 1, false, 0);
+  context.utauttsMediaPause();
+  context.utauttsMediaPlay("file:///tmp/out.wav", 1, false, 700);
+  assert.equal(context.utauttsAudio.currentTime, 0.7);
+  assert.equal(context.utauttsAudio.src, "blob:test-1");
+  context.utauttsFs.mountFile("/tmp/out.wav", new Uint8Array([82, 73, 70, 70]));
+  context.utauttsMediaPlay("file:///tmp/out.wav", 1, false, 0);
+  assert.equal(context.utauttsAudio.currentTime, 0);
+  assert.equal(context.utauttsAudio.src, "blob:test-2");
+
   context.utauttsAudio.currentTime = 1.5;
   context.utauttsAudio.ended = true;
   // Polling before the browser dispatches the ended event must not advance the queue yet.

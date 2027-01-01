@@ -306,8 +306,9 @@
   let mediaPlaybackId = 0;
   let activeMediaPlaybackId = 0;
   let mediaEnded = false;
+  let mediaBytes = null;
 
-  window.utauttsMediaPlay = function (url, volume, muted) {
+  window.utauttsMediaPlay = function (url, volume, muted, startMS) {
     try {
       const path = decodeURIComponent(new URL(url, location.href).pathname);
       const bytes = window.utauttsFs.readFile(path);
@@ -315,7 +316,6 @@
         console.warn("utauttsMediaPlay: audio not found in virtual fs:", path);
         return;
       }
-      const blob = new Blob([bytes], { type: "audio/wav" });
       if (!window.utauttsAudio) {
         window.utauttsAudio = new Audio();
         window.utauttsAudio.addEventListener("ended", () => {
@@ -329,13 +329,16 @@
       mediaPlaybackId += 1;
       activeMediaPlaybackId = mediaPlaybackId;
       mediaEnded = false;
-      if (window.utauttsAudioUrl) {
-        URL.revokeObjectURL(window.utauttsAudioUrl);
+      if (mediaBytes !== bytes) {
+        if (window.utauttsAudioUrl) {
+          URL.revokeObjectURL(window.utauttsAudioUrl);
+        }
+        window.utauttsAudioUrl = URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+        audio.src = window.utauttsAudioUrl;
+        mediaBytes = bytes;
       }
-      window.utauttsAudioUrl = URL.createObjectURL(blob);
-      audio.src = window.utauttsAudioUrl;
       audio.volume = muted ? 0 : Math.max(0, Math.min(1, volume));
-      audio.currentTime = 0;
+      audio.currentTime = (startMS || 0) / 1000;
       audio.play().catch(() => {});
     } catch (error) {
       console.error("utauttsMediaPlay", error);

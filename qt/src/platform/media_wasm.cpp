@@ -132,8 +132,10 @@ void MediaPlayer::setSource(const QUrl &value) {
     }
     m_impl->source = value;
     m_impl->mediaStatus = value.isEmpty() ? NoMedia : LoadedMedia;
+    m_impl->position = 0;
     emit sourceChanged();
     emit mediaStatusChanged();
+    emit positionChanged();
 }
 QObject *MediaPlayer::audioOutput() const { return m_impl->audioOutputObject.data(); }
 void MediaPlayer::setAudioOutput(QObject *value) {
@@ -146,6 +148,10 @@ QString MediaPlayer::errorString() const { return m_impl->error; }
 qreal MediaPlayer::position() const { return m_impl->position; }
 void MediaPlayer::setPosition(qreal value) {
     m_impl->position = value;
+    if (m_impl->mediaStatus == EndOfMedia) {
+        m_impl->mediaStatus = LoadedMedia;
+        emit mediaStatusChanged();
+    }
     emit positionChanged();
 #ifdef __EMSCRIPTEN__
     emscripten::val function = emscripten::val::global("utauttsMediaSeek");
@@ -156,16 +162,18 @@ void MediaPlayer::setPosition(qreal value) {
 }
 qreal MediaPlayer::duration() const { return m_impl->duration; }
 void MediaPlayer::play() {
+    if (m_impl->mediaStatus == EndOfMedia) {
+        m_impl->position = 0;
+    }
 #ifdef __EMSCRIPTEN__
     emscripten::val function = emscripten::val::global("utauttsMediaPlay");
     if (!function.isUndefined() && !m_impl->source.isEmpty()) {
         function(m_impl->source.toString().toStdString(), outputVolume(m_impl->audioOutputObject.data()),
-                 outputMuted(m_impl->audioOutputObject.data()));
+                 outputMuted(m_impl->audioOutputObject.data()), static_cast<double>(m_impl->position));
     }
 #endif
     m_impl->playbackState = PlayingState;
     m_impl->mediaStatus = BufferedMedia;
-    m_impl->position = 0;
     if (m_impl->timer) {
         m_impl->timer->start();
     }
@@ -179,7 +187,9 @@ void MediaPlayer::pause() {
         m_impl->timer->stop();
     }
     m_impl->playbackState = PausedState;
+    m_impl->position = callJsNumber("utauttsMediaPosition");
     emit playbackStateChanged();
+    emit positionChanged();
 }
 void MediaPlayer::stop() {
     callJs("utauttsMediaStop");
@@ -188,6 +198,8 @@ void MediaPlayer::stop() {
     }
     m_impl->playbackState = StoppedState;
     m_impl->mediaStatus = m_impl->source.isEmpty() ? NoMedia : LoadedMedia;
+    m_impl->position = 0;
     emit playbackStateChanged();
     emit mediaStatusChanged();
+    emit positionChanged();
 }
