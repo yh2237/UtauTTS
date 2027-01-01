@@ -3,8 +3,9 @@ Chinese word dictionary
 
 UtauTTS embeds a dictionary of Chinese words with frequencies and Pinyin readings
 (internal/g2p/zh/lexicon/words.txt.gz). It was compiled from the sources below:
-words and frequencies from jieba, readings from pypinyin, and corrections of
-readings derived from the Pinyin annotation of AISHELL-3.
+words and frequencies from jieba, readings from pypinyin, corrections of
+readings derived from the Pinyin annotation of AISHELL-3, and words read with a
+neutral tone from PaddleSpeech.
 
 jieba 0.42.1 (jieba/dict.txt)
     https://github.com/fxsjy/jieba
@@ -29,6 +30,11 @@ AISHELL-3
     https://www.openslr.org/93/
     Made available by Beijing Shell Shell Technology Co., Ltd.
     License: Apache License 2.0 (licenses/APACHE-2.0.txt)
+PaddleSpeech (paddlespeech/t2s/frontend/tone_sandhi.py)
+    https://github.com/PaddlePaddle/PaddleSpeech
+    Copyright (c) 2021 PaddlePaddle Authors. All Rights Reserved.
+    License: Apache License 2.0 (licenses/APACHE-2.0.txt)
+    Modified: some words were removed from the list.
 
 MIT License
 ===========

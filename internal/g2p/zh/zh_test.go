@@ -36,7 +36,7 @@ func TestChineseAllLetterNamesAreReadable(t *testing.T) {
 	}
 }
 
-func TestChineseFamilyTermsUseNeutralTone(t *testing.T) {
+func TestChineseWordsUseNeutralTone(t *testing.T) {
 	for _, tc := range []struct {
 		text    string
 		reading string
@@ -47,6 +47,8 @@ func TestChineseFamilyTermsUseNeutralTone(t *testing.T) {
 		{"奶奶", "nai3 nai5", 3},
 		{"妈妈", "ma1 ma5", 1},
 		{"爸爸", "ba4 ba5", 4},
+		{"朋友", "peng2 you5", 2},
+		{"这个", "zhe4 ge5", 4},
 	} {
 		t.Run(tc.text, func(t *testing.T) {
 			got, err := Parse(tc.text+"。", "", nil)
