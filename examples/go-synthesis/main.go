@@ -35,21 +35,22 @@ func run() (runErr error) {
 	if *voice == "" {
 		*voice = filepath.Join(root, "voice")
 	}
-	libraryName := "utautts-openjtalk-engine.so"
+	extension := ".so"
 	switch runtime.GOOS {
 	case "windows":
-		libraryName = "utautts-openjtalk-engine.dll"
+		extension = ".dll"
 	case "darwin":
-		libraryName = "utautts-openjtalk-engine.dylib"
+		extension = ".dylib"
 	}
 	if *library == "" {
-		*library = filepath.Join(root, "runtime", libraryName)
+		*library = filepath.Join(root, "runtime", "utautts-openjtalk-engine"+extension)
 	}
 	if *dictionary == "" {
 		*dictionary = filepath.Join(root, "runtime", "open_jtalk_dic_utf_8-1.11")
 	}
 	engine, err := utautts.New(utautts.Config{
 		VoiceDirectory: *voice, OpenJTalkPath: *library, OpenJTalkDictionary: *dictionary,
+		WorldEnginePath:  filepath.Join(root, "runtime", "utautts-world-engine"+extension),
 		ModelDirectories: []string{filepath.Join(root, "models")},
 	})
 	if err != nil {

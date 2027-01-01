@@ -28,6 +28,7 @@ type Config struct {
 	VoiceDirectory      string
 	OpenJTalkPath       string
 	OpenJTalkDictionary string
+	WorldEnginePath     string
 	ModelDirectories    []string
 	ToolDirectories     []string
 }
@@ -49,6 +50,7 @@ func New(config Config) (*Engine, error) {
 	voices := voicebank.NewLibrary(config.VoiceDirectory)
 	runtime, err := synth.NewRuntime(synth.RuntimeConfig{
 		OpenJTalkPath: config.OpenJTalkPath, OpenJTalkDictionary: config.OpenJTalkDictionary,
+		WorldEnginePath:  config.WorldEnginePath,
 		ModelDirectories: append([]string(nil), config.ModelDirectories...),
 		ToolDirectories:  append([]string(nil), config.ToolDirectories...),
 	}, voiceResolver{voices})
