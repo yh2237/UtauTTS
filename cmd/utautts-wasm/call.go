@@ -4,6 +4,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"sync"
 	"syscall/js"
 	"time"
@@ -58,7 +59,12 @@ func engineCallAsync(this js.Value, args []js.Value) any {
 }
 
 // engineCall(method, requestJSON) は native.Engine.Call の結果を {ok, result} JSON で返す。
-func engineCall(this js.Value, args []js.Value) any {
+func engineCall(this js.Value, args []js.Value) (answer any) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			answer = errorJSON(fmt.Sprintf("panic: %v", recovered))
+		}
+	}()
 	if len(args) < 1 || args[0].Type() != js.TypeString {
 		return errorJSON("call requires a method name")
 	}

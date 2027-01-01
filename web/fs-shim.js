@@ -42,6 +42,7 @@ function createVirtualFs(options) {
   const EMPTY_BYTES = new Uint8Array(0);
   let nextFd = 3;
   let nextVersion = 0;
+  let runtimeLog = "";
 
   function changed(node) {
     node.__stats = null;
@@ -298,12 +299,12 @@ function createVirtualFs(options) {
 
   const fs = {
     constants,
-    async prefetchFiles(paths) {
+    async prefetchFiles(paths, canceled = () => false) {
       if (!remote) return;
       const files = Array.from(new Set(paths));
       let next = 0;
       await Promise.all(Array.from({length: Math.min(8, files.length)}, async () => {
-        while (next < files.length) await prefetchRemote(files[next++]);
+        while (next < files.length && !canceled()) await prefetchRemote(files[next++]);
       }));
     },
     mountFile(path, data) {
@@ -443,6 +444,15 @@ function createVirtualFs(options) {
       } catch (error) {
         callback(error);
       }
+    },
+    writeSync(fd, buffer) {
+      runtimeLog += new TextDecoder().decode(buffer);
+      const end = runtimeLog.lastIndexOf("\n");
+      if (end >= 0) {
+        console.error(runtimeLog.slice(0, end));
+        runtimeLog = runtimeLog.slice(end + 1);
+      }
+      return buffer.length;
     },
     write(fd, buffer, offset, length, position, callback) {
       try {

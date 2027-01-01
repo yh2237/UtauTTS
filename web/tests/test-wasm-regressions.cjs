@@ -146,6 +146,7 @@ test("remote FS prefetch is bounded, deduplicated and leaves failures retryable"
     assert.deepEqual(Array.from(vfs.readFile(paths[19])), [3, 4]);
     assert.equal(synchronous, 1);
     await vfs.prefetchFiles(paths);
+    await createVirtualFs({remote: {prefix: "/voice", baseURL: "/assets/", files}}).prefetchFiles(paths, () => true);
     assert.equal(requests, 19);
   } finally { global.fetch = originalFetch; global.XMLHttpRequest = originalXHR; }
 });

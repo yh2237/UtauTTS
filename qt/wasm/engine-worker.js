@@ -206,7 +206,9 @@ async function init() {
     await Promise.all([loadModels(), loadVoiceAdaptations()]);
   })();
   const [{ instance }] = await Promise.all([wasm, assets]);
-  go.run(instance);
+  go.run(instance).then(() => self.postMessage({
+    type: "error", message: "エンジンが停止しました。ページを再読み込みしてください。",
+  }));
   await waitFor(() => globalThis.utauttsWasm && globalThis.utauttsWasm.call, 30000);
   self.postMessage({ type: "ready" });
 }
@@ -266,7 +268,7 @@ async function handleCall(id, method, requestJSON, synthesis) {
       throwIfCanceled(synthesis);
       const prepared = JSON.parse(globalThis.utauttsWasm.call("prefetchSources", requestJSON || "{}"));
       if (prepared.ok && Array.isArray(prepared.result)) {
-        await virtualFs.prefetchFiles(prepared.result);
+        await virtualFs.prefetchFiles(prepared.result, () => synthesis?.canceled);
       }
       throwIfCanceled(synthesis);
       response = JSON.parse(await globalThis.utauttsWasm.callAsync(method, requestJSON || "{}"));
