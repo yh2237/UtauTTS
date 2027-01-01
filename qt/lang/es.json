@@ -87,6 +87,7 @@
     "main.phonemizer.ptSyllable": "Portugués por sílabas",
     "main.phonemizer.ptApprox": "Portugués aproximado",
     "main.phonemizer.koSyllable": "Coreano por sílabas",
+    "main.phonemizer.koApprox": "Coreano aproximado",
     "main.param.aliasPolicy": "Formato del voicebank",
     "main.aliasPolicy.auto": "Automático",
     "main.aliasPolicy.vcvPrefer": "Preferir VCV",

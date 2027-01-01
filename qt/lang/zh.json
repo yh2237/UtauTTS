@@ -87,6 +87,7 @@
     "main.phonemizer.ptSyllable": "葡萄牙语 音节",
     "main.phonemizer.ptApprox": "葡萄牙语 近似",
     "main.phonemizer.koSyllable": "韩语 音节",
+    "main.phonemizer.koApprox": "韩语 近似",
     "main.param.aliasPolicy": "音源格式",
     "main.aliasPolicy.auto": "自动",
     "main.aliasPolicy.vcvPrefer": "优先VCV",

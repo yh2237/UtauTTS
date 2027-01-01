@@ -87,6 +87,7 @@
     "main.phonemizer.ptSyllable": "Portuguese Syllables",
     "main.phonemizer.ptApprox": "Portuguese Approximation",
     "main.phonemizer.koSyllable": "Korean Syllables",
+    "main.phonemizer.koApprox": "Korean Approximation",
     "main.param.aliasPolicy": "Voicebank Format",
     "main.aliasPolicy.auto": "Automatic",
     "main.aliasPolicy.vcvPrefer": "Prefer VCV",

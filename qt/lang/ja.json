@@ -87,6 +87,7 @@
     "main.phonemizer.ptSyllable": "ポルトガル語 音節",
     "main.phonemizer.ptApprox": "ポルトガル語 近似",
     "main.phonemizer.koSyllable": "韓国語 音節",
+    "main.phonemizer.koApprox": "韓国語 近似",
     "main.param.aliasPolicy": "原音形式",
     "main.aliasPolicy.auto": "自動",
     "main.aliasPolicy.vcvPrefer": "VCV優先",

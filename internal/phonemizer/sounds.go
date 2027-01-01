@@ -144,6 +144,23 @@ func spanishSounds(morae []linguistics.Mora) []speechSound {
 	return sounds
 }
 
+var koreanIPA = map[string]string{"k": "ɡ̊", "t": "d̥", "p": "b̥", "tɕ": "dʑ", "ɰ": "ɯ", "ʌ": "ɔ", "e": "e̞"}
+
+func koreanSounds(morae []linguistics.Mora) []speechSound {
+	sounds := syllableSounds(morae)
+	index := 0
+	for _, mora := range morae {
+		for _, phone := range mora.Phones {
+			if ipa, ok := koreanIPA[phone.Symbol]; ok {
+				sounds[index].ipa = ipa
+			}
+			sounds[index].coda = phone.Role == "coda"
+			index++
+		}
+	}
+	return sounds
+}
+
 func syllableSounds(morae []linguistics.Mora) []speechSound {
 	var sounds []speechSound
 	index := 0
@@ -252,6 +269,15 @@ var splitSounds = map[string]phoneSounds{"ɲ": {"n", "j"}, "ʎ": {"l", "j"}, "t�
 
 const missingSound = .15
 
+func (s *unitSelector) closes(ipa string) bool {
+	for target := range s.closing {
+		if phonetics.Distance(ipa, target) < missingSound {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *unitSelector) adapt(sounds []speechSound) []speechSound {
 	missing := func(ipa string) bool {
 		for _, target := range s.sounds {
@@ -264,7 +290,15 @@ func (s *unitSelector) adapt(sounds []speechSound) []speechSound {
 	nasalVowels := slices.ContainsFunc(s.sounds, phonetics.IsNasalVowel)
 	liquids := missing("l") && missing("ɹ")
 	var result []speechSound
+	closure := -1
 	for i, sound := range sounds {
+		if phonetics.IsUnreleased(sound.ipa) && !s.closes(sound.ipa) {
+			closure = sound.phone
+			continue
+		}
+		if closure >= 0 {
+			sound.phone, closure = closure, -1
+		}
 		split := sound.split
 		if split == nil {
 			split = splitSounds[sound.ipa]

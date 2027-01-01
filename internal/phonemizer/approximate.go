@@ -19,7 +19,7 @@ type approximatePhonemizer struct {
 
 var approximateSounds = map[string]func(morae []linguistics.Mora) []speechSound{
 	linguistics.LanguageJapanese: japaneseSounds, linguistics.LanguageEnglish: englishSounds,
-	linguistics.LanguageChinese: chineseSounds, linguistics.LanguageSpanish: spanishSounds,
+	linguistics.LanguageChinese: chineseSounds, linguistics.LanguageSpanish: spanishSounds, linguistics.LanguageKorean: koreanSounds,
 }
 
 func approximatePhonemizers() []Phonemizer {
@@ -126,6 +126,7 @@ type unitSelector struct {
 	near    [][]float64
 	missing [][]float64
 	endings []int
+	closing map[string]bool
 
 	categories []string
 }
@@ -150,7 +151,7 @@ func (c *unitSelectorCache) selector(suggested string, aliases, others []string)
 }
 
 func newUnitSelector(units []notation.Unit) *unitSelector {
-	s := &unitSelector{units: units, index: map[string]int{}}
+	s := &unitSelector{units: units, index: map[string]int{}, closing: map[string]bool{}}
 	for _, unit := range units {
 		ids := make([]int, len(unit.Sounds))
 		for i, sound := range unit.Sounds {
@@ -163,6 +164,9 @@ func newUnitSelector(units []notation.Unit) *unitSelector {
 			ids[i] = id
 		}
 		s.indexed = append(s.indexed, ids)
+		if last := len(unit.Sounds) - 1; last > 0 && vowelLike(unit.Sounds[last-1]) {
+			s.closing[unit.Sounds[last]] = true
+		}
 		missing := make([]float64, len(unit.Sounds))
 		for used := 1; used < len(missing); used++ {
 			missing[used] = dropped(unit, used)

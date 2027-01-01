@@ -28,6 +28,7 @@ const (
 	PhonemizerChineseApproximate    = "zh-approx"
 	PhonemizerSpanishApproximate    = "es-approx"
 	PhonemizerPortugueseApproximate = "pt-approx"
+	PhonemizerKoreanApproximate     = "ko-approx"
 )
 
 type Language struct {
@@ -70,7 +71,7 @@ var Languages = []Language{
 		Consonants: map[string]string{"ʧ": "tʃ", "ʤ": "dʒ"},
 	},
 	{
-		Code: LanguageKorean, Phonemizers: []string{PhonemizerKorean},
+		Code: LanguageKorean, Phonemizers: []string{PhonemizerKorean}, Approximate: PhonemizerKoreanApproximate,
 	},
 }
 
