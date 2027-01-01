@@ -59,6 +59,13 @@ func TestApplyBoundaryToneShapes(t *testing.T) {
 			previous = cents
 		}
 	})
+	t.Run("empty curve is identity", func(t *testing.T) {
+		for _, empty := range []*render.PitchCurve{nil, {FrameMS: 10}} {
+			if got := applyBoundaryTone(empty, 300, true, 1); got != empty {
+				t.Fatalf("%#v became %#v", empty, got)
+			}
+		}
+	})
 	t.Run("zero or negative strength is identity", func(t *testing.T) {
 		for _, strength := range []float64{0, -0.5, -3} {
 			if result := applyBoundaryTone(curve, end, true, strength); result != curve {
@@ -80,14 +87,4 @@ func TestApplyBoundaryToneShapes(t *testing.T) {
 			t.Fatalf("over strength = %.4f, capped = %.4f", over.Cents[last], capped.Cents[last])
 		}
 	})
-}
-
-func TestApplyBoundaryToneNilIsSafe(t *testing.T) {
-	if got := applyBoundaryTone(nil, 300, true, 1); got != nil {
-		t.Fatalf("nil curve = %#v, want nil", got)
-	}
-	empty := &render.PitchCurve{FrameMS: 10}
-	if got := applyBoundaryTone(empty, 300, true, 1); got != empty {
-		t.Fatalf("empty curve = %#v, want identity", got)
-	}
 }

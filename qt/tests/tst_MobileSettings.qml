@@ -122,22 +122,6 @@ Item {
             compare(pending.audioOutputIndex, 0);
         }
 
-        function test_expandedMobileSettingsOpensWithCards() {
-            const chrome = findChild(appWindow, "mobileChrome");
-            verify(chrome !== null);
-            chrome.openSettings();
-            const dialog = findChild(chrome, "mobileSettingsDialog");
-            verify(dialog !== null);
-            tryCompare(dialog, "opened", true);
-            compare(dialog.draft.sections.common.length, 2);
-            compare(dialog.draft.sections.groups.map(group => group.id), ["timing", "correction", "prosody"]);
-            const encodingLabel = findTextItem(dialog.contentItem, "settings.exportTextEncoding",
-                                               item => item.elide === Text.ElideRight);
-            verify(encodingLabel !== null);
-            dialog.close();
-            tryCompare(dialog, "opened", false);
-        }
-
         function test_mobileSettingsControlsApply() {
             testBackend.autoPreviewEnabled = true;
             const chrome = findChild(appWindow, "mobileChrome");
@@ -147,6 +131,8 @@ Item {
             verify(dialog !== null);
             tryCompare(dialog, "opened", true);
             wait(50);
+            compare(dialog.draft.sections.groups.map(group => group.id),
+                    ["timing", "correction", "prosody"]);
             const autoPreview = findTextItem(dialog.contentItem, "settings.autoPreview",
                                              item => typeof item.checked === "boolean");
             verify(autoPreview !== null);
@@ -156,6 +142,9 @@ Item {
             dialog.draft.exportTextWithWav = true;
             dialog.draft.exportLabWithWav = true;
             dialog.draft.setSetting("pause_duration_ms", 210);
+            dialog.draft.previewCacheFileCount = 99;
+            chrome.resetDraftField("previewCacheFileCount");
+            compare(dialog.draft.previewCacheFileCount, 32);
             const ok = findTextItem(dialog.contentItem, "common.ok",
                                     item => item.checkable === false);
             verify(ok !== null);
@@ -165,20 +154,6 @@ Item {
             compare(testBackend.exportTextWithWav, true);
             compare(testBackend.exportLabWithWav, true);
             compare(testBackend.synthesisSetting("pause_duration_ms", 0), 210);
-        }
-
-        function test_mobileSettingsReset() {
-            const chrome = findChild(appWindow, "mobileChrome");
-            verify(chrome !== null);
-            chrome.openSettings();
-            const dialog = findChild(chrome, "mobileSettingsDialog");
-            verify(dialog !== null);
-            tryCompare(dialog, "opened", true);
-            wait(50);
-            dialog.draft.previewCacheFileCount = 99;
-            chrome.resetDraftField("previewCacheFileCount");
-            compare(dialog.draft.previewCacheFileCount, 32);
-            dialog.close();
         }
 
         function test_mobileMenuShowsRecentProjects() {

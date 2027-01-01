@@ -2,6 +2,7 @@ package tts
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
@@ -11,62 +12,30 @@ import (
 func testMorae(texts ...string) []linguistics.Mora {
 	morae := make([]linguistics.Mora, len(texts))
 	for i, text := range texts {
-		morae[i] = linguistics.Mora{Text: text, Vowel: "a"}
+		morae[i] = linguistics.Mora{Text: text, Vowel: "a", Pause: text == ""}
 	}
 	return morae
 }
 
-func TestJapaneseContextDurationFactorsAccentPhraseEndIsLong(t *testing.T) {
-	morae := testMorae("は", "な")
-	features := []prosody.FeatureFrame{
-		{"accent_phrase_end": 1},
-		{},
-	}
-	factors := japaneseContextDurationFactors(morae, features, false)
-	if factors[0] <= 1 {
-		t.Fatalf("accent phrase end factor = %.4f, want > 1", factors[0])
-	}
-	if factors[1] != japanesePhraseFinalFactor {
-		t.Fatalf("statement final factor = %.4f, want %.4f", factors[1], japanesePhraseFinalFactor)
-	}
-}
-
-func TestJapaneseContextDurationFactorsQuestionOnlyAtUtteranceEnd(t *testing.T) {
-	morae := []linguistics.Mora{
-		{Text: "き", Vowel: "i"},
-		{Text: "は", Vowel: "a"},
-		{Pause: true},
-		{Text: "な", Vowel: "a"},
-	}
-	features := []prosody.FeatureFrame{{"accent_phrase_start": 1}, {}, {}, {}}
-	factors := japaneseContextDurationFactors(morae, features, true)
-	if factors[1] != japanesePhraseFinalFactor {
-		t.Fatalf("internal pause factor = %.4f, want %.4f", factors[1], japanesePhraseFinalFactor)
-	}
-	if factors[2] != 1 {
-		t.Fatalf("pause mora factor = %.4f, want 1", factors[2])
-	}
-	if factors[3] != japaneseQuestionFinalFactor {
-		t.Fatalf("utterance final factor = %.4f, want %.4f", factors[3], japaneseQuestionFinalFactor)
-	}
-}
-
-func TestJapaneseContextDurationFactorsIdentityWithoutFeatures(t *testing.T) {
-	morae := testMorae("き", "は", "な")
-	for _, features := range [][]prosody.FeatureFrame{
-		nil,
-		{},
-		{{"pos=助詞": 1}},
-		{{"marker": 1}, {"marker": 2}, {"marker": 3}},
+func TestJapaneseContextDurationFactors(t *testing.T) {
+	kihana := testMorae("き", "は", "な")
+	for _, test := range []struct {
+		name     string
+		morae    []linguistics.Mora
+		features []prosody.FeatureFrame
+		question bool
+		want     []float64
+	}{
+		{"accent phrase end and statement end", testMorae("は", "な"), []prosody.FeatureFrame{{"accent_phrase_end": 1}, {}}, false,
+			[]float64{japaneseAccentPhraseEndFactor, japanesePhraseFinalFactor}},
+		{"question only at the utterance end", testMorae("き", "は", "", "な"), []prosody.FeatureFrame{{"accent_phrase_start": 1}, {}, {}, {}}, true,
+			[]float64{1, japanesePhraseFinalFactor, 1, japaneseQuestionFinalFactor}},
+		{"no features", kihana, nil, false, []float64{1, 1, 1}},
+		{"missing frames", kihana, []prosody.FeatureFrame{{"pos=助詞": 1}}, false, []float64{1, 1, 1}},
+		{"no linguistic features", kihana, []prosody.FeatureFrame{{"marker": 1}, {"marker": 2}, {"marker": 3}}, false, []float64{1, 1, 1}},
 	} {
-		factors := japaneseContextDurationFactors(morae, features, false)
-		if len(factors) != len(morae) {
-			t.Fatalf("factors length = %d, want %d", len(factors), len(morae))
-		}
-		for i, factor := range factors {
-			if factor != 1 {
-				t.Fatalf("features %v: factor[%d] = %.4f, want 1", features, i, factor)
-			}
+		if got := japaneseContextDurationFactors(test.morae, test.features, test.question); !slices.Equal(got, test.want) {
+			t.Errorf("%s: factors = %v, want %v", test.name, got, test.want)
 		}
 	}
 }

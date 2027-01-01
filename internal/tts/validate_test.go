@@ -7,36 +7,6 @@ import (
 	"github.com/yh2237/UtauTTS/internal/settings"
 )
 
-func TestValidateConfigRejectsUnboundedValues(t *testing.T) {
-	for name, cfg := range map[string]Config{
-		"release":           {ReleaseMS: 1e15},
-		"mora duration":     {MoraDurationMS: 5000},
-		"manual mora":       {MoraDurationsMS: []float64{1e15}},
-		"pause":             {PauseDurationMS: 1e15},
-		"leading":           {LeadingPreutteranceMS: 1e15},
-		"context strength":  {ContextDurationStrength: 1e300},
-		"boundary strength": {BoundaryToneStrength: math.Inf(1)},
-	} {
-		if err := validateConfig(cfg); err == nil {
-			t.Fatalf("%s: unbounded config accepted", name)
-		}
-	}
-}
-
-func TestValidateConfigAcceptsBoundaryValues(t *testing.T) {
-	cfg := Config{
-		MoraDurationMS:          settings.MaxMoraDurationMS,
-		PauseDurationMS:         settings.MaxPauseDurationMS,
-		ReleaseMS:               settings.MaxReleaseMS,
-		LeadingPreutteranceMS:   settings.MaxLeadingPreutteranceMS,
-		ContextDurationStrength: settings.MaxCorrectionStrength,
-		IntonationStrength:      settings.MaxIntonationStrength,
-	}
-	if err := validateConfig(cfg); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestManualDurationLimitDependsOnPause(t *testing.T) {
 	for _, test := range []struct {
 		durations []float64
@@ -53,11 +23,32 @@ func TestManualDurationLimitDependsOnPause(t *testing.T) {
 	}
 }
 
-func TestValidateConfigRejectsMoraDurationBelowSettingMinimum(t *testing.T) {
-	if err := validateConfig(Config{MoraDurationMS: 10}); err == nil {
-		t.Fatal("mora duration below the setting minimum was accepted")
-	}
-	if err := validateConfig(Config{MoraDurationMS: 0}); err != nil {
-		t.Fatalf("zero mora duration should select the default: %v", err)
+func TestResolveConfigLimits(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		cfg   Config
+		valid bool
+	}{
+		{"defaults", Config{}, true},
+		{"upper limits", Config{
+			MoraDurationMS:          settings.MaxMoraDurationMS,
+			PauseDurationMS:         settings.MaxPauseDurationMS,
+			ReleaseMS:               settings.MaxReleaseMS,
+			LeadingPreutteranceMS:   settings.MaxLeadingPreutteranceMS,
+			ContextDurationStrength: settings.MaxCorrectionStrength,
+			IntonationStrength:      settings.MaxIntonationStrength,
+		}, true},
+		{"release", Config{ReleaseMS: settings.MaxReleaseMS + 1}, false},
+		{"mora duration", Config{MoraDurationMS: settings.MaxMoraDurationMS + 1}, false},
+		{"short mora duration", Config{MoraDurationMS: settings.MinMoraDurationMS - 1}, false},
+		{"manual mora", Config{MoraDurationsMS: []float64{1e15}}, false},
+		{"pause", Config{PauseDurationMS: settings.MaxPauseDurationMS + 1}, false},
+		{"leading", Config{LeadingPreutteranceMS: settings.MaxLeadingPreutteranceMS + 1}, false},
+		{"context strength", Config{ContextDurationStrength: 1e300}, false},
+		{"boundary strength", Config{BoundaryToneStrength: math.Inf(1)}, false},
+	} {
+		if _, err := ResolveConfig(test.cfg); (err == nil) != test.valid {
+			t.Errorf("%s: err = %v", test.name, err)
+		}
 	}
 }

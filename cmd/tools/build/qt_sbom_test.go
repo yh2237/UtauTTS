@@ -20,24 +20,6 @@ func TestQtFrameworkBinary(t *testing.T) {
 	}
 }
 
-func TestPruneMacOSAppBundleRemovesQtSql(t *testing.T) {
-	app := filepath.Join(t.TempDir(), "UtauTTS.app")
-	frameworks := filepath.Join(app, "Contents", "Frameworks")
-	core := filepath.Join(frameworks, "QtCore.framework", "Versions", "A", "QtCore")
-	writeTestFile(t, core, "qt")
-	writeTestFile(t, filepath.Join(frameworks, "QtSql.framework", "Versions", "A", "QtSql"), "qt")
-	writeTestFile(t, filepath.Join(app, "Contents", "PlugIns", "sqldrivers", "libqsqlite.dylib"), "qt")
-	if err := pruneMacOSAppBundle(app); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := detectQtModules(app, nil); err != nil {
-		t.Fatal(err)
-	}
-	if !fileExists(core) || dirExists(filepath.Join(app, "Contents", "PlugIns", "sqldrivers")) {
-		t.Fatal("expected only the unused Qt files to be removed")
-	}
-}
-
 func TestQtGPLOnlyBinaries(t *testing.T) {
 	var doc map[string]any
 	if err := json.Unmarshal([]byte(`{

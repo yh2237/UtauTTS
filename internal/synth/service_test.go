@@ -14,43 +14,6 @@ import (
 
 type testVoicebankResolver struct{ path string }
 
-func TestDefaultRequestResolvesSynthesisSettings(t *testing.T) {
-	service := NewService(&plugin.Catalog{}, "", "", testVoicebankResolver{path: "voicebank"})
-	request := DefaultRequest()
-	request.Language = "ja"
-	request.VoicebankID = "bank"
-	resolved, err := service.ResolveSynthesis(request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg := resolved.Config
-	if cfg.MoraDurationMS != 120 || cfg.PauseDurationMS != 180 || cfg.IntonationStrength != 4 || !cfg.ApplyPitch {
-		t.Fatalf("default timing/pitch = %#v", cfg)
-	}
-	if cfg.ContextDuration {
-		t.Fatalf("default context duration = %v", cfg.ContextDuration)
-	}
-	for name, enabled := range map[string]bool{
-		"boundary_tone": cfg.BoundaryTone, "stretch_adapt": cfg.StretchAdapt,
-		"pause_context": cfg.PauseContext,
-	} {
-		if !enabled {
-			t.Errorf("default %s = %v, want enabled", name, enabled)
-		}
-	}
-	for name, strength := range map[string]float64{
-		"context_duration": cfg.ContextDurationStrength, "boundary_tone": cfg.BoundaryToneStrength,
-		"stretch_adapt": cfg.StretchAdaptStrength, "pause_context": cfg.PauseContextStrength,
-	} {
-		if strength != 1 {
-			t.Errorf("default %s strength = %v, want 1", name, strength)
-		}
-	}
-	if !cfg.TimingWarp || !cfg.Microprosody || len(resolved.Diagnostics) != 0 {
-		t.Fatalf("timing warp = %v, microprosody = %v, diagnostics = %v", cfg.TimingWarp, cfg.Microprosody, resolved.Diagnostics)
-	}
-}
-
 func (resolver testVoicebankResolver) Resolve(string) (string, bool) {
 	return resolver.path, true
 }

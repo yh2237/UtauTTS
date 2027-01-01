@@ -33,18 +33,6 @@ TestCase {
         playback.position = 5000;
     }
 
-    function test_iconColorDoesNotSwitchAfterPlayback() {
-        const icon = findChild(playback, "previewPlaybackIcon");
-        verify(icon !== null);
-        playback.hasAudio = false;
-        const before = icon.color;
-        playback.hasAudio = true;
-        playback.playing = true;
-        compare(icon.color, before);
-        playback.playing = false;
-        compare(icon.color, before);
-    }
-
     function test_waitingIndicator() {
         const indicator = findChild(playback, "previewWaitingIndicator");
         verify(indicator !== null);

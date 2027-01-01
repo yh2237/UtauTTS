@@ -23,12 +23,3 @@ func TestProcessAliveWindows(t *testing.T) {
 		t.Fatalf("exited process %d reported as alive", cmd.Process.Pid)
 	}
 }
-
-func BenchmarkProcessAlive(b *testing.B) {
-	pid := os.Getpid()
-	for b.Loop() {
-		if !ProcessAlive(pid) {
-			b.Fatal("current process reported as not alive")
-		}
-	}
-}

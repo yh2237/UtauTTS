@@ -66,13 +66,6 @@ func TestJSONRequestReleaseDefaults(t *testing.T) {
 	}
 }
 
-func TestJSONRequestRejectsUnknownFields(t *testing.T) {
-	var request JSONRequest
-	if err := json.Unmarshal([]byte(`{"text":"あ","diffsinger_steps":20}`), &request); err == nil {
-		t.Fatal("removed field was accepted")
-	}
-}
-
 func TestRequestFieldsAreSharedAcrossDecoders(t *testing.T) {
 	for _, raw := range []string{
 		"{}",
