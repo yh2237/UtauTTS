@@ -36,11 +36,11 @@ func (chineseProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]
 	return lengths, nil
 }
 
-func (chineseProfile) AdjustPredictions(cfg Config, _ *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame, lengths [][]float64) []prosody.Prediction {
+func (chineseProfile) PredictDurations(cfg Config, _ *prosody.Model, morae []linguistics.Mora, _ []prosody.FeatureFrame, lengths [][]float64) []prosody.Prediction {
 	if cfg.ProsodyPitchOnly {
-		return predictions
+		return nil
 	}
-	return phoneDurationPredictions(morae, predictions, lengths, durationRules{})
+	return phoneDurationPredictions(morae, lengths, durationRules{})
 }
 
 func (chineseProfile) DefaultPitchCurve(cfg Config, synthesis *plan.Plan, durationMS float64) (*render.PitchCurve, error) {

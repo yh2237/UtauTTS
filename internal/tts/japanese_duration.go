@@ -61,33 +61,14 @@ func japaneseContextDurationFactors(morae []linguistics.Mora, features []prosody
 }
 
 // 強度が0以下なら補正しない。
-func applyJapaneseContextDuration(cfg Config, morae []linguistics.Mora, features []prosody.FeatureFrame, predictions []prosody.Prediction, question bool) []prosody.Prediction {
-	if !cfg.ContextDuration {
-		return predictions
+func predictJapaneseContextDuration(cfg Config, morae []linguistics.Mora, features []prosody.FeatureFrame, question bool) []prosody.Prediction {
+	if !cfg.ContextDuration || cfg.ContextDurationStrength <= 0 {
+		return nil
 	}
-	strength := cfg.ContextDurationStrength
-	if strength <= 0 {
-		return predictions
-	}
-	strength = min(strength, settings.MaxCorrectionStrength)
-	if len(morae) == 0 {
-		return predictions
-	}
-	if len(predictions) == 0 {
-		predictions = make([]prosody.Prediction, len(morae))
-		for i := range predictions {
-			predictions[i] = prosody.Prediction{DurationFactor: 1, PitchFactor: 1}
-		}
-	}
-	factors := japaneseContextDurationFactors(morae, features, question)
-	for i := range morae {
-		if i >= len(predictions) {
-			break
-		}
-		if factors[i] <= 0 {
-			continue
-		}
-		predictions[i].DurationFactor *= 1 + (factors[i]-1)*strength
+	strength := min(cfg.ContextDurationStrength, settings.MaxCorrectionStrength)
+	predictions := make([]prosody.Prediction, len(morae))
+	for i, factor := range japaneseContextDurationFactors(morae, features, question) {
+		predictions[i] = prosody.Prediction{DurationFactor: 1 + (factor-1)*strength, PitchFactor: 1}
 	}
 	return predictions
 }

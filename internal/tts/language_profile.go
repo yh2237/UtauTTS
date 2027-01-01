@@ -21,7 +21,7 @@ type languageProfile interface {
 	InnerPauseFactors() map[string]float64
 	PhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([][]float64, error)
 	PhoneLevelsDB(cfg Config, morae []linguistics.Mora) []float64
-	AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame, lengths [][]float64) []prosody.Prediction
+	PredictDurations(cfg Config, model *prosody.Model, morae []linguistics.Mora, features []prosody.FeatureFrame, lengths [][]float64) []prosody.Prediction
 	DefaultPitchCurve(cfg Config, p *plan.Plan, durationMS float64) (*render.PitchCurve, error)
 	ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, durationMS float64, question bool) *render.PitchCurve
 	EnvelopeTarget(cfg Config) (render.EnvelopeTarget, error)
@@ -75,8 +75,8 @@ func (defaultWaveformProfile) PhoneLengthsMS(_ Config, morae []linguistics.Mora)
 
 func (defaultWaveformProfile) PhoneLevelsDB(Config, []linguistics.Mora) []float64 { return nil }
 
-func (defaultWaveformProfile) AdjustPredictions(_ Config, _ *prosody.Model, _ []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame, _ [][]float64) []prosody.Prediction {
-	return predictions
+func (defaultWaveformProfile) PredictDurations(Config, *prosody.Model, []linguistics.Mora, []prosody.FeatureFrame, [][]float64) []prosody.Prediction {
+	return nil
 }
 
 func (defaultWaveformProfile) DefaultPitchCurve(_ Config, _ *plan.Plan, _ float64) (*render.PitchCurve, error) {
@@ -94,24 +94,14 @@ func (defaultWaveformProfile) TimingTarget(Config) render.TimingTarget { return 
 func (defaultWaveformProfile) PitchDetails(Config, *plan.Plan) []render.PitchDetail { return nil }
 
 func predictMorae(cfg Config, profile languageProfile, model *prosody.Model, morae []linguistics.Mora, features []prosody.FeatureFrame) (prosodyComputation, error) {
-	var predictions []prosody.Prediction
-	if model != nil {
-		if model.RequiresExternalFeatures() && len(features) != len(morae) {
-			return prosodyComputation{}, fmt.Errorf("prosody model %d/%s requires %d mora-level accent feature frames, got %d", model.Version, model.Mode, len(morae), len(features))
-		}
-		predictions = model.PredictMorae(morae, features, finalPhraseIsQuestion(cfg.Text))
-		if cfg.ProsodyPitchOnly {
-			for i := range predictions {
-				predictions[i].DurationMS = 0
-				predictions[i].DurationFactor = 1
-			}
-		}
+	if model != nil && model.RequiresExternalFeatures() && len(features) != len(morae) {
+		return prosodyComputation{}, fmt.Errorf("prosody model %d/%s requires %d mora-level accent feature frames, got %d", model.Version, model.Mode, len(morae), len(features))
 	}
 	lengths, err := profile.PhoneLengthsMS(cfg, morae)
 	if err != nil {
 		return prosodyComputation{}, err
 	}
-	predictions = profile.AdjustPredictions(cfg, model, morae, predictions, features, lengths)
+	predictions := profile.PredictDurations(cfg, model, morae, features, lengths)
 	if cfg.MoraDurationMS > 0 {
 		scale := cfg.MoraDurationMS / plan.DefaultMoraDurationMS
 		for _, row := range lengths {

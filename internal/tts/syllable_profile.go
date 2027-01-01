@@ -47,11 +47,11 @@ func (p syllableProfile) PhoneLengthsMS(cfg Config, morae []linguistics.Mora) ([
 	return sentenceLengthsMS(model, phoneSentences(cfg.Text, morae, phones, starts), starts), nil
 }
 
-func (syllableProfile) AdjustPredictions(cfg Config, _ *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame, lengths [][]float64) []prosody.Prediction {
+func (syllableProfile) PredictDurations(cfg Config, _ *prosody.Model, morae []linguistics.Mora, _ []prosody.FeatureFrame, lengths [][]float64) []prosody.Prediction {
 	if cfg.ProsodyPitchOnly {
-		return predictions
+		return nil
 	}
-	return phoneDurationPredictions(morae, predictions, lengths, durationRules{predictPause: true})
+	return phoneDurationPredictions(morae, lengths, durationRules{predictPause: true})
 }
 
 func (p syllableProfile) DefaultPitchCurve(cfg Config, synthesis *plan.Plan, durationMS float64) (*render.PitchCurve, error) {

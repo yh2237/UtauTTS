@@ -3,7 +3,6 @@ package prosody
 import "sort"
 
 type Prediction struct {
-	DurationMS     float64
 	DurationFactor float64
 	PitchFactor    float64
 }

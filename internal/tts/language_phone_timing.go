@@ -12,16 +12,13 @@ type durationRules struct {
 	absoluteLengths  bool
 }
 
-func phoneDurationPredictions(morae []linguistics.Mora, predictions []prosody.Prediction, lengths [][]float64, rules durationRules) []prosody.Prediction {
+func phoneDurationPredictions(morae []linguistics.Mora, lengths [][]float64, rules durationRules) []prosody.Prediction {
 	result := make([]prosody.Prediction, len(morae))
-	copy(result, predictions)
 	for i, duration := range syllableDurationsMS(morae, lengths) {
-		if result[i].DurationFactor <= 0 {
-			result[i].DurationFactor = 1
-		}
 		if morae[i].Pause {
+			result[i].DurationFactor = 1
 			if rules.predictPause && len(lengths[i]) > 0 && lengths[i][0] > 0 {
-				result[i].DurationFactor *= lengths[i][0] / plan.DefaultPauseDurationMS
+				result[i].DurationFactor = lengths[i][0] / plan.DefaultPauseDurationMS
 			}
 			continue
 		}
@@ -33,7 +30,7 @@ func phoneDurationPredictions(morae []linguistics.Mora, predictions []prosody.Pr
 		if rules.absoluteLengths {
 			duration /= morae[i].LengthScale()
 		}
-		result[i].DurationFactor *= duration / plan.DefaultMoraDurationMS
+		result[i].DurationFactor = duration / plan.DefaultMoraDurationMS
 	}
 	return result
 }

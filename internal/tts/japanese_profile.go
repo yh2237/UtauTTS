@@ -18,14 +18,11 @@ func (japaneseProfile) Placement(u linguistics.Utterance) plan.Placement {
 	return plan.PlaceByPhoneSpan
 }
 
-func (japaneseProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, features []prosody.FeatureFrame, _ [][]float64) []prosody.Prediction {
-	if model != nil && model.HasMoraDuration() {
-		return predictions
-	}
+func (japaneseProfile) PredictDurations(cfg Config, _ *prosody.Model, morae []linguistics.Mora, features []prosody.FeatureFrame, _ [][]float64) []prosody.Prediction {
 	if cfg.ProsodyPitchOnly {
-		return predictions
+		return nil
 	}
-	return applyJapaneseContextDuration(cfg, morae, features, predictions, finalPhraseIsQuestion(cfg.Text))
+	return predictJapaneseContextDuration(cfg, morae, features, finalPhraseIsQuestion(cfg.Text))
 }
 
 func (japaneseProfile) ApplyBoundaryTone(cfg Config, curve *render.PitchCurve, durationMS float64, question bool) *render.PitchCurve {

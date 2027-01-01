@@ -6,7 +6,6 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/oto"
-	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/voicebank"
 )
 
@@ -83,18 +82,16 @@ func TestBuildPauseContext(t *testing.T) {
 		{Position: 2, Mora: morae[2], Alias: "い", Entry: oto.Entry{Filename: "i.wav"}},
 	}
 	for _, test := range []struct {
-		name        string
-		manual      []float64
-		predictions []prosody.Prediction
-		want        float64
+		name   string
+		manual []float64
+		want   float64
 	}{
-		{"comma", nil, nil, 100 + 200*pauseContextCommaFactor},
-		{"manual duration wins", []float64{0, 500, 0}, nil, 600},
-		{"prediction wins", nil, []prosody.Prediction{{}, {DurationMS: 333}, {}}, 433},
+		{"comma", nil, 100 + 200*pauseContextCommaFactor},
+		{"manual duration wins", []float64{0, 500, 0}, 600},
 	} {
 		got, err := Build(bank, "あ、い", morae, selections, Config{
 			MoraDurationMS: 100, PauseDurationMS: 200, PauseContext: PauseContext{Enabled: true, Strength: 1},
-			MoraDurationsMS: test.manual, Predictions: test.predictions,
+			MoraDurationsMS: test.manual,
 		})
 		if err != nil {
 			t.Fatalf("%s: %v", test.name, err)

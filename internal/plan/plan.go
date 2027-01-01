@@ -528,9 +528,6 @@ func configuredMoraDuration(position int, durations []float64) (float64, bool) {
 }
 
 func predictedDuration(base float64, prediction prosody.Prediction) float64 {
-	if prediction.DurationMS > 0 {
-		return prediction.DurationMS
-	}
 	if prediction.DurationFactor > 0 {
 		return base * prediction.DurationFactor
 	}

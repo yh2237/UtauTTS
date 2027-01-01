@@ -40,37 +40,27 @@ func TestJapaneseContextDurationFactors(t *testing.T) {
 	}
 }
 
-func TestApplyJapaneseContextDuration(t *testing.T) {
+func TestPredictJapaneseContextDuration(t *testing.T) {
 	morae := testMorae("き", "は", "な")
 	features := []prosody.FeatureFrame{{}, {"pos=助詞": 1}, {}}
-	doubled := func() []prosody.Prediction {
-		prediction := prosody.Prediction{DurationFactor: 2, PitchFactor: 1}
-		return []prosody.Prediction{prediction, prediction, prediction}
-	}
-	tests := []struct {
+	for _, test := range []struct {
 		name string
 		cfg  Config
-		in   []prosody.Prediction
-		want float64 // 助詞（位置1）の倍率
+		want []float64
 	}{
-		{"disabled", Config{ContextDuration: false, ContextDurationStrength: 1}, doubled(), 2},
-		{"zero strength", Config{ContextDuration: true}, doubled(), 2},
-		{"half strength", Config{ContextDuration: true, ContextDurationStrength: 0.5}, doubled(), 1.85},
-		{"full strength", Config{ContextDuration: true, ContextDurationStrength: 1}, doubled(), 1.7},
-		{"fills missing predictions", Config{ContextDuration: true, ContextDurationStrength: 1}, nil, japaneseParticleFactor},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			result := applyJapaneseContextDuration(test.cfg, morae, features, test.in, false)
-			if len(result) != len(morae) {
-				t.Fatalf("predictions length = %d, want %d", len(result), len(morae))
+		{"disabled", Config{ContextDurationStrength: 1}, nil},
+		{"zero strength", Config{ContextDuration: true}, nil},
+		{"half strength", Config{ContextDuration: true, ContextDurationStrength: 0.5}, []float64{1, 0.925, 1.1}},
+		{"full strength", Config{ContextDuration: true, ContextDurationStrength: 1}, []float64{1, 0.85, 1.2}},
+	} {
+		got := predictJapaneseContextDuration(test.cfg, morae, features, false)
+		if len(got) != len(test.want) {
+			t.Fatalf("%s: predictions = %v", test.name, got)
+		}
+		for i, want := range test.want {
+			if math.Abs(got[i].DurationFactor-want) > 1e-9 || got[i].PitchFactor != 1 {
+				t.Errorf("%s: prediction %d = %+v, want factor %v", test.name, i, got[i], want)
 			}
-			if math.Abs(result[1].DurationFactor-test.want) > 1e-9 {
-				t.Fatalf("particle factor = %.4f, want %.4f", result[1].DurationFactor, test.want)
-			}
-			if test.in == nil && result[0].PitchFactor != 1 {
-				t.Fatalf("defaults not filled: %+v", result[0])
-			}
-		})
+		}
 	}
 }

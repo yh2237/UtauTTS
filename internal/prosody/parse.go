@@ -80,8 +80,6 @@ type f0HeadManifest struct {
 	// BaseModelDataは埋め込んだ基準モデルのJSON（基準モデルを別に配布しない場合）。
 	BaseModelData json.RawMessage `json:"base_model_data"`
 	F0Head        []byte          `json:"f0_head"`
-	// MoraDurationは任意の学習済みモーラ長ヘッド。
-	MoraDuration *MoraDurationModel `json:"mora_duration,omitempty"`
 	// BaseBlendは基準モデルの抑揚曲線を混ぜる重み（0〜1）。0はF0ヘッドだけを使う。
 	BaseBlend float64 `json:"base_blend"`
 	// PitchOffsetCentsはF0ヘッドの自動ピッチ曲線全体へ足す高さ（セント）。
@@ -118,12 +116,6 @@ func loadF0HeadModel(path string, head f0HeadManifest) (*Model, error) {
 	}
 	model.DefaultPriority = head.DefaultPriority
 	model.F0Head = tcn
-	if head.MoraDuration != nil {
-		if err := head.MoraDuration.Validate(); err != nil {
-			return nil, fmt.Errorf("validate mora duration head: %w", err)
-		}
-		model.MoraDuration = head.MoraDuration
-	}
 	if head.BaseBlend < 0 || head.BaseBlend > 1 {
 		return nil, fmt.Errorf("base_blend must be between 0 and 1, got %v", head.BaseBlend)
 	}
@@ -145,21 +137,10 @@ func ParseModel(data []byte) (*Model, error) {
 	if !frame {
 		return nil, fmt.Errorf("unsupported prosody model version %d/feature %d mode %q", model.Version, model.FeatureVersion, model.Mode)
 	}
-	allowedHeads := []string{"frame_pitch", "mora_duration"}
-	for _, head := range model.heads() {
-		if head.present && !containsString(allowedHeads, head.name) {
-			return nil, fmt.Errorf("prosody model head %q is not supported by mode %q", head.name, model.Mode)
-		}
-	}
 	if err := validateFramePitch(model.FramePitch); err != nil {
 		return nil, fmt.Errorf("invalid frame pitch model: %w", err)
 	}
 	model.FramePitch.validated = true
-	if model.MoraDuration != nil {
-		if err := model.MoraDuration.Validate(); err != nil {
-			return nil, fmt.Errorf("invalid mora duration model: %w", err)
-		}
-	}
 	return &model, nil
 }
 
@@ -177,33 +158,12 @@ func (m *Model) Save(path string) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
-type modelHead struct {
-	name    string
-	present bool
-}
-
-func (m *Model) heads() []modelHead {
-	return []modelHead{
-		{"frame_pitch", m.FramePitch != nil},
-		{"mora_duration", m.MoraDuration != nil},
-	}
-}
-
 // 言語未指定の旧モデルは日本語として扱う。
 func (m *Model) SupportsLanguage(language string) bool {
 	if m == nil {
 		return false
 	}
 	return linguistics.NormalizeLanguage(m.Language) == linguistics.NormalizeLanguage(language)
-}
-
-func containsString(values []string, target string) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
 }
 
 func validateFramePitch(model *FramePitchModel) error {

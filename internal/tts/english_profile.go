@@ -28,11 +28,11 @@ func (englishProfile) InnerPauseFactors() map[string]float64 {
 	}
 }
 
-func (englishProfile) AdjustPredictions(cfg Config, model *prosody.Model, morae []linguistics.Mora, predictions []prosody.Prediction, _ []prosody.FeatureFrame, lengths [][]float64) []prosody.Prediction {
+func (englishProfile) PredictDurations(cfg Config, model *prosody.Model, morae []linguistics.Mora, _ []prosody.FeatureFrame, lengths [][]float64) []prosody.Prediction {
 	if model != nil || len(morae) == 0 || cfg.ProsodyPitchOnly {
-		return predictions
+		return nil
 	}
-	return phoneDurationPredictions(morae, predictions, lengths, durationRules{predictPause: true, individualPhones: isEnglishPhoneGranularity(morae), absoluteLengths: true})
+	return phoneDurationPredictions(morae, lengths, durationRules{predictPause: true, individualPhones: isEnglishPhoneGranularity(morae), absoluteLengths: true})
 }
 
 func (englishProfile) PhoneLevelsDB(cfg Config, morae []linguistics.Mora) []float64 {
