@@ -732,6 +732,8 @@ ApplicationWindow {
             onboardingWindowLoader.active = true;
         window.translator.load(window.appBackend.resolvedLanguage());
         window.applyAudioOutputDevice();
+        if (window.appBackend.settingsError.length)
+            window.showStatusNotice(window.appBackend.settingsError);
         if (window.intonationLab)
             Qt.callLater(window.initializeIntonationLab);
         else
