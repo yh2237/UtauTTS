@@ -7,7 +7,10 @@ import (
 
 const (
 	nasalization = "\u0303"
-	secondary    = "ʰʲ" + nasalization
+	aspiration   = "ʰ"
+	tenseness    = "\u0348"
+	unreleased   = "\u031a"
+	secondary    = "ʲ" + nasalization + aspiration + tenseness + unreleased
 )
 
 type vowel struct {
@@ -60,7 +63,7 @@ var consonants = map[string]consonant{
 	"l": {2.3, Lateral, true}, "ɫ": {2.3, Lateral, true}, "ʎ": {4.2, Lateral, true},
 	"ɾ": {2.3, Tap, true}, "r": {2.3, Trill, true}, "ɹ": {2.6, Approximant, true}, "ɻ": {3, Approximant, true},
 	"β̞": {0, Approximant, true}, "ð̞": {2, Approximant, true}, "ɣ̞": {5.5, Approximant, true}, "ʝ̞": {4.2, Approximant, true},
-	"j": {4.2, Approximant, true}, "w": {3, Approximant, true}, "ɥ": {4, Approximant, true},
+	"j": {4.2, Approximant, true}, "w": {3, Approximant, true}, "ɥ": {4, Approximant, true}, "ɰ": {5.5, Approximant, true},
 }
 
 var mannerDistance = map[[2]Manner]float64{
@@ -73,6 +76,7 @@ var mannerDistance = map[[2]Manner]float64{
 
 var perceived = map[[2]string]float64{
 	{"b", "b̥"}: .08, {"d", "d̥"}: .08, {"ɡ", "ɡ̊"}: .08, {"p", "b̥"}: .2, {"t", "d̥"}: .2, {"k", "ɡ̊"}: .2,
+	{"p\u0348", "b̥"}: .1, {"t\u0348", "d̥"}: .1, {"k\u0348", "ɡ̊"}: .1,
 	{"v", "b"}: .25, {"v", "b̥"}: .45, {"v", "w"}: .3, {"v", "β"}: .08, {"v", "f"}: .28, {"β", "b"}: .08, {"β", "b̥"}: .15, {"ɣ", "ɡ"}: .08, {"ɣ", "ɡ̊"}: .15,
 	{"ð", "d"}: .2, {"ð", "d̥"}: .25, {"f", "h"}: .4, {"f", "x"}: .4, {"x", "h"}: .08, {"x", "ç"}: .15, {"ɸ", "h"}: .3, {"ʁ", "h"}: .15, {"ʁ", "x"}: .12,
 	{"ɯ", "u"}: .1, {"ɯ", "ʊ"}: .12, {"u", "ʊ"}: .1, {"o", "ʊ"}: .22, {"o̞", "ʊ"}: .22, {"ɤ", "ʊ"}: .12, {"y", "ɪ̯"}: .3, {"y", "ɯ"}: .1, {"ɥ", "ɯ"}: .12, {"ɥ", "j"}: .3, {"ɯ", "ʊ̯"}: .1, {"ə", "a"}: .2, {"ɯ", "ɝ"}: .2, {"ɯ", "ɚ"}: .2, {"ɤ", "o"}: .25, {"ɤ", "o̞"}: .2, {"ʅ", "i"}: .2, {"ɤ", "ɔ"}: .25,
@@ -81,6 +85,10 @@ var perceived = map[[2]string]float64{
 	{"ʝ", "j"}: .12, {"ʝ", "dʒ"}: .2, {"ʝ", "dʑ"}: .35, {"ʝ", "ʒ"}: .15, {"ʎ", "j"}: .25, {"ʎ", "l"}: .25,
 	{"ɴ", "n"}: .1, {"ɴ", "m"}: .1, {"ɴ", "ŋ"}: .04, {"ɫ", "l"}: .05, {"ɫ", "w"}: .3, {"ɚ", "ɾ"}: .25, {"ɚ", "r"}: .3, {"ɹ", "ɚ"}: .1, {"ɚ", "ɝ"}: .05, {"ɻ", "ɚ"}: .12, {"ɹ", "ɝ"}: .12, {"ɻ", "ɝ"}: .12,
 	{"ɫ", "u"}: .25, {"ɫ", "ʊ"}: .22, {"ɫ", "o"}: .22, {"ɫ", "ɯ"}: .3, {"ɫ", "ɔ"}: .25, {"ɹ", "j"}: .6, {"ɻ", "j"}: .55, {"l", "j"}: .6, {"ɾ", "j"}: .6, {"l", "w"}: .45, {"ɾ", "w"}: .5, {"r", "w"}: .5, {"r", "j"}: .6, {"ɚ", "ə"}: .3, {"ɝ", "ə"}: .3, {"ŋ", "n"}: .12, {"ŋ", "ɲ"}: .3, {"ŋ", "m"}: .3,
+}
+
+var phonations = map[[2]string]float64{
+	{"", aspiration}: .05, {"", tenseness}: .1, {"", unreleased}: .05, {aspiration, tenseness}: .2, {aspiration, unreleased}: .1, {tenseness, unreleased}: .1,
 }
 
 const (
@@ -124,8 +132,20 @@ func IsObstruent(sound string) bool { return HasBurst(sound) || MannerOf(sound) 
 func IsSonorant(sound string) bool { return MannerOf(sound) >= Nasal }
 
 func Known(sound string) bool {
+	sound, _ = cutPhonation(sound)
 	_, ok := consonants[sound]
 	return ok || IsVowel(sound)
+}
+
+func IsUnreleased(sound string) bool { return strings.HasSuffix(sound, unreleased) }
+
+func cutPhonation(sound string) (base, phonation string) {
+	for _, mark := range []string{aspiration, tenseness, unreleased} {
+		if base, ok := strings.CutSuffix(sound, mark); ok {
+			return base, mark
+		}
+	}
+	return sound, ""
 }
 
 func Distance(a, b string) float64 {
@@ -137,6 +157,11 @@ func Distance(a, b string) float64 {
 	}
 	if value, ok := perceived[[2]string{b, a}]; ok {
 		return value
+	}
+	left, leftPhonation := cutPhonation(a)
+	right, rightPhonation := cutPhonation(b)
+	if leftPhonation != "" || rightPhonation != "" {
+		return min(unrelatedMax, Distance(left, right)+phonations[[2]string{leftPhonation, rightPhonation}]+phonations[[2]string{rightPhonation, leftPhonation}])
 	}
 	va, vb := IsVowel(a), IsVowel(b)
 	if !va && !vb && glides[a] != "" && glides[b] != "" {
