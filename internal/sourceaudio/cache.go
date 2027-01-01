@@ -2,7 +2,9 @@ package sourceaudio
 
 import (
 	"container/list"
+	"encoding/binary"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
@@ -55,7 +57,27 @@ func newCache(limit int64) *cache {
 }
 
 // 試験で読込の開始・完了を制御するために差し替える。
-var readWavFile = wav.ReadFile
+var readWavFile = readWav
+
+func readWav(path string) (*wav.PCM, error) {
+	pcm, err := wav.ReadFile(path)
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		return pcm, err
+	}
+	file, openErr := os.Open(path)
+	if openErr != nil {
+		return nil, err
+	}
+	defer file.Close()
+	var size uint32
+	if binary.Read(io.NewSectionReader(file, 4, 4), binary.LittleEndian, &size) != nil {
+		return nil, err
+	}
+	if pcm, limitedErr := wav.Decode(io.LimitReader(file, int64(size)+8)); limitedErr == nil {
+		return pcm, nil
+	}
+	return nil, err
+}
 
 var shared = newCache(256 << 20)
 

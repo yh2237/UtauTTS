@@ -53,6 +53,29 @@ func TestSharedSourceTrimMatchesIndependentConversionAndDoesNotMutate(t *testing
 	}
 }
 
+func TestReadWavIgnoresBytesAfterRIFF(t *testing.T) {
+	Clear()
+	t.Cleanup(Clear)
+	path := filepath.Join(t.TempDir(), "source.wav")
+	want := writeFixture(t, path, 100)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(data, 1, 2, 3, 4, 5, 6, 7, 8), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := ReadWav(path); err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("%v %v", got, err)
+	}
+	if err := os.WriteFile(path, data[:len(data)-8], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadWav(path); err == nil {
+		t.Fatal("read a truncated file")
+	}
+}
+
 func TestCacheInvalidatesModifiedDeletedAndClearedSources(t *testing.T) {
 	Clear()
 	t.Cleanup(Clear)
