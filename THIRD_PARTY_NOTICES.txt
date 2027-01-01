@@ -416,4 +416,5 @@ The web version bundles the Regular weight of Noto Sans KR and Noto Sans SC
 LINE Seed JP does not contain. Copyright (c) 2014-2021 Adobe
 (http://www.adobe.com/). Noto is a trademark of Google Inc. Upstream:
 https://github.com/notofonts/noto-cjk. Licensed under the SIL Open Font
-License, Version 1.1. Its notice is licenses/NOTO-SANS-CJK.txt.
+License, Version 1.1. The web version shows its notice as
+licenses/NOTO-SANS-CJK.txt.
