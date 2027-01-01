@@ -45,7 +45,7 @@ func HTS(bank *voicebank.Bank, rendered *render.RenderedPlan, moraDurationsMS []
 	var anchors []anchor
 	var cursor float64
 	var err error
-	if rendered.PhoneAligned() {
+	if rendered.Placement != plan.PlaceByMora {
 		anchors, cursor = phoneAnchors(rendered)
 	} else if anchors, cursor, err = moraAnchors(bank, rendered, morae, moraDurationsMS); err != nil {
 		return "", err

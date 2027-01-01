@@ -6,6 +6,7 @@ import (
 
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 	"github.com/yh2237/UtauTTS/internal/plan"
+	"github.com/yh2237/UtauTTS/internal/prosody"
 	"github.com/yh2237/UtauTTS/internal/render"
 )
 
@@ -85,6 +86,25 @@ func TestHTSUsesAnalyzedEnglishUnits(t *testing.T) {
 		if !strings.Contains(got, " "+phone+"\n") {
 			t.Fatalf("label missing %q:\n%s", phone, got)
 		}
+	}
+}
+
+func TestHTSLabelsEveryPhoneOfSinglePhoneUnits(t *testing.T) {
+	p := &plan.Plan{Reading: "HH AH L OW", Placement: plan.PlaceBySinglePhone}
+	var durations []float64
+	for i, phone := range []string{"hh", "ah", "l", "ow"} {
+		p.Morae = append(p.Morae, linguistics.Mora{Text: phone})
+		p.Units = append(p.Units, plan.Unit{Position: i, Role: "mora"})
+		p.PhoneTimings = append(p.PhoneTimings, plan.PhoneTiming{Position: i, Symbol: phone, StartMS: float64(i) * 50, DurationMS: 50})
+		p.MoraTimings = append(p.MoraTimings, prosody.MoraTiming{StartMS: float64(i) * 50, DurationMS: 50})
+		durations = append(durations, 50)
+	}
+	got, err := HTS(nil, rendered(p, 0, 50, 50, 50, 50), durations, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "0 500000 hh\n500000 1000000 ah\n1000000 1500000 l\n1500000 2000000 ow\n"; got != want {
+		t.Fatalf("labels:\n%s", got)
 	}
 }
 
