@@ -21,7 +21,7 @@ var usageGroups = []struct {
 	{"prosody", []string{
 		"prosody", "model-dir", "apply-pitch", "intonation-strength",
 		"manual-pitch", "boundary-tone", "stretch-adapt", "pause-context",
-		"microprosody", "timing-warp",
+		"microprosody", "timing-warp", "pronunciation-correction",
 	}},
 	{"timing", []string{
 		"mora-ms", "pause-ms", "leading-preutterance-ms", "release-ms",

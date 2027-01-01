@@ -313,7 +313,7 @@ func runCLIOutput(args []string, stdin io.Reader, stdout, stderr io.Writer, json
 		return cliFailureHint("invalid_arguments", flagHelp(flag, "text", "reading", "text-file", "reading-file", "request"),
 			errors.New("input text is required"))
 	}
-	if jsonRequest == nil && text != "" && reading != "" {
+	if jsonRequest == nil && !*jsonOutput && text != "" && reading != "" {
 		fmt.Fprintln(stderr, "warning: reading takes precedence over text; text is used only for the text sidecar (--write-text)")
 	}
 	if err := validateUtteranceLength(text, reading); err != nil {
