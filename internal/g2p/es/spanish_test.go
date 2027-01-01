@@ -73,6 +73,9 @@ func TestSpanishCurrencyAndPercent(t *testing.T) {
 		"El descuento es 50%.": "poɾ θjˈɛn.to",
 		"Cuesta US$ 3,50.":     "ðˈo.la.ɾes kon",
 		"Son 3,50 metros.":     "kˈo.ma",
+		"Dura 3h.":             "ˈo.ɾas",
+		"Una dosis de 10mg.":   "mˌi.li.ɣɾˈa.mos",
+		"Solo 1 vez.":          "ˈu.na",
 	}
 	for text, want := range cases {
 		got, err := Parse(text, "", nil)

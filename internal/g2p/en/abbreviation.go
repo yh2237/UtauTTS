@@ -22,7 +22,7 @@ type englishAbbreviation struct {
 }
 
 var (
-	abbreviationPattern = regexp.MustCompile(`\pL+(?:\.\pL+)*\.`)
+	abbreviationPattern = regexp.MustCompile(`\pL+(?:\.\pL)*\.`)
 	clockSuffixPattern  = regexp.MustCompile(`([0-9])\s*([AaPp])([Mm])\b`)
 )
 
@@ -112,8 +112,16 @@ func expandAbbreviations(text string) string {
 	last := 0
 	for _, span := range abbreviationPattern.FindAllStringIndex(text, -1) {
 		b.WriteString(text[last:span[0]])
-		b.WriteString(expandAbbreviation(text[:span[0]], text[span[0]:span[1]], text[span[1]:]))
 		last = span[1]
+		next, _ := utf8.DecodeRuneInString(text[last:])
+		if unicode.IsLower(next) {
+			b.WriteString(text[span[0]:last])
+			continue
+		}
+		b.WriteString(expandAbbreviation(text[:span[0]], text[span[0]:last], text[last:]))
+		if unicode.IsUpper(next) {
+			b.WriteByte(' ')
+		}
 	}
 	b.WriteString(text[last:])
 	return b.String()

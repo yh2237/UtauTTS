@@ -16,13 +16,14 @@ var (
 	ptDegreePattern   = regexp.MustCompile(`([0-9])\s*º\s*C\b`)
 	ptOrdinalPattern  = regexp.MustCompile(`([0-9]+(?:\.[0-9]{3})*)\.?([ºª])`)
 	ptTimePattern     = regexp.MustCompile(`\b([01]?[0-9]|2[0-4])(?:(?:h|:)([0-5][0-9])|h)\b`)
-	ptUnitPattern     = regexp.MustCompile(`([0-9])\s*(km/h|km|kg|cm|mm|ml|°C|°|m²|m|g)([^\pL]|$)`)
+	ptUnitPattern     = regexp.MustCompile(`([0-9])\s*(km/h|km|kg|mg|cm|mm|ml|min|°C|°|m²|m|g|l|L)([^\pL]|$)`)
 )
 
 var ptMeasures = map[string][2]string{
 	"km/h": {"quilômetro por hora", "quilômetros por hora"}, "km": {"quilômetro", "quilômetros"}, "kg": {"quilo", "quilos"},
 	"cm": {"centímetro", "centímetros"}, "mm": {"milímetro", "milímetros"}, "ml": {"mililitro", "mililitros"},
-	"m": {"metro", "metros"}, "m²": {"metro quadrado", "metros quadrados"}, "g": {"grama", "gramas"}, "°C": {"grau", "graus"}, "°": {"grau", "graus"},
+	"m": {"metro", "metros"}, "m²": {"metro quadrado", "metros quadrados"}, "g": {"grama", "gramas"},
+	"mg": {"miligrama", "miligramas"}, "l": {"litro", "litros"}, "L": {"litro", "litros"}, "min": {"minuto", "minutos"}, "°C": {"grau", "graus"}, "°": {"grau", "graus"},
 }
 
 var (
@@ -128,6 +129,8 @@ func ptFeminineNoun(next string) bool {
 	switch stem {
 	case "", "a", "da", "na", "dia", "mapa", "grama", "para", "uma", "era", "seria":
 		return false
+	case "noite", "tarde", "parte", "mulher", "mulhere":
+		return true
 	}
 	return strings.HasSuffix(stem, "a") && !strings.HasSuffix(stem, "ma") || strings.HasSuffix(next, "ção") || strings.HasSuffix(next, "ções") ||
 		strings.HasSuffix(stem, "dade") || stem == "vez" || next == "vezes" || strings.HasSuffix(next, "gens")

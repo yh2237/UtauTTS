@@ -102,6 +102,9 @@ func TestEnglishAbbreviationPeriodsAreNotPauses(t *testing.T) {
 		"The U.S. Army left St. Louis.":                             "The U.S Army left Saint Louis <pause>",
 		"He left the U.S. He likes J. Smith, not plan B. John did.": "He left the U.S <pause> He likes J Smith <pause> not plan B <pause> John did <pause>",
 		"No. 5 took pens, etc. to class. No. It is I. He did.":      "number five took pens <pause> etc to class <pause> No <pause> It is I <pause> He did <pause>",
+		"Mr.Smith met J.K.Rowling in St.Louis.":                     "Mr Smith met J.K Rowling in Saint Louis <pause>",
+		"Ask Dr.Brown.":                                             "Ask Dr Brown <pause>",
+		"Open a.co.jp.":                                             "Open a <pause> co <pause> jp <pause>",
 	} {
 		if got := strings.Join(Words(text), " "); got != want {
 			t.Errorf("Words(%q) = %q, want %q", text, got, want)

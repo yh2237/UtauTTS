@@ -18,12 +18,13 @@ var (
 	esTimePattern    = regexp.MustCompile(`\b([01]?[0-9]|2[0-3]):([0-5][0-9])\b`)
 	esDegreePattern  = regexp.MustCompile(`([0-9])\s*º\s*C\b`)
 	esOrdinalPattern = regexp.MustCompile(`([0-9]+(?:\.[0-9]{3})*)\.?([ºª]|er\b)`)
-	esUnitPattern    = regexp.MustCompile(`([0-9]+)\s*(km/h|km|kg|cm|mm|ml|°C|°|m|g)([^\pL]|$)`)
+	esUnitPattern    = regexp.MustCompile(`([0-9]+)\s*(km/h|km|kg|mg|cm|mm|ml|min|°C|°|m|g|l|L|h)([^\pL]|$)`)
 )
 
 var esMeasures = map[string][2]string{
 	"km/h": {"kilómetro por hora", "kilómetros por hora"}, "km": {"kilómetro", "kilómetros"}, "kg": {"kilo", "kilos"}, "cm": {"centímetro", "centímetros"},
 	"mm": {"milímetro", "milímetros"}, "ml": {"mililitro", "mililitros"}, "m": {"metro", "metros"}, "g": {"gramo", "gramos"},
+	"mg": {"miligramo", "miligramos"}, "l": {"litro", "litros"}, "L": {"litro", "litros"}, "h": {"hora", "horas"}, "min": {"minuto", "minutos"},
 	"°C": {"grado", "grados"}, "°": {"grado", "grados"},
 }
 

@@ -56,16 +56,16 @@ func TestAnalyzeIgnoresTextWithoutLetters(t *testing.T) {
 }
 
 func TestReadingCorrectionsRespectContextAndDictionary(t *testing.T) {
-	text := "緑黄色野菜、黄色の花、糸が解る、よく解る、延々と"
+	text := "緑黄色野菜、黄色、黄色の花、糸が解る、よく解る、髙橋、延々と"
 	got := ApplyDictionaryForAnalysis(text, map[string]string{"延々": "のびのび"})
-	if got != "緑黄色野菜、キイロの花、糸が解る、よくワカル、ノビノビと" {
+	if got != "緑黄色野菜、キイロ、キイロの花、糸が解る、よくワカル、高橋、ノビノビと" {
 		t.Fatal(got)
 	}
 }
 
 func TestReadingCorrectionsUseNanForPronounBeforeParticles(t *testing.T) {
-	text := "何の話、何でも、何とか、何なのか、幾何の試験、何ですか、何せ。"
-	want := "ナンノ話、ナンデモ、ナントカ、ナンナのか、幾何の試験、ナンデスカ、ナンセ。"
+	text := "何の話、何でも、何とか、何なのか、幾何の試験、何ですか、何でしょう、何だろう、何を、何せ。"
+	want := "ナンの話、ナンでも、ナンとか、ナンなのか、幾何の試験、ナンですか、ナンでしょう、ナンだろう、何を、ナンセ。"
 	if got := ApplyDictionaryForAnalysis(text, nil); got != want {
 		t.Fatalf("replacement = %q, want %q", got, want)
 	}

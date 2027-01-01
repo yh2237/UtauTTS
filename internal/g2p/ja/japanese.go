@@ -114,25 +114,29 @@ func ApplyDictionaryForAnalysis(text string, dictionary map[string]string) strin
 }
 
 var yellowNoun = regexp.MustCompile(`(^|[^\p{Han}])黄色([はがをにのとでやも、。！？]|$)`)
-var readingCorrections = strings.NewReplacer("延々", "エンエン", "よく解る", "よくワカル")
+var readingCorrections = strings.NewReplacer("延々", "エンエン", "よく解る", "よくワカル", "髙", "高", "﨑", "崎", "𠮷", "吉", "°C", "℃")
 
-// Open JTalkは助詞の前の代名詞「何」を「ナニ」と読むが、標準語では
-// 「何の」「何でも」「何とか」「何ですか」「何せ」「何な」は「ナン」と読む。
 // 「幾何の」のような漢字語の一部は対象外にする。
 var nanPronounReadings = []struct {
 	surface string
 	reading string
 }{
-	{"ですか", "ナンデスカ"},
-	{"でも", "ナンデモ"},
-	{"とか", "ナントカ"},
-	{"の", "ナンノ"},
+	{"です", "ナンです"},
+	{"でし", "ナンでし"},
+	{"でご", "ナンでご"},
+	{"であ", "ナンであ"},
+	{"でも", "ナンでも"},
+	{"だ", "ナンだ"},
+	{"て", "ナンて"},
+	{"じゃ", "ナンじゃ"},
+	{"とか", "ナンとか"},
+	{"の", "ナンの"},
 	{"せ", "ナンセ"},
-	{"な", "ナンナ"},
+	{"な", "ナンな"},
 }
 
 func correctReadings(text string) string {
-	if strings.Contains(text, "黄色") {
+	for range 2 {
 		text = yellowNoun.ReplaceAllString(text, "${1}キイロ${2}")
 	}
 	text = correctNanPronouns(text)

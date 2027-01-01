@@ -48,6 +48,8 @@ func SpanishNumberWords(token string) string {
 }
 
 var esFeminineExceptions = map[string]bool{"día": true, "días": true, "mapa": true, "mapas": true, "coma": true, "a": true}
+var esFeminineNouns = map[string]bool{"vez": true, "veces": true, "mujer": true, "mujeres": true, "noche": true, "noches": true,
+	"tarde": true, "tardes": true, "parte": true, "partes": true, "clase": true, "clases": true, "calle": true, "calles": true}
 
 func spanishCount(token, next string) string {
 	words := SpanishNumberWords(token)
@@ -56,7 +58,7 @@ func spanishCount(token, next string) string {
 		return words
 	}
 	stem := strings.TrimSuffix(next, "s")
-	feminine := !esFeminineExceptions[next] && !strings.HasSuffix(stem, "ma") &&
+	feminine := esFeminineNouns[next] || !esFeminineExceptions[next] && !strings.HasSuffix(stem, "ma") &&
 		(strings.HasSuffix(stem, "a") || strings.HasSuffix(next, "ción") || strings.HasSuffix(next, "ciones") || strings.HasSuffix(stem, "dad") || strings.HasSuffix(next, "dades"))
 	if next == "coma" || !feminine {
 		if next == "coma" || next == "por" {

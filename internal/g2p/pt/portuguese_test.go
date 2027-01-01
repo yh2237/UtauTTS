@@ -44,6 +44,8 @@ func TestPortugueseNumbersAndCurrency(t *testing.T) {
 		"Custa R$ 1.000,00.":  {"mˈiʊ xe.ˈIs"},
 		"O preço é US$ 3,50.": {"trˈez dˈɔ.læ.ɾyz", "sˌiŋ.kwˈAŋ.tæ"},
 		"São 3,50 metros.":    {"vˈiɾə.ɡu.læ", "sˌiŋ.kwˈAŋ.tæ"},
+		"Dura 30min.":         {"mˌi.nˈu.tʊs"},
+		"Fico 2 noites.":      {"dˈu.æz"},
 		"Estamos em 2026.":    {"mˈiʊ", "vˈiŋ"},
 		"São 14h30.":          {"kˌa.tˈoɾə.zj i trˈiŋ.tæ"},
 		"No séc. XX.":         {"sˈɛ.ku.lʊ vˈiŋ.ʧy"},
