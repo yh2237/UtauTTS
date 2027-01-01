@@ -430,5 +430,61 @@ UTAUボイスバンクの原音接続に、学習ベースのイントネーシ�
         <source>起動時の移行状態を保存できませんでした</source>
         <translation>起動時の移行状態を保存できませんでした</translation>
     </message>
+    <message>
+        <source>付随するTXT／LABファイルを保存できませんでした</source>
+        <translation>付随するTXT／LABファイルを保存できませんでした</translation>
+    </message>
+    <message>
+        <source>USTXを保存できませんでした</source>
+        <translation>USTXを保存できませんでした</translation>
+    </message>
+    <message>
+        <source>診断情報を書き出せませんでした</source>
+        <translation>診断情報を書き出せませんでした</translation>
+    </message>
+    <message>
+        <source>音響モデル</source>
+        <translation>音響モデル</translation>
+    </message>
+    <message>
+        <source>抑揚モデル</source>
+        <translation>抑揚モデル</translation>
+    </message>
+    <message>
+        <source>%1「%2」（%3）が見つかりません</source>
+        <translation>%1「%2」（%3）が見つかりません</translation>
+    </message>
+    <message>
+        <source>抑揚モデルを読み込めません: %1</source>
+        <translation>抑揚モデルを読み込めません: %1</translation>
+    </message>
+    <message>
+        <source>音響モデルを読み込めません: %1</source>
+        <translation>音響モデルを読み込めません: %1</translation>
+    </message>
+    <message>
+        <source>モデルファイル「%1」を読み込めません</source>
+        <translation>モデルファイル「%1」を読み込めません</translation>
+    </message>
+    <message>
+        <source>この版ではアプリ内の更新は使えません。</source>
+        <translation>この版ではアプリ内の更新は使えません。</translation>
+    </message>
+    <message>
+        <source>差分の更新を準備できなかったため、全体をダウンロードします。</source>
+        <translation>差分の更新を準備できなかったため、全体をダウンロードします。</translation>
+    </message>
+    <message>
+        <source>%1フォルダを作成できませんでした</source>
+        <translation>%1フォルダを作成できませんでした</translation>
+    </message>
+    <message>
+        <source>%1フォルダを開けませんでした</source>
+        <translation>%1フォルダを開けませんでした</translation>
+    </message>
+    <message>
+        <source>ファイルを選択できませんでした</source>
+        <translation>ファイルを選択できませんでした</translation>
+    </message>
 </context>
 </TS>

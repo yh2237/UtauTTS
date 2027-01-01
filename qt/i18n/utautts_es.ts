@@ -430,5 +430,61 @@ Actualiza manualmente desde la página de la versión o inténtalo más tarde.</
         <source>起動時の移行状態を保存できませんでした</source>
         <translation>No se pudo guardar el estado de migración del inicio</translation>
     </message>
+    <message>
+        <source>付随するTXT／LABファイルを保存できませんでした</source>
+        <translation>No se pudieron guardar los archivos TXT/LAB adjuntos</translation>
+    </message>
+    <message>
+        <source>USTXを保存できませんでした</source>
+        <translation>No se pudo guardar el archivo USTX</translation>
+    </message>
+    <message>
+        <source>診断情報を書き出せませんでした</source>
+        <translation>No se pudo exportar el diagnóstico</translation>
+    </message>
+    <message>
+        <source>音響モデル</source>
+        <translation>modelo acústico</translation>
+    </message>
+    <message>
+        <source>抑揚モデル</source>
+        <translation>modelo de entonación</translation>
+    </message>
+    <message>
+        <source>%1「%2」（%3）が見つかりません</source>
+        <translation>No se encontró el %1 «%2» (%3)</translation>
+    </message>
+    <message>
+        <source>抑揚モデルを読み込めません: %1</source>
+        <translation>No se pudo cargar el modelo de entonación: %1</translation>
+    </message>
+    <message>
+        <source>音響モデルを読み込めません: %1</source>
+        <translation>No se pudo cargar el modelo acústico: %1</translation>
+    </message>
+    <message>
+        <source>モデルファイル「%1」を読み込めません</source>
+        <translation>No se pudo cargar el archivo de modelo «%1»</translation>
+    </message>
+    <message>
+        <source>この版ではアプリ内の更新は使えません。</source>
+        <translation>Las actualizaciones desde la aplicación no están disponibles en esta versión.</translation>
+    </message>
+    <message>
+        <source>差分の更新を準備できなかったため、全体をダウンロードします。</source>
+        <translation>No se pudo preparar la actualización diferencial. Se descargará el paquete completo.</translation>
+    </message>
+    <message>
+        <source>%1フォルダを作成できませんでした</source>
+        <translation>No se pudo crear la carpeta %1</translation>
+    </message>
+    <message>
+        <source>%1フォルダを開けませんでした</source>
+        <translation>No se pudo abrir la carpeta %1</translation>
+    </message>
+    <message>
+        <source>ファイルを選択できませんでした</source>
+        <translation>No se pudo seleccionar el archivo</translation>
+    </message>
 </context>
 </TS>

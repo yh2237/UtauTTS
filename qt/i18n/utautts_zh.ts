@@ -388,12 +388,12 @@ Developed by yh
     <message>
         <location line="+4"/>
         <source>抑揚モデル「%1」は廃止されました。「%2」を使ってください</source>
-        <translation>抑扬模型“%1”已停用。请使用“%2”</translation>
+        <translation>语调模型“%1”已停用。请使用“%2”</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>抑揚モデル「%1」が見つかりません</source>
-        <translation>找不到抑扬模型“%1”</translation>
+        <translation>找不到语调模型“%1”</translation>
     </message>
     <message>
         <location line="+4"/>
@@ -429,6 +429,62 @@ Developed by yh
         <location line="-2337"/>
         <source>起動時の移行状態を保存できませんでした</source>
         <translation>无法保存启动时的迁移状态</translation>
+    </message>
+    <message>
+        <source>付随するTXT／LABファイルを保存できませんでした</source>
+        <translation>无法保存附带的 TXT/LAB 文件</translation>
+    </message>
+    <message>
+        <source>USTXを保存できませんでした</source>
+        <translation>无法保存 USTX 文件</translation>
+    </message>
+    <message>
+        <source>診断情報を書き出せませんでした</source>
+        <translation>无法导出诊断信息</translation>
+    </message>
+    <message>
+        <source>音響モデル</source>
+        <translation>声学模型</translation>
+    </message>
+    <message>
+        <source>抑揚モデル</source>
+        <translation>语调模型</translation>
+    </message>
+    <message>
+        <source>%1「%2」（%3）が見つかりません</source>
+        <translation>找不到%1“%2”（%3）</translation>
+    </message>
+    <message>
+        <source>抑揚モデルを読み込めません: %1</source>
+        <translation>无法加载语调模型: %1</translation>
+    </message>
+    <message>
+        <source>音響モデルを読み込めません: %1</source>
+        <translation>无法加载声学模型: %1</translation>
+    </message>
+    <message>
+        <source>モデルファイル「%1」を読み込めません</source>
+        <translation>无法加载模型文件“%1”</translation>
+    </message>
+    <message>
+        <source>この版ではアプリ内の更新は使えません。</source>
+        <translation>此版本不支持应用内更新。</translation>
+    </message>
+    <message>
+        <source>差分の更新を準備できなかったため、全体をダウンロードします。</source>
+        <translation>无法准备差分更新，将下载完整文件。</translation>
+    </message>
+    <message>
+        <source>%1フォルダを作成できませんでした</source>
+        <translation>无法创建 %1 文件夹</translation>
+    </message>
+    <message>
+        <source>%1フォルダを開けませんでした</source>
+        <translation>无法打开 %1 文件夹</translation>
+    </message>
+    <message>
+        <source>ファイルを選択できませんでした</source>
+        <translation>无法选择文件</translation>
     </message>
 </context>
 </TS>

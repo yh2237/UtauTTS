@@ -430,5 +430,61 @@ Update manually from the release page, or try again later.</translation>
         <source>起動時の移行状態を保存できませんでした</source>
         <translation>Could not save the startup migration state</translation>
     </message>
+    <message>
+        <source>付随するTXT／LABファイルを保存できませんでした</source>
+        <translation>Could not save the accompanying TXT/LAB files</translation>
+    </message>
+    <message>
+        <source>USTXを保存できませんでした</source>
+        <translation>Could not save the USTX file</translation>
+    </message>
+    <message>
+        <source>診断情報を書き出せませんでした</source>
+        <translation>Could not export the diagnostics</translation>
+    </message>
+    <message>
+        <source>音響モデル</source>
+        <translation>acoustic model</translation>
+    </message>
+    <message>
+        <source>抑揚モデル</source>
+        <translation>intonation model</translation>
+    </message>
+    <message>
+        <source>%1「%2」（%3）が見つかりません</source>
+        <translation>Could not find the %1 &quot;%2&quot; (%3)</translation>
+    </message>
+    <message>
+        <source>抑揚モデルを読み込めません: %1</source>
+        <translation>Could not load the intonation model: %1</translation>
+    </message>
+    <message>
+        <source>音響モデルを読み込めません: %1</source>
+        <translation>Could not load the acoustic model: %1</translation>
+    </message>
+    <message>
+        <source>モデルファイル「%1」を読み込めません</source>
+        <translation>Could not load the model file &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>この版ではアプリ内の更新は使えません。</source>
+        <translation>In-app updates are not available in this version.</translation>
+    </message>
+    <message>
+        <source>差分の更新を準備できなかったため、全体をダウンロードします。</source>
+        <translation>Could not prepare the differential update. Downloading the full package instead.</translation>
+    </message>
+    <message>
+        <source>%1フォルダを作成できませんでした</source>
+        <translation>Could not create the %1 folder</translation>
+    </message>
+    <message>
+        <source>%1フォルダを開けませんでした</source>
+        <translation>Could not open the %1 folder</translation>
+    </message>
+    <message>
+        <source>ファイルを選択できませんでした</source>
+        <translation>Could not select a file</translation>
+    </message>
 </context>
 </TS>

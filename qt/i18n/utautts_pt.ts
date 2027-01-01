@@ -430,5 +430,61 @@ Atualize manualmente pela página da versão ou tente novamente mais tarde.</tra
         <source>起動時の移行状態を保存できませんでした</source>
         <translation>Não foi possível salvar o estado de migração da inicialização</translation>
     </message>
+    <message>
+        <source>付随するTXT／LABファイルを保存できませんでした</source>
+        <translation>Não foi possível salvar os arquivos TXT/LAB complementares</translation>
+    </message>
+    <message>
+        <source>USTXを保存できませんでした</source>
+        <translation>Não foi possível salvar o arquivo USTX</translation>
+    </message>
+    <message>
+        <source>診断情報を書き出せませんでした</source>
+        <translation>Não foi possível exportar o diagnóstico</translation>
+    </message>
+    <message>
+        <source>音響モデル</source>
+        <translation>modelo acústico</translation>
+    </message>
+    <message>
+        <source>抑揚モデル</source>
+        <translation>modelo de entonação</translation>
+    </message>
+    <message>
+        <source>%1「%2」（%3）が見つかりません</source>
+        <translation>Não foi possível encontrar o %1 &quot;%2&quot; (%3)</translation>
+    </message>
+    <message>
+        <source>抑揚モデルを読み込めません: %1</source>
+        <translation>Não foi possível carregar o modelo de entonação: %1</translation>
+    </message>
+    <message>
+        <source>音響モデルを読み込めません: %1</source>
+        <translation>Não foi possível carregar o modelo acústico: %1</translation>
+    </message>
+    <message>
+        <source>モデルファイル「%1」を読み込めません</source>
+        <translation>Não foi possível carregar o arquivo de modelo &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>この版ではアプリ内の更新は使えません。</source>
+        <translation>As atualizações pelo aplicativo não estão disponíveis nesta versão.</translation>
+    </message>
+    <message>
+        <source>差分の更新を準備できなかったため、全体をダウンロードします。</source>
+        <translation>Não foi possível preparar a atualização diferencial. O pacote completo será baixado.</translation>
+    </message>
+    <message>
+        <source>%1フォルダを作成できませんでした</source>
+        <translation>Não foi possível criar a pasta %1</translation>
+    </message>
+    <message>
+        <source>%1フォルダを開けませんでした</source>
+        <translation>Não foi possível abrir a pasta %1</translation>
+    </message>
+    <message>
+        <source>ファイルを選択できませんでした</source>
+        <translation>Não foi possível selecionar o arquivo</translation>
+    </message>
 </context>
 </TS>
