@@ -736,14 +736,18 @@ func pruneMacOSAppBundle(appPath string) error {
 	for _, style := range qtUnusedDialogStyles {
 		_ = os.RemoveAll(filepath.Join(dialogDir, style))
 	}
+	for _, rel := range qtUnusedMacBundlePaths {
+		if err := os.RemoveAll(filepath.Join(appPath, "Contents", filepath.FromSlash(rel))); err != nil {
+			return err
+		}
+	}
 	var removeDirs []string
 	err := filepath.WalkDir(appPath, func(p string, d os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
 		if d.IsDir() {
-			lower := strings.ToLower(d.Name())
-			if lower == "qtsvg.framework" || lower == "qtsvgwidgets.framework" || strings.HasSuffix(filepath.ToSlash(p), "/Resources/translations") {
+			if strings.HasSuffix(filepath.ToSlash(p), "/Resources/translations") {
 				removeDirs = append(removeDirs, p)
 				return filepath.SkipDir
 			}

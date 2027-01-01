@@ -27,6 +27,15 @@ var (
 		"Qt6QuickControls2UniversalStyleImpl.dll",
 		"Qt6QuickControls2WindowsStyleImpl.dll",
 	}
+	qtUnusedMacBundlePaths = []string{
+		"Frameworks/QtSvg.framework",
+		"Frameworks/QtSvgWidgets.framework",
+		"Frameworks/QtQmlLocalStorage.framework",
+		"Frameworks/QtSql.framework",
+		"PlugIns/quick/libqmllocalstorageplugin.dylib",
+		"PlugIns/sqldrivers",
+		"Resources/qml/QtQuick/LocalStorage",
+	}
 
 	qtFFmpegPattern = regexp.MustCompile(`(?i)^(lib)?(ffmpeg|avcodec|avformat|avutil|swresample|swscale).*|ffmpegmediaplugin`)
 	qtSVGPattern    = regexp.MustCompile(`(?i)^(lib)?(Qt6?Svg(Widgets)?|qsvg(icon)?)\.(dll|dylib|so(\.\d+)*)$|^(Qt6?Svg(Widgets)?)$`)

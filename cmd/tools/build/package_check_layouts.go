@@ -76,6 +76,10 @@ func linuxPackageLayout() packageLayout {
 }
 
 func macOSPackageLayout() packageLayout {
+	var guiAbsent []string
+	for _, rel := range qtUnusedMacBundlePaths {
+		guiAbsent = append(guiAbsent, "UtauTTS.app/Contents/"+rel)
+	}
 	return packageLayout{
 		name:         "macOS",
 		guiZip:       "UtauTTS-mac-arm64.zip",
@@ -90,7 +94,8 @@ func macOSPackageLayout() packageLayout {
 			"UtauTTS.app/Contents/Frameworks/libutautts_native.dylib",
 			"licenses/Qt/FFmpeg-OPTIONAL.txt",
 		},
-		check: checkMacOSAppBundle,
+		guiAbsent: guiAbsent,
+		check:     checkMacOSAppBundle,
 	}
 }
 
@@ -123,10 +128,6 @@ func checkMacOSAppBundle(t *packageCheck) error {
 	return filepath.WalkDir(filepath.Join(t.guiRoot, "UtauTTS.app", "Contents"), func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {
 			return err
-		}
-		lower := strings.ToLower(d.Name())
-		if lower == "qtsvg.framework" || lower == "qtsvgwidgets.framework" {
-			return fmt.Errorf("macOS app bundle contains an unused Qt SVG framework: %s", p)
 		}
 		if d.Name() == "translations" && filepath.Base(filepath.Dir(p)) == "Resources" {
 			return fmt.Errorf("macOS app bundle contains Qt standard translations: %s", p)
