@@ -194,7 +194,10 @@ void Backend::installVoicebankArchives(const QVariantList &archives) {
     auto completed = std::make_shared<std::function<void(const QVariantMap &)>>(
         [this, paths, installed](const QVariantMap &result) {
             setBusy(false);
-            if (platformIsAndroid()) {
+            if (platformIsWeb()) {
+                for (const QString &path : paths)
+                    platformRemoveFile(path);
+            } else if (platformIsAndroid()) {
                 for (const QString &path : paths) {
                     if (QDir::fromNativeSeparators(path).contains(QStringLiteral("/cache/picked/"))) {
                         QFile::remove(path);
