@@ -14,12 +14,13 @@
 - [ボイスバンク（音源）](voicebank.md) - 音源の追加と同梱音源の利用条件
 
 ## 仕組みと開発者向け資料
-- [音声合成の仕組み](how-utautts-speaks.md) - 原音の選択、抑揚の予測、波形の接続、参照照合
+- [音声合成の仕組み](how-utautts-speaks.md) - 原音の選択、抑揚の予測、波形の接続、発音補正
 - [技術設計ガイド](technical-design.md) - システムの構成とデータ構造
 - [抑揚モデルの追加](models.md) - 学習済みモデルの置き方
 - [モデルの学習手順](model-training.md) - 独自の抑揚モデルの学習
 - [開発環境とビルド](building.md) - ソースコードからのビルドとテスト
-- [Qt WebAssembly版の構成](wasm-architecture.md) - Web版の非同期通信、仮想ファイルシステム、参照照合の推論
+- [Qt WebAssembly版の構成](wasm-architecture.md) - Web版の非同期通信、仮想ファイルシステム
 - [リリーステスト](release-testing.md) - 配布パッケージの作成と検査、更新互換性の確認
 - [第三者コードの出典](third-party-provenance.md) - 互換処理で参照した公開実装
-- [ライセンスの適用範囲](../LICENSE-SCOPE.md) - 成果物とライセンスの対応表
+- [謝辞](acknowledgments.md) - 利用・参照したプロジェクト、コーパス、論文
+- [ライセンスの適用範囲](../LICENSE-SCOPE.md) - 各コンポーネントとライセンスの対応

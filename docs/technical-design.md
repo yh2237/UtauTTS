@@ -2,7 +2,7 @@
 
 ## 1. 合成方式の概要
 
-UtauTTSはUTAUボイスバンクの原音の声質を保って文章を読み上げる音声合成システムです。日本語は `oto.ini` に基づく原音の選択・配置・時間伸縮と機械学習モデルによる韻律（ピッチ・音量）を組み合わせる連結型の波形合成で、英語・中国語・スペイン語・ポルトガル語は参照照合で読み上げます。
+UtauTTSはUTAUボイスバンクの原音の声質を保って文章を読み上げる音声合成システムです。`oto.ini` に基づく原音の選択・配置・時間伸縮と機械学習モデルによる韻律を組み合わせる連結型の波形合成で読み上げます。
 
 ---
 
@@ -18,9 +18,9 @@ GUI、CLI、HTTP Serverはどれも共通の `synth.Service` を通して処理�
           synth.Service
           ├── Language Frontends （読み・音素・モーラ分解）
           ├── g2p （数字・通貨・外来語・混在文字の前処理）
-          ├── Open JTalk          （アクセント句・単語・品詞特徴の抽出）
+          ├── Open JTalk          （日本語の読み、アクセント句・単語・品詞特徴の抽出）
           ├── Voicebank Resolver  （原音候補ラティスとViterbi経路探索）
-          ├── Prosody Model       （10msピッチ曲線・モーラ音量スケール予測）
+          ├── Prosody Model       （10msピッチ曲線の予測）
           └── Plan Builder        （中間表現 Plan の構築）
                 │
                 ▼
@@ -33,26 +33,15 @@ GUI、CLI、HTTP Serverはどれも共通の `synth.Service` を通して処理�
 
 ### 処理パイプライン
 
-1. 言語解析（Frontend）: テキストを読み・音素・モーラの列に変換します。日本語ではOpen JTalkのライブラリ（WebAssembly版はWasmモジュール）から言語特徴量を取得します。
-2. 発話設計（Prosody）: 抑揚モデル（TCN）で10msごとの相対ピッチ（cent）とモーラごとの音量倍率を予測します。
+1. 言語解析（Frontend）: テキストを読み・音素・モーラの列に変換します。日本語ではOpen JTalkのライブラリ（WebAssembly版はWasmモジュール）で読みと言語特徴量を求めます。
+2. 発話設計（Prosody）: 抑揚モデル（TCN）で10msごとの相対ピッチ（cent）を予測します。
 3. 原音選択（Lattice & Viterbi）: ボイスバンクから原音候補を集め、Target CostとConcatenation Costから最適な経路を決めます。同じWAV内で連続する原音には加点します。
 4. 計画生成（Plan Builder）: `oto.ini` の設定値と目標の長さを突き合わせて各原音の配置時刻を決めます。
 5. 波形描画（Render）: `utautts-world-phrase` で原音ごとのWORLD音響特徴量（F0・スペクトル包絡・非周期性指標）を時間軸に並べて補間し、まとめて再合成します。
 
-### 方式
+英語・中国語・スペイン語・ポルトガル語・韓国語ではフレーズの描画の途中でスペクトル包絡をその言語の発音に近づけます（[発音補正](how-utautts-speaks.md#9-発音補正)）。目標の包絡は `internal/acousticmodel` が計画の音素から予測し、`internal/spectralenvelope` が差を求めて掛けます。使えるレンダラーは `utautts-world-phrase` だけです。
 
-合成方式は波形合成と参照照合の2つで、上のパイプラインは波形合成のものです。
-
-参照照合は原音選択とPlanを使わず、`internal/refspeech` が参照TTS（Kokoro）で参照音声を生成し、音源の索引管理・フレーム照合・WORLD再合成を独立ライブラリ [UtauIDX](https://github.com/yh2237/UtauIDX) の `service` パッケージへ委譲します（[参照照合](how-utautts-speaks.md#9-参照照合)）。WORLDライブラリ自体は `internal/worldrender` 経由で波形合成と共通のものを使います。
-
-WORLDの解析設定は方式ごとに異なります。
-
-| 項目 | 波形合成（`utautts-world-phrase`） | 参照照合 |
-| :--- | :--- | :--- |
-| フレーム周期 | 10ms | 5ms |
-| F0 | 音源の`.frq`。なければHarvest | Harvest |
-| D4Cのしきい値 | 0 | 0.85 |
-| スペクトル包絡 | そのまま | 60次に符号化 |
+WORLDの解析はフレーム周期を10ms、D4Cのしきい値を0にします。F0は音源の `.frq` から読み、`.frq` がなければHarvestで求めます。
 
 ---
 
@@ -66,9 +55,9 @@ WORLDの解析設定は方式ごとに異なります。
 | 発話設計 | 文末の音調（疑問文の語尾上げなど）を付加 | `tts/japanese_boundary.go` | `boundary_tone` |
 | 発話設計 | 文脈（助詞・句末）に応じたモーラ長の補正 | `tts/japanese_duration.go` | `context_duration` |
 | 発話計画 | 句読点の種類に応じた休止長の調整 | `plan/pause_context.go` | `pause_context` |
-| 描画（本体） | 母音の伸ばしすぎの抑制（長音の音質を保つ） | `render/base/timing.go` | `stretch_adapt` |
-| 描画（本体） | 無声破裂音の直後の小さなピッチの上昇（Micro-prosody） | `render/world/microprosody.go` | `microprosody` |
-| 描画（WORLD）| 自然音声モデルに基づくモーラ内の音素長の調整 | `speechtiming`, `worldrender` | `timing_warp` |
+| 描画（WORLD） | 母音の伸ばしすぎの抑制（長音の音質を保つ） | `render/base/timing.go` | `stretch_adapt` |
+| 描画（WORLD） | 子音の前後の小さなピッチの動き（Micro-prosody） | `tts/japanese_microprosody.go` | `microprosody` |
+| 描画（WORLD） | 原音の強弱の変化に基づくモーラ内の時間配分の調整 | `speechtiming`, `worldrender` | `timing_warp` |
 
 ---
 
@@ -89,5 +78,4 @@ Planは読み取り専用として扱い、描画時に補正した結果は `Re
 - ボイスバンクの定義: メモリに保持します。
 - Open JTalkの辞書: ライブラリを同じプロセスに読み込み、辞書（約100MB）を読み込んだまま保持します。
 - WAVと音響特徴量: WAV（`internal/sourceaudio`）とWORLDの音響特徴量（`internal/worldrender`）をそれぞれ最大256MiBのLRUキャッシュに保持し、再解析の手間を減らします。
-- 参照索引: `UtauIDX/service` が音源ごとの索引（`.utsp`）をユーザーキャッシュ（`UtauTTS/reference-index`）に保存し、読み込んだ索引をメモリに保持します。構築は非同期の `JobManager` で管理し、ジョブの重複統合、段階別の進捗報告（`scan` → `analyze` → `classify` → `babble` → `encode` → `write`）、キャンセルに対応します。合成時に録音の一覧・サイズ・更新時刻が変わっていれば作り直し、バージョンや特徴量モデルが合わない索引や長期間使っていない `parts/`・`babble/` は整理処理で削除します。
-- 参照照合の環境変数: プール方式は `UTAUTTS_POOL_MODE`（`auto` / `raw` / `babble` / `merge`）、逆再生プールの有効化は `UTAUTTS_REVERSED_POOL`（既定は有効、`0`/`false`/`off`/`no` で無効）、使用する特徴量エンコーダは `UTAUTTS_ENCODERS` で上書きできます。
+- 発音補正の変換: 音源の声に合わせた変換をユーザーキャッシュ（`UtauTTS/voice-adaptation`）に保存し、録音のサイズ・更新時刻、`oto.ini`、UtauTTSのバージョンのどれかが変わると求め直します。

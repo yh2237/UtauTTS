@@ -45,16 +45,15 @@ WAV・TXT・LAB・合成計画（Plan JSON）・`report.json` を出力します
 | --- | --- |
 | Planの`phone_timings` | 発音単位ごとの目標時刻 |
 | unitの`speech_profile` | 固定部の元の値と提案値。安定区間・F0・音量・有声率・信頼度・採否の理由 |
-| unitの`speech_retime_applied` | CPU版WORLDの区間別伸縮を適用したか |
-| unitの`speech_join_applied` | CPU版WORLDの母音接続補修を適用したか |
+| unitの`speech_retime_applied` | WORLDの区間別伸縮を適用したか |
+| unitの`speech_join_applied` | WORLDの母音接続補修を適用したか |
 | unitの`effective_consonant_ms` | 伸縮後の固定部の位置 |
-| Planの`boundary_repair_decisions` | 接続補修の候補数と採否。補修前後の波形差分指標 |
 
 任意のリリース音は必須音の不足と区別します。語中の複雑な子音群や原音の発音誤りは一部しか検出できず、音声生成では代替候補を使うため、生成の成功と音の欠落は別に評価します。
 
 子音と接続の比較には `--corpus tools/evaluation/japanese-connection-v1.json` を指定します。同じ読みを使う6ケースで母音連続・破裂音・摩擦音・鼻音・長母音を確認でき、単独音・連続音など収録形式の違う音源で比較します。
 
-出力するPlan JSONには合成後の診断情報を含みます。区間別伸縮を適用しても指定したモーラ長は変えません。`boundary_repair_decisions` の指標は補修箇所の比較用で、自然さは試聴で評価します。
+出力するPlan JSONには合成後の診断情報を含みます。区間別伸縮を適用しても指定したモーラ長は変えません。
 
 ## 読み・長さ・ピッチを固定する
 
@@ -71,7 +70,7 @@ WAV・TXT・LAB・合成計画（Plan JSON）・`report.json` を出力します
 
 ## 目標F0と出力F0を比べる
 
-`--measure-pitch` を付けると `*.pitch.json` へWORLDの目標F0と出力音声の推定F0を保存します。音声時刻の0 msはWAVの先頭で、Plan時刻には先行発声の余白を差し引きます。推定には既存のピッチ検出器を使い、40 ms窓を10 msずつ動かします。
+`--measure-pitch` を付けると `*.pitch.json` へWORLDの目標F0と出力音声の推定F0を保存します。音声時刻の0 msはWAVの先頭、Plan時刻は先行発声の余白を差し引いた値です。推定には既存のピッチ検出器を使い、40 ms窓を10 msずつ動かします。
 
 推定対象は60–500 Hzで、`measured_hz` の0は無声または推定不能、`target_hz` はWORLDの有声・無声判定前の値です。誤差の集計は両方に有効な値があるフレームだけを使います。無声子音・短い母音・急な音高変化では推定が不安定になります。誤差と自然な発音は別に評価してください。計測時間はRTFに含めません。
 

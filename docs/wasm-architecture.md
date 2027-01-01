@@ -32,17 +32,6 @@ Main Thread (Qt / UI)               Web Worker (Go / DSP / Synthesis)
 
 ## 3. 状態管理と非同期の整合性
 
-- 発話IDと変更番号: 解析や合成の結果はUIの行番号ではなく、発話ごとのIDと変更番号に紐付けて管理します。続けて編集しても、古い合成結果で最新のUI状態が上書きされません。
+- 発話IDと変更番号: 解析や合成の結果はUIの行番号ではなく発話ごとのIDと変更番号に紐付けて管理します。続けて編集しても、古い合成結果で最新のUI状態が上書きされません。
 - ファイルの同期: Workerは呼び出し前後でファイルの更新番号を比較し、Worker内で書き出したWAVなどのファイルをメインスレッドのFSミラーへコピーします。これによりQtからファイルを同期的に読めます。
-
----
-
-## 4. 参照照合の推論
-
-参照照合の重い処理（KokoroとWavLM）はGoのWasmではなくONNX Runtime Webで動かします。
-
-- 推論用のWorkerはページ側で作成し、エンジンのWorkerとはMessagePortで接続します（エンジンのWorker内で推論を動かすと合成の途中で応答しなくなるため）。
-- エンジンは推論が必要なとき `{ok: false, need: [...]}` を返します。ページ側がONNXで計算し結果を `provideInference` で渡すと、エンジンが同じ呼び出しを再実行します（最大8回）。GoのWasmからはJavaScriptのPromiseを待てないため、この往復で処理します。
-- モデルは使う言語の分だけ初回利用時にダウンロードし、Cache Storage（`utautts-reference-v1`）に保存します。英語・スペイン語・ポルトガル語で約310MB、中国語で約210MBです。
-- 推論のスレッド数はcross-origin isolation（COOP/COEP）があるページで最大8、ないページで1です。
-- 作成した索引はCache Storage（`utautts-reference-index-v1`）に保存し、次に開いたときに復元します。
+- 発音補正: 音源ごとに求めた変換はCache Storage（`utautts-voice-adaptation-v1`）に保存し、次に開いたときに復元します。

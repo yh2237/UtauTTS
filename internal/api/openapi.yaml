@@ -59,7 +59,7 @@ paths:
     post:
       operationId: reloadVoicebanks
       summary: 音源ディレクトリを再走査
-      description: 実行中のRuntime要求の完了を待って自分の資源を再読込する。モデルのカタログは再探索しない。
+      description: 実行中のリクエストの完了を待って音源を再読込する。モデルのカタログは再探索しない。
       responses:
         '200': *voicebanksResponse
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -145,7 +145,7 @@ paths:
               additionalProperties: false
               required: [language, text]
               properties:
-                language: {type: string, description: 'ja・en・zh・es・pt'}
+                language: {type: string, description: 'ja・en・zh・es・pt・ko'}
                 text: {type: string, minLength: 1, x-default-maxLength: 500}
                 dictionary:
                   type: array
@@ -330,7 +330,7 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/SynthesisRequest'}
-          example: {reading: ア, apply_pitch: false}
+          example: {language: ja, voicebank_id: 足立レイver3.5.0, reading: ア, apply_pitch: false}
   responses:
     InvalidRequest:
       description: JSON・必須項目・範囲等の入力不正はinvalid_request。項目名はfield、期待する形式はexpectedに入る。資源不足は既存の400を維持してunavailable。
@@ -394,7 +394,7 @@ components:
         textか有効な読みが必須。readingが空でなければkanaより優先し、読みがあればtextより優先する。
         設定は直下の項目かsettingsで指定する。同じ設定が両方にあればsettingsを優先する。
         nullのスカラーはデコード済みの既定値を変えない。nullの配列・任意オブジェクトは未指定扱い。
-      required: [method, language, voicebank_id]
+      required: [language, voicebank_id]
       anyOf:
         - required: [text]
           properties: {text: {type: string, minLength: 1}}
@@ -406,15 +406,15 @@ components:
         text: {type: string, nullable: true, default: '', x-default-maxLength: 500}
         reading: {type: string, nullable: true, default: '', x-default-maxLength: 500}
         kana: {type: string, nullable: true, default: '', x-default-maxLength: 500, deprecated: true, description: readingの互換名。readingが空の場合に使う。}
-        language: {type: string, description: 'ja・en・zh・es・pt。省略できない。'}
-        method: {type: string, enum: [waveform-synthesis, reference-matching], description: 合成の方式。省略できない。}
+        language: {type: string, description: 'ja・en・zh・es・pt・ko。省略できない。'}
+        method: {type: string, nullable: true, default: '', description: 合成の方式。空かwaveform-synthesisだけを受け付ける。}
         renderer: {type: string, nullable: true, default: '', description: 'レンダラーID（worldまたはclassic）。空ならworld。'}
         resampler: {type: string, nullable: true, default: '', description: 'classicレンダラーで使うresamplers配下のリサンプラーID。空なら最初に見つかったもの。'}
         wavtool: {type: string, nullable: true, default: '', description: 'classicレンダラーで使うWavtool（convergence・simpleまたはwavtools配下のID）。空ならconvergence。'}
-        flags: {type: string, nullable: true, default: '', description: 'UTAU互換のフラグ文字列（例: g-5B20Mt+15）。英字・数字・+・-・.だけを使え、空白は詰める。波形合成（waveform-synthesis）でだけ効く。'}
-        phonemizer: {type: string, nullable: true, default: '', description: 'ja-kana・en-arpasing・en-delta・en-vccv・en-cv・zh-cvvc・es-syllable・pt-syllable。空なら自動選択。'}
+        flags: {type: string, nullable: true, default: '', description: 'UTAU互換のフラグ文字列（例: g-5B20Mt+15）。英字・数字・+・-・.だけを使え、空白は詰める。'}
+        phonemizer: {type: string, nullable: true, default: '', description: 'ja-kana・ja-approx・en-arpasing・en-delta・en-vccv・en-cv・en-approx・zh-cvvc・zh-approx・es-syllable・es-approx・pt-syllable・pt-approx・ko-syllable・ko-approx。空か auto なら自動選択。'}
         voicebank_id: {type: string, description: 登録音源のID。省略できない。}
-        model_id: {type: string, nullable: true, default: '', description: 抑揚モデルID。空またはnoneなら使わない。同梱から外したIDはエラー。}
+        model_id: {type: string, nullable: true, default: '', description: 抑揚モデルID。noneなら抑揚を付けない。空なら日本語では抑揚モデルを使わず、ほかの言語では内蔵のモデルを使う。同梱から外したIDはエラー。}
         model_path: {type: string, nullable: true, default: '', description: ローカルモデルパスの互換入力。model_idより優先する。}
         tone: {type: string, nullable: true, default: '', description: '読み上げの基準の音程（例: C4）。空なら音源の録音の高さで読み上げ、原音はC4として選ぶ。'}
         color: {type: string, nullable: true, default: ''}
@@ -439,28 +439,8 @@ components:
           type: array
           nullable: true
           x-default-maxItems: 500
-          items: {type: number, minimum: 0, maximum: 1000}
-        phone_weights:
-          type: array
-          nullable: true
-          x-default-maxItems: 500
-          description: モーラ内の音素時間比。休止を含むモーラ番号の配列で、各要素はそのモーラの音素数と同じ長さ。
-          items:
-            type: array
-            nullable: true
-            items: {type: number, minimum: 0}
-        consonant_ms:
-          type: array
-          nullable: true
-          x-default-maxItems: 500
-          description: モーラごとの子音長。休止は0。
-          items: {type: number, minimum: 0, maximum: 1000}
-        vowel_ms:
-          type: array
-          nullable: true
-          x-default-maxItems: 500
-          description: モーラごとの母音長。休止は0。
-          items: {type: number, minimum: 0, maximum: 1000}
+          description: 休止を含む全モーラの長さ（ミリ秒）。モーラは1000まで、休止は3000まで。
+          items: {type: number, minimum: 0, maximum: 3000}
         unit_overrides:
           type: array
           nullable: true
@@ -471,7 +451,7 @@ components:
           $ref: '#/components/schemas/PitchCurve'
         alias_policy: {type: string, nullable: true, default: '', description: '空またはauto・vcv-prefer・cvvc-prefer・cv-only。旧cvvc-enhancedはcvvc-preferとして扱う。'}
         leading_preutterance_ms: {type: number, nullable: true, default: 0, minimum: 0, maximum: 300, description: ゼロならoto.iniから決定}
-        release_ms: {type: number, nullable: true, default: 0, minimum: 0, maximum: 1000, description: release_setがtrueのときだけ使う。未指定時の合成リリースは20 ms。}
+        release_ms: {type: number, nullable: true, default: 0, minimum: 0, maximum: 1000, description: '原音1つのリリース長。0以外の値はrelease_setがなくても適用し、省略またはrelease_setがfalseの0は未指定として20 msにする。release_setがtrueなら明示的な0も適用する。'}
         release_set: {type: boolean, nullable: true, default: false, description: trueならrelease_msの明示ゼロも適用}
         context_duration_strength: {type: number, nullable: true, default: 1, minimum: 0, maximum: 8, description: 互換入力。ゼロは合成時の既定値1。}
         boundary_tone_strength: {type: number, nullable: true, default: 1, minimum: 0, maximum: 8, description: 互換入力。ゼロは合成時の既定値1。}
@@ -528,7 +508,7 @@ components:
     UnitOverride:
       type: object
       additionalProperties: false
-      description: 原音単位の編集。positionがあればモーラの番号とroleで原音を指し、合う原音がなければ使わない。なければunit_indexを合成計画の原音の番号として読み、範囲・重複を合成時に検証する。
+      description: 原音単位の編集。positionがあればモーラの番号とroleで原音を指し、合う原音がなければ使わない。なければunit_indexを合成計画の原音の番号として読み、範囲・重複を合成時に検証する。モーラのenergy_factor・resampler_volume・pan・flagsは、同じモーラの遷移と語末にも使い、遷移や語末への指定があればそちらを使う。
       properties:
         unit_index: {type: integer, nullable: true, minimum: 0, default: 0}
         position: {type: integer, nullable: true, minimum: 0, description: モーラの番号（休止を含めて0から）。}
@@ -608,7 +588,7 @@ components:
         diagnostics:
           type: array
           items: {$ref: '#/components/schemas/Diagnostic'}
-        logs: {type: array, nullable: true, items: {type: string}, description: 索引の作成など時間のかかる処理の途中経過。}
+        logs: {type: array, nullable: true, items: {type: string}, description: 発音補正の準備など時間のかかる処理の途中経過。}
     Diagnostic:
       type: object
       required: [message]

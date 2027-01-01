@@ -1,59 +1,76 @@
 # 抑揚モデルのライセンス
 
-同梱モデルの出典とライセンス通知です。利用条件の原文は各配布元の規約に従います。UtauTTS全体のライセンスは [ライセンスの適用範囲](../LICENSE-SCOPE.md) を参照してください。
+同梱モデルの出典とライセンス通知です。同梱モデルの重みはいずれもMIT Licenseで配布し、学習に使った音声・台本・整列結果・教師モデルと、整列に使った辞書は再配布しません。学習元コーパスの利用条件は各配布元の規約に従います。UtauTTS全体のライセンスは [ライセンスの適用範囲](../LICENSE-SCOPE.md)、学習手順は [モデルの学習](https://github.com/yh2237/UtauTTS/blob/main/docs/model-training.md) を参照してください。
 
 ## 同梱モデル
 
 | 言語 | 既定モデル |
 | --- | --- |
 | 日本語 | `frame-intonation-tcn-v12` |
-| 英語 | `reference/`（Kokoro-82M） |
-| 中国語 | `reference/kokoro-zh/`（Kokoro-82M-v1.1-zh） |
-| スペイン語・ポルトガル語 | `reference/`（Kokoro-82M） |
+| 英語 | `english-prosody-v6`、`english-acoustic-v1` |
+| 中国語 | `chinese-prosody-v1`、`chinese-acoustic-v1` |
+| スペイン語 | `spanish-prosody-v1`、`spanish-acoustic-v1` |
+| ポルトガル語 | `portuguese-prosody-v1`、`portuguese-acoustic-v1` |
+| 韓国語 | `korean-prosody-v1`、`korean-acoustic-v1` |
 
-日本語の抑揚モデルはモーラ長を予測せず、指定した基準値と言語別の時間規則（「ん」0.9倍、「ー」1.2倍など）で決めます。英語・中国語・スペイン語・ポルトガル語の参照照合では、モーラ長と抑揚をKokoroの読みから決めます。学習と評価の手順は [モデルの学習](../docs/model-training.md) を参照してください。
+各モデルのライセンスと通知ファイルの参照先は、JSONまたはsafetensorsのメタデータ（`license`、`license_notices`）に記録しています。
 
-## Frame Intonation TCN v12（既定）
+## Frame Intonation TCN v12（日本語）
 
-`frame-intonation-tcn-v12` は、[Irodori-TTS](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small)（MIT）にBASIC5000とUtauTTS用の日常文を読ませた音声と、各種コーパスの音声からF0ヘッドを学習したモデルです。教師F0はオクターブ誤推定を前後の値に合わせて折り返し、音量の小さいフレームを除いて作成しています。
+`frame-intonation-tcn-v12` は、[Irodori-TTS](https://huggingface.co/Aratako/Irodori-TTS-v4.1-Small)（MIT）にBASIC5000とUtauTTS用の日常文を読ませた音声と、各種コーパスの音声からF0ヘッドを学習したモデルです。
 
-アクセント特徴とモーラの予測には、[つくよみちゃんコーパス Vol.1 声優統計コーパス（JVSコーパス準拠）](https://tyc.rei-yumesaki.net/material/corpus/)（CV.夢前黎）と [みんなで作るJSUTコーパスbasic5000](https://tyc.rei-yumesaki.net/material/minnade-jsut/) のBASIC5000_0001-0600で学習した基準モデル（v10）を使います（基準モデルはモデルJSONに埋め込み済み）。
+アクセント特徴とモーラの予測には、[つくよみちゃんコーパス Vol.1 声優統計コーパス（JVSコーパス準拠）](https://tyc.rei-yumesaki.net/material/corpus/)（CV.夢前黎）と [みんなで作るJSUTコーパスbasic5000](https://tyc.rei-yumesaki.net/material/minnade-jsut/) のBASIC5000_0001-0600で学習した基準モデル（v10、モデルJSONに埋め込み済み）を使います。
 
-v10の曲線は混ぜず、F0ヘッドの曲線のみを自然の振れ幅で使い、全体を50セント下げます。エネルギーヘッドでモーラの音量も0.75〜1.3倍に調整します。
-
-- 相対ピッチ（抑揚）と音量を学習しており、話者の声質は意図的に再現しません
-- 重みはMIT Licenseで配布します。教師の音声・台本・音声合成モデルは再配布しません
+- 相対ピッチ（抑揚）を学習しており、話者の声質を意図的に再現するものではありません。学習の補助に使った、スペクトル包絡と音量を予測する重みは含みません
+- 子音の長さ、音素ごとの音量、子音の前後の音高の動きの表も、これらのコーパスから測った値に合わせて作成しました
 - 通知: [licenses/TSUKUYOMI-CORPUS.txt](../licenses/TSUKUYOMI-CORPUS.txt)、[licenses/MINNADE-JSUT-CORPUS.txt](../licenses/MINNADE-JSUT-CORPUS.txt)、[licenses/MFA-Japanese-NOTICE.txt](../licenses/MFA-Japanese-NOTICE.txt)、[licenses/IRODORI-TEACHER-NOTICE.txt](../licenses/IRODORI-TEACHER-NOTICE.txt)
 
-## English Reference Models（英語）
+## English Prosody v6（英語）
 
-英語は `reference/` のKokoro-82M（声は `af_heart`）で文を読み、WavLM base+の特徴量で音源の録音から近いフレームを選んで合成します。仕組みは [音声合成の仕組み](../docs/how-utautts-speaks.md#9-参照照合) を参照してください。Kokoroの音声自体は出力に使いません。
+`english-prosody-v6` は、[LibriTTS-R](https://www.openslr.org/141/)（CC BY 4.0）と [The LJ Speech Dataset](https://keithito.com/LJ-Speech-Dataset/)（パブリックドメイン）の音声から測った相対ピッチ、音素の長さ、休止の長さを学習したモデルです。
 
-- Kokoro-82Mとmisakiの英語辞書はApache License 2.0、WavLM base+（`microsoft/wavlm-base-plus`）はMIT Licenseです。Kokoro-82Mは配布元から変更せずに同梱し、misakiの英語辞書はgzipで圧縮して実行ファイルに埋め込みます。WavLM base+は使わない7層目以降を除いて同梱します
-- 通知: [licenses/REFERENCE-MODELS.txt](../licenses/REFERENCE-MODELS.txt)、ライセンス本文: [licenses/APACHE-2.0.txt](../licenses/APACHE-2.0.txt)、[licenses/WAVLM-MIT.txt](../licenses/WAVLM-MIT.txt)
-- 取得: リポジトリでは `go run ./cmd/tools/build models` でバージョンとSHA-256を固定して取得します。WavLMは配布元にsafetensorsがないため、取得時に変換して7層目以降を除きます
+- 相対ピッチ（抑揚）と長さを学習しており、話者の声質を意図的に再現するものではありません
+- 音素ごとの音量の表はLibriTTS-Rから測った値に合わせて作成しました
+- 通知: [licenses/ENGLISH-PROSODY-NOTICE.txt](../licenses/ENGLISH-PROSODY-NOTICE.txt)
 
-## Chinese Reference Model（中国語）
+## English Acoustic v1（英語）
 
-中国語の参照には `reference/kokoro-zh/` のKokoro-82M-v1.1-zh（声は `zf_001`）を使います。英語と同じく音源のフレームから合成し、漢字はピンインに変換して声母と韻母を注音符号にしたうえで参照TTSへ渡します。Kokoroの音声自体は出力に使いません。
+`english-acoustic-v1` は英語の発音補正に使う音響モデルで、音素とその時刻からスペクトル包絡を予測するネットワークと、音源の包絡を変換するネットワークの2つからなります。
 
-- Kokoro-82M-v1.1-zhはApache License 2.0です。配布元から変更せずに同梱します
-- 通知: [licenses/CHINESE-REFERENCE-MODEL.txt](../licenses/CHINESE-REFERENCE-MODEL.txt)、ライセンス本文: [licenses/APACHE-2.0.txt](../licenses/APACHE-2.0.txt)
-- 取得: 英語と同じ `go run ./cmd/tools/build models` でバージョンとSHA-256を固定して取得します
+- 予測ネットワークはKokoro-82M（声は `af_heart`）にLibriTTS-RとThe LJ Speech Datasetの台本を読ませた音声から測った包絡で学習しました
+- 変換ネットワークはLibriTTS-Rの246人の音声から測った包絡で学習し、フレームの対応付けにはWavLM base+の特徴量を使いました
+- 通知: [licenses/ENGLISH-ACOUSTIC-MODEL-NOTICE.txt](../licenses/ENGLISH-ACOUSTIC-MODEL-NOTICE.txt)
 
-## Spanish and Portuguese Reference Voices（スペイン語・ポルトガル語）
+## Chinese Prosody v1、Chinese Acoustic v1（中国語）
 
-スペイン語・ポルトガル語は英語と同じKokoro-82Mのモデルを、声 `ef_dora`・`pf_dora`（`reference/ef_dora.pt`、`pf_dora.pt`）で使います。綴りから規則で音素記号に変換します。ライセンスと通知は英語と同じです。
+`chinese-prosody-v1` は相対ピッチ、音素の長さ、休止の長さを、`chinese-acoustic-v1` はスペクトル包絡を、どちらも [AISHELL-3](https://www.openslr.org/93/)（Apache License 2.0）の音声から学習したモデルです。
 
-## Speech Timing Target v1（日本語の時間伸縮）
+- `chinese-acoustic-v1` は `english-acoustic-v1` の重みから追加学習しました
+- 音素ごとの音量の表もAISHELL-3から測った値に合わせて作成しました
+- 通知: [licenses/CHINESE-PROSODY-NOTICE.txt](../licenses/CHINESE-PROSODY-NOTICE.txt)
 
-`speech-timing-target-v1` は、`utautts-world-phrase` の日本語出力をモーラ内だけ時間伸縮するための目標モデルです（`internal/speechtiming/speech-timing-target-v1.safetensors`、実行ファイルに埋め込み）。v12の基準モデル（v10）と同じ [つくよみちゃんコーパス Vol.1 声優統計コーパス（JVSコーパス準拠）](https://tyc.rei-yumesaki.net/material/corpus/)（CV.夢前黎）と [みんなで作るJSUTコーパスbasic5000](https://tyc.rei-yumesaki.net/material/minnade-jsut/) のBASIC5000_0001-0600をMontreal Forced Aligner（`japanese_mfa`）で整列して学習しました。
+## Spanish Prosody v1、Spanish Acoustic v1（スペイン語）
 
-- 発話ごとに正規化した包絡の動き（音の移り方の時間配分）だけを合成に使い、予測した包絡そのものや話者の声質は出力に含めません
-- 重みはMIT Licenseで配布します。学習元コーパスの利用条件は配布元が公開する原文に従います。UtauTTSはコーパスの音声・台本とMFA整列モデルを再配布しません
-- 通知: [licenses/TSUKUYOMI-CORPUS.txt](../licenses/TSUKUYOMI-CORPUS.txt)、[licenses/MINNADE-JSUT-CORPUS.txt](../licenses/MINNADE-JSUT-CORPUS.txt)、[licenses/MFA-Japanese-NOTICE.txt](../licenses/MFA-Japanese-NOTICE.txt)
-- 学習: `cmd/tools/training/train-speech-timing`（gograd、[手順](../docs/model-training.md)）。同梱のv1は同じ特徴量・構成のPyTorch版で学習しており、Go版で特徴量が一致し検証誤差が同等になることを確認しています。学習条件と検証誤差はsafetensorsの `__metadata__` に記録しています
+`spanish-prosody-v1` は相対ピッチ、音素の長さ、休止の長さを、`spanish-acoustic-v1` はスペクトル包絡を、どちらも [CML-TTS](https://www.openslr.org/146/) のスペイン語（CC BY 4.0）の音声から学習したモデルです。
 
-## モデルの記録
+- `spanish-acoustic-v1` は `english-acoustic-v1` の重みから追加学習しました
+- 音素ごとの音量の表もCML-TTSから測った値に合わせて作成しました
+- 通知: [licenses/SPANISH-PROSODY-NOTICE.txt](../licenses/SPANISH-PROSODY-NOTICE.txt)
 
-モデルJSONの `id`、`display_name`、`license`、`license_notices`、`provenance`、`training`、`metrics` に、学習元コーパス、ライセンス、学習条件、評価指標を記録します。`license_notices` には使用した各データの通知を列挙し、配布物にはモデルJSONと通知を含めます。
+## Portuguese Prosody v1、Portuguese Acoustic v1（ポルトガル語）
+
+`portuguese-prosody-v1` は相対ピッチ、音素の長さ、休止の長さを、`portuguese-acoustic-v1` はスペクトル包絡を学習したモデルです。両モデルに [CML-TTS](https://www.openslr.org/146/) のポルトガル語と [TTS-Portuguese Corpus](https://github.com/Edresson/TTS-Portuguese-Corpus)、抑揚モデルには [FLEURS](https://huggingface.co/datasets/google/fleurs) のブラジルポルトガル語の音声も使っています（いずれもCC BY 4.0）。
+
+- `portuguese-acoustic-v1` は `english-acoustic-v1` の重みから追加学習しました
+- 音素ごとの音量の表はCML-TTSとTTS-Portuguese Corpusから測った値に合わせて作成しました
+- 強勢のある e・o の広狭を判定する表は、Montreal Forced Aligner のポルトガル語（ブラジル）辞書（CC BY 4.0）と同じ音声から作成しました
+- 通知: [licenses/PORTUGUESE-PROSODY-NOTICE.txt](../licenses/PORTUGUESE-PROSODY-NOTICE.txt)
+
+## Korean Prosody v1、Korean Acoustic v1（韓国語）
+
+`korean-prosody-v1` は相対ピッチ、音素の長さ、休止の長さを、`korean-acoustic-v1` はスペクトル包絡を、どちらも [Zeroth-Korean](https://www.openslr.org/40/) と [FLEURS](https://huggingface.co/datasets/google/fleurs) の韓国語（いずれもCC BY 4.0）の音声から学習したモデルです。
+
+- `korean-acoustic-v1` は `english-acoustic-v1` の重みから追加学習しました
+- 音素ごとの音量の表も同じ音声から測った値に合わせて作成しました
+- 例外読みの表は手作業で作成し、同じ音声の発音に合わせて直しました
+- 通知: [licenses/KOREAN-PROSODY-NOTICE.txt](../licenses/KOREAN-PROSODY-NOTICE.txt)

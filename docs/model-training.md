@@ -1,12 +1,12 @@
 # モデルの学習
 
-抑揚モデルと時間伸縮モデルの学習手順です。学習とデータ処理のコマンドは `cmd/tools/training/` にあり、Goでの学習には `gograd` を使います。
+学習とデータ処理のコマンドは `cmd/tools/training/` にあり、Goでの学習には `gograd` を使います。
 
 モデルの配布ライセンスとデータの出典は [モデル一覧](../models/README.md) を参照してください。
 
 ---
 
-## 1. 日本語フレーム抑揚モデル（v12）
+## 日本語フレーム抑揚モデル（v12）
 
 日本語の標準モデル `frame-intonation-tcn-v12` のF0ヘッドはIrodori-TTSの音声と各種コーパスで学習しています。
 
@@ -19,13 +19,13 @@
      --dataset out/irodori-teacher/train-ird.jsonl `
      --alignments "out/mfa-align/alignments,out/irodori-teacher/alignments-ird" `
      --cache out/irodori-teacher/features-ird.gob `
-     --language ja --f0 --f0-teacher out/irodori-teacher/teacher-f0.jsonl `
+     --language ja --f0-teacher out/irodori-teacher/teacher-f0.jsonl `
      --valid 300 --steps 24000 --window 1000 --batch-size 8 `
      --f0-dilations "1 2 4 8 16 32 64 1 2 4 8 16 32 64" `
      --plan-augment `
      --out out/irodori-teacher/f0-v12.safetensors
    ```
-4. 学習した重みを既存の基準モデルと合わせてモデルJSONを出力します。
+4. 学習した重みを既存の基準モデルと合わせてモデルJSONを出力します。スペクトル包絡と音量を予測する重みは学習の補助にだけ使い、モデルJSONには含めません。
    ```powershell
    go run ./cmd/tools/training/package-f0-model `
      --weights out/irodori-teacher/f0-v12.safetensors `
@@ -40,9 +40,3 @@
 
 - `--plan-augment`: 学習用の発話を合成時と同じ一定のモーラ長（120ms±15、休止180ms）に並べ直し、F0目標をモーラごとに伸縮した複製を学習に加えます。同梱モデルの検証では、プラン時間でのF0相関が0.59から0.75に上がりました。
 - `--f0-dilations`: 受容野を広げて文全体の抑揚の流れを学習させます。
-
----
-
-## 2. 時間伸縮目標モデル（Speech Timing Target）
-
-モーラ内で子音と母音を自然に伸縮させる比を決めるモデルです。言語ごとに学習した重み（`.safetensors`）を実行ファイルに埋め込んで使います。

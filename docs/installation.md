@@ -1,6 +1,6 @@
 # インストールと起動
 
-[GitHub Releases](https://github.com/yh2237/UtauTTS/releases) から、環境と用途に合うZIPをダウンロードしてください。
+[GitHub Releases](https://github.com/yh2237/UtauTTS/releases) から環境と用途に合うZIPをダウンロードしてください。
 
 | パッケージ | 用途 |
 | :--- | :--- |
@@ -24,8 +24,6 @@
 
 ## macOS（Apple Silicon）
 
-署名と公証が済んでいないため、初回起動時にセキュリティ警告が出る場合があります。
-
 1. `UtauTTS-mac-arm64.zip` を展開します。
 2. ターミナルで展開先に移動し、隔離属性（quarantine）を外して起動します。
    ```bash
@@ -38,15 +36,7 @@
 
 ## Linux（x64）
 
-Linux版はGUI版・Server単体版ともglibc 2.38以降が必要です。GUI版にはさらにQt 6.8以降（Qt Quick, Qt Quick Controls, Qt Multimedia, Qt Widgets）と日本語フォントが必要です。
-
-Debian / Ubuntu系では次のコマンドで導入できます。
-```bash
-sudo apt-get update
-sudo apt-get install -y fontconfig fonts-noto-cjk \
-  qt6-base-dev qt6-declarative-dev qt6-multimedia-dev \
-  qml6-module-qtquick-controls qml6-module-qtmultimedia
-```
+Linux版はGUI版・Server単体版ともglibc 2.38以降が必要です。
 
 ZIPを展開したら、実行ファイルに実行権限を付けて起動します。
 ```bash
@@ -54,11 +44,17 @@ chmod +x utautts tools/*
 ./utautts
 ```
 
+ライブラリが足りないことがあります。次のコマンドで導入してください。
+```bash
+sudo apt-get update
+sudo apt-get install -y libopengl0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0
+```
+
 ---
 
 ## 更新
 
-更新にはアプリ内のアップデーターを使ってください。ZIPを手動で上書きしないでください。更新しても `voice/` と `config.ini` は残ります。
+デスクトップ版（Windows・macOS・Linux）の更新にはアプリ内のアップデーターを使ってください。ZIPを手動で上書きしないでください。更新しても `voice/` と `config.ini` は残ります。
 
 ---
 
@@ -89,4 +85,4 @@ xattr -rc "utautts-server" runtime
 ./utautts-server --voice-dir ./voice
 ```
 
-起動後、ブラウザで `http://127.0.0.1:8080/` を開くとWebコンソールが使えます。詳細は [UtauTTS Server](server.md) を参照してください。
+起動後のAPIの使い方は [UtauTTS Server](server.md) を参照してください。

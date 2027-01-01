@@ -8,7 +8,7 @@
 .\utautts-server.exe --voice-dir "voice" --port 8080
 ```
 
-起動後、ブラウザで `http://127.0.0.1:8080/` を開くとWebコンソールを使えます。
+起動後、`http://127.0.0.1:8080/api/...` でAPIを使えます。
 
 > サーバーはローカル専用です。`--host` に指定できるのは `localhost` とloopback IP（`127.0.0.1`、`::1` など）だけで、既定は `127.0.0.1` です。`localhost` を指定すると、DNSを使わずに `127.0.0.1` で待ち受けます。
 
@@ -34,8 +34,9 @@
 | `GET` | `/api/voicebanks` | 認識した音源の一覧 |
 | `POST` | `/api/voicebanks/reload` | 音源ディレクトリの再スキャン |
 | `GET` | `/api/models` | 使える抑揚モデルの一覧 |
+| `GET` | `/api/renderers` | レンダラーとリサンプラー・Wavtoolの一覧 |
 | `GET` | `/api/settings` | 合成設定の一覧（既定値と範囲） |
-| `POST` | `/api/analyze` | テキストの読みとモーラ |
+| `POST` | `/api/analyze` | テキストの読みとモーラ（`language` 指定が必要） |
 | `POST` | `/api/synthesize/audio` | 1発話の合成音声（WAV、`audio/wav`） |
 | `POST` | `/api/synthesize/label` | 1発話の音素境界ラベル（`.lab`、テキスト） |
 | `POST` | `/api/synthesize/report` | 1発話の合成結果と診断の詳細（JSON） |
@@ -45,8 +46,6 @@
 | `POST` | `/api/synthesize/batch` | 複数発話の一括合成（ZIP） |
 | `GET` | `/api/openapi.yaml` | OpenAPI 3.0 仕様書（YAML） |
 
-`POST /api/analyze` には `language` を指定します。
-
 ---
 
 ## 共通の入力制限とエラー
@@ -54,10 +53,8 @@
 - JSON本文は1 MiBまでで、単一のJSONオブジェクトを指定します。未知のJSONフィールドは400で拒否します。
 - 1発話の `text` と有効な読み（`reading`、なければ `kana`）はそれぞれ500文字までです。
 - `manual_pitch.points` は最大1000個、`mora_durations_ms` は最大500要素です。
-- `mora_durations_ms` は休止を含む全モーラ数と同じ要素数を指定します（各値は0〜1000ミリ秒）。参照照合では休止を飛ばすと値が別のモーラへずれるため、要素数が合わないリクエストはエラーになります。波形合成では部分配列も使えます。
+- `mora_durations_ms` は休止を含む全モーラ番号の配列です（モーラは0〜1000ミリ秒、休止は0〜3000ミリ秒）。先頭からの一部だけも指定できます。
 - `manual_pitch.points[].position` は休止を含む全モーラ番号で、休止の位置は指定できません。
-- `phone_weights` は休止を含む全モーラ番号の配列です。各要素はそのモーラの音素数と同じ長さの非負の比で、参照照合ではモーラ内の音素の長さ配分に使います。休止は空配列にします。
-- `consonant_ms` と `vowel_ms` は休止を含む全モーラ数と同じ長さの配列です。子音だけまたは母音だけのモーラでは片方だけを指定できます。休止は0にします。
 - batchは最大16発話、非圧縮WAVの合計は256 MiBまでです。
 - 同時に実行する合成と読み解析は既定で4件まで、batchのリクエストはさらに2件までです（起動オプションで変更可）。空きを待つ順番は保証しません。
 
@@ -107,7 +104,6 @@ CLIの `--json` が返す `error.code` とはコード名が異なります。�
 {
   "text": "こんにちは、今日はいい天気です。",
   "language": "ja",
-  "method": "waveform-synthesis",
   "voicebank_id": "足立レイver3.5.0",
   "model_id": "frame-intonation-tcn-v12",
   "intonation_strength": 4.0,
@@ -120,13 +116,15 @@ CLIの `--json` が返す `error.code` とはコード名が異なります。�
 ### 主なパラメータ
 - `text` (string): 読み上げる文章（`reading` がなければ必須）。
 - `reading` (string): 読み（かな、ARPAbet、Pinyin）を直接指定する場合に使用。
-- `language` (string): 言語（`ja`、`en`、`zh`、`es`、`pt`）。必須。
-- `method` (string): 合成方式（`waveform-synthesis` または `reference-matching`）。必須。
+- `language` (string): 言語（`ja`、`en`、`zh`、`es`、`pt`、`ko`）。必須。
+- `method` (string): 合成方式（`waveform-synthesis` のみ）。
 - `voicebank_id` (string): 音源ID。必須。
 - `model_id` (string): 抑揚モデルID。
 - `intonation_strength` (number): 抑揚の強さ（0〜8、既定値 `4.0`）。
 - `mora_duration_ms` (number): 基本モーラ長（既定値 `120`）。
-- `pause_duration_ms` (number): 句読点などの休止長（既定値 `180`）。
+- `pause_duration_ms` (number): 句読点などの休止長（既定値 `180`。`0` で休止なし）。
+- `release_ms` (number): 原音1つのリリース長（既定値 `20`）。`0` 以外の値は `release_set` がなくても適用し、`0` を明示するときは `release_set` を `true` にする。
+- `release_set` (boolean): `true` のとき `release_ms` の `0` も適用する。
 - `settings` (object): `/api/settings` の設定をIDで指定（例: `{"timing_warp": false}`）。無効な値は結果の `diagnostics` に返る。
 
 ### レスポンス
@@ -149,13 +147,13 @@ CLIの `--json` が返す `error.code` とはコード名が異なります。�
   "unit_count": 5,
   "phoneme_labels": "...",
   "diagnostics": [
-    {"severity": "warning", "code": "unknown_setting", "message": "..."}
+    {"severity": "warning", "code": "setting-ignored", "message": "..."}
   ],
   "logs": ["..."]
 }
 ```
 
-`diagnostics` には無効な設定や合成時の警告、`logs` には索引の作成など時間のかかる処理の途中経過が入ります。
+`diagnostics` には無効な設定や合成時の警告、`logs` には発音補正の準備など時間のかかる処理の途中経過が入ります。
 
 ---
 

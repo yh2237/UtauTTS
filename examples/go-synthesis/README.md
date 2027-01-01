@@ -1,6 +1,6 @@
 # 合成APIの開発用動作確認
 
-## 実行
+## 実行手順
 
 Go 1.27以上と、UtauTTSの音源・モデル・runtimeが必要です。
 
@@ -14,7 +14,7 @@ go run . -assets /path/to/UtauTTS -out speech.wav
 ```text
 UtauTTS/
   voice/       音源ディレクトリ
-  models/      韻律モデル
+  models/      モデルファイル
   runtime/
     utautts-world-engine.dll またはOS用の共有ライブラリ
     utautts-openjtalk-engine.dll またはOS用の共有ライブラリ

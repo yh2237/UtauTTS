@@ -9,12 +9,11 @@
 .\tools\utautts-cli.exe `
   --voicebank ".\voice\足立レイver3.5.0" `
   --text "あらゆる現実をすべて自分のほうへねじ曲げたのだ。" `
-  --method waveform-synthesis `
   --prosody frame-intonation-tcn-v12 `
   --out ".\out.wav"
 ```
 
-抑揚モデルを使わないときは `--prosody` を省略できます。
+日本語では `--prosody` を省略すると抑揚モデルを使いません。ほかの言語では省略すると同梱の抑揚モデルを使い、`--prosody none` を指定すると使いません。
 
 - `--out -` を指定すると、合成終了後にWAV全体を標準出力へ書き出します。完了メッセージは標準エラー出力に出ます。
 - テキストは `--text-file <path>`、読みは `--reading-file <path>` でファイルから読み込みます。どちらも `-` を指定すると標準入力から読み込みます。
@@ -27,7 +26,7 @@
 
 - `--text` は読み上げる文章、`--reading` は読み（かな、ARPAbet、Pinyin）を直接指定します。両方を指定すると `--reading` が優先され、`--text` は `--write-text` の出力にのみ使われます（標準エラー出力に警告が出ます）。
 - 本文と読みは500文字までです。HTTP APIと同じ上限で、超えると引数エラーになります。
-- `--request` は合成設定をJSONで受け取ります。`--text` などの発話設定とは併用できません。設定はJSON側のフィールドで指定します（`--prosody` なら `model_id`）。
+- `--request` は合成設定をJSONで受け取ります。`--text` などの発話設定とは併用できません。設定はJSON側のフィールドで指定します（`--prosody` なら `model_id`）。`release_ms` の省略時は20 msで、`0` を明示するときは `release_set` を `true` にします。
 
 ---
 
@@ -38,15 +37,15 @@
 | :--- | :--- | :--- |
 | `--voicebank <dir>` | (必須) | 音源のディレクトリ |
 | `--out <path>` | (必須) | 出力するWAVのパス（`-` で標準出力） |
-| `--method <id>` | (必須) | 合成方式（`waveform-synthesis` で波形合成、`reference-matching` で参照照合） |
+| `--method <id>` | `waveform-synthesis` | 合成方式（`waveform-synthesis` のみ） |
 | `--text <文字列>` | | 読み上げる文章 |
-| `--reading <読み>` | | 読み（かな、ARPAbet、Pinyin）を直接指定（`--kana` も可） |
+| `--reading <読み>` | | 読み（かな、ARPAbet、Pinyin）を直接指定 |
 | `--text-file <path>` | | 入力テキストファイル（`-` で標準入力） |
-| `--reading-file <path>` | | 入力する読みのファイル（`-` で標準入力。`--reading`・`--kana` と併用不可） |
+| `--reading-file <path>` | | 入力する読みのファイル（`-` で標準入力。`--reading` と併用不可） |
 | `--prosody <id>` | | 抑揚モデルID（例: `frame-intonation-tcn-v12`） |
-| `--language <id>` | `ja` | 言語（`ja`, `en`, `zh`, `es`, `pt`） |
+| `--language <id>` | `ja` | 言語（`ja`, `en`, `zh`, `es`, `pt`, `ko`） |
 | `--phonemizer <id>` | 自動 | 発音形式（`ja-kana`, `en-arpasing`, `zh-cvvc` など） |
-| `--tone <音高>` | | 基準音程（`C4` など）。音程ごとの原音がある音源では近い音程の原音を使う |
+| `--tone <音高>` | | 基準音程。省略するとCLASSICは `C4`、WORLDは原音の音高を使う。音程別の原音がある場合は指定に近い原音を選ぶ |
 | `--color <声色>` | | 音源の声色（`character.yaml` のサブバンク） |
 | `--dictionary <path>` | | ユーザー辞書（JSON） |
 | `--json` | `false` | 結果（読み、音声の長さ、合成単位の数など）やエラーをJSONで標準出力に出力 |
@@ -55,20 +54,32 @@
 | オプション | 既定値 | 説明 |
 | :--- | :--- | :--- |
 | `--mora-ms <ms>` | `120` | 基本モーラ長（ミリ秒、20〜1000） |
-| `--pause-ms <ms>` | `180` | 句読点の休止時間（ミリ秒、0〜3000） |
+| `--pause-ms <ms>` | `180` | 句読点の休止時間（ミリ秒、0〜3000。0で休止なし） |
 | `--leading-preutterance-ms <ms>` | `0` | 語頭の子音の先行長（ミリ秒、0〜300。0は `oto.ini` に従う） |
-| `--mora-durations <path>` | | 手動モーラ長JSON。参照照合では休止を含む全モーラ数と同じ要素数が必要（合わないとエラー）。波形合成では部分配列も指定できる |
+| `--mora-durations <path>` | | 手動モーラ長JSON。休止を含む全モーラ番号の配列で、先頭からの一部だけも指定できる |
 | `--manual-pitch <path>` | | 手動ピッチJSON。`points[].position` は休止を含む全モーラ番号で、休止位置は指定不可 |
-| `--phone-weights <path>` | | モーラ内の音素時間比JSON。休止を含む全モーラ番号の配列で、各要素にはそのモーラの音素数と同じ長さの比を指定する |
-| `--phone-lengths <path>` | | モーラごとの子音長・母音長JSON。`consonant_ms` と `vowel_ms` は休止を含む全モーラ数と同じ長さで、休止は0。片方だけ0にするとその側は参照の長さを保つ |
 | `--intonation-strength` | `4` | 自動抑揚の強さ（0〜8） |
 | `--apply-pitch` | `true` | ピッチ補正・抑揚曲線を波形に適用するか |
 | `--boundary-tone` | `true` | 文末音調（疑問文の語尾上げなど）の適用 |
 | `--microprosody` | `true` | 子音前後の微小ピッチ変動の再現（日本語WORLD合成時） |
-| `--timing-warp` | `true` | 日本語WORLD合成の時間を、学習した発話の動きに合わせてモーラ内で伸縮 |
-| `--alias-policy` | `auto` | 原音選択ポリシー（`auto`, `cvvc-enhanced`, `vcv-prefer` など） |
+| `--timing-warp` | `true` | WORLD合成で、原音の強弱の変化に合わせてモーラ内の時間を伸縮（日本語のみ） |
+| `--pronunciation-correction` | `true` | 声の響きを英語・中国語・スペイン語・ポルトガル語・韓国語の発音に近づける（レンダラーが `world` のとき） |
+| `--alias-policy` | `auto` | 原音選択ポリシー（`auto`, `vcv-prefer`, `cvvc-prefer`, `cv-only`。旧 `cvvc-enhanced` も可） |
 
 範囲のある値は設定画面と同じ基準で検証され、範囲外は引数エラーになります。
+
+### レンダラーと外部ツール
+| オプション | 既定値 | 説明 |
+| :--- | :--- | :--- |
+| `--renderer <id>` | `world` | `world` または `classic` |
+| `--resampler <id>` | 最初に見つかったもの | CLASSICで使うリサンプラー（`resamplers/` のIDまたは実行ファイル） |
+| `--wavtool <id>` | `convergence` | CLASSICで使うWavtool（`convergence`、`simple`、`wavtools/` のID） |
+| `--flags <文字列>` | なし | UTAU互換のフラグ |
+| `--release-ms <ms>` | `20` | 原音1つのリリース長（0〜1000。`0` でリリースなし） |
+| `--cvvc-transition-gain <値>` | 音源による | CVVCの接続音の音量（0〜1。CVVC優先時は0.35、それ以外は1） |
+| `--cvvc-pre-boundary-fade` | 無効 | CVVCの接続音を次の子音の前でフェードする |
+
+リサンプラーとWavtoolはCLASSICでのみ使います。ツールの探索結果は `--list resamplers` と `--list wavtools` で確認できます。
 
 ### 追加出力
 | オプション | 説明 |
@@ -91,7 +102,7 @@ utautts-cli --list models --json
 utautts-cli --doctor --voicebank "voice/足立レイver3.5.0" --prosody frame-intonation-tcn-v12
 ```
 
-`--list` には `voicebanks` または `models` を指定します。`--doctor` は確認した項目を1行ずつ出力し、最後に件数をまとめます。
+`--list` には `voicebanks`、`models`、`renderers`、`resamplers`、`wavtools` を指定します。`--doctor` は確認した項目を1行ずつ出力し、最後に件数をまとめます。
 
 ---
 
@@ -116,8 +127,6 @@ utautts-cli --voicebank "voice/足立レイver3.5.0" --request request.json --ou
 | `4` | リソース不足・初期化エラー（音源・抑揚モデル・Open JTalkが見つからない、初期化失敗） | `unavailable`, `initialization_error` |
 | `5` | 合成エラー（合成失敗・タイムアウト・中断） | `synthesis_error`, `deadline_exceeded`, `canceled` |
 | `6` | 出力エラー（WAV・計画JSON・USTX・サイドカーの書き込み失敗） | `output_error` |
-
-`--json` を指定したときは終了コードに加えて標準出力のJSONでも失敗を返します。
 
 ---
 
@@ -156,14 +165,14 @@ utautts-cli --voicebank "voice/足立レイver3.5.0" --request request.json --ou
 | `result.unit_count` | number | 合成単位の数 |
 | `result.phoneme_labels` | string | 音素ラベル（HTK形式） |
 | `result.diagnostics` | array | 無効な設定などの診断 |
-| `result.logs` | array | 途中経過（索引の作成など。ない場合は省略） |
+| `result.logs` | array | 途中経過（発音補正の準備など。ない場合は省略） |
 
 `--version` は `version`、`--list` は `catalog`、`--doctor` は `doctor` を `result` の代わりに返します。
 
 ```json
-{"ok": true, "version": {"name": "UtauTTS", "version": "v1.8.0"}}
+{"ok": true, "version": {"name": "UtauTTS", "version": "v1.9.0"}}
 {"ok": true, "catalog": {"kind": "models", "default_id": "none", "items": [], "problems": []}}
-{"ok": true, "doctor": {"version": "v1.8.0", "os": "windows", "arch": "amd64", "checks": []}}
+{"ok": true, "doctor": {"version": "v1.9.0", "os": "windows", "arch": "amd64", "checks": []}}
 ```
 
 ### 失敗時

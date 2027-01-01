@@ -1,6 +1,6 @@
 # UtauTTS
 
-UTAUボイスバンクの原音接続とフレーム選択に、学習ベースのイントネーション調整を用いたTTS
+UTAUボイスバンクの原音接続に、学習ベースのイントネーション調整を用いたTTS
 
 **まだベータ版みたいなもんなのでゴリゴリ仕様が変わります。**
 
@@ -11,7 +11,7 @@ UTAUボイスバンクの原音接続とフレーム選択に、学習ベース�
 
 ## インストール
 
-[GitHub Releases](https://github.com/yh2237/UtauTTS/releases) から、環境と用途に合うZIPをダウンロードしてください。
+[GitHub Releases](https://github.com/yh2237/UtauTTS/releases) から環境と用途に合うZIPをダウンロードしてください。
 
 | パッケージ | 内容 |
 | :--- | :--- |
@@ -36,11 +36,11 @@ GUI版には初期音源として「足立レイ ver3.5.0」を同梱してい�
 
 追加の音源は展開先フォルダ直下の `voice/` にフォルダごと置き、「ファイル」→「音源」→「音源を再読込」を実行してください。
 
-操作の詳細は [GUIの使い方](docs/gui.md)、合成設定は [カードごとの合成設定](docs/gui.md#カードごとの合成設定)、同梱モデルと学習元データは [抑揚モデルのライセンス](models/README.md) を参照してください。
+操作と合成設定の詳細は [GUIの使い方](docs/gui.md)、同梱モデルの出典とライセンスは [抑揚モデルのライセンス](models/README.md) を参照してください。
 
 ## Web版
 
-[Web版エディタ](https://utautts.yh.contact/editor/) からインストールせずにブラウザで使えます。初回はエンジンやモデルの読み込みに時間がかかります。
+[Web版エディタ](https://utautts.yh.contact/editor/) はインストール不要でブラウザから使えます。初回はエンジンとモデルの読み込みに時間がかかります。
 
 ## CLI & HTTP Server
 
@@ -51,7 +51,6 @@ GUI版の `tools/utautts-cli.exe`（Linux / macOSは `tools/utautts-cli`）を�
 .\tools\utautts-cli.exe `
   --voicebank ".\voice\足立レイver3.5.0" `
   --text "こんにちは、今日はいい天気です。" `
-  --method waveform-synthesis `
   --prosody frame-intonation-tcn-v12 `
   --out ".\out.wav"
 ```
@@ -63,7 +62,7 @@ GUI版の `tools/utautts-cli.exe`（Linux / macOSは `tools/utautts-cli`）を�
 .\utautts-server.exe
 ```
 
-起動後、ブラウザで `http://127.0.0.1:8080/` を開くとWebコンソールを使えます。全オプションは [コマンドライン](docs/cli.md)、API仕様は [UtauTTS Server](docs/server.md) を参照してください。
+詳細は [CLIリファレンス](docs/cli.md) と [UtauTTS Server](docs/server.md) を参照してください。
 
 ## トラブルシューティング
 
@@ -72,12 +71,8 @@ GUI版の `tools/utautts-cli.exe`（Linux / macOSは `tools/utautts-cli`）を�
 ## ドキュメント一覧
 
 機能の説明と開発者向けの資料は [ドキュメント一覧](docs/README.md) にあります。
-
-## 謝辞
-- [アアアアアアア（@a7_riri）](https://x.com/a7_riri)
-- [siyukatu（@siyukat）](https://x.com/siyukat)
-- [WhosThat（@WndertheTree）](https://x.com/WndertheTree)
+利用・参照しているプロジェクト、コーパス、論文などは [謝辞](docs/acknowledgments.md) にまとめています。
 
 ## ライセンス
 
-UtauTTSのソースコードは [MIT License](./LICENSE) です。同梱モデル、ボイスバンク、コーパス、OpenUtau / WORLD由来ファイル、Qtなどの第三者コンポーネントには個別のライセンスが適用されます。詳細は [ライセンスの適用範囲](./LICENSE-SCOPE.md)、[第三者通知](./THIRD_PARTY_NOTICES.txt)、`licenses/` と同梱文書を確認してください。
+UtauTTSのソースコードは [MIT License](./LICENSE)、Qt for WebAssemblyを組み込んだ [Web版](https://github.com/yh2237/UtauTTS/blob/main/THIRD_PARTY_NOTICES-WEB.txt) は [GPLv3](./licenses/Qt/GPL-3.0.txt)（GPL-3.0-only）で配布しています。同梱モデル、ボイスバンク、OpenUtau・WORLD由来ファイル、Qtなどの第三者コンポーネントには個別のライセンスが適用されます。詳細は [ライセンスの適用範囲](./LICENSE-SCOPE.md)、[第三者通知](./THIRD_PARTY_NOTICES.txt)、`licenses/` を確認してください。

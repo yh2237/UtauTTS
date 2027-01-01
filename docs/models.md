@@ -36,14 +36,12 @@
   },
   "base_model_data": { "...": "基準モデルのJSON" },
   "f0_head": "safetensorsをbase64にしたもの",
-  "use_energy": true,
   "base_blend": 0,
   "pitch_offset_cents": -50
 }
 ```
 
 - `base_model_data`: 基準モデルのJSONをそのまま埋め込みます（`base_model` に同じフォルダ内のJSONパスを書くこともできます）。
-- `f0_head`: F0（およびエネルギー）ヘッドを持つsafetensorsをBase64エンコードした文字列。
-- `use_energy`: エネルギーヘッドでモーラ音量を変えるか（未指定時は有効）。
+- `f0_head`: F0ヘッドを持つsafetensorsをBase64エンコードした文字列。
 - `base_blend`: 基準モデルの抑揚曲線を混ぜる重み（0〜1）。
 - `pitch_offset_cents`: F0ヘッドの曲線全体へ足す高さ（-1200〜1200セント）。
