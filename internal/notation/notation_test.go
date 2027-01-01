@@ -24,6 +24,8 @@ func TestParse(t *testing.T) {
 		{linguistics.PhonemizerEnglishVCCV, "ang", "ɑ ŋ 1/1"},
 		{linguistics.PhonemizerSpanish, "que", "k e̞ 0/1"},
 		{linguistics.PhonemizerPortuguese, "k6~", "k ɐ̃ 0/1"},
+		{linguistics.PhonemizerKorean, "- ggyeo", "^k͈ j ʌ 0/2"},
+		{linguistics.PhonemizerKorean, "eo ng", "ʌ ŋ 1/1"},
 	} {
 		units := notations[tc.phonemizer].Parse(tc.alias)
 		got := ""
@@ -44,7 +46,7 @@ func TestParse(t *testing.T) {
 }
 
 func TestNotationsUseKnownSounds(t *testing.T) {
-	for _, notation := range []*Notation{kana, arpabet, xsampa, vccv, pinyin, spanish, portuguese, italian, cyrillic} {
+	for _, notation := range []*Notation{kana, arpabet, xsampa, vccv, pinyin, spanish, portuguese, korean, italian, cyrillic} {
 		for symbol, readings := range notation.symbols {
 			if len(symbol) > longestSymbol {
 				t.Errorf("symbol %q is longer than %d bytes", symbol, longestSymbol)

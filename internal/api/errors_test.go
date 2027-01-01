@@ -25,7 +25,7 @@ func TestInputErrorsNameFieldAndExpected(t *testing.T) {
 		{"no text", `{"method":"waveform-synthesis","language":"ja","voicebank_id":"test"}`, "text", "text, reading, or kana with 1-500 characters"},
 		{"retired method", `{"method":"reference-matching","language":"ja","voicebank_id":"test","reading":"あ"}`, "method", `"waveform-synthesis"`},
 		{"unknown method", `{"method":"sing","language":"ja","voicebank_id":"test","reading":"あ"}`, "method", `"waveform-synthesis"`},
-		{"no language", `{"method":"waveform-synthesis","voicebank_id":"test","reading":"あ"}`, "language", "ja, en, zh, es, or pt"},
+		{"no language", `{"method":"waveform-synthesis","voicebank_id":"test","reading":"あ"}`, "language", "ja, en, zh, es, pt, or ko"},
 		{"no voicebank", `{"method":"waveform-synthesis","language":"ja","reading":"あ"}`, "voicebank_id", "a registered voicebank ID from GET /api/voicebanks"},
 		{"mora duration", `{` + base + `,"mora_duration_ms":1001}`, "mora_duration_ms", "0..1000"},
 		{"mora duration below minimum", `{` + base + `,"mora_duration_ms":10}`, "mora_duration_ms", "0..1000"},

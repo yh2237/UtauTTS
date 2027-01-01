@@ -29,7 +29,7 @@ func TestConsonantsHaveSoundClass(t *testing.T) {
 	for symbol := range chineseConsonantLevelDB {
 		check(linguistics.LanguageChinese, symbol)
 	}
-	for _, profile := range []syllableProfile{spanishProfile, portugueseProfile} {
+	for _, profile := range []syllableProfile{spanishProfile, portugueseProfile, koreanProfile} {
 		for symbol := range profile.levels.phoneDB {
 			if !phonetics.IsVowel(symbol) {
 				check(profile.language, symbol)

@@ -23,6 +23,7 @@ type syllableSpelling struct {
 	clusters           map[string][]string
 	joints             []string
 	starts, endings    []string
+	labialNasals       []string
 	pairs              bool
 }
 
@@ -123,6 +124,9 @@ func (b *syllableBuilder) build() {
 		vowel := b.phones[run].Symbol
 		if run == i {
 			b.vowel(previous, vowel, i)
+		} else if velar := run - 1; b.phones[velar].Symbol == "ŋ" && b.phones[velar].Role == "coda" {
+			b.coda(previous, i, run, false)
+			b.vowel("ŋ", vowel, run)
 		} else {
 			b.syllable(previous, vowel, i, run)
 		}
@@ -205,7 +209,7 @@ func (b *syllableBuilder) syllable(previous, vowel string, start, nucleus int) {
 		}
 		if b.available(names) || first+1 == len(symbols) {
 			b.approach(previous, first, start, onset)
-			b.add(onset, nucleus, nucleus, names...)
+			b.add(onset, nucleus, nucleus, append(names[:len(names):len(names)], b.starting(names)...)...)
 			return
 		}
 	}
@@ -220,8 +224,8 @@ func (b *syllableBuilder) approach(previous string, first, start, onset int) {
 }
 
 func (b *syllableBuilder) codaSymbols(consonant, next string) []string {
-	if strings.Contains("nŋ", consonant) && next != "" && strings.Contains("pbβmf", next) {
-		return []string{"m", "n"}
+	if b.labialNasals != nil && strings.Contains("nŋ", consonant) && next != "" && strings.Contains("pbβmf", next) {
+		return b.labialNasals
 	}
 	return b.consonants[consonant]
 }
@@ -237,8 +241,12 @@ func (b *syllableBuilder) starting(names []string) []string {
 func (b *syllableBuilder) linked(previous string, names []string) []string {
 	var result []string
 	for _, separator := range []string{" ", ""} {
-		for _, vowel := range b.vowels[previous] {
-			result = append(result, prefixed(vowel+separator, names)...)
+		left := b.vowels[previous]
+		if left == nil {
+			left = b.consonants[previous]
+		}
+		for _, symbol := range left {
+			result = append(result, prefixed(symbol+separator, names)...)
 		}
 	}
 	return result

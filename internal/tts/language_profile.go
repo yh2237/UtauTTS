@@ -35,6 +35,7 @@ var languageProfiles = map[string]languageProfile{
 	linguistics.LanguageChinese:    chineseProfile{defaultWaveformProfile{language: linguistics.LanguageChinese}},
 	linguistics.LanguageSpanish:    spanishProfile,
 	linguistics.LanguagePortuguese: portugueseProfile,
+	linguistics.LanguageKorean:     koreanProfile,
 }
 
 func languageProfileFor(language string) languageProfile {

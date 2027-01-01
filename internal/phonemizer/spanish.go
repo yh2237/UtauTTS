@@ -11,9 +11,10 @@ var spanishSpelling = &syllableSpelling{
 	front: map[string][]string{
 		"k": {"k", "qu"}, "ɡ": {"gu", "g"}, "ɣ": {"gu", "g"}, "θ": {"z", "c", "s"},
 	},
-	prevocalic: map[string][]string{"r": {"rr", "R", "r"}},
-	clusters:   map[string][]string{"ps": {"ps"}, "bs": {"ps", "bs"}, "βs": {"ps", "bs"}, "ðs": {"ds"}, "ds": {"ds"}, "ts": {"ds", "ts"}, "ɣs": {"ks"}},
-	joints:     []string{""},
-	starts:     []string{"- ", "-"},
-	endings:    []string{" -", "-", " R"},
+	prevocalic:   map[string][]string{"r": {"rr", "R", "r"}},
+	clusters:     map[string][]string{"ps": {"ps"}, "bs": {"ps", "bs"}, "βs": {"ps", "bs"}, "ðs": {"ds"}, "ds": {"ds"}, "ts": {"ds", "ts"}, "ɣs": {"ks"}},
+	joints:       []string{""},
+	starts:       []string{"- ", "-"},
+	endings:      []string{" -", "-", " R"},
+	labialNasals: []string{"m", "n"},
 }

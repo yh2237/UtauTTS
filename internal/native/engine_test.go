@@ -359,7 +359,7 @@ func TestEnginePredictProsodyUsesVoicebankEnglishDictionary(t *testing.T) {
 func TestEngineAnalysisAndProsodyReturnSameMorae(t *testing.T) {
 	engine := newTestEngine(t, Config{VoiceDir: t.TempDir()})
 	for language, text := range map[string]string{
-		"en": "Hello, world.", "zh": "你好，朋友。", "es": "Hola, amigo.", "pt": "Olá, amigo.",
+		"en": "Hello, world.", "zh": "你好，朋友。", "es": "Hola, amigo.", "pt": "Olá, amigo.", "ko": "안녕, 친구야.",
 	} {
 		request, _ := json.Marshal(map[string]any{"text": text, "language": language, "apply_pitch": false})
 		var results [2]struct {

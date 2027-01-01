@@ -69,6 +69,9 @@ var Languages = []Language{
 		Code: LanguagePortuguese, Phonemizers: []string{PhonemizerPortuguese}, Approximate: PhonemizerPortugueseApproximate,
 		Consonants: map[string]string{"ʧ": "tʃ", "ʤ": "dʒ"},
 	},
+	{
+		Code: LanguageKorean, Phonemizers: []string{PhonemizerKorean},
+	},
 }
 
 func FindLanguage(code string) Language {
@@ -112,7 +115,6 @@ func ConsonantSound(language, symbol string) string {
 	return symbol
 }
 
-// NormalizeLanguageは言語コードをja/en/zh/es/ptへ揃える。空は日本語。
 func NormalizeLanguage(language string) string {
 	value := strings.ToLower(strings.TrimSpace(language))
 	if value == "" {

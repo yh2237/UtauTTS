@@ -376,6 +376,15 @@ closed stressed vowels embedded in the binaries was derived from the Portuguese
 audio, texts, alignments and the dictionary are not bundled. See
 licenses/PORTUGUESE-PROSODY-NOTICE.txt.
 
+The korean-prosody-v1 and korean-acoustic-v1 weights
+(models/korean-prosody-v1.safetensors, models/korean-acoustic-v1.safetensors)
+and the Korean phone levels (embedded in the UtauTTS binaries) were trained on
+and fitted to values measured from Zeroth-Korean and FLEURS (both CC BY 4.0);
+the acoustic model started from the weights of english-acoustic-v1. The table of
+pronunciation exceptions embedded in the binaries was corrected with the same
+recordings. The audio, texts and alignments are not bundled. See
+licenses/KOREAN-PROSODY-NOTICE.txt.
+
 
 Material Symbols (icon font subset)
 ===================================

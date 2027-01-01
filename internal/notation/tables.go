@@ -15,6 +15,7 @@ var notations = map[string]*Notation{
 	linguistics.PhonemizerChinese:      pinyin,
 	linguistics.PhonemizerSpanish:      spanish,
 	linguistics.PhonemizerPortuguese:   portuguese,
+	linguistics.PhonemizerKorean:       korean,
 }
 
 const detectionSamples = 512
@@ -91,6 +92,14 @@ var portuguese = &Notation{
 a:a, 6:ɐ, e:e, E:ɛ, i:i, o:o, O:ɔ, u:u, 6~:ɐ~, e~:e~, i~:i~, o~:o~, u~:u~
 p:p, b:b, t:t, d:d, k:k, g:ɡ, tS:tʃ, dZ:dʒ, f:f, v:v, s:s, z:z, S:ʃ, Z:ʒ, R:h, m:m, n:n, N:ŋ, J:ɲ, l:l, L:ʎ, 4:ɾ, r:ɾ, j/y:j, w:w`),
 	starts: []string{"- ", "・ ", "-"}, ends: []string{" -", "-"}, separators: " ",
+}
+
+var korean = &Notation{
+	symbols: table(`
+a:a, ae/e:e̞, eo:ʌ, o:o, eu:ɯ, u:u, i:i, eui/ui:ɯ i, si:ɕ i, ssi:ɕ͈ i
+g:ɡ̊, d:d̥, b:b̥, j:dʑ, gg/kk:k͈, dd/tt:t͈, bb/pp:p͈, jj:tɕ͈, k/kh:kʰ, t:tʰ, p/ph:pʰ, ch:tɕʰ, s:s, sh:ɕ, ss:s͈, h:h
+K:k̚, T:t̚, P:p̚, m:m, n:n, ng:ŋ, l:l, r:ɾ, y:j, w:w, f:f, v:v, z:z`),
+	starts: []string{"- ", "-"}, ends: []string{" R", " -", "-"}, separators: " ",
 }
 
 var italian = &Notation{

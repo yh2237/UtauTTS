@@ -11,6 +11,7 @@ func TestPredictProsodyWaveform(t *testing.T) {
 		{Language: linguistics.LanguageEnglish, Phonemizer: linguistics.PhonemizerEnglishDelta, Reading: "HH AH0 L OW1"},
 		{Language: linguistics.LanguageSpanish, Reading: "ˈo.la"},
 		{Language: linguistics.LanguagePortuguese, Reading: "ˈɔ.læ"},
+		{Language: linguistics.LanguageKorean, Reading: "안녕"},
 	} {
 		preview, err := PredictProsody(cfg)
 		if err != nil {

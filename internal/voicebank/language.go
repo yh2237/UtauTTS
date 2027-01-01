@@ -25,6 +25,9 @@ func (b *Bank) suggestLanguage() (string, string) {
 	if strings.Contains(configured, "portuguese") {
 		return linguistics.LanguagePortuguese, linguistics.PhonemizerPortuguese
 	}
+	if strings.Contains(configured, "korean") {
+		return linguistics.LanguageKorean, linguistics.PhonemizerKorean
+	}
 	if strings.Contains(configured, "englishvccv") {
 		return linguistics.LanguageEnglish, linguistics.PhonemizerEnglishVCCV
 	}
@@ -76,6 +79,9 @@ func (b *Bank) suggestLanguage() (string, string) {
 			continue
 		}
 		return linguistics.LanguageEnglish, config.phonemizer
+	}
+	if has("geo", "- geo", "-geo") && has("geu", "- geu", "-geu") {
+		return linguistics.LanguageKorean, linguistics.PhonemizerKorean
 	}
 	if has("-h@", "-hA", "-b&") {
 		return linguistics.LanguageEnglish, linguistics.PhonemizerEnglishVCCV

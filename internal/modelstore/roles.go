@@ -20,10 +20,12 @@ var Roles = []Role{
 	{Kind: KindProsody, Language: linguistics.LanguageChinese, PhoneProsody: true, DefaultID: "chinese-prosody-v1"},
 	{Kind: KindProsody, Language: linguistics.LanguageSpanish, PhoneProsody: true, DefaultID: "spanish-prosody-v1"},
 	{Kind: KindProsody, Language: linguistics.LanguagePortuguese, PhoneProsody: true, DefaultID: "portuguese-prosody-v1"},
+	{Kind: KindProsody, Language: linguistics.LanguageKorean, PhoneProsody: true, DefaultID: "korean-prosody-v1"},
 	{Kind: KindAcoustic, Language: linguistics.LanguageEnglish, DefaultID: "english-acoustic-v1"},
 	{Kind: KindAcoustic, Language: linguistics.LanguageChinese, DefaultID: "chinese-acoustic-v1"},
 	{Kind: KindAcoustic, Language: linguistics.LanguageSpanish, DefaultID: "spanish-acoustic-v1"},
 	{Kind: KindAcoustic, Language: linguistics.LanguagePortuguese, DefaultID: "portuguese-acoustic-v1"},
+	{Kind: KindAcoustic, Language: linguistics.LanguageKorean, DefaultID: "korean-acoustic-v1"},
 }
 
 func ValidKind(kind string) bool {

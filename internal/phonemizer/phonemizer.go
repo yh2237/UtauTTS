@@ -25,6 +25,7 @@ var phonemizers = append([]Phonemizer{
 	chineseCVVCPhonemizer{},
 	syllablePhonemizer{id: linguistics.PhonemizerSpanish, language: linguistics.LanguageSpanish, spelling: spanishSpelling},
 	syllablePhonemizer{id: linguistics.PhonemizerPortuguese, language: linguistics.LanguagePortuguese, spelling: portugueseSpelling},
+	syllablePhonemizer{id: linguistics.PhonemizerKorean, language: linguistics.LanguageKorean, spelling: koreanSpelling},
 }, approximatePhonemizers()...)
 
 // Lookupは指定IDの波形合成用発音変換器を返す。

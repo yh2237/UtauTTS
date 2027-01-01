@@ -12,8 +12,9 @@ var portugueseSpelling = &syllableSpelling{
 		"ɐ\u0303": {"6~", "an", "a~", "a"}, "e\u0303": {"e~", "en", "e"}, "i\u0303": {"i~", "in", "i"}, "o\u0303": {"o~", "on", "o"}, "u\u0303": {"u~", "un", "u"},
 		"j": {"i"}, "w": {"u"}, "j\u0303": {"i~", "in", "i"}, "w\u0303": {"u~", "un", "u"},
 	},
-	joints:  []string{"", " "},
-	starts:  []string{"- ", "・ ", "-"},
-	endings: []string{" -", "-"},
-	pairs:   true,
+	joints:       []string{"", " "},
+	starts:       []string{"- ", "・ ", "-"},
+	endings:      []string{" -", "-"},
+	pairs:        true,
+	labialNasals: []string{"m", "n"},
 }

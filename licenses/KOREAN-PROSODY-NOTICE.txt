@@ -1,0 +1,51 @@
+Korean prosody v1, Korean acoustic v1, Korean phone levels and Korean
+pronunciation exceptions
+=========================================================================
+
+UtauTTS distributes korean-prosody-v1
+(models/korean-prosody-v1.safetensors) and korean-acoustic-v1
+(models/korean-acoustic-v1.safetensors), and embeds a table of Korean phone
+levels (internal/tts/korean_profile.go) and tables of pronunciation exceptions
+(internal/g2p/ko). The models were trained on relative pitch, phone durations,
+pauses and spectral envelopes from the two corpora below, and the table of phone
+levels was fitted to the same recordings. The pronunciation exceptions were
+written by hand and corrected with the pronunciations heard in the recordings.
+UtauTTS redistributes only the trained weights, the fitted values and the tables,
+not the audio, the texts, or the alignments.
+
+Zeroth-Korean
+    Zeroth project, developed by Lucas Jo (Atlas Guide Inc.) and Wonkyum Lee
+    (Gridspace Inc.).
+    https://github.com/goodatlas/zeroth
+    https://www.openslr.org/40/
+    License: Creative Commons Attribution 4.0 International
+    https://creativecommons.org/licenses/by/4.0/
+    Changes: relative pitch, phone and pause durations, phone levels, spectral
+    envelopes and pronunciations were extracted from a selection of the
+    recordings.
+FLEURS (Korean)
+    Alexis Conneau, Min Ma, Simran Khanuja, Yu Zhang, Vera Axelrod, Siddharth
+    Dalmia, Jason Riesa, Clara Rivera, and Ankur Bapna,
+    "FLEURS: Few-shot Learning Evaluation of Universal Representations of
+    Speech," 2022.
+    https://arxiv.org/abs/2205.12446
+    https://huggingface.co/datasets/google/fleurs
+    License: Creative Commons Attribution 4.0 International
+    https://creativecommons.org/licenses/by/4.0/
+    Changes: as above.
+English acoustic v1 (initial weights of korean-acoustic-v1)
+    korean-acoustic-v1 was trained further from the weights of
+    english-acoustic-v1, which was trained on LibriTTS-R (Creative Commons
+    Attribution 4.0 International) and on speech generated with Kokoro-82M
+    (Apache License 2.0). See licenses/ENGLISH-ACOUSTIC-MODEL-NOTICE.txt.
+Montreal Forced Aligner 3.x
+    https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner
+    License: MIT License
+    Used locally to train an aligner on the corpora above and to find the phone
+    boundaries. The aligner and the alignment files are not bundled.
+
+The prosody model learns relative pitch (intonation) and durations and does not
+intentionally reproduce any speaker's voice. UtauTTS converts the envelope
+predicted by the acoustic model to the voice of each voicebank and uses it to
+correct the envelope of the voicebank recordings. No corpus audio is mixed into
+the output.
