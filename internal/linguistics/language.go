@@ -11,6 +11,7 @@ const (
 	LanguageChinese    = "zh"
 	LanguageSpanish    = "es"
 	LanguagePortuguese = "pt"
+	LanguageKorean     = "ko"
 
 	PhonemizerJapanese     = "ja-kana"
 	PhonemizerEnglish      = "en-arpasing"
@@ -20,6 +21,7 @@ const (
 	PhonemizerChinese      = "zh-cvvc"
 	PhonemizerSpanish      = "es-syllable"
 	PhonemizerPortuguese   = "pt-syllable"
+	PhonemizerKorean       = "ko-syllable"
 
 	PhonemizerJapaneseApproximate   = "ja-approx"
 	PhonemizerEnglishApproximate    = "en-approx"

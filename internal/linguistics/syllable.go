@@ -49,6 +49,8 @@ func IsSyllablePause(field string) bool {
 	return syllablePauses[field] != ""
 }
 
+func SyllablePauseKind(field string) string { return syllablePauses[field] }
+
 // ParseSyllableReadingは、音節を「.」で、語を空白で区切った読みをモーラ列と音節断片へ分解する。
 // 文末の記号はモーラに含めず、断片としてPart=-1で返す。
 func ParseSyllableReading(reading, language string) ([]Mora, []SyllablePiece, error) {
