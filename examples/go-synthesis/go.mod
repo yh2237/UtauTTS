@@ -17,7 +17,7 @@ require (
 	github.com/thesyncim/gopus v0.1.2 // indirect
 	github.com/yh2237/audiodsp v0.6.1 // indirect
 	github.com/yh2237/audiodsp/audio v0.6.1 // indirect
-	github.com/yh2237/gograd v1.10.0 // indirect
+	github.com/yh2237/gograd v1.10.1 // indirect
 	github.com/yh2237/utauio v0.4.1 // indirect
 	golang.org/x/text v0.39.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
