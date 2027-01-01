@@ -44,7 +44,7 @@ chmod +x utautts tools/*
 ./utautts
 ```
 
-ライブラリが足りないことがあります。次のコマンドで導入してください。
+必要なライブラリが足りない場合は、次のコマンドで導入してください。
 ```bash
 sudo apt-get update
 sudo apt-get install -y libopengl0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxkbcommon-x11-0

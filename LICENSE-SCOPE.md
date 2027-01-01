@@ -22,7 +22,7 @@ UtauTTS本体のソースコードには [`LICENSE`](./LICENSE)（MIT License）
 | `internal/g2p/zh/lexicon/words.txt.gz`（中国語の辞書） | MIT License、Apache License 2.0、Unicode License v3 (`licenses/CHINESE-LEXICON-NOTICE.txt`, `licenses/APACHE-2.0.txt`, `licenses/UNICODE.txt`) |
 | `internal/g2p/en/english-g2p.bin`（英語の辞書外語用GRUモデル: g2p-en） | Apache License 2.0 (`licenses/G2P-EN-NOTICE.txt`, `licenses/APACHE-2.0.txt`) |
 
-各モデルのライセンスと通知ファイルはJSONまたはsafetensorsのメタデータにも記録しています。ポルトガル語の母音表（`internal/g2p/pt/mid_vowels.txt`）はCC BY 4.0の辞書と録音から作成し、韓国語の例外読みの表（`internal/g2p/ko/lexicon.txt`）は手作業で作成してCC BY 4.0の録音に合わせて直しました。出典と加工内容は [ポルトガル語の通知](./licenses/PORTUGUESE-PROSODY-NOTICE.txt) と [韓国語の通知](./licenses/KOREAN-PROSODY-NOTICE.txt) に記載しています。学習元コーパスの利用条件は各配布元の規約に従います。詳細は [抑揚モデルのライセンス](./models/README.md) を参照してください。
+各モデルのライセンスと通知ファイルはJSONまたはsafetensorsのメタデータにも記録しています。ポルトガル語の母音表（`internal/g2p/pt/mid_vowels.txt`）はCC BY 4.0の辞書と録音から作成し、韓国語の例外読みの表（`internal/g2p/ko/lexicon.txt`）は手作業で作成してCC BY 4.0の録音に合わせて直しました。出典と加工内容は [ポルトガル語の通知](./licenses/PORTUGUESE-PROSODY-NOTICE.txt) と [韓国語の通知](./licenses/KOREAN-PROSODY-NOTICE.txt) に記載しています。学習元コーパスの利用条件は各配布元の規約に従います。詳細は [同梱モデルのライセンス](./models/README.md) を参照してください。
 
 ## 同梱ボイスバンク
 

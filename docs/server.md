@@ -115,7 +115,7 @@ CLIの `--json` が返す `error.code` とはコード名が異なります。�
 
 ### 主なパラメータ
 - `text` (string): 読み上げる文章（`reading` がなければ必須）。
-- `reading` (string): 読み（かな、ARPAbet、Pinyin）を直接指定する場合に使用。
+- `reading` (string): 読み（かな、ARPAbet、Pinyinなど）を直接指定する場合に使用。
 - `language` (string): 言語（`ja`、`en`、`zh`、`es`、`pt`、`ko`）。必須。
 - `method` (string): 合成方式（`waveform-synthesis` のみ）。
 - `voicebank_id` (string): 音源ID。必須。
@@ -123,9 +123,9 @@ CLIの `--json` が返す `error.code` とはコード名が異なります。�
 - `intonation_strength` (number): 抑揚の強さ（0〜8、既定値 `4.0`）。
 - `mora_duration_ms` (number): 基本モーラ長（既定値 `120`）。
 - `pause_duration_ms` (number): 句読点などの休止長（既定値 `180`。`0` で休止なし）。
-- `release_ms` (number): 原音1つのリリース長（既定値 `20`）。`0` 以外の値は `release_set` がなくても適用し、`0` を明示するときは `release_set` を `true` にする。
-- `release_set` (boolean): `true` のとき `release_ms` の `0` も適用する。
-- `settings` (object): `/api/settings` の設定をIDで指定（例: `{"timing_warp": false}`）。無効な値は結果の `diagnostics` に返る。
+- `release_ms` (number): 原音1つのリリース長（既定値 `20`）。`0` 以外の値は `release_set` がなくても適用し、`0` を明示するときは `release_set` を `true` にします。
+- `release_set` (boolean): `true` のとき `release_ms` の `0` も適用します。
+- `settings` (object): `/api/settings` の設定をIDで指定（例: `{"timing_warp": false}`）。無効な値は結果の `diagnostics` に返ります。
 
 ### レスポンス
 - 成功すると `200` と `Content-Type: audio/wav` でWAVを返します。

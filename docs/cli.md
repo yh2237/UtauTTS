@@ -24,9 +24,9 @@
 
 ## 入力
 
-- `--text` は読み上げる文章、`--reading` は読み（かな、ARPAbet、Pinyin）を直接指定します。両方を指定すると `--reading` が優先され、`--text` は `--write-text` の出力にのみ使われます（標準エラー出力に警告が出ます）。
+- `--text` は読み上げる文章、`--reading` は読み（かな、ARPAbet、Pinyinなど）を直接指定します。両方を指定すると `--reading` が優先され、`--text` は `--write-text` の出力にのみ使われます（標準エラー出力に警告が出ます）。
 - 本文と読みは500文字までです。HTTP APIと同じ上限で、超えると引数エラーになります。
-- `--request` は合成設定をJSONで受け取ります。`--text` などの発話設定とは併用できません。設定はJSON側のフィールドで指定します（`--prosody` なら `model_id`）。`release_ms` の省略時は20 msで、`0` を明示するときは `release_set` を `true` にします。
+- `--request` は合成設定をJSONファイルで渡します（詳細は [JSONリクエストファイルからの合成](#jsonリクエストファイルからの合成)）。
 
 ---
 
@@ -39,7 +39,7 @@
 | `--out <path>` | (必須) | 出力するWAVのパス（`-` で標準出力） |
 | `--method <id>` | `waveform-synthesis` | 合成方式（`waveform-synthesis` のみ） |
 | `--text <文字列>` | | 読み上げる文章 |
-| `--reading <読み>` | | 読み（かな、ARPAbet、Pinyin）を直接指定 |
+| `--reading <読み>` | | 読み（かな、ARPAbet、Pinyinなど）を直接指定 |
 | `--text-file <path>` | | 入力テキストファイル（`-` で標準入力） |
 | `--reading-file <path>` | | 入力する読みのファイル（`-` で標準入力。`--reading` と併用不可） |
 | `--prosody <id>` | | 抑揚モデルID（例: `frame-intonation-tcn-v12`） |
@@ -48,6 +48,7 @@
 | `--tone <音高>` | | 基準音程。省略するとCLASSICは `C4`、WORLDは原音の音高を使う。音程別の原音がある場合は指定に近い原音を選ぶ |
 | `--color <声色>` | | 音源の声色（`character.yaml` のサブバンク） |
 | `--dictionary <path>` | | ユーザー辞書（JSON） |
+| `--timeout <時間>` | `0` | 合成の制限時間（例: `30s`。`0` で制限なし） |
 | `--json` | `false` | 結果（読み、音声の長さ、合成単位の数など）やエラーをJSONで標準出力に出力 |
 
 ### パラメータ調整
@@ -87,6 +88,7 @@
 | `--plan-out <path>` | 原音の選択と配置時刻を記録した合成計画JSONを出力 |
 | `--ustx-out <path>` | 合成パラメータをOpenUtauプロジェクト形式（`.ustx`）で書き出し |
 | `--write-text` | WAVと同名のテキストファイル（`.txt`）を出力 |
+| `--text-encoding <id>` | テキストファイルの文字コード（`utf-8` または `shift_jis`） |
 | `--write-lab` | WAVと同名の音素ラベルファイル（`.lab`）を出力 |
 
 ---
@@ -108,7 +110,7 @@ utautts-cli --doctor --voicebank "voice/足立レイver3.5.0" --prosody frame-in
 
 ## JSONリクエストファイルからの合成
 
-HTTP APIと同じ構造のリクエストJSONを渡して合成します。音源は `voicebank_id` ではなく `--voicebank` で指定します。
+HTTP APIと同じ構造のリクエストJSONを `--request` で渡して合成します。`--text` などの発話設定とは併用できず、設定はJSON側のフィールドで指定します（`--prosody` なら `model_id`）。音源は `voicebank_id` ではなく `--voicebank` で指定します。`release_ms` の省略時は20 msで、`0` を明示するときは `release_set` を `true` にします。
 
 ```bash
 utautts-cli --voicebank "voice/足立レイver3.5.0" --request request.json --out out.wav

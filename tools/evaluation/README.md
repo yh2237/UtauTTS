@@ -13,9 +13,9 @@ go run ./cmd/tools/tts-eval --voicebank "./voice/chinese-bank" --corpus tools/ev
 
 英語と中国語のコーパスには、数字や多音字を含む自動読みと明示読みのケースがあります。各ケースの `language` と `phonemizer` を音源に合わせて比較するためのもので、発音全体を網羅してはいません。英語の既定値は `en-arpasing` で、Delta/VCCV音源では `en-delta` または `en-vccv`、C+V音源では `en-cv` を指定します。
 
-`english-v2.json` は無強勢母音と単語をまたぐ子音群を含む8ケース、`chinese-v2.json` は鼻音韻尾・üの表記差・変調を含む9ケースで、`--corpus` で指定します（v1は過去の比較用に残しています）。中国語v2の鼻音ケースは `ban/bang` のような完全な音節を使っており、v1の単独韻母の不足はv2とは別の結果として扱います。
+`english-v2.json` は無強勢母音と単語をまたぐ子音群を含む8ケース、`chinese-v2.json` は鼻音韻尾・üの表記差・変調を含む9ケースで、`--corpus` で指定します（v1は過去の比較用に残しています）。中国語v2の鼻音ケースでは `ban/bang` のような完全な音節を使います。
 
-`diagnostics.json` には読みと発音単位に加え、原音名（alias）の候補を保存します。診断モードでは原音WAVを読み込まず、音声合成も行いません。音素化・候補探索の失敗や必須音の不足があれば、全ケース処理後に終了コード1を返します。
+`diagnostics.json` には読みと発音単位に加え、原音名（alias）の候補を保存します。診断モードは候補の音高を測るために原音WAVを読み込みますが、音声合成は行いません。音素化・候補探索の失敗や必須音の不足があれば、全ケース処理後に終了コード1を返します。
 
 | 項目 | 意味 |
 | --- | --- |
@@ -25,7 +25,7 @@ go run ./cmd/tools/tts-eval --voicebank "./voice/chinese-bank" --corpus tools/ev
 | `coverage.missing` | 主候補の不足位置と探索したaliasや除外理由 |
 | `lattice` | 経路選択結果。全文の探索失敗時は保存なし |
 
-促音の無音区間も有効候補に含みます。候補数と発音の正しさは別指標です。原音の収録内容と接続は聴取で評価してください。
+促音の無音区間も有効候補に含みます。
 
 `coverage_summary.json` には言語別の集計を保存します。`coverage_rate` は有効な主候補がある位置の割合、`missing_morae` は主候補がなかったモーラの頻度で、音源と言語の組み合わせの網羅性を比べる目安になります。
 
@@ -35,9 +35,7 @@ go run ./cmd/tools/tts-eval --voicebank "./voice/chinese-bank" --corpus tools/ev
 go run ./cmd/tools/tts-eval --voicebank "./voice/japanese-bank" --model none --repeat 1 --out out/ja-base
 ```
 
-コーパスの既定値は `tools/evaluation/japanese-v1.json` の8文です。`--model none` は学習済み抑揚モデルを使いません。任意のモデルは `--model-file` でJSONのパスを指定できます。
-
-英語でも `--corpus` を指定して比較できます。
+コーパスの既定値は `tools/evaluation/japanese-v1.json` の8文です。ほかの言語のコーパスも `--corpus` で指定できます。`--model none` は学習済み抑揚モデルを使いません。任意のモデルは `--model-file` でJSONのパスを指定できます。
 
 WAV・TXT・LAB・合成計画（Plan JSON）・`report.json` を出力します。合成計画の時刻は生成時の目標値で、音声から実測した境界ではありません。
 
@@ -49,7 +47,7 @@ WAV・TXT・LAB・合成計画（Plan JSON）・`report.json` を出力します
 | unitの`speech_join_applied` | WORLDの母音接続補修を適用したか |
 | unitの`effective_consonant_ms` | 伸縮後の固定部の位置 |
 
-任意のリリース音は必須音の不足と区別します。語中の複雑な子音群や原音の発音誤りは一部しか検出できず、音声生成では代替候補を使うため、生成の成功と音の欠落は別に評価します。
+任意のリリース音は必須音の不足と区別します。語中の複雑な子音群や原音の発音誤りは一部しか検出できず、音声生成では代替候補を使うため、音の欠落があっても生成自体は成功します。
 
 子音と接続の比較には `--corpus tools/evaluation/japanese-connection-v1.json` を指定します。同じ読みを使う6ケースで母音連続・破裂音・摩擦音・鼻音・長母音を確認でき、単独音・連続音など収録形式の違う音源で比較します。
 
@@ -66,13 +64,13 @@ WAV・TXT・LAB・合成計画（Plan JSON）・`report.json` を出力します
 1. 自動読みと修正した読みを比較する
 2. 読みを固定して長さとピッチを調整する
 
-聴取では単語の聞き取り、音の欠落、接続、リズム、声質を確認します。peak、RMS、RTF、合成成功率は性能の目安であり、自然さは聴取で評価します。
+候補数、peak、RMS、RTF、合成成功率、F0誤差はいずれも目安であり、発音の正しさ、接続、自然さは出力音声を聴いて確認します。
 
 ## 目標F0と出力F0を比べる
 
 `--measure-pitch` を付けると `*.pitch.json` へWORLDの目標F0と出力音声の推定F0を保存します。音声時刻の0 msはWAVの先頭、Plan時刻は先行発声の余白を差し引いた値です。推定には既存のピッチ検出器を使い、40 ms窓を10 msずつ動かします。
 
-推定対象は60–500 Hzで、`measured_hz` の0は無声または推定不能、`target_hz` はWORLDの有声・無声判定前の値です。誤差の集計は両方に有効な値があるフレームだけを使います。無声子音・短い母音・急な音高変化では推定が不安定になります。誤差と自然な発音は別に評価してください。計測時間はRTFに含めません。
+推定対象は60–500 Hzで、`measured_hz` の0は無声または推定不能、`target_hz` はWORLDの有声・無声判定前の値です。誤差の集計は両方に有効な値があるフレームだけを使います。無声子音・短い母音・急な音高変化では推定が不安定になります。計測時間はRTFに含めません。
 
 ## 選択した原音を確認する
 

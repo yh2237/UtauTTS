@@ -42,6 +42,6 @@
 ```
 
 - `base_model_data`: 基準モデルのJSONをそのまま埋め込みます（`base_model` に同じフォルダ内のJSONパスを書くこともできます）。
-- `f0_head`: F0ヘッドを持つsafetensorsをBase64エンコードした文字列。
-- `base_blend`: 基準モデルの抑揚曲線を混ぜる重み（0〜1）。
-- `pitch_offset_cents`: F0ヘッドの曲線全体へ足す高さ（-1200〜1200セント）。
+- `f0_head`: F0ヘッドを持つsafetensorsをBase64エンコードした文字列です。
+- `base_blend`: 基準モデルの抑揚曲線を混ぜる重み（0〜1）です。
+- `pitch_offset_cents`: F0ヘッドの曲線全体へ足す高さ（-1200〜1200セント）です。
