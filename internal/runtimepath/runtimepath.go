@@ -3,6 +3,7 @@ package runtimepath
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -28,7 +29,7 @@ func Find(explicit, name string, directory bool) (string, error) {
 		if exists(explicit, directory) {
 			return filepath.Abs(explicit)
 		}
-		return "", fmt.Errorf("%s not found: %s", name, explicit)
+		return "", fmt.Errorf("%s not found: %s: %w", name, explicit, fs.ErrNotExist)
 	}
 	if runtimeDir := strings.TrimSpace(os.Getenv("UTAUTTS_RUNTIME_DIR")); runtimeDir != "" {
 		if candidate := filepath.Join(runtimeDir, name); exists(candidate, directory) {
@@ -40,7 +41,7 @@ func Find(explicit, name string, directory bool) (string, error) {
 			return filepath.Abs(candidate)
 		}
 	}
-	return "", fmt.Errorf("%s not found; expected runtime/%s", name, name)
+	return "", fmt.Errorf("%s not found; expected runtime/%s: %w", name, name, fs.ErrNotExist)
 }
 
 func exists(path string, directory bool) bool {

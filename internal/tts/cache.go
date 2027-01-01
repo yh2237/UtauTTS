@@ -2,8 +2,10 @@ package tts
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hash/fnv"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -266,6 +268,9 @@ func analyzeOpenJTalkCached(ctx context.Context, text string, cfg openjtalk.Conf
 		return analysis, nil
 	}
 	analysis, err = openjtalk.AnalyzeContext(ctx, text, cfg)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
 	if err != nil {
 		return nil, err
 	}

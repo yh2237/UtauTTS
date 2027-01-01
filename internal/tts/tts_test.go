@@ -491,8 +491,8 @@ func TestReadingConversionReportsOpenJTalkError(t *testing.T) {
 		Language: linguistics.LanguageJapanese, Text: "2024年です。",
 		OpenJTalkPath: filepath.Join(t.TempDir(), "missing-helper"),
 	})
-	if err == nil {
-		t.Fatal("text without Open JTalk was silently accepted")
+	if !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("missing Open JTalk = %v, want ErrUnavailable", err)
 	}
 	if !strings.Contains(err.Error(), "convert text to reading") || !strings.Contains(err.Error(), "Open JTalk") {
 		t.Fatalf("error missing context: %v", err)
