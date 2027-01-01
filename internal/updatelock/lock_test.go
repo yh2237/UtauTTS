@@ -8,6 +8,14 @@ import (
 	"time"
 )
 
+func readPrimary(target string) (State, error) {
+	path, err := Path(target)
+	if err != nil {
+		return State{}, err
+	}
+	return ReadPath(path)
+}
+
 func TestAcquireReadRemove(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "UtauTTS")
 	if err := os.MkdirAll(target, 0o755); err != nil {
@@ -20,7 +28,7 @@ func TestAcquireReadRemove(t *testing.T) {
 	if token == "" {
 		t.Fatal("Acquire returned an empty handoff token")
 	}
-	state, err := Read(target)
+	state, err := readPrimary(target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +67,7 @@ func TestWriteWithTokenClaimsPendingLock(t *testing.T) {
 	if err := WriteWithToken(target, "v1.2.4", 9012, "pending-token"); err != nil {
 		t.Fatal(err)
 	}
-	state, err := Read(target)
+	state, err := readPrimary(target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,39 +77,12 @@ func TestWriteWithTokenClaimsPendingLock(t *testing.T) {
 	if err := WriteWithToken(target, "v1.2.4", 3456, "pending-token"); err != nil {
 		t.Fatal(err)
 	}
-	state, err = Read(target)
+	state, err = readPrimary(target)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if state.UpdaterPID != 3456 {
 		t.Fatalf("lock handoff state = %+v", state)
-	}
-}
-
-func TestReadPrefersNewestLock(t *testing.T) {
-	target := filepath.Join(t.TempDir(), "UtauTTS")
-	paths, err := Paths(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	old := State{Version: "old", StartedAt: time.Now().Add(-time.Minute)}
-	newState := State{Version: "new", StartedAt: time.Now()}
-	for path, state := range map[string]State{paths[0]: old, paths[1]: newState} {
-		data, marshalErr := json.Marshal(state)
-		if marshalErr != nil {
-			t.Fatal(marshalErr)
-		}
-		if writeErr := os.WriteFile(path, data, 0o644); writeErr != nil {
-			t.Fatal(writeErr)
-		}
-	}
-	defer Remove(target)
-	state, err := Read(target)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if state.Version != "new" {
-		t.Fatalf("Read returned stale lock: %+v", state)
 	}
 }
 
@@ -115,7 +96,7 @@ func TestReadAcceptsQtPendingLock(t *testing.T) {
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	state, err := Read(target)
+	state, err := ReadPath(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +150,7 @@ func TestReleaseOnlyRemovesMatchingToken(t *testing.T) {
 	if err := Release(target, tokenA); err != nil {
 		t.Fatal(err)
 	}
-	state, err := Read(target)
+	state, err := readPrimary(target)
 	if err != nil {
 		t.Fatalf("lock owned by tokenB was removed: %v", err)
 	}
@@ -179,7 +160,7 @@ func TestReleaseOnlyRemovesMatchingToken(t *testing.T) {
 	if err := Release(target, tokenB); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Read(target); !os.IsNotExist(err) {
+	if _, err := readPrimary(target); !os.IsNotExist(err) {
 		t.Fatalf("lock still exists after Release: %v", err)
 	}
 }

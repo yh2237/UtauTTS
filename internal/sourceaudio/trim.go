@@ -7,17 +7,6 @@ import (
 	"github.com/yh2237/audiodsp/wav"
 )
 
-// TrimPCMは、oto.iniの左ブランク（offsetMS）と右ブランク（blankMS）で原音を切り出す。
-func TrimPCM(pcm *wav.PCM, offsetMS float64, blankMS float64) (*wav.PCM, error) {
-	start, end, err := TrimFrames(pcm, offsetMS, blankMS)
-	if err != nil {
-		return nil, err
-	}
-	trimmed := make([]int16, (end-start)*pcm.Channels)
-	copy(trimmed, pcm.Data[start*pcm.Channels:end*pcm.Channels])
-	return &wav.PCM{SampleRate: pcm.SampleRate, Channels: pcm.Channels, Data: trimmed}, nil
-}
-
 // TrimFramesは、切り出す範囲をフレーム番号で返す。右ブランクが負なら、左ブランクからの長さとして扱う。
 func TrimFrames(pcm *wav.PCM, offsetMS float64, blankMS float64) (int, int, error) {
 	if pcm == nil {

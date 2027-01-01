@@ -23,7 +23,6 @@ type Input struct {
 // Analyzerは1つの言語に対するテキスト正規化とG2P解析を提供する。
 type Analyzer interface {
 	Language() string
-	Normalize(text string) string
 	Analyze(ctx context.Context, input Input) (linguistics.Utterance, error)
 }
 
@@ -102,15 +101,6 @@ func (r *Registry) ResolveLanguage(language, phonemizer string) (string, string,
 	return language, phonemizer, nil
 }
 
-// Normalizeはその言語の正規化規則で数字・通貨・記号等を語へ広げる。
-func (r *Registry) Normalize(language, text string) string {
-	analyzer, ok := r.Get(language)
-	if !ok {
-		return text
-	}
-	return analyzer.Normalize(text)
-}
-
 // Analyzeは登録済みの言語解析器で入力を共通中間表現へ変換する。
 func (r *Registry) Analyze(ctx context.Context, language string, input Input) (linguistics.Utterance, error) {
 	resolvedLang, resolvedPhonemizer, err := r.ResolveLanguage(language, input.Phonemizer)
@@ -126,7 +116,6 @@ func Register(analyzer Analyzer) { defaultRegistry.Register(analyzer) }
 func ResolveLanguage(language, phonemizer string) (string, string, error) {
 	return defaultRegistry.ResolveLanguage(language, phonemizer)
 }
-func Normalize(language, text string) string { return defaultRegistry.Normalize(language, text) }
 func Analyze(ctx context.Context, language string, input Input) (linguistics.Utterance, error) {
 	return defaultRegistry.Analyze(ctx, language, input)
 }

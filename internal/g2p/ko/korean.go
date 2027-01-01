@@ -19,8 +19,7 @@ type analyzer struct{}
 
 func init() { g2p.Register(analyzer{}) }
 
-func (analyzer) Language() string             { return linguistics.LanguageKorean }
-func (analyzer) Normalize(text string) string { return Normalize(text) }
+func (analyzer) Language() string { return linguistics.LanguageKorean }
 
 func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utterance, error) {
 	utterance, err := Parse(input.Text, input.Reading, input.Dictionary)

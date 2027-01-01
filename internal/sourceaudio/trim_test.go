@@ -6,28 +6,19 @@ import (
 	"github.com/yh2237/audiodsp/wav"
 )
 
-func TestTrimPCM(t *testing.T) {
+func TestTrimFrames(t *testing.T) {
+	pcm := &wav.PCM{SampleRate: 1000, Channels: 2, Data: make([]int16, 2000)}
 	for _, tc := range []struct {
-		name           string
-		offset, cutoff float64
-		wantFrames     int
+		name          string
+		offset, blank float64
+		start, end    int
 	}{
-		{"positive cutoff", 100, 200, 700},
-		{"negative cutoff is length from offset", 100, -300, 300},
+		{"positive blank", 100, 200, 100, 800},
+		{"negative blank is length from offset", 100, -300, 100, 400},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			data := make([]int16, 1000)
-			for i := range data {
-				data[i] = int16(i)
-			}
-			got, err := TrimPCM(&wav.PCM{SampleRate: 1000, Channels: 1, Data: data}, tc.offset, tc.cutoff)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(got.Data) != tc.wantFrames || got.Data[0] != 100 {
-				t.Fatalf("frames = %d first = %d, want %d frames from 100", len(got.Data), got.Data[0], tc.wantFrames)
-			}
-		})
+		if start, end, err := TrimFrames(pcm, tc.offset, tc.blank); err != nil || start != tc.start || end != tc.end {
+			t.Errorf("%s: %d, %d, %v, want %d, %d", tc.name, start, end, err, tc.start, tc.end)
+		}
 	}
 }
 
@@ -45,11 +36,11 @@ func TestTrimFramesRejectsOverflowingOffsets(t *testing.T) {
 	}
 }
 
-func TestTrimPCMRejectsNilAndEmptyRange(t *testing.T) {
-	if _, err := TrimPCM(nil, 0, 0); err == nil {
+func TestTrimFramesRejectsNilAndEmptyRange(t *testing.T) {
+	if _, _, err := TrimFrames(nil, 0, 0); err == nil {
 		t.Fatal("nil PCM accepted")
 	}
-	if _, err := TrimPCM(&wav.PCM{SampleRate: 1000, Channels: 1, Data: make([]int16, 10)}, 20, 0); err == nil {
+	if _, _, err := TrimFrames(&wav.PCM{SampleRate: 1000, Channels: 1, Data: make([]int16, 10)}, 20, 0); err == nil {
 		t.Fatal("offset past the end accepted")
 	}
 }

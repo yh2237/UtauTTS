@@ -15,8 +15,7 @@ func init() {
 	g2p.Register(analyzer{})
 }
 
-func (analyzer) Language() string             { return linguistics.LanguageEnglish }
-func (analyzer) Normalize(text string) string { return Normalize(text) }
+func (analyzer) Language() string { return linguistics.LanguageEnglish }
 
 func (analyzer) Analyze(_ context.Context, input g2p.Input) (linguistics.Utterance, error) {
 	return Parse(input.Phonemizer, input.Text, input.Reading, input.Dictionary)

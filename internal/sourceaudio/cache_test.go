@@ -25,15 +25,12 @@ func writeFixture(t *testing.T, path string, value int16) *wav.PCM {
 	return pcm
 }
 
-func TestSharedSourceTrimMatchesIndependentConversionAndDoesNotMutate(t *testing.T) {
+func TestTrimmedMonoMatchesIndependentConversion(t *testing.T) {
 	Clear()
 	t.Cleanup(Clear)
 	path := filepath.Join(t.TempDir(), "source.wav")
 	original := writeFixture(t, path, -1)
-	want, err := TrimPCM(original, 10, -30)
-	if err != nil {
-		t.Fatal(err)
-	}
+	want := &wav.PCM{SampleRate: original.SampleRate, Channels: 2, Data: original.Data[20:80]}
 	got, wave, err := TrimmedMono(path, 10, -30)
 	if err != nil || !reflect.DeepEqual(got, want) || !reflect.DeepEqual(wave, acoustic.Mono(want)) {
 		t.Fatalf("trim/float channel mixing changed: %v, %v", got, err)
@@ -41,15 +38,6 @@ func TestSharedSourceTrimMatchesIndependentConversionAndDoesNotMutate(t *testing
 	source, err := Open(path)
 	if err != nil || source.Peak() != acoustic.Peak(source.Mono(0, source.Frames())) {
 		t.Fatal("peak differs from the mono conversion")
-	}
-	copyPCM, err := TrimPCM(got, 0, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	copyPCM.Data[0] = 30000
-	raw, err := ReadWav(path)
-	if err != nil || !reflect.DeepEqual(raw, original) {
-		t.Fatal("owned trim modified the shared source")
 	}
 }
 

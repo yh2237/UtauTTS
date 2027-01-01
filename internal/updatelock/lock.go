@@ -118,7 +118,7 @@ func WriteWithToken(target, version string, pid int, token string) error {
 		return err
 	}
 	for _, path := range paths {
-		state, readErr := readPath(path)
+		state, readErr := ReadPath(path)
 		if readErr != nil || state.Token != token {
 			continue
 		}
@@ -167,7 +167,7 @@ func writeExclusive(target, version string, pid int, token string) error {
 	return errors.Join(failures...)
 }
 
-func readPath(path string) (State, error) {
+func ReadPath(path string) (State, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return State{}, err
@@ -177,10 +177,6 @@ func readPath(path string) (State, error) {
 		return State{}, err
 	}
 	return state, nil
-}
-
-func ReadPath(path string) (State, error) {
-	return readPath(path)
 }
 
 func PrimaryWritable(target string) bool {
@@ -199,39 +195,6 @@ func PrimaryWritable(target string) bool {
 		return false
 	}
 	return os.Remove(marker) == nil
-}
-
-func Read(target string) (State, error) {
-	paths, err := Paths(target)
-	if err != nil {
-		return State{}, err
-	}
-	var firstErr error
-	var found State
-	foundPath := ""
-	for _, path := range paths {
-		state, err := readPath(path)
-		if err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
-			if firstErr == nil {
-				firstErr = fmt.Errorf("read update lock %s: %w", path, err)
-			}
-			continue
-		}
-		if foundPath == "" || state.StartedAt.After(found.StartedAt) {
-			found = state
-			foundPath = path
-		}
-	}
-	if foundPath != "" {
-		return found, nil
-	}
-	if firstErr != nil {
-		return State{}, firstErr
-	}
-	return State{}, os.ErrNotExist
 }
 
 func Remove(target string) error {
@@ -259,7 +222,7 @@ func Release(target, token string) error {
 	}
 	var failures []error
 	for _, path := range paths {
-		state, readErr := readPath(path)
+		state, readErr := ReadPath(path)
 		if readErr != nil {
 			if os.IsNotExist(readErr) {
 				continue

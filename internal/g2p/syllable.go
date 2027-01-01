@@ -29,8 +29,7 @@ type SyllableToken struct {
 	Hyphenated bool
 }
 
-func (a SyllableAnalyzer) Language() string             { return a.Code }
-func (a SyllableAnalyzer) Normalize(text string) string { return a.NormalizeText(text) }
+func (a SyllableAnalyzer) Language() string { return a.Code }
 func (a SyllableAnalyzer) Analyze(_ context.Context, input Input) (linguistics.Utterance, error) {
 	u, err := a.Parse(input.Text, input.Reading, input.Dictionary)
 	u.Phonemizer = input.Phonemizer

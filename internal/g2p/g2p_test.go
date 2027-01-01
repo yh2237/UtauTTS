@@ -1,49 +1,12 @@
 package g2p_test
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/yh2237/UtauTTS/internal/g2p"
 	_ "github.com/yh2237/UtauTTS/internal/g2p/all"
 	"github.com/yh2237/UtauTTS/internal/linguistics"
 )
-
-func TestNormalizePortugueseNumbers(t *testing.T) {
-	tests := map[string]string{
-		"1.234":     "mil duzentos e trinta e quatro",
-		"1.200":     "mil e duzentos",
-		"1.000.000": "um milhão",
-		"R$ 1,00":   "um real",
-		"R$ 0,50":   "cinquenta centavos",
-		"€ 2,00":    "dois euros",
-		"50%":       "cinquenta por cento",
-	}
-	for input, want := range tests {
-		if got := g2p.Normalize(linguistics.LanguagePortuguese, input); got != want {
-			t.Errorf("Normalize(%q) = %q, want %q", input, got, want)
-		}
-	}
-}
-
-func TestNormalizeSpanishCurrencyAndPercent(t *testing.T) {
-	tests := map[string]string{
-		"€ 3,50": "3 euros con 50 céntimos",
-		"1 €":    "1 euro",
-		"0,50 €": "50 céntimos",
-	}
-	for input, want := range tests {
-		if got := g2p.Normalize(linguistics.LanguageSpanish, input); got != want {
-			t.Errorf("Normalize(%q) = %q, want %q", input, got, want)
-		}
-	}
-}
-
-func TestPortugueseVeryLargeNumberFallsBackToDigits(t *testing.T) {
-	if got := g2p.Normalize(linguistics.LanguagePortuguese, "1.000.000.000.000"); !strings.HasPrefix(got, "um zero") {
-		t.Fatalf("Normalize very large number = %q", got)
-	}
-}
 
 func TestReadingCache(t *testing.T) {
 	cache := g2p.NewReadingCache(2)

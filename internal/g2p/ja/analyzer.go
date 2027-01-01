@@ -18,9 +18,6 @@ func init() {
 }
 
 func (analyzer) Language() string { return linguistics.LanguageJapanese }
-func (analyzer) Normalize(text string) string {
-	return text
-}
 
 func (analyzer) Analyze(ctx context.Context, input g2p.Input) (linguistics.Utterance, error) {
 	reading := input.Reading

@@ -88,8 +88,11 @@ func TestSpanishCurrencyAndPercent(t *testing.T) {
 	}
 }
 
-func TestSpanishOrdinals(t *testing.T) {
+func TestSpanishNormalize(t *testing.T) {
 	for text, want := range map[string]string{
+		"€ 3,50":                "3 euros con 50 céntimos",
+		"1 €":                   "1 euro",
+		"0,50 €":                "50 céntimos",
 		"El 1º de mayo.":        "El primero de mayo.",
 		"La 2.ª vez.":           "La segunda vez.",
 		"El 1er piso, 3.er día": "El primer piso, tercer día",

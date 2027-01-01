@@ -44,11 +44,11 @@ func renderConcat(synthesisPlan *plan.Plan, cfg base.Config) (*base.Result, erro
 				return nil, fmt.Errorf("normalize unit %q: %w", unit.Alias, err)
 			}
 		}
-		trimmed, err := sourceaudio.TrimPCM(mono, unit.OffsetMS, unit.CutoffMS)
+		first, last, err := sourceaudio.TrimFrames(mono, unit.OffsetMS, unit.CutoffMS)
 		if err != nil {
 			return nil, fmt.Errorf("trim unit %q: %w", unit.Alias, err)
 		}
-		wave := base.PCMFloats(trimmed.Data)
+		wave := base.PCMFloats(mono.Data[first:last])
 		start := max(0, base.MsToFramesSigned(unit.NoteStartMS-unit.PreutteranceMS, sampleRate))
 		length := min(len(wave), base.MsToFrames(unit.PreutteranceMS+unit.DurationMS, sampleRate))
 		if end := start + length; end > len(mix) {

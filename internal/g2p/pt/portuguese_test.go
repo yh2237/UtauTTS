@@ -81,8 +81,18 @@ func TestPortugueseMoraeAreSyllables(t *testing.T) {
 	}
 }
 
-func TestPortugueseOrdinalsAndHyphenatedNumbers(t *testing.T) {
+func TestPortugueseNormalize(t *testing.T) {
 	for text, want := range map[string]string{
+		"1.234":                   "mil duzentos e trinta e quatro",
+		"1.200":                   "mil e duzentos",
+		"1.000.000":               "um milhão",
+		"1.000.000.000.000":       "um" + strings.Repeat(" zero", 12),
+		"R$ 1,00":                 "um real",
+		"R$ 0,50":                 "cinquenta centavos",
+		"€ 2,00":                  "dois euros",
+		"50%":                     "cinquenta por cento",
+		"-5%":                     "menos cinco por cento",
+		"-12,5%":                  "menos doze vírgula cinco por cento",
 		"O 1º lugar.":             "O primeiro lugar.",
 		"A 22.ª vez.":             "A vigésima segunda vez.",
 		"O 100º gol.":             "O centésimo gol.",
@@ -99,17 +109,5 @@ func TestPortugueseOrdinalsAndHyphenatedNumbers(t *testing.T) {
 		if _, err := Parse(text, "", nil); err != nil {
 			t.Errorf("%q: %v", text, err)
 		}
-	}
-}
-
-func TestPortugueseNegativePercent(t *testing.T) {
-	if got := Normalize("-5%"); got != "menos cinco por cento" {
-		t.Fatalf("Normalize(\"-5%%\") = %q, want %q", got, "menos cinco por cento")
-	}
-	if got := Normalize("-12,5%"); got != "menos doze vírgula cinco por cento" {
-		t.Fatalf("Normalize(\"-12,5%%\") = %q", got)
-	}
-	if _, err := Parse("-5%", "", nil); err != nil {
-		t.Fatalf("Parse(\"-5%%\") failed: %v", err)
 	}
 }
