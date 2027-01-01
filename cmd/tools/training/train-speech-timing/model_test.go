@@ -72,7 +72,7 @@ func TestSpeechTimingPyTorchParity(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			target, e := autograd.New(f.Target, []int{2, 7, 80}, device, false)
+			target, e := newMaskedTarget(f.Target, 2, 7, device)
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -86,7 +86,7 @@ func TestSpeechTimingPyTorchParity(t *testing.T) {
 			}
 			checkSpeechValues(t, "output", got, f.Output, 1e-5)
 			outputErr := speechMaxDiff(got, f.Output)
-			loss := autograd.MaskedLoss(pred, target, false)
+			loss := target.l1(pred)
 			got, e = loss.ToHost()
 			if e != nil {
 				t.Fatal(e)
@@ -127,7 +127,7 @@ func TestSpeechTimingPyTorchParity(t *testing.T) {
 			t.Logf("max abs: forward %.6g loss %.6g gradients %.6g AdamW %.6g", outputErr, lossErr, gradErr, stepErr)
 			loss.ReleaseGraph()
 			cont.Close()
-			target.Close()
+			target.close()
 		})
 	}
 }

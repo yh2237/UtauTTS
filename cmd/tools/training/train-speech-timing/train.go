@@ -32,7 +32,7 @@ type trainingState struct {
 	TrainingCorpus                         string
 	Notices                                []string
 	Order                                  []int
-	Sampler                                autograd.WindowSamplerState
+	Sampler                                windowSamplerState
 	Best                                   float64
 	BestStep                               int
 }
@@ -180,12 +180,9 @@ func train(ctx context.Context, c trainingConfig) error {
 	for i, item := range training {
 		frames[i] = item.Frames
 	}
-	sampler, err := autograd.NewWindowSampler(frames, c.Window, c.Batch, 0, uint64(c.Seed))
-	if err != nil {
-		return err
-	}
+	sampler := newWindowSampler(frames, c.Window, c.Batch, uint64(c.Seed))
 	if c.Resume != "" {
-		if err := sampler.LoadState(state.Sampler); err != nil {
+		if err := sampler.loadState(state.Sampler); err != nil {
 			return err
 		}
 	}
@@ -237,7 +234,10 @@ func train(ctx context.Context, c trainingConfig) error {
 	model.Train(true)
 	started := time.Now()
 	save := func() error {
-		state.Sampler = sampler.State()
+		var err error
+		if state.Sampler, err = sampler.state(); err != nil {
+			return err
+		}
 		data, err := json.Marshal(state)
 		if err != nil {
 			return err
@@ -313,11 +313,11 @@ func update(model *SpeechTimingMultiHead, opt *autograd.AdamW, schedule *autogra
 		return 0, err
 	}
 	defer cont.Close()
-	target, err := autograd.New(tv, []int{batch, window, 80}, device, false)
+	target, err := newMaskedTarget(tv, batch, window, device)
 	if err != nil {
 		return 0, err
 	}
-	defer target.Close()
+	defer target.close()
 	f0Cont, err := autograd.New(f0cv, []int{batch, window, f0ContextWidth()}, device, false)
 	if err != nil {
 		return 0, err
@@ -325,29 +325,31 @@ func update(model *SpeechTimingMultiHead, opt *autograd.AdamW, schedule *autogra
 	defer f0Cont.Close()
 	opt.ZeroGrad()
 	mel, f0, energy := model.Forward(ids, cont, f0Cont, dropoutSeed)
-	loss := autograd.MaskedLoss(mel, target, false)
+	loss := target.l1(mel)
 	if f0Weight > 0 {
-		f0Target, err := autograd.New(f0tv, []int{batch, window, 1}, device, false)
+		f0Target, err := newMaskedTarget(f0tv, batch, window, device)
 		if err != nil {
 			return 0, err
 		}
-		defer f0Target.Close()
-		absolute := autograd.MaskedLoss(f0, f0Target, false)
-		loss = autograd.Add(loss, autograd.MulScalar(absolute, float32(f0Weight)))
+		defer f0Target.close()
+		loss = autograd.Add(loss, autograd.MulScalar(f0Target.l1(f0), float32(f0Weight)))
 		if f0DeltaWeight > 0 && window > 1 {
 			pd := autograd.Sub(autograd.Slice(f0, 1, 1, window), autograd.Slice(f0, 1, 0, window-1))
-			td := autograd.Sub(autograd.Slice(f0Target, 1, 1, window), autograd.Slice(f0Target, 1, 0, window-1))
-			delta := autograd.MaskedLoss(pd, td, false)
-			loss = autograd.Add(loss, autograd.MulScalar(delta, float32(f0Weight*f0DeltaWeight)))
+			deltaTarget, err := newMaskedTarget(frameDeltas(f0tv, batch, window), batch, window-1, device)
+			if err != nil {
+				return 0, err
+			}
+			defer deltaTarget.close()
+			loss = autograd.Add(loss, autograd.MulScalar(deltaTarget.l1(pd), float32(f0Weight*f0DeltaWeight)))
 		}
 	}
 	if energyWeight > 0 {
-		energyTarget, err := autograd.New(energyv, []int{batch, window, 1}, device, false)
+		energyTarget, err := newMaskedTarget(energyv, batch, window, device)
 		if err != nil {
 			return 0, err
 		}
-		defer energyTarget.Close()
-		loss = autograd.Add(loss, autograd.MulScalar(autograd.MaskedLoss(energy, energyTarget, false), float32(energyWeight)))
+		defer energyTarget.close()
+		loss = autograd.Add(loss, autograd.MulScalar(energyTarget.l1(energy), float32(energyWeight)))
 	}
 	defer loss.ReleaseGraph()
 	values, err := loss.ToHost()
@@ -366,7 +368,7 @@ func update(model *SpeechTimingMultiHead, opt *autograd.AdamW, schedule *autogra
 	return values[0], nil
 }
 
-func sampleBatch(items []utterance, sampler *autograd.WindowSampler, batch, window int) ([]int, []float32, []float32, []float32, []float32, []float32) {
+func sampleBatch(items []utterance, sampler *windowSampler, batch, window int) ([]int, []float32, []float32, []float32, []float32, []float32) {
 	ids := make([]int, batch*window*3)
 	cont := make([]float32, batch*window*continuousFeatures)
 	target := make([]float32, batch*window*80)
@@ -374,10 +376,10 @@ func sampleBatch(items []utterance, sampler *autograd.WindowSampler, batch, wind
 	f0Cont := make([]float32, batch*window*width)
 	f0Target := make([]float32, batch*window)
 	energyTarget := make([]float32, batch*window)
-	for b, sampled := range sampler.Batch() {
-		item := items[sampled.Index]
+	for b, sampled := range sampler.batch() {
+		item := items[sampled.index]
 		for t := 0; t < window; t++ {
-			dst, src := b*window+t, sampled.Start+t
+			dst, src := b*window+t, sampled.start+t
 			if src >= item.Frames {
 				for j := 0; j < 80; j++ {
 					target[dst*80+j] = float32(math.NaN())
