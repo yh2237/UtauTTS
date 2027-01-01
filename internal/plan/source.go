@@ -61,3 +61,7 @@ func HasBurst(language, consonant string) bool {
 func IsStop(language, consonant string) bool {
 	return phonetics.MannerOf(linguistics.ConsonantSound(language, consonant)) == phonetics.Stop
 }
+
+func IsUnreleased(language, consonant string) bool {
+	return phonetics.IsUnreleased(linguistics.ConsonantSound(language, consonant))
+}

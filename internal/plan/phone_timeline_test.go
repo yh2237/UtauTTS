@@ -27,3 +27,26 @@ func TestVowelAlignedPhones(t *testing.T) {
 		}
 	}
 }
+
+func TestUnreleasedCodaStopsBeforeTheRecordedBurst(t *testing.T) {
+	phones := []PhoneTiming{
+		{Symbol: "i", Role: "nucleus", StartMS: 0, DurationMS: 80},
+		{Symbol: "t\u031a", Role: "coda", StartMS: 80, DurationMS: 90},
+		{Symbol: "t\u0348", Role: "onset", StartMS: 170, DurationMS: 60},
+		{Symbol: "a", Role: "nucleus", StartMS: 230, DurationMS: 150},
+	}
+	units := []phoneUnit{
+		{unit: Unit{Alias: "i", Role: "mora", PreutteranceMS: 20}, first: 0, boundary: 0, last: 0},
+		{unit: Unit{Alias: "i t", Role: "ending", PreutteranceMS: 300}, first: 0, boundary: 1, last: 1, unreleased: true, closureMS: 240, releaseMS: 285, lengthMS: 360},
+		{unit: Unit{Alias: "dda", Role: "mora", PreutteranceMS: 40}, first: 2, boundary: 3, last: 3},
+	}
+	placePhraseUnits(units, phones, 60)
+	coda := units[1].unit
+	source, target := coda.SpeechSourceAnchorsMS, coda.SpeechTargetAnchorsMS
+	if len(source) != 3 || source[1] != 240 || coda.NoteStartMS+target[1] != 80 {
+		t.Fatalf("closure at %v -> %v from %v ms, want 240 -> 80", source, target, coda.NoteStartMS)
+	}
+	if source[2] >= 285 || coda.NoteStartMS+target[2] < 170 {
+		t.Fatalf("closure held to %v -> %v, want before the burst and up to the next phone", source[2], coda.NoteStartMS+target[2])
+	}
+}

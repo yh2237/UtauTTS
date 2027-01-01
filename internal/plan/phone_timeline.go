@@ -157,6 +157,7 @@ type phoneUnit struct {
 	first, boundary, last          int
 	release                        bool
 	burst                          bool
+	unreleased                     bool
 	part                           float64
 	closureMS, releaseMS, lengthMS float64
 	fit                            *consonantFit
@@ -193,7 +194,8 @@ func (cfg Config) placeOnPhones(bank *voicebank.Bank, result *Plan, selections m
 					}
 				}
 				profile := bank.CalibrateSpeech(item.entry)
-				item.burst = profile.PreutteranceRiseDB > releaseRiseDB
+				item.unreleased = IsUnreleased(morae[start].Language, phones[item.boundary].Symbol)
+				item.burst = !item.unreleased && profile.PreutteranceRiseDB > releaseRiseDB
 				item.closureMS, item.releaseMS, item.lengthMS = profile.ClosureStartMS, profile.ClosureEndMS, profile.TrimmedLengthMS
 			}
 		}
@@ -277,7 +279,7 @@ func placePhraseUnits(units []phoneUnit, phones []PhoneTiming, releaseMS float64
 	endMS := func(phone int) float64 { return phones[phone].StartMS + phones[phone].DurationMS }
 	for i := range units {
 		item := &units[i]
-		if item.closureMS > 0 && i+1 < len(units) && units[i+1].first <= item.boundary {
+		if item.closureMS > 0 && (item.unreleased || i+1 < len(units) && units[i+1].first <= item.boundary) {
 			item.burst = false
 			item.unit.preserveTiming()
 			item.unit.PreutteranceMS = item.closureMS
@@ -337,6 +339,9 @@ func placePhraseUnits(units []phoneUnit, phones []PhoneTiming, releaseMS float64
 		if units[i].burst && units[i].closureMS > 0 {
 			units[i].fitClosure(phones[units[i].boundary].StartMS)
 		}
+		if units[i].unreleased && units[i].closureMS > 0 {
+			units[i].holdClosure(phones[units[i].boundary].StartMS)
+		}
 		if units[i].fit != nil {
 			units[i].fit.apply(&units[i].unit)
 		}
@@ -351,4 +356,14 @@ func (item *phoneUnit) fitClosure(startMS float64) {
 	rest := max(1, item.lengthMS-item.releaseMS)
 	item.unit.SpeechSourceAnchorsMS = []float64{0, item.closureMS, item.releaseMS, item.releaseMS + rest}
 	item.unit.SpeechTargetAnchorsMS = []float64{closure - item.closureMS, closure, release, release + rest}
+}
+
+func (item *phoneUnit) holdClosure(startMS float64) {
+	end := item.lengthMS
+	if item.releaseMS > 0 {
+		end = item.releaseMS - burstLeadMS
+	}
+	closure, rest := startMS-item.unit.NoteStartMS, max(1, end-item.closureMS)
+	item.unit.SpeechSourceAnchorsMS = []float64{0, item.closureMS, item.closureMS + rest}
+	item.unit.SpeechTargetAnchorsMS = []float64{closure - item.closureMS, closure, closure + max(rest, item.unit.DurationMS-closure+fittedTailMS)}
 }
