@@ -75,7 +75,7 @@ func inspectDiscoveredRoot(root string) (Summary, error) {
 	return Inspect(resolved)
 }
 
-func findVoicebankRoot(root string) (string, error) {
+func FindRoot(root string) (string, error) {
 	if hasDirectOto(root) || hasVoicebankMetadata(root) {
 		if _, err := Inspect(root); err == nil {
 			return root, nil
@@ -94,7 +94,7 @@ func findNestedVoicebankRoot(root string) (string, error) {
 		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
-		if nested, nestedErr := findVoicebankRoot(filepath.Join(root, entry.Name())); nestedErr == nil {
+		if nested, nestedErr := FindRoot(filepath.Join(root, entry.Name())); nestedErr == nil {
 			found = append(found, nested)
 		}
 	}

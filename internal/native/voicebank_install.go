@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/yh2237/UtauTTS/internal/voicebank"
 	"golang.org/x/text/encoding/japanese"
 	"golang.org/x/text/transform"
 )
@@ -92,9 +93,9 @@ func (e *Engine) installVoicebank(data []byte) (any, error) {
 		}
 	}
 
-	bankRoot := findVoicebankRoot(staging)
-	if !isVoicebankDirectory(bankRoot) {
-		return nil, fmt.Errorf("archive does not contain a voicebank")
+	bankRoot, err := voicebank.FindRoot(staging)
+	if err != nil {
+		return nil, fmt.Errorf("archive does not contain a voicebank: %w", err)
 	}
 	target := sanitizeDirectoryName(request.Name)
 	if target == "" && bankRoot != staging {
@@ -157,56 +158,6 @@ func (e *Engine) installVoicebank(data []byte) (any, error) {
 	}
 	discardAside()
 	return map[string]any{"installed": target, "voicebanks": e.voicebankList()}, nil
-}
-
-func isVoicebankDirectory(dir string) bool {
-	for _, name := range []string{"oto.ini", "dsconfig.yaml"} {
-		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && !info.IsDir() {
-			return true
-		}
-	}
-	return false
-}
-
-func findVoicebankRoot(root string) string {
-	best := ""
-	bestDepth := -1
-	bestPlayable := ""
-	bestPlayableDepth := -1
-	_ = filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info == nil || info.IsDir() {
-			return nil
-		}
-		playable := false
-		switch strings.ToLower(info.Name()) {
-		case "oto.ini", "dsconfig.yaml":
-			playable = true
-		case "character.txt", "character.yaml", "character.yml":
-		default:
-			return nil
-		}
-		dir := filepath.Dir(path)
-		depth := 1
-		if relative, relErr := filepath.Rel(root, dir); relErr == nil && relative != "." {
-			depth = strings.Count(filepath.ToSlash(relative), "/") + 1
-		}
-		if best == "" || depth < bestDepth {
-			best = dir
-			bestDepth = depth
-		}
-		if playable && (bestPlayable == "" || depth < bestPlayableDepth) {
-			bestPlayable = dir
-			bestPlayableDepth = depth
-		}
-		return nil
-	})
-	if bestPlayable != "" {
-		return bestPlayable
-	}
-	if best != "" {
-		return best
-	}
-	return root
 }
 
 // UTAU音源ZIPの慣習に合わせ、UTF-8フラグがなければShift_JISとして復号する。

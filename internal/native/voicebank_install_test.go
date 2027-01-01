@@ -79,6 +79,36 @@ func TestInstallVoicebankReplacesExistingBank(t *testing.T) {
 	}
 }
 
+func TestInstallVoicebankKeepsWholeBank(t *testing.T) {
+	const entry = "a.wav=あ,0,0,0,0,0\n"
+	for name, files := range map[string]map[string]string{
+		"metadata above the pitches": {"character.txt": "name=Bank\n", "A3/oto.ini": entry, "C4/oto.ini": entry},
+		"oto.ini beside a subfolder": {"oto.ini": entry, "append/oto.ini": entry},
+		"pitches only":               {"A3/oto.ini": entry, "C4/oto.ini": entry},
+	} {
+		for _, parent := range []string{"", "Bank/"} {
+			t.Run(name+" "+parent, func(t *testing.T) {
+				archived := map[string]string{}
+				for file, body := range files {
+					archived[parent+file] = body
+				}
+				zipPath := filepath.Join(t.TempDir(), "bank.zip")
+				writeBankZip(t, zipPath, archived)
+				voiceDir := t.TempDir()
+				engine := newTestEngine(t, Config{VoiceDir: voiceDir})
+				if _, err := engine.installVoicebank(installRequest(t, zipPath)); err != nil {
+					t.Fatal(err)
+				}
+				for file := range files {
+					if _, err := os.Stat(filepath.Join(voiceDir, "bank", file)); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestInstallVoicebankRejectsArchiveWithoutVoicebankAndKeepsOldBank(t *testing.T) {
 	voiceDir := t.TempDir()
 	old := filepath.Join(voiceDir, "bank")
